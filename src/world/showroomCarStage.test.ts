@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {CAR_ORDER, CAR_PRESETS} from '../constants';
+import {
+  ShowroomCarStage,
+  computeShowroomLightingProfile,
+  getShowroomSpecForCar,
+} from './ShowroomCarStage';
+import {buildTrafficCarGeometries, buildWheelArchetype} from './trafficCars';
+
+test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs and geometries', () => {
+  assert.equal(CAR_ORDER.length, 30);
+  const stylesSeen = new Set<string>();
+  let wingedCount = 0;
+
+  for (const id of CAR_ORDER) {
+    const car = CAR_PRESETS[id];
+    const spec = getShowroomSpecForCar(car);
+    stylesSeen.add(spec.style);
+    if (spec.hasWing) wingedCount++;
+
+    assert.equal(spec.paintHex, car.paintHex);
+    assert.ok(spec.lengthM >= 4.4 && spec.lengthM <= 5.2);
+    assert.ok(spec.widthM >= 1.85 && spec.widthM <= 2.1);
+
+    const profile = computeShowroomLightingProfile(car, spec);
+    assert.ok(profile.spotAngleRad >= 0.6 && profile.spotAngleRad <= 0.85);
+    assert.ok(profile.spotIntensity >= 20 && profile.spotIntensity <= 35);
+    assert.ok(profile.beamOpacity >= 0.25 && profile.beamOpacity <= 0.5);
+    assert.ok(profile.shadowScaleX > spec.widthM);
+    assert.ok(profile.shadowScaleZ > spec.lengthM);
+
+    const geoSet = buildTrafficCarGeometries(spec);
+    const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+    assert.ok(geoSet.bodyGeo.getAttribute('position').count > 20);
+    assert.ok(geoSet.glassGeo.getAttribute('position').count > 12);
+    assert.ok(geoSet.headlightGeo.getAttribute('position').count > 12);
+    assert.ok(geoSet.taillightGeo.getAttribute('position').count > 12);
+    assert.ok(wheelGeos.tireGeo.getAttribute('position').count > 20);
+    assert.ok(wheelGeos.rimGeo.getAttribute('position').count > 20);
+    assert.ok(wheelGeos.brakeGeo.getAttribute('position').count > 12);
+
+    geoSet.bodyGeo.dispose();
+    geoSet.glassGeo.dispose();
+    geoSet.trimGeo.dispose();
+    geoSet.chromeGeo.dispose();
+    geoSet.headlightGeo.dispose();
+    geoSet.taillightGeo.dispose();
+    geoSet.leftSignalGeo.dispose();
+    geoSet.rightSignalGeo.dispose();
+    wheelGeos.tireGeo.dispose();
+    wheelGeos.rimGeo.dispose();
+    wheelGeos.brakeGeo.dispose();
+  }
+
+  assert.equal(stylesSeen.has('supercar'), true);
+  assert.equal(stylesSeen.has('coupe'), true);
+  assert.equal(stylesSeen.has('sedan'), true);
+  assert.ok(wingedCount >= 5);
+});
+
+test('ShowroomCarStage builds overhead volumetric spotlight, soft floor shadows, and updates cleanly', () => {
+  const stage = new ShowroomCarStage(false);
+  stage.applyCar(CAR_PRESETS.pagani);
+  stage.update(0.016);
+  stage.rotateBy(0.25);
+  stage.applyCar(CAR_PRESETS.maybach_s680);
+  stage.update(0.032);
+
+  let spotCount = 0;
+  let additiveCount = 0;
+  let shadowPlaneCount = 0;
+  stage.traverse((obj) => {
+    if ('isSpotLight' in obj && (obj as {isSpotLight?: boolean}).isSpotLight) {
+      spotCount++;
+    }
+    if ('isMesh' in obj && (obj as {isMesh?: boolean}).isMesh) {
+      const mat = (obj as {material?: {blending?: number; depthWrite?: boolean; transparent?: boolean}}).material;
+      if (mat && mat.transparent && mat.depthWrite === false) {
+        if (mat.blending === 2) {
+          // THREE.AdditiveBlending === 2
+          additiveCount++;
+        } else {
+          shadowPlaneCount++;
+        }
+      }
+    }
+  });
+
+  assert.equal(spotCount, 1);
+  assert.ok(additiveCount >= 2, 'Expected volumetric cone and floor light pool additive meshes');
+  assert.ok(shadowPlaneCount >= 2, 'Expected plinth and car soft floor contact shadow meshes');
+
+  stage.dispose();
+});

@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildAllTreeArchetypes,
+  computeTreeWindSway,
+  getFoliageSeasonTint,
+  getTreeSpeciesForBiome,
+} from './trees';
+
+test('all 4 botanical tree species generate valid multi-part bark & foliage BufferGeometries with UVs and vertex colors', () => {
+  const archetypes = buildAllTreeArchetypes();
+  const speciesList = ['pine', 'broadleaf', 'palm', 'desert'] as const;
+
+  for (const species of speciesList) {
+    assert.equal(archetypes[species].length, 2, `${species} should have 2 variants`);
+    for (const arch of archetypes[species]) {
+      const barkPos = arch.barkGeo.getAttribute('position');
+      const barkUv = arch.barkGeo.getAttribute('uv');
+      const barkCol = arch.barkGeo.getAttribute('color');
+      const folPos = arch.foliageGeo.getAttribute('position');
+      const folUv = arch.foliageGeo.getAttribute('uv');
+      const folCol = arch.foliageGeo.getAttribute('color');
+
+      assert.ok(barkPos && barkPos.count > 100, `${species} v${arch.variant} bark should have rich geometry`);
+      assert.ok(barkUv && barkUv.count === barkPos.count);
+      assert.ok(barkCol && barkCol.count === barkPos.count);
+      assert.ok(folPos && folPos.count > 60, `${species} v${arch.variant} foliage should have layered cards`);
+      assert.ok(folUv && folUv.count === folPos.count);
+      assert.ok(folCol && folCol.count === folPos.count);
+
+      // Verify tree base extends slightly below y=0 for grounded hillside placement
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (let i = 0; i < barkPos.count; i++) {
+        const y = barkPos.getY(i);
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      assert.ok(minY <= -0.1, `${species} trunk base should ground into sloped terrain`);
+      assert.ok(maxY >= 2.0, `${species} should reach realistic tree height`);
+    }
+  }
+});
+
+test('biome species selection matches coastal palms, alpine pines, city broadleaf, and desert scrub', () => {
+  const coastalSpecies = new Set(
+    Array.from({length: 20}, (_, i) => getTreeSpeciesForBiome('coastal_pacific', i, -1))
+  );
+  assert.ok(coastalSpecies.has('palm'));
+
+  const alpineSpecies = new Set(
+    Array.from({length: 20}, (_, i) => getTreeSpeciesForBiome('alpine_day', i, 1))
+  );
+  assert.ok(alpineSpecies.has('pine'));
+
+  const citySpecies = new Set(
+    Array.from({length: 20}, (_, i) => getTreeSpeciesForBiome('night_city', i, 1))
+  );
+  assert.ok(citySpecies.has('broadleaf'));
+
+  assert.equal(getTreeSpeciesForBiome('desert_canyon', 0, 1), 'desert');
+});
+
+test('foliage season tint and wind sway respond to weather and time', () => {
+  assert.notEqual(
+    getFoliageSeasonTint('golden_sunset', 'clear'),
+    getFoliageSeasonTint('alpine_day', 'clear')
+  );
+  assert.notEqual(
+    getFoliageSeasonTint('alpine_day', 'snow'),
+    getFoliageSeasonTint('alpine_day', 'clear')
+  );
+
+  const calm = computeTreeWindSway(1.2, 0.5, 'clear');
+  const storm = computeTreeWindSway(1.2, 0.5, 'rain');
+  assert.ok(Math.abs(storm.rotZ) > Math.abs(calm.rotZ) * 0.5);
+});

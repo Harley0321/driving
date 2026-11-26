@@ -1,0 +1,789 @@
+import * as THREE from 'three';
+import {
+  buildTrafficCarGeometries,
+  buildWheelArchetype,
+  type TrafficBodyGeometrySet,
+  type TrafficBodyStyle,
+  type TrafficCarSpec,
+} from './trafficCars';
+import type {CarId, CarPreset} from '../types';
+
+const WINGED_CAR_IDS = new Set<CarId>([
+  'koenigsegg',
+  'valkyrie',
+  'gt3rs',
+  'huracan_sto',
+  'amg_gt_black',
+  'ford_gt',
+  'venom_f5',
+]);
+
+const LUXURY_SALOON_IDS = new Set<CarId>([
+  'rolls_phantom',
+  'rolls_ghost',
+  'maybach_s680',
+  'bentley_flying_spur',
+  'porsche_panamera',
+]);
+
+const LUXURY_COUPE_IDS = new Set<CarId>([
+  'bentley_continental',
+  'aston_db12',
+  'ferrari_roma',
+  'bmw_m8',
+  'lexus_lc500',
+]);
+
+/**
+ * Derives a category-faithful 3D exterior spec for any of the 30 showroom vehicles.
+ */
+export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
+  const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
+  const caliperHex = Number.isFinite(accentHexNum) ? accentHexNum : 0x38bdf8;
+
+  let style: TrafficBodyStyle = 'supercar';
+  if (LUXURY_SALOON_IDS.has(car.id)) {
+    style = 'sedan';
+  } else if (LUXURY_COUPE_IDS.has(car.id)) {
+    style = 'coupe';
+  } else if (car.category === 'Hypercar' || car.category === 'Supercar') {
+    style = 'supercar';
+  }
+
+  const isHyper = car.category === 'Hypercar';
+  const isSaloon = style === 'sedan';
+  const isCoupe = style === 'coupe';
+
+  return {
+    id: `showroom_${car.id}`,
+    style,
+    name: car.name,
+    paintHex: car.paintHex,
+    caliperHex,
+    lengthM: isSaloon ? 5.05 : isCoupe ? 4.72 : isHyper ? 4.62 : 4.54,
+    widthM: isSaloon ? 1.94 : isCoupe ? 1.91 : isHyper ? 2.02 : 1.96,
+    heightM: isSaloon ? 1.48 : isCoupe ? 1.33 : isHyper ? 1.13 : 1.19,
+    wheelRadiusM: car.wheelRadiusM,
+    wheelWidthM: isSaloon ? 0.25 : 0.29,
+    frontAxleZ: isSaloon ? -1.56 : -1.4,
+    rearAxleZ: isSaloon ? 1.56 : 1.36,
+    groundClearanceM: isSaloon ? 0.16 : isCoupe ? 0.13 : 0.11,
+    hasWing: WINGED_CAR_IDS.has(car.id),
+    quadExhaust: !isSaloon || car.powerHp >= 600,
+  };
+}
+
+export interface ShowroomLightingProfile {
+  beamColorHex: number;
+  accentColorHex: number;
+  spotAngleRad: number;
+  spotIntensity: number;
+  beamBottomScale: number;
+  beamOpacity: number;
+  shadowScaleX: number;
+  shadowScaleZ: number;
+}
+
+/**
+ * Computes overhead spotlight beam geometry, color blend, and soft floor shadow
+ * footprint tailored to each vehicle's category and physical dimensions.
+ */
+export function computeShowroomLightingProfile(
+  car: CarPreset,
+  spec: TrafficCarSpec
+): ShowroomLightingProfile {
+  const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
+  const accentColorHex = Number.isFinite(accentHexNum) ? accentHexNum : 0x38bdf8;
+
+  // Blend studio daylight white with a subtle tint of the car's signature accent
+  const beamColor = new THREE.Color(0xf8fafc).lerp(
+    new THREE.Color(accentColorHex),
+    car.category === 'Luxury' ? 0.22 : 0.32
+  );
+
+  const isSaloon = spec.style === 'sedan';
+  const beamBottomScale = isSaloon ? 1.08 : spec.style === 'coupe' ? 1.02 : 0.96;
+  const spotAngleRad = isSaloon ? 0.72 : 0.65;
+  const spotIntensity = car.category === 'Hypercar' ? 28 : car.category === 'Supercar' ? 26 : 24;
+  const beamOpacity = car.category === 'Luxury' ? 0.34 : 0.38;
+
+  return {
+    beamColorHex: beamColor.getHex(),
+    accentColorHex,
+    spotAngleRad,
+    spotIntensity,
+    beamBottomScale,
+    beamOpacity,
+    shadowScaleX: spec.widthM * 1.46,
+    shadowScaleZ: spec.lengthM * 1.28,
+  };
+}
+
+function createCarContactShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // 1. Broad soft ambient floor penumbra
+  ctx.save();
+  ctx.translate(size / 2, size / 2);
+  ctx.scale(1.0, 1.32);
+  const outerGrad = ctx.createRadialGradient(0, 0, 32, 0, 0, 185);
+  outerGrad.addColorStop(0.0, 'rgba(2, 6, 16, 0.72)');
+  outerGrad.addColorStop(0.45, 'rgba(2, 6, 16, 0.44)');
+  outerGrad.addColorStop(0.75, 'rgba(2, 6, 16, 0.14)');
+  outerGrad.addColorStop(1.0, 'rgba(2, 6, 16, 0.0)');
+  ctx.fillStyle = outerGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 185, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Crisp dark under-chassis occlusion core
+  ctx.save();
+  ctx.translate(size / 2, size / 2);
+  ctx.scale(0.68, 1.24);
+  const coreGrad = ctx.createRadialGradient(0, 0, 18, 0, 0, 138);
+  coreGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.88)');
+  coreGrad.addColorStop(0.6, 'rgba(0, 0, 0, 0.56)');
+  coreGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 138, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 3. Four localized tire contact patches for grounded wheel depth
+  const wheelCoords: Array<[number, number]> = [
+    [size * 0.29, size * 0.24],
+    [size * 0.71, size * 0.24],
+    [size * 0.29, size * 0.76],
+    [size * 0.71, size * 0.76],
+  ];
+  for (const [wx, wy] of wheelCoords) {
+    const wGrad = ctx.createRadialGradient(wx, wy, 2, wx, wy, 36);
+    wGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.92)');
+    wGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0.42)');
+    wGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = wGrad;
+    ctx.beginPath();
+    ctx.arc(wx, wy, 36, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createPlinthFloorShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createRadialGradient(
+    size / 2,
+    size / 2,
+    size * 0.2,
+    size / 2,
+    size / 2,
+    size * 0.5
+  );
+  grad.addColorStop(0.0, 'rgba(2, 5, 12, 0.78)');
+  grad.addColorStop(0.6, 'rgba(2, 5, 12, 0.42)');
+  grad.addColorStop(0.84, 'rgba(2, 5, 12, 0.12)');
+  grad.addColorStop(1.0, 'rgba(2, 5, 12, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createFloorLightPoolTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createRadialGradient(
+    size / 2,
+    size / 2,
+    size * 0.05,
+    size / 2,
+    size / 2,
+    size * 0.5
+  );
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.42)');
+  grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.22)');
+  grad.addColorStop(0.82, 'rgba(255, 255, 255, 0.05)');
+  grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Interactive 3D showroom turntable displaying the currently selected vehicle
+ * in full exterior detail under a dynamic volumetric overhead spotlight with
+ * soft grounded floor shadows.
+ */
+export class ShowroomCarStage extends THREE.Group {
+  private isSoftwareGl: boolean;
+  private turntable = new THREE.Group();
+  private carMount = new THREE.Group();
+  private ringMat!: THREE.MeshStandardMaterial;
+  private studioKeyLight!: THREE.DirectionalLight;
+  private studioRimLight!: THREE.PointLight;
+
+  // Dynamic overhead volumetric spotlight rig
+  private overheadSpotLight!: THREE.SpotLight;
+  private overheadTarget = new THREE.Object3D();
+  private fixtureLensMat!: THREE.MeshStandardMaterial;
+  private volumetricConeMesh!: THREE.Mesh;
+  private volumetricMat!: THREE.ShaderMaterial;
+  private floorPoolMesh!: THREE.Mesh;
+  private floorPoolMat!: THREE.MeshBasicMaterial;
+  private baseSpotIntensity = 26;
+  private baseBeamOpacity = 0.36;
+
+  // Soft floor contact shadows (car + plinth)
+  private carContactShadowTex: THREE.CanvasTexture | null = null;
+  private plinthFloorShadowTex: THREE.CanvasTexture | null = null;
+  private floorLightPoolTex: THREE.CanvasTexture | null = null;
+  private carShadowPlaneGeo!: THREE.PlaneGeometry;
+  private carShadowMat!: THREE.MeshBasicMaterial;
+  private currentShadowScaleX = 2.8;
+  private currentShadowScaleZ = 5.8;
+
+  private activeCarId: CarId | null = null;
+  private turntableAngle = -0.58; // Crisp front-3/4 presentation angle at start
+  private autoRotateSpeed = 0.36;
+  private manualPauseTimer = 0;
+  private beamAnimTime = 0;
+
+  private cachedGeos = new Map<
+    CarId,
+    {
+      geoSet: TrafficBodyGeometrySet;
+      tireGeo: THREE.BufferGeometry;
+      rimGeo: THREE.BufferGeometry;
+      brakeGeo: THREE.BufferGeometry;
+    }
+  >();
+  private activeMaterials: THREE.Material[] = [];
+  private staticGeometries: THREE.BufferGeometry[] = [];
+  private staticMaterials: THREE.Material[] = [];
+
+  constructor(isSoftwareGl = false) {
+    super();
+    this.isSoftwareGl = isSoftwareGl;
+    this.name = 'Showroom Car Stage';
+    this.position.set(0, 0.04, -4.35);
+
+    this.buildTurntablePlinth();
+    this.buildSoftShadows();
+    this.buildStudioLighting();
+    this.buildOverheadVolumetricSpotlight();
+
+    this.add(this.turntable);
+    this.turntable.add(this.carMount);
+    this.turntable.rotation.y = this.turntableAngle;
+  }
+
+  private trackStaticGeo<T extends THREE.BufferGeometry>(g: T): T {
+    this.staticGeometries.push(g);
+    return g;
+  }
+
+  private trackStaticMat<T extends THREE.Material>(m: T): T {
+    this.staticMaterials.push(m);
+    return m;
+  }
+
+  private buildTurntablePlinth(): void {
+    const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.75, 2.95, 0.09, 56));
+    const baseMat = this.trackStaticMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.36,
+        metalness: 0.72,
+      })
+    );
+    const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+    baseMesh.position.y = 0.045;
+    baseMesh.receiveShadow = !this.isSoftwareGl;
+    this.turntable.add(baseMesh);
+
+    const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.58, 2.58, 0.02, 56));
+    const deckMat = this.trackStaticMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.24,
+        metalness: 0.62,
+      })
+    );
+    const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+    deckMesh.position.y = 0.095;
+    deckMesh.receiveShadow = !this.isSoftwareGl;
+    this.turntable.add(deckMesh);
+
+    const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(2.67, 0.022, 12, 72));
+    ringGeo.rotateX(Math.PI / 2);
+    this.ringMat = this.trackStaticMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: new THREE.Color(0x38bdf8),
+        emissiveIntensity: 1.65,
+        roughness: 0.2,
+      })
+    );
+    const ringMesh = new THREE.Mesh(ringGeo, this.ringMat);
+    ringMesh.position.y = 0.098;
+    this.turntable.add(ringMesh);
+  }
+
+  private buildSoftShadows(): void {
+    // 1. Soft garage floor shadow underneath the entire turntable plinth
+    this.plinthFloorShadowTex = createPlinthFloorShadowTexture();
+    const plinthShadowGeo = this.trackStaticGeo(new THREE.PlaneGeometry(8.2, 8.2));
+    plinthShadowGeo.rotateX(-Math.PI / 2);
+    const plinthShadowMat = this.trackStaticMat(
+      new THREE.MeshBasicMaterial({
+        map: this.plinthFloorShadowTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    const plinthShadowMesh = new THREE.Mesh(plinthShadowGeo, plinthShadowMat);
+    // Road floor is at world y=0; stage origin is y=0.04, so -0.022 sits 1.8cm above road
+    plinthShadowMesh.position.y = -0.022;
+    plinthShadowMesh.renderOrder = 1;
+    this.add(plinthShadowMesh);
+
+    // 2. Shared soft elliptical car contact shadow material & plane (mounted inside carGroup)
+    this.carContactShadowTex = createCarContactShadowTexture();
+    this.carShadowPlaneGeo = this.trackStaticGeo(new THREE.PlaneGeometry(1, 1));
+    this.carShadowPlaneGeo.rotateX(-Math.PI / 2);
+    this.carShadowMat = this.trackStaticMat(
+      new THREE.MeshBasicMaterial({
+        map: this.carContactShadowTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
+    );
+  }
+
+  private buildStudioLighting(): void {
+    this.studioKeyLight = new THREE.DirectionalLight(0xf8fafc, 1.45);
+    this.studioKeyLight.position.set(4.5, 5.6, 5.0);
+    this.add(this.studioKeyLight);
+
+    this.studioRimLight = new THREE.PointLight(0x38bdf8, 3.0, 14, 1.4);
+    this.studioRimLight.position.set(-3.4, 2.0, -2.4);
+    this.add(this.studioRimLight);
+  }
+
+  private buildOverheadVolumetricSpotlight(): void {
+    const sourcePos = new THREE.Vector3(0, 2.58, 0.2);
+    this.overheadTarget.position.set(0, 0.35, 0);
+    this.add(this.overheadTarget);
+
+    // Real Three.js SpotLight illuminating the car & casting soft shadow on turntable
+    this.overheadSpotLight = new THREE.SpotLight(
+      0xf8fafc,
+      this.baseSpotIntensity,
+      11.5,
+      0.66,
+      0.74,
+      1.35
+    );
+    this.overheadSpotLight.position.copy(sourcePos);
+    this.overheadSpotLight.target = this.overheadTarget;
+    this.overheadSpotLight.castShadow = !this.isSoftwareGl;
+    this.overheadSpotLight.shadow.mapSize.set(1024, 1024);
+    this.overheadSpotLight.shadow.camera.near = 1.0;
+    this.overheadSpotLight.shadow.camera.far = 6.5;
+    this.overheadSpotLight.shadow.focus = 0.88;
+    this.overheadSpotLight.shadow.bias = -0.0003;
+    this.overheadSpotLight.shadow.normalBias = 0.015;
+    this.overheadSpotLight.shadow.radius = 4;
+    this.add(this.overheadSpotLight);
+
+    // Overhead studio spotlight architectural pendant housing + glowing emitter lens
+    const fixtureGroup = new THREE.Group();
+    fixtureGroup.position.copy(sourcePos);
+    fixtureGroup.lookAt(0, 0.35, 0);
+
+    const housingGeo = this.trackStaticGeo(new THREE.CylinderGeometry(0.36, 0.42, 0.14, 36));
+    housingGeo.rotateX(Math.PI / 2);
+    const housingMat = this.trackStaticMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0b1120,
+        roughness: 0.35,
+        metalness: 0.85,
+      })
+    );
+    const housingMesh = new THREE.Mesh(housingGeo, housingMat);
+
+    const lensGeo = this.trackStaticGeo(new THREE.CircleGeometry(0.34, 36));
+    this.fixtureLensMat = this.trackStaticMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: new THREE.Color(0xf8fafc),
+        emissiveIntensity: 2.2,
+        roughness: 0.15,
+      })
+    );
+    const lensMesh = new THREE.Mesh(lensGeo, this.fixtureLensMat);
+    lensMesh.position.z = 0.072;
+    fixtureGroup.add(housingMesh, lensMesh);
+    this.add(fixtureGroup);
+
+    // Volumetric light beam cone from overhead lens down to turntable deck (y=0.107)
+    const beamHeight = 2.48;
+    const beamGeo = this.trackStaticGeo(
+      new THREE.CylinderGeometry(0.34, 2.38, beamHeight, 56, 1, true)
+    );
+    // Shift origin to top aperture so beam scales radially from overhead lens
+    beamGeo.translate(0, -beamHeight * 0.5, 0);
+
+    this.volumetricMat = this.trackStaticMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: {value: new THREE.Color(0xeef6ff)},
+          uAccentColor: {value: new THREE.Color(0x38bdf8)},
+          uTime: {value: 0},
+          uOpacity: {value: this.baseBeamOpacity},
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNormalWorld;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+
+          void main() {
+            vUv = uv;
+            vLocalPos = position;
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vWorldPos = worldPos.xyz;
+            vNormalWorld = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * worldPos;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColor;
+          uniform vec3 uAccentColor;
+          uniform float uTime;
+          uniform float uOpacity;
+
+          varying vec2 vUv;
+          varying vec3 vNormalWorld;
+          varying vec3 vWorldPos;
+          varying vec3 vLocalPos;
+
+          void main() {
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            // Smooth Fresnel edge fade so cone silhouette has zero hard polygon edges
+            float edgeFade = pow(abs(dot(normalize(vNormalWorld), viewDir)), 1.75);
+
+            // Top aperture smoothness + gradual attenuation down onto turntable deck
+            float topFade = smoothstep(1.0, 0.86, vUv.y);
+            float verticalFalloff = pow(vUv.y, 0.85) * 0.82 + 0.18;
+            float bottomFeather = smoothstep(0.0, 0.14, vUv.y);
+
+            // Dynamic animated volumetric light shafts / dust curtains
+            float angle = atan(vLocalPos.z, vLocalPos.x);
+            float shaftA = 0.5 + 0.5 * sin(angle * 7.0 + uTime * 0.55);
+            float shaftB = 0.5 + 0.5 * sin(angle * 13.0 - uTime * 0.85 + vUv.y * 2.5);
+            float shimmer = 0.78 + 0.22 * (shaftA * 0.6 + shaftB * 0.4);
+
+            vec3 beamCol = mix(uAccentColor, uColor, smoothstep(0.05, 0.88, vUv.y));
+            float alpha = edgeFade * topFade * verticalFalloff * bottomFeather * shimmer * uOpacity;
+
+            gl_FragColor = vec4(beamCol * alpha * 1.45, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    this.volumetricConeMesh = new THREE.Mesh(beamGeo, this.volumetricMat);
+    this.volumetricConeMesh.position.copy(sourcePos);
+    // Tilt bottom slightly toward (0, 0.105, 0) from (0, 2.58, 0.2)
+    this.volumetricConeMesh.rotation.x = Math.atan2(-0.2, beamHeight);
+    this.volumetricConeMesh.renderOrder = 6;
+    this.add(this.volumetricConeMesh);
+
+    // Soft additive spotlight pool projected on the turntable deck around the vehicle
+    this.floorLightPoolTex = createFloorLightPoolTexture();
+    const poolGeo = this.trackStaticGeo(new THREE.CircleGeometry(2.5, 56));
+    poolGeo.rotateX(-Math.PI / 2);
+    this.floorPoolMat = this.trackStaticMat(
+      new THREE.MeshBasicMaterial({
+        map: this.floorLightPoolTex,
+        color: 0xeef6ff,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    this.floorPoolMesh = new THREE.Mesh(poolGeo, this.floorPoolMat);
+    this.floorPoolMesh.position.y = 0.107;
+    this.floorPoolMesh.renderOrder = 2;
+    this.add(this.floorPoolMesh);
+  }
+
+  applyCar(car: CarPreset): void {
+    const spec = getShowroomSpecForCar(car);
+    const lightProfile = computeShowroomLightingProfile(car, spec);
+
+    this.ringMat.color.setHex(lightProfile.accentColorHex);
+    this.ringMat.emissive.setHex(lightProfile.accentColorHex);
+    this.studioRimLight.color.setHex(lightProfile.accentColorHex);
+
+    // Update dynamic volumetric spotlight color, intensity, and aperture
+    this.baseSpotIntensity = lightProfile.spotIntensity;
+    this.baseBeamOpacity = lightProfile.beamOpacity;
+    this.overheadSpotLight.color.setHex(lightProfile.beamColorHex);
+    this.overheadSpotLight.angle = lightProfile.spotAngleRad;
+    this.overheadSpotLight.intensity = lightProfile.spotIntensity;
+    this.fixtureLensMat.emissive.setHex(lightProfile.beamColorHex);
+    this.volumetricMat.uniforms.uColor.value.setHex(lightProfile.beamColorHex);
+    this.volumetricMat.uniforms.uAccentColor.value.setHex(lightProfile.accentColorHex);
+    this.volumetricMat.uniforms.uOpacity.value = lightProfile.beamOpacity;
+    this.volumetricConeMesh.scale.set(
+      lightProfile.beamBottomScale,
+      1,
+      lightProfile.beamBottomScale
+    );
+    this.floorPoolMat.color.setHex(lightProfile.beamColorHex);
+    this.floorPoolMesh.scale.setScalar(lightProfile.beamBottomScale);
+
+    this.currentShadowScaleX = lightProfile.shadowScaleX;
+    this.currentShadowScaleZ = lightProfile.shadowScaleZ;
+
+    if (this.activeCarId === car.id && this.carMount.children.length > 0) {
+      return;
+    }
+    this.activeCarId = car.id;
+    this.clearActiveCarMeshes();
+
+    let cached = this.cachedGeos.get(car.id);
+    if (!cached) {
+      const geoSet = buildTrafficCarGeometries(spec);
+      const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+      cached = {
+        geoSet,
+        tireGeo: wheelGeos.tireGeo,
+        rimGeo: wheelGeos.rimGeo,
+        brakeGeo: wheelGeos.brakeGeo,
+      };
+      this.cachedGeos.set(car.id, cached);
+    }
+
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: car.paintHex,
+      roughness: 0.18,
+      metalness: 0.54,
+      clearcoat: 0.96,
+      clearcoatRoughness: 0.07,
+    });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0b1322,
+      roughness: 0.07,
+      metalness: 0.2,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.86,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.65,
+      metalness: 0.25,
+    });
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.14,
+      metalness: 0.94,
+    });
+    const headMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: new THREE.Color(0xeef6ff),
+      emissiveIntensity: 1.65,
+      roughness: 0.12,
+    });
+    const tailMat = new THREE.MeshStandardMaterial({
+      color: 0x991b1b,
+      emissive: new THREE.Color(0xef4444),
+      emissiveIntensity: 1.35,
+      roughness: 0.18,
+    });
+    const tireMat = new THREE.MeshStandardMaterial({
+      color: 0x17191f,
+      roughness: 0.88,
+      metalness: 0.06,
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0xd1d5db,
+      roughness: 0.2,
+      metalness: 0.9,
+    });
+    const caliperMat = new THREE.MeshStandardMaterial({
+      color: spec.caliperHex,
+      roughness: 0.28,
+      metalness: 0.5,
+    });
+
+    this.activeMaterials.push(
+      bodyMat,
+      glassMat,
+      trimMat,
+      chromeMat,
+      headMat,
+      tailMat,
+      tireMat,
+      rimMat,
+      caliperMat
+    );
+
+    const carGroup = new THREE.Group();
+    carGroup.position.y = 0.109;
+
+    // Soft elliptical car floor shadow (rotates in sync with the car on the turntable)
+    const carShadowMesh = new THREE.Mesh(this.carShadowPlaneGeo, this.carShadowMat);
+    carShadowMesh.position.y = 0.001;
+    carShadowMesh.scale.set(this.currentShadowScaleX, 1, this.currentShadowScaleZ);
+    carShadowMesh.renderOrder = 3;
+    carGroup.add(carShadowMesh);
+
+    const {geoSet, tireGeo, rimGeo, brakeGeo} = cached;
+    const bodyMesh = new THREE.Mesh(geoSet.bodyGeo, bodyMat);
+    const glassMesh = new THREE.Mesh(geoSet.glassGeo, glassMat);
+    const trimMesh = new THREE.Mesh(geoSet.trimGeo, trimMat);
+    const chromeMesh = new THREE.Mesh(geoSet.chromeGeo, chromeMat);
+    const headMesh = new THREE.Mesh(geoSet.headlightGeo, headMat);
+    const tailMesh = new THREE.Mesh(geoSet.taillightGeo, tailMat);
+
+    const enableShadows = !this.isSoftwareGl;
+    bodyMesh.castShadow = enableShadows;
+    bodyMesh.receiveShadow = enableShadows;
+    glassMesh.castShadow = enableShadows;
+    trimMesh.castShadow = enableShadows;
+    chromeMesh.castShadow = enableShadows;
+
+    carGroup.add(bodyMesh, glassMesh, trimMesh, chromeMesh, headMesh, tailMesh);
+
+    const trackHalf = spec.widthM * 0.5 - spec.wheelWidthM * 0.45;
+    for (const side of [-1, 1]) {
+      for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
+        const wGroup = new THREE.Group();
+        wGroup.position.set(side * trackHalf, spec.wheelRadiusM, axleZ);
+        const tire = new THREE.Mesh(tireGeo, tireMat);
+        tire.castShadow = enableShadows;
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        rim.position.x = side * 0.015;
+        const rotor = new THREE.Mesh(brakeGeo, caliperMat);
+        rotor.position.x = -side * 0.01;
+        wGroup.add(tire, rim, rotor);
+        carGroup.add(wGroup);
+      }
+    }
+
+    this.carMount.add(carGroup);
+  }
+
+  rotateBy(deltaRad: number): void {
+    this.turntableAngle += deltaRad;
+    this.turntable.rotation.y = this.turntableAngle;
+    this.manualPauseTimer = 1.8;
+  }
+
+  update(dt: number): void {
+    if (!this.visible) return;
+
+    // Advance volumetric beam light-shaft drift and subtle studio spotlight breathing
+    this.beamAnimTime += dt;
+    this.volumetricMat.uniforms.uTime.value = this.beamAnimTime;
+    const breathe = 1.0 + Math.sin(this.beamAnimTime * 1.45) * 0.06;
+    this.overheadSpotLight.intensity = this.baseSpotIntensity * breathe;
+    this.volumetricMat.uniforms.uOpacity.value = this.baseBeamOpacity * (0.94 + 0.06 * breathe);
+    this.floorPoolMat.opacity = 0.38 + 0.05 * breathe;
+
+    if (this.manualPauseTimer > 0) {
+      this.manualPauseTimer = Math.max(0, this.manualPauseTimer - dt);
+      return;
+    }
+    this.turntableAngle += this.autoRotateSpeed * dt;
+    this.turntable.rotation.y = this.turntableAngle;
+  }
+
+  private clearActiveCarMeshes(): void {
+    this.carMount.clear();
+    for (const mat of this.activeMaterials) {
+      mat.dispose();
+    }
+    this.activeMaterials = [];
+  }
+
+  dispose(): void {
+    this.clearActiveCarMeshes();
+    for (const entry of this.cachedGeos.values()) {
+      entry.geoSet.bodyGeo.dispose();
+      entry.geoSet.glassGeo.dispose();
+      entry.geoSet.trimGeo.dispose();
+      entry.geoSet.chromeGeo.dispose();
+      entry.geoSet.headlightGeo.dispose();
+      entry.geoSet.taillightGeo.dispose();
+      entry.geoSet.leftSignalGeo.dispose();
+      entry.geoSet.rightSignalGeo.dispose();
+      entry.tireGeo.dispose();
+      entry.rimGeo.dispose();
+      entry.brakeGeo.dispose();
+    }
+    this.cachedGeos.clear();
+    for (const g of this.staticGeometries) g.dispose();
+    for (const m of this.staticMaterials) m.dispose();
+    this.carContactShadowTex?.dispose();
+    this.plinthFloorShadowTex?.dispose();
+    this.floorLightPoolTex?.dispose();
+    this.overheadSpotLight?.dispose?.();
+  }
+}

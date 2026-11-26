@@ -1,0 +1,6 @@
+{
+  "name": "ClutchCraft XR — Manual Driving Simulator",
+  "description": "Realistic manual transmission driving simulator with clutch bite-point VR tutorials, haptic feedback, dynamic engine audio, steering wheel support, weather physics, and post-session telemetry analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

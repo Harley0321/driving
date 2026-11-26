@@ -1,0 +1,284 @@
+export type Gear = -1 | 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type ScenarioId = 'tutorial' | 'city' | 'hills' | 'highway';
+
+export type WeatherId = 'clear' | 'rain' | 'snow' | 'fog';
+
+export type BackgroundId =
+  | 'alpine_day'
+  | 'golden_sunset'
+  | 'coastal_pacific'
+  | 'night_city'
+  | 'desert_canyon'
+  | 'misty_valley';
+
+export type TerrainMode = 'grass' | 'desert' | 'coastal' | 'urban';
+
+export type HorizonMode =
+  | 'alpine'
+  | 'sunset_ridge'
+  | 'coastal_ocean'
+  | 'skyline'
+  | 'canyon'
+  | 'misty_ridge';
+
+export type CarId =
+  | 'pagani'
+  | 'koenigsegg'
+  | 'bugatti'
+  | 'lamborghini'
+  | 'ferrari'
+  | 'mclaren'
+  | 'gt3rs'
+  | 'valkyrie'
+  | 'gma_t50'
+  | 'laferrari'
+  | 'p1'
+  | 'porsche918'
+  | 'venom_f5'
+  | 'carreragt'
+  | 'lfa'
+  | 'huracan_sto'
+  | 'ford_gt'
+  | 'corvette_z06'
+  | 'amg_gt_black'
+  | 'maserati_mc20'
+  | 'rolls_phantom'
+  | 'rolls_ghost'
+  | 'maybach_s680'
+  | 'bentley_flying_spur'
+  | 'bentley_continental'
+  | 'aston_db12'
+  | 'ferrari_roma'
+  | 'porsche_panamera'
+  | 'bmw_m8'
+  | 'lexus_lc500';
+
+export type EngineSoundProfile =
+  | 'v12_pagani'
+  | 'v12_scream'
+  | 'v12_luxury'
+  | 'v10_scream'
+  | 'v8_flat'
+  | 'v8_na'
+  | 'v8_luxury_na'
+  | 'v6_tt'
+  | 'v16_exotic'
+  | 'flat6';
+
+export interface CarPreset {
+  id: CarId;
+  name: string;
+  shortName: string;
+  category: 'Hypercar' | 'Supercar' | 'Luxury';
+  engineLabel: string;
+  soundProfile: EngineSoundProfile;
+  powerHp: number;
+  peakTorqueNm: number;
+  topSpeedKmh: number;
+  zeroToHundredSec: number;
+  massKg: number;
+  engineInertia: number;
+  wheelRadiusM: number;
+  finalDriveRatio: number;
+  gearRatios: Record<Gear, number>;
+  idleRpm: number;
+  stallRpm: number;
+  optimalRpmLow: number;
+  optimalRpmHigh: number;
+  redlineRpm: number;
+  maxRpm: number;
+  torqueCurve: ReadonlyArray<[number, number]>;
+  maxClutchCapacityNm: number;
+  aeroDragCoeff: number;
+  downforceCoeff: number;
+  tireGripCoeff: number;
+  brakeForceN: number;
+  paintHex: number;
+  accentHex: string;
+  summary: string;
+}
+
+export type GameState = 'title' | 'playing' | 'paused' | 'gameover';
+
+export interface ControlInputs {
+  /** Steering angle normalized [-1 (left) .. +1 (right)] */
+  steer: number;
+  /** Throttle pedal [0 .. 1] */
+  throttle: number;
+  /** Foot brake pedal [0 .. 1] */
+  brake: number;
+  /** Clutch pedal depression: 0 = fully released/engaged, 1 = fully pressed/disengaged */
+  clutchDepressed: number;
+  /** Handbrake engaged */
+  handbrake: boolean;
+  /** Target gear requested */
+  requestedGear: Gear;
+  /** Left / Right turn indicator */
+  turnSignal: 'none' | 'left' | 'right';
+}
+
+export interface DrivetrainState {
+  engineRunning: boolean;
+  stalled: boolean;
+  rpm: number;
+  gear: Gear;
+  /** 0 = fully open (disengaged), 1 = fully locked (engaged) */
+  clutchEngagement: number;
+  /** True when clutch engagement is inside the friction bite window */
+  inBiteZone: boolean;
+  /** Strength of bite-point haptic vibration [0..1] */
+  biteHapticStrength: number;
+  /** Magnitude of RPM slip across clutch plates */
+  clutchSlipRpm: number;
+  /** Vehicle forward speed in m/s (negative in reverse) */
+  speedMs: number;
+  /** Speed in km/h (absolute) */
+  speedKmh: number;
+  /** Wheel angular speed equivalent engine RPM in current gear */
+  targetSyncRpm: number;
+  /** Instantaneous torque at wheels (Nm) */
+  wheelTorqueNm: number;
+  /** Instantaneous fuel consumption L/100km */
+  fuelRateL100Km: number;
+  /** Shift quality feedback event emitted on recent gear change */
+  lastShiftQuality: 'none' | 'perfect' | 'good' | 'rough' | 'grind';
+  /** Active ABS modulation */
+  absActive: boolean;
+  /** Active traction / wheelspin slip */
+  tractionSlip: boolean;
+  /** Current road grade slope (radians, positive = uphill) */
+  roadGradeRad: number;
+  /** Recommended gear for current speed */
+  recommendedGear: Gear;
+  /** Direction of shift suggestion */
+  shiftSuggestion: 'up' | 'down' | 'ok';
+  /** Distance traveled in meters */
+  distanceM: number;
+  /** Lugging warning when RPM too low under throttle load */
+  isLugging: boolean;
+}
+
+export interface WeatherPreset {
+  id: WeatherId;
+  label: string;
+  gripMultiplier: number;
+  dragMultiplier: number;
+  fogDensity: number;
+  fogColorHex: number;
+  skyColorHex: number;
+  sunIntensity: number;
+  ambientIntensity: number;
+  roadRoughness: number;
+  visibilityMeters: number;
+  advisory: string;
+}
+
+export interface BackgroundPreset {
+  id: BackgroundId;
+  label: string;
+  subtitle: string;
+  zenithHex: number;
+  horizonHex: number;
+  groundHex: number;
+  sunHex: number;
+  cloudHex: number;
+  sunDirection: [number, number, number];
+  sunIntensity: number;
+  ambientIntensity: number;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  fogColorHex: number;
+  fogBaseDensity: number;
+  nightFactor: number;
+  cloudDensity: number;
+  terrainMode: TerrainMode;
+  horizonMode: HorizonMode;
+  headlightDemand: number;
+  streetlampGlow: number;
+  previewGradient: string;
+}
+
+export interface ScenarioPreset {
+  id: ScenarioId;
+  title: string;
+  subtitle: string;
+  speedLimitKmh: number;
+  hasTraffic: boolean;
+  hasTrafficLights: boolean;
+  hasStopSigns: boolean;
+  maxGradePercent: number;
+  description: string;
+}
+
+export interface TutorialStep {
+  id: string;
+  stepNumber: number;
+  title: string;
+  instruction: string;
+  hint: string;
+}
+
+export interface DrivingEventLog {
+  timestampSec: number;
+  type:
+    | 'stall'
+    | 'grind'
+    | 'shift_perfect'
+    | 'shift_good'
+    | 'shift_rough'
+    | 'bite_hold'
+    | 'abs_trigger'
+    | 'speeding'
+    | 'red_light'
+    | 'stop_sign'
+    | 'collision'
+    | 'lane_obstruction';
+  detail: string;
+}
+
+export interface SessionReport {
+  carId: CarId;
+  carName: string;
+  scenarioId: ScenarioId;
+  weatherId: WeatherId;
+  durationSec: number;
+  distanceKm: number;
+  overallScore: number;
+  grade: 'S' | 'A' | 'B' | 'C' | 'D';
+  clutchSmoothnessScore: number;
+  shiftQualityScore: number;
+  ecoEfficiencyScore: number;
+  trafficSafetyScore: number;
+  stalls: number;
+  grinds: number;
+  perfectShifts: number;
+  roughShifts: number;
+  totalShifts: number;
+  absEvents: number;
+  speedingSeconds: number;
+  redLightViolations: number;
+  stopSignViolations: number;
+  collisions: number;
+  avgFuelL100Km: number;
+  maxSpeedKmh: number;
+  coachingTips: string[];
+  recentEvents: DrivingEventLog[];
+}
+
+export interface WheelCalibration {
+  enabled: boolean;
+  deviceId: string;
+  steerAxis: number;
+  steerDeadzone: number;
+  throttleAxis: number;
+  throttleInverted: boolean;
+  brakeAxis: number;
+  brakeInverted: boolean;
+  clutchAxis: number;
+  clutchInverted: boolean;
+  shiftUpButton: number;
+  shiftDownButton: number;
+  ignitionButton: number;
+  handbrakeButton: number;
+}

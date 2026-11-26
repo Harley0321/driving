@@ -1,0 +1,500 @@
+import * as xb from 'xrblocks';
+import {DEFAULT_WHEEL_CALIBRATION} from '../constants';
+import {clamp, clamp01} from '../sim/drivetrain';
+import type {ControlInputs, Gear, WheelCalibration} from '../types';
+
+const CALIBRATION_STORAGE_KEY = 'clutchcraft_xr_wheel_calibration_v1';
+
+const DRIVING_KEY_CODES = new Set([
+  'KeyW',
+  'KeyS',
+  'KeyA',
+  'KeyD',
+  'KeyQ',
+  'KeyE',
+  'KeyR',
+  'KeyI',
+  'KeyC',
+  'KeyZ',
+  'KeyX',
+  'KeyV',
+  'KeyH',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Space',
+  'ShiftLeft',
+  'ShiftRight',
+  'Digit1',
+  'Digit2',
+  'Digit3',
+  'Digit4',
+  'Digit5',
+  'Digit6',
+  'Digit0',
+  'Backquote',
+]);
+
+export interface ConnectedGamepadInfo {
+  index: number;
+  id: string;
+  axesCount: number;
+  buttonsCount: number;
+  axes: number[];
+}
+
+export class InputManager {
+  private downKeys = new Set<string>();
+  private calibration: WheelCalibration;
+  private prevGamepadButtons: boolean[] = [];
+
+  // Keyboard smooth analog accumulators
+  private kbSteer = 0;
+  private kbThrottle = 0;
+  private kbBrake = 0;
+  private kbClutch = 0;
+  /** Optional precision clutch hold target controlled via Q/mouse-wheel/HUD slider */
+  private precisionClutchHold: number | null = null;
+  private handbrakeActive = false;
+  private requestedGear: Gear = 0;
+  private turnSignal: 'none' | 'left' | 'right' = 'none';
+
+  // XR interactive overrides (steering wheel grab / triggers)
+  private xrWheelSteerOverride: number | null = null;
+
+  // One-shot callbacks
+  public onIgnitionToggle?: () => void;
+  public onHorn?: () => void;
+  public onPauseToggle?: () => void;
+
+  private active = false;
+
+  constructor() {
+    this.calibration = this.loadCalibration();
+    window.addEventListener('keydown', this.handleKeyDown, {capture: true});
+    window.addEventListener('keyup', this.handleKeyUp, {capture: true});
+    window.addEventListener('blur', this.clearKeys);
+    document.addEventListener('visibilitychange', this.clearKeys);
+  }
+
+  setActive(active: boolean): void {
+    this.active = active;
+    if (!active) {
+      this.downKeys.clear();
+    }
+    // Suppress XRBlocks Simulator gamepad camera-walk while driving
+    if (xb.core?.input?.gamepadController) {
+      xb.core.input.gamepadController.menuActive = active;
+    }
+  }
+
+  resetControls(): void {
+    this.kbSteer = 0;
+    this.kbThrottle = 0;
+    this.kbBrake = 0;
+    this.kbClutch = 0;
+    this.precisionClutchHold = null;
+    this.handbrakeActive = false;
+    this.requestedGear = 0;
+    this.turnSignal = 'none';
+    this.xrWheelSteerOverride = null;
+  }
+
+  setGear(gear: Gear): void {
+    this.requestedGear = gear;
+  }
+
+  getRequestedGear(): Gear {
+    return this.requestedGear;
+  }
+
+  shiftUp(): void {
+    if (this.requestedGear === -1) this.requestedGear = 0;
+    else if (this.requestedGear < 6) {
+      this.requestedGear = (this.requestedGear + 1) as Gear;
+    }
+  }
+
+  shiftDown(): void {
+    if (this.requestedGear > -1) {
+      this.requestedGear = (this.requestedGear - 1) as Gear;
+    }
+  }
+
+  setHandbrake(engaged: boolean): void {
+    this.handbrakeActive = engaged;
+  }
+
+  toggleHandbrake(): void {
+    this.handbrakeActive = !this.handbrakeActive;
+  }
+
+  setPrecisionClutch(value: number | null): void {
+    this.precisionClutchHold = value === null ? null : clamp01(value);
+  }
+
+  nudgePrecisionClutch(delta: number): void {
+    const current = this.precisionClutchHold ?? this.kbClutch;
+    this.precisionClutchHold = clamp01(current + delta);
+  }
+
+  setXrWheelSteer(steer: number | null): void {
+    this.xrWheelSteerOverride = steer === null ? null : clamp(steer, -1, 1);
+  }
+
+  toggleTurnSignal(side: 'left' | 'right'): void {
+    this.turnSignal = this.turnSignal === side ? 'none' : side;
+  }
+
+  getCalibration(): WheelCalibration {
+    return {...this.calibration};
+  }
+
+  saveCalibration(next: WheelCalibration): void {
+    this.calibration = {...next};
+    try {
+      localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  resetCalibration(): WheelCalibration {
+    this.saveCalibration({...DEFAULT_WHEEL_CALIBRATION});
+    return this.getCalibration();
+  }
+
+  private loadCalibration(): WheelCalibration {
+    try {
+      const raw = localStorage.getItem(CALIBRATION_STORAGE_KEY);
+      if (raw) {
+        return {...DEFAULT_WHEEL_CALIBRATION, ...JSON.parse(raw)};
+      }
+    } catch {
+      // ignore
+    }
+    return {...DEFAULT_WHEEL_CALIBRATION};
+  }
+
+  listConnectedGamepads(): ConnectedGamepadInfo[] {
+    const pads = navigator.getGamepads?.() ?? [];
+    const list: ConnectedGamepadInfo[] = [];
+    for (const gp of pads) {
+      if (!gp) continue;
+      list.push({
+        index: gp.index,
+        id: gp.id,
+        axesCount: gp.axes.length,
+        buttonsCount: gp.buttons.length,
+        axes: Array.from(gp.axes),
+      });
+    }
+    return list;
+  }
+
+  private clearKeys = (): void => {
+    this.downKeys.clear();
+  };
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    if (!this.active) return;
+
+    if (event.code === 'Escape' || event.code === 'KeyP') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.onPauseToggle?.();
+      return;
+    }
+
+    if (DRIVING_KEY_CODES.has(event.code)) {
+      // Stop SimulatorUserMode from hijacking WASD/QE to walk the camera out of the car
+      event.stopPropagation();
+    }
+
+    const firstPress = !this.downKeys.has(event.code);
+    this.downKeys.add(event.code);
+    if (!firstPress) return;
+
+    const isClutchKeyHeld = () =>
+      this.downKeys.has('ShiftLeft') ||
+      this.downKeys.has('ShiftRight') ||
+      this.downKeys.has('KeyC');
+
+    switch (event.code) {
+      case 'KeyE':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.shiftUp();
+        break;
+      case 'KeyR':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.shiftDown();
+        break;
+      case 'Digit1':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.requestedGear = 1;
+        break;
+      case 'Digit2':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.requestedGear = 2;
+        break;
+      case 'Digit3':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.requestedGear = 3;
+        break;
+      case 'Digit4':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.requestedGear = 4;
+        break;
+      case 'Digit5':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.requestedGear = 5;
+        break;
+      case 'Digit6':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.requestedGear = 6;
+        break;
+      case 'Digit0':
+      case 'Backquote':
+        this.requestedGear = 0;
+        break;
+      case 'KeyV':
+        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+        this.requestedGear = -1;
+        break;
+      case 'KeyI':
+        this.onIgnitionToggle?.();
+        break;
+      case 'Space':
+        event.preventDefault();
+        this.toggleHandbrake();
+        break;
+      case 'KeyZ':
+        this.toggleTurnSignal('left');
+        break;
+      case 'KeyX':
+        this.toggleTurnSignal('right');
+        break;
+      case 'KeyH':
+        this.onHorn?.();
+        break;
+      case 'ShiftLeft':
+      case 'ShiftRight':
+      case 'KeyC':
+        // Pressing clutch pedal clears manual slider hold so pedal acts naturally
+        this.precisionClutchHold = null;
+        this.kbClutch = Math.max(this.kbClutch, 0.85);
+        break;
+      default:
+        break;
+    }
+  };
+
+  private handleKeyUp = (event: KeyboardEvent): void => {
+    if (DRIVING_KEY_CODES.has(event.code) && this.active) {
+      event.stopPropagation();
+    }
+    this.downKeys.delete(event.code);
+  };
+
+  sample(dt: number, speedKmh: number, topSpeedKmh = 380): ControlInputs {
+    // 1. Keyboard analog smoothing
+    const steerLeft =
+      this.downKeys.has('KeyA') || this.downKeys.has('ArrowLeft');
+    const steerRight =
+      this.downKeys.has('KeyD') || this.downKeys.has('ArrowRight');
+    const rawSteerDir = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+    // Speed-sensitive steering limit for smooth lane control up to 480+ km/h
+    const maxKeyboardSteer = clamp(
+      1 - speedKmh / Math.max(380, topSpeedKmh),
+      0.14,
+      1.0
+    );
+    if (rawSteerDir !== 0) {
+      this.kbSteer = clamp(
+        this.kbSteer + rawSteerDir * dt * 2.4,
+        -maxKeyboardSteer,
+        maxKeyboardSteer
+      );
+    } else {
+      // Self-centering caster return
+      const returnRate = (2.6 + speedKmh * 0.04) * dt;
+      if (Math.abs(this.kbSteer) <= returnRate) this.kbSteer = 0;
+      else this.kbSteer -= Math.sign(this.kbSteer) * returnRate;
+    }
+
+    const throttleHeld =
+      this.downKeys.has('KeyW') || this.downKeys.has('ArrowUp');
+    const brakeHeld =
+      this.downKeys.has('KeyS') || this.downKeys.has('ArrowDown');
+    const clutchHeld =
+      this.downKeys.has('ShiftLeft') ||
+      this.downKeys.has('ShiftRight') ||
+      this.downKeys.has('KeyC');
+
+    this.kbThrottle = throttleHeld
+      ? clamp01(this.kbThrottle + dt * 4.5)
+      : clamp01(this.kbThrottle - dt * 5.2);
+    this.kbBrake = brakeHeld
+      ? clamp01(this.kbBrake + dt * 4.4)
+      : clamp01(this.kbBrake - dt * 5.5);
+
+    if (this.precisionClutchHold !== null) {
+      this.kbClutch = this.precisionClutchHold;
+    } else if (clutchHeld) {
+      this.kbClutch = clamp01(this.kbClutch + dt * 11.0);
+    } else {
+      // Realistic gradual clutch release through bite point (~0.5s full release, slower in bite window)
+      const inBiteWindow = this.kbClutch > 0.25 && this.kbClutch < 0.72;
+      const releaseSpeed = inBiteWindow ? 0.95 : 2.3;
+      this.kbClutch = clamp01(this.kbClutch - dt * releaseSpeed);
+    }
+
+    // Q key slowly feathers clutch into the 52% sweet-spot bite zone!
+    if (this.downKeys.has('KeyQ')) {
+      const targetBite = 0.52;
+      this.kbClutch += (targetBite - this.kbClutch) * Math.min(1, dt * 6);
+      this.precisionClutchHold = this.kbClutch;
+    }
+
+    let steer = this.kbSteer;
+    let throttle = this.kbThrottle;
+    let brake = this.kbBrake;
+    let clutchDepressed = this.kbClutch;
+
+    // 2. Steering Wheel / Gamepad hardware polling
+    if (this.calibration.enabled) {
+      const wheelResult = this.pollHardwareWheel();
+      if (wheelResult) {
+        if (Math.abs(wheelResult.steer) > 0.01) steer = wheelResult.steer;
+        if (wheelResult.throttle > 0.02) throttle = wheelResult.throttle;
+        if (wheelResult.brake > 0.02) brake = wheelResult.brake;
+        if (wheelResult.clutch > 0.02) clutchDepressed = wheelResult.clutch;
+      }
+    }
+
+    // 3. WebXR controller triggers & virtual wheel override
+    const xrResult = this.pollXrControllers();
+    if (xrResult) {
+      if (xrResult.throttle > 0.02) throttle = Math.max(throttle, xrResult.throttle);
+      if (xrResult.clutch > 0.02) {
+        clutchDepressed = Math.max(clutchDepressed, xrResult.clutch);
+      }
+      if (xrResult.brake > 0.02) brake = Math.max(brake, xrResult.brake);
+    }
+    if (this.xrWheelSteerOverride !== null) {
+      steer = this.xrWheelSteerOverride;
+    }
+
+    return {
+      steer,
+      throttle,
+      brake,
+      clutchDepressed,
+      handbrake: this.handbrakeActive,
+      requestedGear: this.requestedGear,
+      turnSignal: this.turnSignal,
+    };
+  }
+
+  private pollHardwareWheel(): {
+    steer: number;
+    throttle: number;
+    brake: number;
+    clutch: number;
+  } | null {
+    const pads = navigator.getGamepads?.();
+    if (!pads) return null;
+
+    let chosen: Gamepad | null = null;
+    for (const gp of pads) {
+      if (!gp) continue;
+      if (this.calibration.deviceId && gp.id === this.calibration.deviceId) {
+        chosen = gp;
+        break;
+      }
+      if (!chosen) chosen = gp;
+    }
+    if (!chosen) return null;
+
+    const cal = this.calibration;
+    let steer = chosen.axes[cal.steerAxis] ?? 0;
+    if (Math.abs(steer) < cal.steerDeadzone) steer = 0;
+
+    const normalizePedal = (axisIdx: number, inverted: boolean): number => {
+      if (axisIdx < 0 || axisIdx >= chosen!.axes.length) return 0;
+      const raw = chosen!.axes[axisIdx] ?? 0;
+      return clamp01(inverted ? (1 - raw) * 0.5 : (raw + 1) * 0.5);
+    };
+
+    // Standard Xbox/PS gamepad fallback if only 4 standard axes and triggers are buttons[6]/[7]
+    const isStandardPad = chosen.mapping === 'standard';
+    const throttle = isStandardPad
+      ? chosen.buttons[7]?.value ?? 0
+      : normalizePedal(cal.throttleAxis, cal.throttleInverted);
+    const brake = isStandardPad
+      ? chosen.buttons[6]?.value ?? 0
+      : normalizePedal(cal.brakeAxis, cal.brakeInverted);
+    const clutch = isStandardPad
+      ? chosen.buttons[4]?.value ?? 0
+      : normalizePedal(cal.clutchAxis, cal.clutchInverted);
+
+    // Rising-edge button actions
+    const justPressed = (btnIdx: number): boolean => {
+      if (btnIdx < 0 || btnIdx >= chosen!.buttons.length) return false;
+      const pressed = Boolean(chosen!.buttons[btnIdx]?.pressed);
+      const prev = this.prevGamepadButtons[btnIdx] ?? false;
+      return pressed && !prev;
+    };
+
+    if (justPressed(cal.shiftUpButton)) this.shiftUp();
+    if (justPressed(cal.shiftDownButton)) this.shiftDown();
+    if (justPressed(cal.ignitionButton)) this.onIgnitionToggle?.();
+    if (justPressed(cal.handbrakeButton)) this.toggleHandbrake();
+
+    this.prevGamepadButtons = chosen.buttons.map((b) => Boolean(b.pressed));
+    return {steer: clamp(steer, -1, 1), throttle, brake, clutch};
+  }
+
+  private pollXrControllers(): {
+    throttle: number;
+    brake: number;
+    clutch: number;
+  } | null {
+    try {
+      const xrSession = (
+        xb.core?.renderer?.xr as unknown as {
+          getSession?: () => XRSession | null;
+        }
+      )?.getSession?.();
+      if (!xrSession?.inputSources) return null;
+
+      let throttle = 0;
+      let brake = 0;
+      let clutch = 0;
+
+      for (const source of xrSession.inputSources) {
+        const gp = source.gamepad;
+        if (!gp) continue;
+        if (source.handedness === 'left') {
+          // Left trigger = analog clutch, Left squeeze/grip = foot brake
+          clutch = Math.max(clutch, gp.buttons[0]?.value ?? 0);
+          brake = Math.max(brake, gp.buttons[1]?.value ?? 0);
+        } else if (source.handedness === 'right') {
+          // Right trigger = analog throttle
+          throttle = Math.max(throttle, gp.buttons[0]?.value ?? 0);
+        }
+      }
+      return {throttle, brake, clutch};
+    } catch {
+      return null;
+    }
+  }
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.handleKeyDown, {capture: true});
+    window.removeEventListener('keyup', this.handleKeyUp, {capture: true});
+    window.removeEventListener('blur', this.clearKeys);
+    document.removeEventListener('visibilitychange', this.clearKeys);
+  }
+}

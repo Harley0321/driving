@@ -1,0 +1,768 @@
+import * as THREE from 'three';
+import * as xb from 'xrblocks';
+import {
+  CAR_ORDER,
+  CAR_PRESETS,
+  DEFAULT_CAR_ID,
+  WEATHER_PRESETS,
+} from './constants';
+import {SessionAnalytics} from './sim/analytics';
+import {
+  attemptIgnition,
+  createInitialDrivetrainState,
+  stepDrivetrain,
+} from './sim/drivetrain';
+import {
+  createTutorialProgress,
+  getActiveTutorialStep,
+  updateTutorialProgress,
+} from './sim/tutorial';
+import {AudioEngine} from './systems/AudioEngine';
+import {HapticsManager} from './systems/HapticsManager';
+import {InputManager} from './systems/InputManager';
+import type {
+  BackgroundId,
+  CarId,
+  CarPreset,
+  DrivetrainState,
+  GameState,
+  Gear,
+  ScenarioId,
+  WeatherId,
+} from './types';
+import {OverlayUI} from './ui/OverlayUI';
+import {CockpitRig} from './world/CockpitRig';
+import {RoadWorld} from './world/RoadWorld';
+import {ShowroomCarStage} from './world/ShowroomCarStage';
+import {
+  BACKGROUND_PRESETS,
+  SCENARIO_DEFAULT_BACKGROUNDS,
+} from './world/backgrounds';
+import {createSkyEnvironmentMap} from './world/materials';
+import {
+  DEFAULT_TRAFFIC_COUNT,
+  MAX_TRAFFIC_VEHICLES,
+  clampTrafficVehicleCount,
+} from './world/trafficFlow';
+
+const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
+const DRIVER_EYE_POS = new THREE.Vector3(0, 1.22, 0.16);
+const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 1.56, 0.45);
+const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.58, -4.35);
+
+export class DrivingSimApp extends xb.Script {
+  private gameState: GameState = 'title';
+  private carId: CarId = DEFAULT_CAR_ID;
+  private scenarioId: ScenarioId = 'tutorial';
+  private weatherId: WeatherId = 'clear';
+  private backgroundId: BackgroundId = 'alpine_day';
+  private backgroundLockedByUser = false;
+  private trafficVehicleCount = DEFAULT_TRAFFIC_COUNT;
+
+  private drivetrain: DrivetrainState = createInitialDrivetrainState(
+    false,
+    CAR_PRESETS[DEFAULT_CAR_ID]
+  );
+  private tutorialProgress = createTutorialProgress();
+  private analytics = new SessionAnalytics();
+  private audio = new AudioEngine();
+  private haptics = new HapticsManager();
+  private input!: InputManager;
+  private cockpit!: CockpitRig;
+  private showroomStage!: ShowroomCarStage;
+  private world!: RoadWorld;
+  private ui!: OverlayUI;
+
+  private envTex: THREE.Texture | null = null;
+  private isSoftwareGl = false;
+  private alertTimerSec = 0;
+  private prevStalled = false;
+  private cameraInitialized = false;
+  private cameraMode: 'title' | 'driver' | null = null;
+  private baseCameraFov = 60;
+  private titleWaitTime = 0;
+  private userHonkTimer = 0;
+
+  constructor(isSoftwareGl: boolean) {
+    super();
+    this.isSoftwareGl = isSoftwareGl;
+    this.name = 'ClutchCraft XR App';
+  }
+
+  init(): void {
+    const renderer = xb.core.renderer;
+    const scene = xb.core.scene;
+    const camera = xb.core.camera;
+
+    // 1. Renderer & PBR studio lighting configuration
+    if (renderer instanceof THREE.WebGLRenderer) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.setPixelRatio(
+        this.isSoftwareGl ? 0.55 : Math.min(window.devicePixelRatio || 1, 2)
+      );
+      renderer.shadowMap.enabled = !this.isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.showToast('3D graphics context paused — restoring viewport...', 'warn');
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        this.refreshEnvironmentMap();
+        this.showToast('3D graphics context restored.', 'good');
+      });
+    }
+
+    // 2. Anchor driver head view inside cabin
+    camera.position.copy(DRIVER_EYE_POS);
+    camera.lookAt(0, 1.08, -3.5);
+    if (camera instanceof THREE.PerspectiveCamera) {
+      this.baseCameraFov = camera.fov;
+    }
+    this.cameraInitialized = true;
+
+    // 3. Instantiate subsystems
+    this.input = new InputManager();
+    this.input.onIgnitionToggle = () => this.handleIgnition();
+    this.input.onHorn = () => {
+      this.audio.unlock();
+      this.audio.playHorn();
+      this.userHonkTimer = 0.65;
+    };
+    this.input.onPauseToggle = () => this.togglePause();
+
+    this.cockpit = new CockpitRig({
+      onIgnitionClick: () => this.handleIgnition(),
+      onShiftUp: () => this.input.shiftUp(),
+      onShiftDown: () => this.input.shiftDown(),
+      onCycleWeather: () => this.cycleWeather(),
+      onCycleCar: () => this.cycleCar(),
+      onWheelSteerOverride: (steer) => this.input.setXrWheelSteer(steer),
+    });
+    this.cockpit.visible = false;
+    this.add(this.cockpit);
+
+    this.showroomStage = new ShowroomCarStage(this.isSoftwareGl);
+    this.add(this.showroomStage);
+
+    const maxAnisotropy =
+      renderer instanceof THREE.WebGLRenderer
+        ? (renderer.capabilities.getMaxAnisotropy?.() ?? 4)
+        : 4;
+    this.world = new RoadWorld(
+      {
+        onRedLightViolation: () => {
+          if (this.gameState !== 'playing') return;
+          this.analytics.recordRedLightViolation();
+          this.haptics.triggerImpulse('shock');
+          this.showToast('Red light violation! Stop behind the white line.', 'warn');
+        },
+        onStopSignViolation: () => {
+          if (this.gameState !== 'playing') return;
+          this.analytics.recordStopSignViolation();
+          this.haptics.triggerImpulse('shock');
+          this.showToast('STOP sign violation! Come to a complete halt before crossing.', 'warn');
+        },
+        onTrafficHonk: (ev) => {
+          if (this.gameState !== 'playing') return;
+          this.audio.playTrafficHorn({
+            distanceM: ev.distanceM,
+            pan: ev.pan,
+            pitchFactor: ev.pitchFactor,
+            cadence: ev.cadence,
+          });
+          if (ev.reason === 'lane_obstruction') {
+            this.analytics.recordLaneObstruction(ev.vehicleName);
+          }
+          if (ev.showToast) {
+            const msg =
+              ev.reason === 'lane_obstruction'
+                ? `${ev.vehicleName} honked — clear the lane or move forward.`
+                : ev.reason === 'wrong_way_evade'
+                  ? `${ev.vehicleName} honked — oncoming lane! Return to the right lane.`
+                  : ev.reason === 'cutoff_brake'
+                    ? `${ev.vehicleName} honked — give safe space before merging!`
+                    : 'Nearby traffic honked — give safe space and obey lane flow!';
+            this.showToast(msg, 'warn');
+          }
+        },
+        onCollision: () => {
+          if (this.gameState !== 'playing') return;
+          this.analytics.recordCollision();
+          this.haptics.triggerImpulse('collision');
+          this.drivetrain.speedMs *= 0.25;
+          this.showToast('Traffic contact! Maintain safe following distance.', 'warn');
+        },
+      },
+      maxAnisotropy,
+      !this.isSoftwareGl
+    );
+    this.add(this.world);
+    this.world.attachToScene(scene);
+
+    // 4. Mount 2D Game Shell & HUD
+    const shell = document.getElementById('app-shell') ?? document.body;
+    this.ui = new OverlayUI(shell, {
+      onStartDriving: () => this.startSession(),
+      onEnterVR: () => this.enterVR(),
+      onSelectCar: (id) => this.selectCar(id),
+      onSelectScenario: (id) => this.selectScenario(id),
+      onSelectWeather: (id) => this.selectWeather(id),
+      onSelectBackground: (id) => this.selectBackground(id, true),
+      onTrafficDensityChange: (count) => this.setTrafficDensity(count),
+      onRotateShowroom: (deltaRad) => this.showroomStage.rotateBy(deltaRad),
+      onResume: () => this.resumeSession(),
+      onRestart: () => this.startSession(),
+      onEndSession: () => this.finishSession(),
+      onReturnToTitle: () => this.returnToTitle(),
+      onPauseToggle: () => this.togglePause(),
+      onMuteToggle: () => this.toggleMute(),
+      onIgnition: () => this.handleIgnition(),
+      onHandbrakeToggle: () => this.input.toggleHandbrake(),
+      onToggleSignal: (side: 'left' | 'right') => this.input.toggleTurnSignal(side),
+      onHorn: () => this.input.onHorn?.(),
+      onShiftUp: () => this.input.shiftUp(),
+      onShiftDown: () => this.input.shiftDown(),
+      onSetGear: (g: Gear) => this.input.setGear(g),
+      onPrecisionClutchInput: (val) => this.input.setPrecisionClutch(val),
+      onOpenCalibration: () => this.ui.openCalibrationModal(),
+      onSaveCalibration: (cal) => this.input.saveCalibration(cal),
+      onResetCalibration: () => this.input.resetCalibration(),
+      getCalibration: () => this.input.getCalibration(),
+      listGamepads: () => this.input.listConnectedGamepads(),
+      onResetTutorialStep: () => {
+        this.resetSessionState();
+        this.showToast('Tutorial Academy reset to Step 1.', 'info');
+      },
+    });
+
+    this.cockpit.applyCar(this.getActiveCar());
+    this.showroomStage.applyCar(this.getActiveCar());
+    this.world.applyBackground(this.backgroundId);
+    this.world.setTrafficVehicleCount(this.trafficVehicleCount);
+    this.world.setShowroomMode(true);
+    this.refreshEnvironmentMap();
+    this.ui.setSelectedCar(this.carId);
+    this.ui.setSelectedScenario(this.scenarioId);
+    this.ui.setSelectedWeather(this.weatherId);
+    this.ui.setSelectedBackground(this.backgroundId);
+    this.ui.setTrafficCount(this.trafficVehicleCount);
+    this.checkVrSupport();
+
+    window.addEventListener('keydown', this.handleTitleKeyDown);
+    window.addEventListener('pointerdown', this.handleFirstGesture, {once: true});
+
+    // Support ?autostart=1 for automated testing or instant launch
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1') {
+      this.startSession(true);
+    }
+  }
+
+  onSimulatorStarted(): void {
+    this.lockDriverCamera();
+    this.clearSimulatorRoom();
+  }
+
+  private handleFirstGesture = (): void => {
+    this.audio.unlock();
+  };
+
+  private clearSimulatorRoom(): void {
+    const coreAny = xb.core as unknown as {
+      scene?: {
+        environmentRoot?: THREE.Group;
+        clearEnvironment?: () => void;
+      };
+      simulator?: {
+        simulatorScene?: {
+          environmentRoot?: THREE.Group;
+          clearEnvironment?: () => void;
+        };
+      };
+    } | null;
+
+    let cleared = false;
+    const simScene = coreAny?.simulator?.simulatorScene;
+    if (simScene?.environmentRoot) {
+      simScene.environmentRoot.visible = false;
+      simScene.clearEnvironment?.();
+      cleared = true;
+    }
+    if (coreAny?.scene?.environmentRoot) {
+      coreAny.scene.environmentRoot.visible = false;
+      coreAny.scene.clearEnvironment?.();
+      cleared = true;
+    }
+    if (cleared) {
+      this.world.applyBackground(this.backgroundId);
+      this.world.applyWeather(this.weatherId);
+      this.refreshEnvironmentMap();
+    }
+  }
+
+  onXRSessionStarted(): void {
+    this.checkVrSupport();
+  }
+
+  private checkVrSupport(): void {
+    const supported = Boolean(xb.core.webXRSessionManager?.isXRSupported?.());
+    this.ui?.setVrSupported(supported);
+  }
+
+  private enterVR(): void {
+    this.audio.unlock();
+    xb.core.webXRSessionManager?.startSession?.();
+  }
+
+  private handleTitleKeyDown = (event: KeyboardEvent): void => {
+    if (this.gameState !== 'title') return;
+    if (event.code === 'Enter' || event.code === 'Space') {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'BUTTON')) {
+        return;
+      }
+      event.preventDefault();
+      this.startSession();
+    }
+  };
+
+  private getActiveCar(): CarPreset {
+    return CAR_PRESETS[this.carId];
+  }
+
+  private selectCar(id: CarId): void {
+    const car = CAR_PRESETS[id];
+    if (!car) return;
+    this.carId = id;
+    this.ui.setSelectedCar(id);
+    this.cockpit.applyCar(car);
+    this.showroomStage.applyCar(car);
+    this.analytics.setContext(this.scenarioId, this.weatherId, id);
+    if (this.gameState === 'playing') {
+      const running = this.scenarioId !== 'tutorial';
+      this.drivetrain = createInitialDrivetrainState(running, car);
+      this.prevStalled = false;
+      this.input.resetControls();
+      this.showToast(
+        `Switched to ${car.name} (${car.powerHp} hp · ${car.topSpeedKmh} km/h).`,
+        'good'
+      );
+    }
+  }
+
+  private cycleCar(): void {
+    const idx = CAR_ORDER.indexOf(this.carId);
+    const next = CAR_ORDER[(idx + 1) % CAR_ORDER.length];
+    this.selectCar(next);
+  }
+
+  private selectScenario(id: ScenarioId): void {
+    this.scenarioId = id;
+    this.ui.setSelectedScenario(id);
+    if (!this.backgroundLockedByUser) {
+      this.backgroundId = SCENARIO_DEFAULT_BACKGROUNDS[id];
+      this.ui.setSelectedBackground(this.backgroundId);
+      this.world.applyBackground(this.backgroundId);
+      this.refreshEnvironmentMap();
+    }
+    this.world.applyScenario(id);
+    if (this.gameState === 'playing') {
+      this.resetSessionState();
+      if (id !== 'tutorial') {
+        attemptIgnition(this.drivetrain, 1.0, true, this.getActiveCar());
+      }
+      this.showToast(`Loaded ${id.toUpperCase()} scenario.`, 'info');
+    }
+  }
+
+  private selectWeather(id: WeatherId): void {
+    this.weatherId = id;
+    this.ui.setSelectedWeather(id);
+    this.world.applyWeather(id);
+    this.refreshEnvironmentMap();
+    this.analytics.setContext(this.scenarioId, this.weatherId, this.carId);
+    if (this.gameState === 'playing') {
+      this.showToast(WEATHER_PRESETS[id].advisory, 'info');
+    }
+  }
+
+  private selectBackground(id: BackgroundId, userInitiated = false): void {
+    if (!BACKGROUND_PRESETS[id]) return;
+    if (userInitiated) {
+      this.backgroundLockedByUser = true;
+    }
+    this.backgroundId = id;
+    this.ui.setSelectedBackground(id);
+    this.world.applyBackground(id);
+    this.refreshEnvironmentMap();
+    if (this.gameState === 'playing') {
+      const preset = BACKGROUND_PRESETS[id];
+      this.showToast(`Environment: ${preset.label} (${preset.subtitle})`, 'info');
+    }
+  }
+
+  private setTrafficDensity(count: number): void {
+    const next = clampTrafficVehicleCount(count, MAX_TRAFFIC_VEHICLES);
+    this.trafficVehicleCount = next;
+    this.world.setTrafficVehicleCount(next);
+    this.ui.setTrafficCount(next);
+  }
+
+  private refreshEnvironmentMap(): void {
+    const renderer = xb.core?.renderer;
+    const scene = xb.core?.scene;
+    if (!(renderer instanceof THREE.WebGLRenderer) || !scene) return;
+    const atm = this.world.getActiveAtmosphere();
+    const nextEnv = createSkyEnvironmentMap(
+      renderer,
+      scene,
+      atm.zenithHex,
+      atm.horizonHex,
+      atm.groundHex,
+      atm.sunHex,
+      atm.nightFactor
+    );
+    if (nextEnv) {
+      if (this.envTex && this.envTex !== nextEnv) {
+        this.envTex.dispose();
+      }
+      this.envTex = nextEnv;
+    }
+  }
+
+  private cycleWeather(): void {
+    const idx = WEATHER_ORDER.indexOf(this.weatherId);
+    const next = WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
+    this.selectWeather(next);
+  }
+
+  private startSession(fromAutostart = false): void {
+    if (!fromAutostart || navigator.userActivation?.hasBeenActive) {
+      this.audio.unlock();
+    }
+    this.resetSessionState();
+    this.gameState = 'playing';
+    this.ui.setGameState('playing');
+    this.cockpit.visible = true;
+    this.showroomStage.visible = false;
+    this.world.setShowroomMode(false);
+    this.input.setActive(true);
+    this.lockDriverCamera();
+
+    const car = this.getActiveCar();
+    // In non-tutorial scenarios, start engine warmed at idle so user can focus immediately on traffic/hills
+    if (this.scenarioId !== 'tutorial') {
+      attemptIgnition(this.drivetrain, 1.0, true, car);
+      this.showToast(`${car.shortName}: ${WEATHER_PRESETS[this.weatherId].advisory}`, 'info');
+    } else {
+      this.showToast(`${car.shortName} ready — Hold Clutch (Shift/C) or verify N, then press Ignition [I].`, 'info');
+    }
+  }
+
+  private resetSessionState(): void {
+    const engineStartsRunning = false;
+    const car = this.getActiveCar();
+    this.drivetrain = createInitialDrivetrainState(engineStartsRunning, car);
+    this.prevStalled = false;
+    this.input.resetControls();
+    this.tutorialProgress = createTutorialProgress();
+    this.analytics.reset(this.scenarioId, this.weatherId, this.carId);
+    this.world.applyScenario(this.scenarioId);
+    this.world.applyBackground(this.backgroundId);
+    this.world.applyWeather(this.weatherId);
+    this.refreshEnvironmentMap();
+    this.cockpit.applyCar(car);
+    this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
+  }
+
+  private togglePause(): void {
+    if (this.gameState === 'playing') {
+      this.gameState = 'paused';
+      this.ui.setGameState('paused');
+      this.input.setActive(false);
+    } else if (this.gameState === 'paused') {
+      this.resumeSession();
+    }
+  }
+
+  private resumeSession(): void {
+    if (this.gameState !== 'paused') return;
+    this.audio.unlock();
+    this.gameState = 'playing';
+    this.ui.setGameState('playing');
+    this.input.setActive(true);
+  }
+
+  private finishSession(): void {
+    const report = this.analytics.buildReport(this.drivetrain.distanceM);
+    this.ui.renderReport(report);
+    this.gameState = 'gameover';
+    this.ui.setGameState('gameover');
+    this.input.setActive(false);
+  }
+
+  private returnToTitle(): void {
+    this.gameState = 'title';
+    this.ui.setGameState('title');
+    this.cockpit.visible = false;
+    this.showroomStage.visible = true;
+    this.world.setShowroomMode(true);
+    this.input.setActive(false);
+    this.resetSessionState();
+    this.lockDriverCamera();
+  }
+
+  private toggleMute(): void {
+    this.audio.unlock();
+    const nextMuted = !this.audio.isMuted();
+    this.audio.setMuted(nextMuted);
+    this.ui.setMuted(nextMuted);
+  }
+
+  private handleIgnition(): void {
+    if (this.gameState !== 'playing') return;
+    this.audio.unlock();
+    const car = this.getActiveCar();
+    const inputs = this.input.sample(0.016, this.drivetrain.speedKmh, car.topSpeedKmh);
+    const res = attemptIgnition(this.drivetrain, inputs.clutchDepressed, false, car);
+    if (res.reason === 'started') {
+      this.audio.playStarterCrank(car);
+      this.haptics.triggerImpulse('shift');
+      this.showToast('Engine started! Shift to 1st [1/E] and find the bite point.', 'good');
+    } else if (res.reason === 'clutch_required') {
+      this.audio.playStarterCrank(car);
+      this.haptics.triggerImpulse('shock');
+      this.showToast('Hold Clutch (Shift/C) or select Neutral [0] to crank!', 'warn');
+    } else if (res.reason === 'turned_off') {
+      this.showToast('Ignition switched off.', 'info');
+    }
+  }
+
+  private showToast(
+    msg: string,
+    tone: 'info' | 'warn' | 'good' = 'info'
+  ): void {
+    this.alertTimerSec = 3.2;
+    this.ui.showAlertToast(msg, tone);
+  }
+
+  private lockDriverCamera(): void {
+    if (!xb.core?.renderer?.xr?.isPresenting) {
+      const cam = xb.core.camera;
+      if (this.gameState === 'title') {
+        cam.position.copy(SHOWROOM_EYE_POS);
+        if (cam instanceof THREE.PerspectiveCamera && Math.abs(cam.fov - this.baseCameraFov) > 0.05) {
+          cam.fov = this.baseCameraFov;
+          cam.updateProjectionMatrix();
+        }
+        if (this.cameraMode !== 'title') {
+          cam.lookAt(SHOWROOM_LOOK_AT);
+          this.cameraMode = 'title';
+          this.cameraInitialized = true;
+        }
+        return;
+      }
+
+      const topSpeed = this.getActiveCar().topSpeedKmh;
+      const speedNorm = Math.min(1, this.drivetrain.speedKmh / topSpeed);
+      const jitter =
+        this.gameState === 'playing' && this.drivetrain.speedKmh > 170
+          ? (Math.sin(performance.now() * 0.09) * 0.0022) *
+            Math.min(1, (this.drivetrain.speedKmh - 170) / 200)
+          : 0;
+      cam.position.set(
+        DRIVER_EYE_POS.x + jitter * 0.5,
+        DRIVER_EYE_POS.y + jitter,
+        DRIVER_EYE_POS.z
+      );
+      if (cam instanceof THREE.PerspectiveCamera) {
+        const targetFov =
+          this.gameState === 'playing'
+            ? this.baseCameraFov + Math.pow(speedNorm, 1.15) * 14
+            : this.baseCameraFov;
+        if (Math.abs(cam.fov - targetFov) > 0.05) {
+          cam.fov += (targetFov - cam.fov) * 0.14;
+          cam.updateProjectionMatrix();
+        }
+      }
+      if (!this.cameraInitialized || this.cameraMode !== 'driver') {
+        cam.lookAt(0, 1.08, -3.5);
+        this.cameraInitialized = true;
+        this.cameraMode = 'driver';
+      }
+    }
+  }
+
+  update(): void {
+    const dt = Math.min(xb.getDeltaTime() || 0.016, 0.05);
+    this.lockDriverCamera();
+    this.clearSimulatorRoom();
+
+    if (this.alertTimerSec > 0) {
+      this.alertTimerSec -= dt;
+      if (this.alertTimerSec <= 0) {
+        this.ui.showAlertToast('');
+      }
+    }
+
+    const car = this.getActiveCar();
+
+    if (this.gameState !== 'playing') {
+      // Gentle scenic world & turntable animation behind title/pause/report screens
+      this.titleWaitTime += dt;
+      const idleSpeed = this.gameState === 'title' ? 0 : 0;
+      this.world.updateWorld(dt, idleSpeed, 0, false);
+      if (this.gameState === 'title') {
+        this.showroomStage.update(dt);
+      }
+      const idleInputs = this.input.sample(dt, 0, car.topSpeedKmh);
+      this.cockpit.updateCockpit(
+        dt,
+        this.drivetrain,
+        idleInputs,
+        this.weatherId,
+        this.scenarioId,
+        getActiveTutorialStep(this.tutorialProgress),
+        'IDLE',
+        car,
+        this.world.getActiveAtmosphere().headlightIntensity
+      );
+      this.audio.update(dt, this.drivetrain, 0, this.weatherId, 'none', false, car);
+      return;
+    }
+
+    // 1. Sample unified input (Keyboard / Steering Wheel / WebXR)
+    const inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
+
+    // 2. Step realistic manual drivetrain physics
+    const weather = WEATHER_PRESETS[this.weatherId];
+    stepDrivetrain(
+      this.drivetrain,
+      inputs,
+      weather,
+      this.world.currentGradeRad,
+      dt,
+      car
+    );
+    // Sync requestedGear back if a grind rejected engagement
+    if (inputs.requestedGear !== this.input.getRequestedGear()) {
+      this.input.setGear(inputs.requestedGear);
+    }
+
+    // 3. Emit shift, grind & stall audio/haptics edges
+    if (this.drivetrain.lastShiftQuality === 'grind') {
+      this.audio.playGearGrind();
+      this.haptics.triggerImpulse('grind');
+      this.showToast('Hold Clutch [Shift/C] or click "Hold Clutch" first before shifting gear!', 'warn');
+    } else if (this.drivetrain.lastShiftQuality === 'rough') {
+      this.audio.playShiftClick(car);
+      this.haptics.triggerImpulse('shock');
+    } else if (
+      this.drivetrain.lastShiftQuality === 'perfect' ||
+      this.drivetrain.lastShiftQuality === 'good'
+    ) {
+      this.audio.playShiftClick(car);
+      this.haptics.triggerImpulse('shift');
+    }
+
+    if (this.drivetrain.stalled && !this.prevStalled) {
+      this.audio.playStall();
+      this.haptics.triggerImpulse('stall');
+      this.showToast(
+        'Engine stalled! Hold Clutch (Shift/C) or shift to N, then press Ignition [I].',
+        'warn'
+      );
+    }
+    this.prevStalled = this.drivetrain.stalled;
+
+    // 4. Advance VR Bite-Point Academy tutorial if active
+    if (this.scenarioId === 'tutorial') {
+      const outcome = updateTutorialProgress(
+        this.tutorialProgress,
+        this.drivetrain,
+        dt
+      );
+      if (outcome.biteHoldSuccessTriggered) {
+        this.analytics.recordBiteHoldSuccess();
+        this.haptics.triggerImpulse('shift');
+      }
+      if (outcome.justCompletedTutorial) {
+        this.showToast(
+          'Academy Complete! Great clutch bite-point mastery.',
+          'good'
+        );
+      } else if (outcome.advanced) {
+        const nextStep = getActiveTutorialStep(this.tutorialProgress);
+        if (nextStep) {
+          this.showToast(`Step ${nextStep.stepNumber}: ${nextStep.title}`, 'good');
+        }
+      }
+    }
+
+    // 5. Update analytics, continuous haptics, audio, world, cockpit & HUD
+    this.analytics.update(dt, this.drivetrain, inputs);
+    this.haptics.updateContinuous(this.drivetrain);
+    this.audio.update(
+      dt,
+      this.drivetrain,
+      inputs.throttle,
+      this.weatherId,
+      inputs.turnSignal,
+      true,
+      car
+    );
+
+    if (this.userHonkTimer > 0) {
+      this.userHonkTimer = Math.max(0, this.userHonkTimer - dt);
+    }
+
+    this.world.updateWorld(
+      dt,
+      this.drivetrain.speedMs,
+      inputs.steer,
+      true,
+      inputs.brake > 0.1 || inputs.handbrake,
+      inputs.turnSignal,
+      this.userHonkTimer > 0
+    );
+
+    const activeStep = getActiveTutorialStep(this.tutorialProgress);
+    this.cockpit.updateCockpit(
+      dt,
+      this.drivetrain,
+      inputs,
+      this.weatherId,
+      this.scenarioId,
+      activeStep,
+      this.haptics.activeCue,
+      car,
+      this.world.getActiveAtmosphere().headlightIntensity
+    );
+
+    const liveScores = this.analytics.getLiveScores();
+    this.ui.updateHud(
+      this.drivetrain,
+      inputs,
+      this.scenarioId,
+      activeStep,
+      this.tutorialProgress.completed,
+      liveScores.overallScore,
+      this.haptics.activeCue,
+      car,
+      this.world.getTrackMapSnapshot()
+    );
+  }
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.handleTitleKeyDown);
+    window.removeEventListener('pointerdown', this.handleFirstGesture);
+    this.input?.dispose();
+    this.audio?.dispose();
+    this.cockpit?.dispose();
+    this.showroomStage?.dispose();
+    this.world?.dispose();
+    this.ui?.dispose();
+    this.envTex?.dispose();
+  }
+}

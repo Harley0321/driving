@@ -1,0 +1,404 @@
+import {
+  CLUTCH_BITE_MAX,
+  CLUTCH_BITE_MIN,
+  CLUTCH_BITE_SWEET_HIGH,
+  CLUTCH_BITE_SWEET_LOW,
+  DEFAULT_CAR,
+} from '../constants';
+import type {
+  CarPreset,
+  ControlInputs,
+  DrivetrainState,
+  Gear,
+  WeatherPreset,
+} from '../types';
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+export function clamp01(value: number): number {
+  return clamp(value, 0, 1);
+}
+
+/**
+ * Interpolates peak engine torque (Nm) from the active car's dyno lookup table.
+ */
+export function lookupMaxEngineTorque(
+  rpm: number,
+  car: CarPreset = DEFAULT_CAR
+): number {
+  const pts = car.torqueCurve;
+  if (rpm <= pts[0][0]) return pts[0][1];
+  if (rpm >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [r0, t0] = pts[i];
+    const [r1, t1] = pts[i + 1];
+    if (rpm >= r0 && rpm <= r1) {
+      const alpha = (rpm - r0) / (r1 - r0);
+      return t0 + (t1 - t0) * alpha;
+    }
+  }
+  return pts[0][1];
+}
+
+/**
+ * Maps clutch pedal depression [1 = floor, 0 = released] to non-linear
+ * clamping engagement [0 = open, 1 = locked] with a realistic bite zone.
+ */
+export function computeClutchEngagement(clutchDepressed: number): number {
+  const pedalRelease = clamp01(1 - clamp01(clutchDepressed));
+  // Bottom free-play (0..0.16) has zero clamping
+  if (pedalRelease <= 0.16) return 0;
+  // Top lock-in (0.82..1.0) is fully clamped
+  if (pedalRelease >= 0.82) return 1;
+  // Smooth S-curve across the friction travel region
+  const t = (pedalRelease - 0.16) / (0.82 - 0.16);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Computes haptic vibration strength [0..1] for the clutch biting point.
+ * Peaks in the friction sweet spot (34%..58%) when flywheel and input shaft
+ * have relative slip or torque load.
+ */
+export function computeBiteHapticStrength(
+  engagement: number,
+  slipRpm: number,
+  engineRunning: boolean,
+  inGear: boolean
+): number {
+  if (!engineRunning || !inGear) return 0;
+  if (engagement < CLUTCH_BITE_MIN || engagement > CLUTCH_BITE_MAX) return 0;
+
+  const center = (CLUTCH_BITE_SWEET_LOW + CLUTCH_BITE_SWEET_HIGH) * 0.5;
+  const halfSpan = (CLUTCH_BITE_MAX - CLUTCH_BITE_MIN) * 0.5;
+  const dist = Math.abs(engagement - center) / Math.max(halfSpan, 0.01);
+  const zoneBell = clamp01(1 - dist * dist);
+
+  // Slip factor ensures strong tactile feedback when plates kiss and transmit torque
+  const slipFactor = clamp(Math.abs(slipRpm) / 650, 0.25, 1.0);
+  return clamp01(zoneBell * slipFactor);
+}
+
+export function computeWheelSyncRpm(
+  speedMs: number,
+  gear: Gear,
+  car: CarPreset = DEFAULT_CAR
+): number {
+  const ratio = car.gearRatios[gear];
+  if (ratio === 0) return 0;
+  const wheelRpm = (speedMs / (2 * Math.PI * car.wheelRadiusM)) * 60;
+  return wheelRpm * ratio * car.finalDriveRatio;
+}
+
+export function recommendGearForSpeed(
+  speedKmh: number,
+  currentGear: Gear,
+  car: CarPreset = DEFAULT_CAR
+): {
+  recommendedGear: Gear;
+  shiftSuggestion: 'up' | 'down' | 'ok';
+} {
+  if (currentGear === -1) {
+    return {recommendedGear: -1, shiftSuggestion: 'ok'};
+  }
+  const scale = car.topSpeedKmh / 375;
+  let ideal: Gear = 1;
+  if (speedKmh >= 220 * scale) ideal = 6;
+  else if (speedKmh >= 150 * scale) ideal = 5;
+  else if (speedKmh >= 95 * scale) ideal = 4;
+  else if (speedKmh >= 55 * scale) ideal = 3;
+  else if (speedKmh >= 22) ideal = 2;
+
+  if (currentGear === 0) {
+    return {recommendedGear: speedKmh < 3 ? 1 : ideal, shiftSuggestion: 'ok'};
+  }
+
+  if (ideal > currentGear) return {recommendedGear: ideal, shiftSuggestion: 'up'};
+  if (ideal < currentGear && speedKmh > 8) {
+    return {recommendedGear: ideal, shiftSuggestion: 'down'};
+  }
+  return {recommendedGear: currentGear, shiftSuggestion: 'ok'};
+}
+
+export function createInitialDrivetrainState(
+  engineRunning = false,
+  car: CarPreset = DEFAULT_CAR
+): DrivetrainState {
+  return {
+    engineRunning,
+    stalled: false,
+    rpm: engineRunning ? car.idleRpm : 0,
+    gear: 0,
+    clutchEngagement: 1,
+    inBiteZone: false,
+    biteHapticStrength: 0,
+    clutchSlipRpm: 0,
+    speedMs: 0,
+    speedKmh: 0,
+    targetSyncRpm: 0,
+    wheelTorqueNm: 0,
+    fuelRateL100Km: 0,
+    lastShiftQuality: 'none',
+    absActive: false,
+    tractionSlip: false,
+    roadGradeRad: 0,
+    recommendedGear: 1,
+    shiftSuggestion: 'ok',
+    distanceM: 0,
+    isLugging: false,
+  };
+}
+
+export interface IgnitionAttemptResult {
+  started: boolean;
+  reason: 'started' | 'already_running' | 'clutch_required' | 'turned_off';
+}
+
+export function attemptIgnition(
+  state: DrivetrainState,
+  clutchDepressed: number,
+  forceStart = false,
+  car: CarPreset = DEFAULT_CAR
+): IgnitionAttemptResult {
+  if (state.engineRunning && !forceStart) {
+    state.engineRunning = false;
+    state.rpm = 0;
+    state.stalled = false;
+    return {started: false, reason: 'turned_off'};
+  }
+  if (state.engineRunning && forceStart) {
+    return {started: true, reason: 'already_running'};
+  }
+  if (state.gear === 0 || clutchDepressed >= 0.65) {
+    state.engineRunning = true;
+    state.stalled = false;
+    state.rpm = car.idleRpm + 220; // startup flare
+    return {started: true, reason: 'started'};
+  }
+  // Attempting to crank in gear without clutch depressed lurches slightly
+  state.speedMs += Math.sign(car.gearRatios[state.gear]) * 0.25;
+  return {started: false, reason: 'clutch_required'};
+}
+
+export function stepDrivetrain(
+  state: DrivetrainState,
+  inputs: ControlInputs,
+  weather: WeatherPreset,
+  roadGradeRad: number,
+  rawDt: number,
+  car: CarPreset = DEFAULT_CAR
+): DrivetrainState {
+  const dt = clamp(rawDt, 0.0001, 0.05);
+  state.roadGradeRad = roadGradeRad;
+  state.lastShiftQuality = 'none';
+
+  const engagement = computeClutchEngagement(inputs.clutchDepressed);
+  state.clutchEngagement = engagement;
+
+  // Handle gear selector changes
+  if (inputs.requestedGear !== state.gear) {
+    if (inputs.requestedGear === 0) {
+      state.gear = 0;
+    } else {
+      const targetSync = computeWheelSyncRpm(state.speedMs, inputs.requestedGear, car);
+      const rpmDiff = Math.abs(state.rpm - targetSync);
+      const clutchOpenEnough = inputs.clutchDepressed >= 0.58;
+      const revMatchedFloating = rpmDiff <= 220 && state.engineRunning;
+
+      if (clutchOpenEnough || revMatchedFloating) {
+        state.gear = inputs.requestedGear;
+        if (state.engineRunning && Math.abs(state.speedMs) > 1.2) {
+          if (rpmDiff <= 320) state.lastShiftQuality = 'perfect';
+          else if (rpmDiff <= 850) state.lastShiftQuality = 'good';
+          else state.lastShiftQuality = 'rough';
+        }
+      } else {
+        // Gear grind! Refuse engagement and emit grind feedback
+        state.lastShiftQuality = 'grind';
+        inputs.requestedGear = state.gear;
+      }
+    }
+  }
+
+  const ratio = car.gearRatios[state.gear];
+  const totalRatio = ratio * car.finalDriveRatio;
+  const subSteps = 4;
+  const subDt = dt / subSteps;
+
+  let lastWheelTorque = 0;
+  let absTriggered = false;
+  let tractionTriggered = false;
+
+  for (let s = 0; s < subSteps; s++) {
+    const throttle = state.engineRunning ? clamp01(inputs.throttle) : 0;
+
+    // Engine torque + idle governor + internal engine braking friction
+    let engineTorque = 0;
+    if (state.engineRunning) {
+      const peakTorque = lookupMaxEngineTorque(state.rpm, car);
+      // Soft rev limiter near max RPM
+      const limiterScale =
+        state.rpm > car.redlineRpm
+          ? clamp01(1 - (state.rpm - car.redlineRpm) / (car.maxRpm - car.redlineRpm))
+          : 1;
+      engineTorque = throttle * peakTorque * limiterScale;
+
+      // ECU idle air control (adds modest torque to keep idle steady and allow gentle bite creep)
+      if (state.rpm < car.idleRpm + 70) {
+        const idleDeficit = (car.idleRpm + 70 - state.rpm) / car.idleRpm;
+        engineTorque += clamp(idleDeficit * 165, 0, 125);
+      }
+    }
+
+    // Internal pumping & friction drag (produces engine braking when off-throttle)
+    const engineFrictionTorque =
+      state.engineRunning
+        ? 14 + (state.rpm / car.maxRpm) * 52
+        : 36 + (state.rpm / car.maxRpm) * 58;
+
+    // Compute sync RPM from wheel speed
+    const syncRpm = computeWheelSyncRpm(state.speedMs, state.gear, car);
+    state.targetSyncRpm = syncRpm;
+
+    let clutchTorque = 0; // torque pulled from engine toward transmission
+    if (state.gear !== 0 && engagement > 0.005) {
+      // Progressive carbon clutch clamping curve (gentle in bite zone, locks hard near 1.0)
+      const clampCurve = engagement * engagement * 0.82 + engagement * 0.18;
+      const maxClutchCapacity = clampCurve * car.maxClutchCapacityNm;
+      const rpmSlip = state.rpm - syncRpm;
+      const transferCoeff = 0.18 * engagement + 0.72 * Math.pow(engagement, 3);
+      const rawTransfer = rpmSlip * transferCoeff;
+      clutchTorque = clamp(rawTransfer, -maxClutchCapacity, maxClutchCapacity);
+      state.clutchSlipRpm = rpmSlip;
+    } else {
+      state.clutchSlipRpm = 0;
+    }
+
+    // Update engine angular speed
+    const netEngineTorque = engineTorque - engineFrictionTorque - clutchTorque;
+    const radPerSecDelta = (netEngineTorque / car.engineInertia) * subDt;
+    const rpmDelta = (radPerSecDelta * 60) / (2 * Math.PI);
+    state.rpm = clamp(state.rpm + rpmDelta, 0, car.maxRpm);
+
+    // Check stall condition (engine running, clutch engaged under load below stall RPM)
+    if (
+      state.engineRunning &&
+      state.gear !== 0 &&
+      engagement > 0.28 &&
+      state.rpm < car.stallRpm &&
+      throttle < 0.25
+    ) {
+      state.engineRunning = false;
+      state.stalled = true;
+      state.rpm = 0;
+    }
+
+    // Wheel torque & hypercar traction physics (with active aero downforce)
+    const rawWheelTorque = clutchTorque * totalRatio * 0.94;
+    lastWheelTorque = rawWheelTorque;
+    const rawDriveForce = rawWheelTorque / car.wheelRadiusM;
+
+    const aeroDownforceN =
+      car.downforceCoeff * state.speedMs * state.speedMs * weather.gripMultiplier;
+    const maxTireForce =
+      (car.massKg * 9.81 + aeroDownforceN) * car.tireGripCoeff * weather.gripMultiplier;
+    let driveForce = rawDriveForce;
+    if (Math.abs(rawDriveForce) > maxTireForce) {
+      driveForce = Math.sign(rawDriveForce) * maxTireForce;
+      if (Math.abs(rawDriveForce) > maxTireForce * 1.05 && engagement > 0.4) {
+        tractionTriggered = true;
+      }
+    }
+
+    // Resistances: active hypercar aero drag + rolling resistance + road grade
+    const aeroDrag =
+      -car.aeroDragCoeff * state.speedMs * Math.abs(state.speedMs) * weather.dragMultiplier;
+    const rollingResistance =
+      Math.abs(state.speedMs) > 0.05 ? -Math.sign(state.speedMs) * 210 : 0;
+    const gradeForce = -car.massKg * 9.81 * Math.sin(roadGradeRad);
+
+    // Carbon-ceramic braking (foot brake + handbrake)
+    const brakeAmount = clamp01(inputs.brake);
+    const handbrakeForce = inputs.handbrake ? 7600 : 0;
+    const requestedBrakeMag = brakeAmount * car.brakeForceN + handbrakeForce;
+    const maxBrakeGrip = maxTireForce * 0.98;
+    let effectiveBrakeMag = requestedBrakeMag;
+    if (requestedBrakeMag > maxBrakeGrip && Math.abs(state.speedMs) > 1.8) {
+      effectiveBrakeMag = maxBrakeGrip;
+      absTriggered = true;
+    }
+
+    const netNonBrakeForce = driveForce + aeroDrag + rollingResistance + gradeForce;
+
+    // Static hold when stopped with brake/handbrake or gentle idle
+    if (
+      Math.abs(state.speedMs) < 0.08 &&
+      effectiveBrakeMag > Math.abs(netNonBrakeForce)
+    ) {
+      state.speedMs = 0;
+    } else {
+      const brakeForce =
+        Math.abs(state.speedMs) > 0.02
+          ? -Math.sign(state.speedMs) * effectiveBrakeMag
+          : 0;
+      const totalForce = netNonBrakeForce + brakeForce;
+      const accel = totalForce / car.massKg;
+      const prevSign = Math.sign(state.speedMs);
+      state.speedMs += accel * subDt;
+
+      // Prevent brake oscillation across zero
+      if (
+        prevSign !== 0 &&
+        Math.sign(state.speedMs) !== prevSign &&
+        effectiveBrakeMag > Math.abs(netNonBrakeForce)
+      ) {
+        state.speedMs = 0;
+      }
+    }
+  }
+
+  state.wheelTorqueNm = lastWheelTorque;
+  state.absActive = absTriggered;
+  state.tractionSlip = tractionTriggered;
+  state.speedKmh = Math.abs(state.speedMs) * 3.6;
+  state.distanceM += Math.abs(state.speedMs) * dt;
+
+  // Bite-zone telemetry & haptics
+  state.inBiteZone =
+    state.gear !== 0 &&
+    engagement >= CLUTCH_BITE_MIN &&
+    engagement <= CLUTCH_BITE_MAX;
+  state.biteHapticStrength = computeBiteHapticStrength(
+    engagement,
+    state.clutchSlipRpm,
+    state.engineRunning,
+    state.gear !== 0
+  );
+
+  // Lugging check (too high a gear at low RPM under heavy throttle)
+  state.isLugging =
+    state.engineRunning &&
+    state.gear >= 2 &&
+    engagement > 0.7 &&
+    state.rpm < 1200 &&
+    inputs.throttle > 0.45;
+
+  // Fuel rate estimation (L/100km scaled by engine displacement/power)
+  if (!state.engineRunning) {
+    state.fuelRateL100Km = 0;
+  } else {
+    const powerScale = clamp(car.powerHp / 864, 0.7, 1.8);
+    const lPerHour =
+      (1.4 + (state.rpm / 3000) * 2.2 + clamp01(inputs.throttle) * 26.0) * powerScale;
+    state.fuelRateL100Km =
+      state.speedKmh > 3 ? clamp((lPerHour / state.speedKmh) * 100, 4.5, 68) : 0;
+  }
+
+  const suggestion = recommendGearForSpeed(state.speedKmh, state.gear, car);
+  state.recommendedGear = suggestion.recommendedGear;
+  state.shiftSuggestion = suggestion.shiftSuggestion;
+
+  return state;
+}
