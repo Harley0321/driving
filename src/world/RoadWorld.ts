@@ -1229,6 +1229,7 @@ export class RoadWorld extends THREE.Group {
           }
         }
         wheelGeos.brakeGeo.dispose();
+        wheelGeos.caliperGeo.dispose();
         const mergedRotors = mergeGeometries(rotorParts, false);
         const mergedCalipers = mergeGeometries(caliperParts, false);
         rotorParts.forEach((g) => g.dispose());
@@ -1452,11 +1453,11 @@ export class RoadWorld extends THREE.Group {
     this.tutorialMarkersGroup.visible = !this.showroomMode && scenarioId === 'tutorial';
 
     for (const sig of this.trafficSignals) {
-      sig.group.visible = preset.hasTrafficLights;
+      sig.group.visible = !this.showroomMode && preset.hasTrafficLights;
       sig.violatedThisCycle = false;
     }
     for (const stop of this.stopSigns) {
-      stop.group.visible = preset.hasStopSigns;
+      stop.group.visible = !this.showroomMode && preset.hasStopSigns;
       stop.tracker.enteredApproach = false;
       stop.tracker.stoppedInZone = false;
       stop.tracker.violatedThisPass = false;
@@ -1471,7 +1472,7 @@ export class RoadWorld extends THREE.Group {
       car.rightSigMat.emissiveIntensity = 0;
     });
     for (const g of this.highwayGantries) {
-      g.visible = scenarioId === 'highway';
+      g.visible = !this.showroomMode && scenarioId === 'highway';
     }
 
     this.carS = 0;
@@ -1486,6 +1487,15 @@ export class RoadWorld extends THREE.Group {
     this.showroomMode = enabled;
     const preset = SCENARIO_PRESETS[this.scenarioId];
     this.tutorialMarkersGroup.visible = !enabled && this.scenarioId === 'tutorial';
+    for (const sig of this.trafficSignals) {
+      sig.group.visible = !enabled && preset.hasTrafficLights;
+    }
+    for (const stop of this.stopSigns) {
+      stop.group.visible = !enabled && preset.hasStopSigns;
+    }
+    for (const g of this.highwayGantries) {
+      g.visible = !enabled && this.scenarioId === 'highway';
+    }
     for (let i = 0; i < this.trafficCars.length; i++) {
       this.trafficCars[i].group.visible =
         !enabled && preset.hasTraffic && i < this.trafficVehicleCount;

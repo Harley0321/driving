@@ -14,6 +14,17 @@ test('all 8 traffic fleet specs build sculpted body, glasshouse, trim, chrome, a
 
   for (const spec of TRAFFIC_CAR_FLEET) {
     const geoSet = buildTrafficCarGeometries(spec);
+    geoSet.bodyGeo.computeBoundingBox();
+    geoSet.glassGeo.computeBoundingBox();
+    const bodyWidth =
+      (geoSet.bodyGeo.boundingBox?.max.x ?? 0) - (geoSet.bodyGeo.boundingBox?.min.x ?? 0);
+    const glassWidth =
+      (geoSet.glassGeo.boundingBox?.max.x ?? 0) - (geoSet.glassGeo.boundingBox?.min.x ?? 0);
+    assert.ok(
+      bodyWidth > glassWidth,
+      `${spec.id} lower body (${bodyWidth.toFixed(2)}m) should be wider than tucked greenhouse (${glassWidth.toFixed(2)}m)`
+    );
+
     for (const [key, geo] of Object.entries(geoSet)) {
       const pos = geo.getAttribute('position');
       assert.ok(pos && pos.count > 12, `${spec.id}.${key} should contain vertices`);
@@ -24,9 +35,11 @@ test('all 8 traffic fleet specs build sculpted body, glasshouse, trim, chrome, a
     assert.ok(wheel.tireGeo.getAttribute('position').count > 20);
     assert.ok(wheel.rimGeo.getAttribute('position').count > 20);
     assert.ok(wheel.brakeGeo.getAttribute('position').count > 12);
+    assert.ok(wheel.caliperGeo.getAttribute('position').count > 12);
     wheel.tireGeo.dispose();
     wheel.rimGeo.dispose();
     wheel.brakeGeo.dispose();
+    wheel.caliperGeo.dispose();
   }
 });
 

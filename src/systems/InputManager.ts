@@ -11,6 +11,7 @@ const DRIVING_KEY_CODES = new Set([
   'KeyA',
   'KeyD',
   'KeyQ',
+  'KeyU',
   'KeyE',
   'KeyR',
   'KeyI',
@@ -66,7 +67,6 @@ export class InputManager {
   // One-shot callbacks
   public onIgnitionToggle?: () => void;
   public onHorn?: () => void;
-  public onPauseToggle?: () => void;
 
   private active = false;
 
@@ -74,6 +74,7 @@ export class InputManager {
     this.calibration = this.loadCalibration();
     window.addEventListener('keydown', this.handleKeyDown, {capture: true});
     window.addEventListener('keyup', this.handleKeyUp, {capture: true});
+    window.addEventListener('wheel', this.handleWheel, {passive: true});
     window.addEventListener('blur', this.clearKeys);
     document.addEventListener('visibilitychange', this.clearKeys);
   }
@@ -200,13 +201,6 @@ export class InputManager {
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (!this.active) return;
 
-    if (event.code === 'Escape' || event.code === 'KeyP') {
-      event.preventDefault();
-      event.stopPropagation();
-      this.onPauseToggle?.();
-      return;
-    }
-
     if (DRIVING_KEY_CODES.has(event.code)) {
       // Stop SimulatorUserMode from hijacking WASD/QE to walk the camera out of the car
       event.stopPropagation();
@@ -278,6 +272,9 @@ export class InputManager {
       case 'KeyH':
         this.onHorn?.();
         break;
+      case 'KeyU':
+        this.precisionClutchHold = null;
+        break;
       case 'ShiftLeft':
       case 'ShiftRight':
       case 'KeyC':
@@ -287,6 +284,26 @@ export class InputManager {
         break;
       default:
         break;
+    }
+  };
+
+  private handleWheel = (event: WheelEvent): void => {
+    if (!this.active) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.closest('.cc-modal') ||
+        target.closest('.cc-quick-switchers') ||
+        target.tagName === 'SELECT' ||
+        target.tagName === 'INPUT')
+    ) {
+      return;
+    }
+    if (Math.abs(event.deltaY) < 0.5) return;
+    const step = event.deltaY > 0 ? 0.045 : -0.045;
+    this.nudgePrecisionClutch(step);
+    if (this.precisionClutchHold !== null && this.precisionClutchHold <= 0.015) {
+      this.precisionClutchHold = null;
     }
   };
 
@@ -494,6 +511,7 @@ export class InputManager {
   dispose(): void {
     window.removeEventListener('keydown', this.handleKeyDown, {capture: true});
     window.removeEventListener('keyup', this.handleKeyUp, {capture: true});
+    window.removeEventListener('wheel', this.handleWheel);
     window.removeEventListener('blur', this.clearKeys);
     document.removeEventListener('visibilitychange', this.clearKeys);
   }

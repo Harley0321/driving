@@ -143,6 +143,8 @@ export interface DrivetrainState {
   fuelRateL100Km: number;
   /** Shift quality feedback event emitted on recent gear change */
   lastShiftQuality: 'none' | 'perfect' | 'good' | 'rough' | 'grind';
+  /** Reason a shift attempt was blocked ('clutch' | 'direction' | 'none') */
+  lastShiftBlockReason: 'none' | 'clutch' | 'direction';
   /** Active ABS modulation */
   absActive: boolean;
   /** Active traction / wheelspin slip */

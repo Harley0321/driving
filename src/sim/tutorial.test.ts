@@ -4,6 +4,7 @@ import {createInitialDrivetrainState} from './drivetrain';
 import {
   createTutorialProgress,
   getActiveTutorialStep,
+  getTutorialStepProgressInfo,
   updateTutorialProgress,
 } from './tutorial';
 
@@ -56,5 +57,24 @@ describe('Tutorial progression state machine', () => {
     assert.equal(out.justCompletedTutorial, true);
     assert.equal(progress.completed, true);
     assert.equal(getActiveTutorialStep(progress), null);
+    assert.equal(getTutorialStepProgressInfo(progress, state).pct, 100);
+  });
+
+  it('reports granular step telemetry via getTutorialStepProgressInfo', () => {
+    const progress = createTutorialProgress();
+    const state = createInitialDrivetrainState(false);
+
+    const step1 = getTutorialStepProgressInfo(progress, state);
+    assert.equal(step1.detail, 'Waiting for Ignition');
+
+    progress.stepIndex = 1;
+    state.engineRunning = true;
+    state.gear = 1;
+    state.inBiteZone = true;
+    progress.biteHoldTimerSec = 0.55;
+    const step2 = getTutorialStepProgressInfo(progress, state);
+    assert.equal(step2.detail, 'Bite Hold 50%');
+    assert.ok(step2.pct > 20 && step2.pct < 40);
   });
 });
+

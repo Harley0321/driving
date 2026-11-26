@@ -48,6 +48,7 @@ export interface OverlayActions {
   onSelectScenario: (id: ScenarioId) => void;
   onSelectWeather: (id: WeatherId) => void;
   onSelectBackground: (id: BackgroundId) => void;
+  onResetAutoSky: () => void;
   onTrafficDensityChange: (count: number) => void;
   onRotateShowroom: (deltaRad: number) => void;
   onResume: () => void;
@@ -82,8 +83,12 @@ export class OverlayUI {
   private titleWeatherButtons = new Map<WeatherId, HTMLButtonElement>();
   private titleBackgroundButtons = new Map<BackgroundId, HTMLButtonElement>();
   private garageSearchEl!: HTMLInputElement;
+  private garageSearchClearBtn!: HTMLButtonElement;
+  private garageCountEl!: HTMLElement;
   private garageEmptyEl!: HTMLElement;
+  private bgSyncBtnEl!: HTMLButtonElement;
   private activeGarageFilter: 'all' | 'Hypercar' | 'Supercar' | 'Luxury' = 'all';
+  private hasInitializedCarScroll = false;
 
   // Selected vehicle spotlight refs
   private spotAccentEl!: HTMLElement;
@@ -101,11 +106,19 @@ export class OverlayUI {
   private hudWeatherButtons = new Map<WeatherId, HTMLButtonElement>();
   private hudCarSelectEl!: HTMLSelectElement;
   private hudBgSelectEl!: HTMLSelectElement;
+  private hudBgSyncBtnEl!: HTMLButtonElement;
+  private hudContextPillEl!: HTMLElement;
+  private currentScenarioId: ScenarioId = 'tutorial';
+  private currentWeatherId: WeatherId = 'clear';
   private hudTrafficSlider!: HTMLInputElement;
   private hudTrafficValEl!: HTMLElement;
   private hudWorldDrawerEl!: HTMLElement;
   private hudWorldToggleBtn!: HTMLButtonElement;
-  private worldDrawerOpen = true;
+  private worldDrawerOpen = false;
+  private hudEl!: HTMLElement;
+  private hudBottomDockEl!: HTMLElement;
+  private hudControlsToggleBtn!: HTMLButtonElement;
+  private controlsDockOpen = false;
   private vrButtonTitle!: HTMLButtonElement;
   private vrButtonHud!: HTMLButtonElement;
 
@@ -168,6 +181,7 @@ export class OverlayUI {
   // Tutorial banner refs
   private tutorialBoxEl!: HTMLElement;
   private tutorialStepLabelEl!: HTMLElement;
+  private tutorialMetricEl!: HTMLElement;
   private tutorialTitleEl!: HTMLElement;
   private tutorialInstructionEl!: HTMLElement;
   private tutorialHintEl!: HTMLElement;
@@ -232,6 +246,32 @@ export class OverlayUI {
     topBar
       .querySelector('[data-start="true"]')!
       .addEventListener('click', () => this.actions.onStartDriving());
+
+    const navLinks = Array.from(
+      topBar.querySelectorAll<HTMLAnchorElement>('.cc-topbar-nav a')
+    );
+    let highlightTimer: number | null = null;
+    navLinks.forEach((link) => {
+      link.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const targetId = link.getAttribute('href')?.replace(/^#/, '');
+        if (!targetId) return;
+        const targetEl = document.getElementById(targetId);
+        if (!targetEl) return;
+        navLinks.forEach((l) => l.classList.toggle('is-active', l === link));
+        targetEl.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+        document
+          .querySelectorAll('.is-nav-highlight')
+          .forEach((el) => el.classList.remove('is-nav-highlight'));
+        targetEl.classList.add('is-nav-highlight');
+        if (highlightTimer !== null) window.clearTimeout(highlightTimer);
+        highlightTimer = window.setTimeout(() => {
+          targetEl.classList.remove('is-nav-highlight');
+          highlightTimer = null;
+        }, 1200);
+      });
+    });
+
     titleShell.appendChild(topBar);
 
     const showroomSplit = document.createElement('div');
@@ -258,9 +298,13 @@ export class OverlayUI {
     const garageHeading = document.createElement('div');
     garageHeading.className = 'cc-garage-title-group';
     garageHeading.innerHTML = `
-      <h1 class="cc-showroom-title">Select Vehicle</h1>
+      <div class="cc-garage-title-row">
+        <h1 class="cc-showroom-title">Select Vehicle</h1>
+        <span class="cc-garage-count" data-ref="garageCount">${CAR_ORDER.length} / ${CAR_ORDER.length}</span>
+      </div>
       <p class="cc-showroom-sub">${CAR_ORDER.length} manual-transmission hypercars, supercars &amp; luxury grand tourers</p>
     `;
+    this.garageCountEl = garageHeading.querySelector('[data-ref="garageCount"]')!;
 
     const filterGroup = document.createElement('div');
     filterGroup.className = 'cc-segmented';
@@ -278,6 +322,7 @@ export class OverlayUI {
 
     const applyGarageFilters = () => {
       const query = this.garageSearchEl.value.trim().toLowerCase();
+      this.garageSearchClearBtn.hidden = query.length === 0;
       let visibleCount = 0;
       for (const [k, fbtn] of filterButtons.entries()) {
         const active = k === this.activeGarageFilter;
@@ -299,7 +344,14 @@ export class OverlayUI {
         cbtn.hidden = !match;
         if (match) visibleCount++;
       }
+      this.garageCountEl.textContent = `${visibleCount} / ${CAR_ORDER.length}`;
       this.garageEmptyEl.hidden = visibleCount > 0;
+    };
+
+    const resetGarageFilters = () => {
+      this.activeGarageFilter = 'all';
+      this.garageSearchEl.value = '';
+      applyGarageFilters();
     };
 
     filterDefs.forEach(({key, label}) => {
@@ -319,14 +371,38 @@ export class OverlayUI {
     const toolbarRow = document.createElement('div');
     toolbarRow.className = 'cc-garage-toolbar';
 
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'cc-garage-search-wrap';
+
     this.garageSearchEl = document.createElement('input');
-    this.garageSearchEl.type = 'search';
+    this.garageSearchEl.type = 'text';
     this.garageSearchEl.className = 'cc-garage-search';
     this.garageSearchEl.placeholder = 'Search model or engine (e.g. V12, Porsche, Rolls)...';
     this.garageSearchEl.setAttribute('aria-label', 'Search vehicles');
     this.garageSearchEl.addEventListener('input', applyGarageFilters);
+    this.garageSearchEl.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && this.garageSearchEl.value.length > 0) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.garageSearchEl.value = '';
+        applyGarageFilters();
+      }
+    });
 
-    toolbarRow.append(filterGroup, this.garageSearchEl);
+    this.garageSearchClearBtn = document.createElement('button');
+    this.garageSearchClearBtn.type = 'button';
+    this.garageSearchClearBtn.className = 'cc-search-clear-btn';
+    this.garageSearchClearBtn.setAttribute('aria-label', 'Clear vehicle search');
+    this.garageSearchClearBtn.textContent = '×';
+    this.garageSearchClearBtn.hidden = true;
+    this.garageSearchClearBtn.addEventListener('click', () => {
+      this.garageSearchEl.value = '';
+      applyGarageFilters();
+      this.garageSearchEl.focus();
+    });
+
+    searchWrap.append(this.garageSearchEl, this.garageSearchClearBtn);
+    toolbarRow.append(filterGroup, searchWrap);
     garageHead.append(garageHeading, toolbarRow);
     garageCol.appendChild(garageHead);
 
@@ -360,7 +436,13 @@ export class OverlayUI {
     this.garageEmptyEl = document.createElement('div');
     this.garageEmptyEl.className = 'cc-garage-empty';
     this.garageEmptyEl.hidden = true;
-    this.garageEmptyEl.textContent = 'No vehicles match your search. Clear the filter to view all 30 cars.';
+    this.garageEmptyEl.innerHTML = `
+      <p>No vehicles match your current filter.</p>
+      <button type="button" class="cc-btn cc-btn-secondary cc-btn-sm" data-action="resetFilters">Show All ${CAR_ORDER.length} Vehicles</button>
+    `;
+    this.garageEmptyEl
+      .querySelector('[data-action="resetFilters"]')!
+      .addEventListener('click', resetGarageFilters);
     garageCol.appendChild(this.garageEmptyEl);
 
     // CENTER STAGE: TRANSPARENT 3D SHOWROOM VIEWPORT + BOTTOM SPOTLIGHT BAR
@@ -453,12 +535,14 @@ export class OverlayUI {
       btn.type = 'button';
       btn.className = 'cc-choice-card';
       btn.dataset.scenario = id;
+      btn.setAttribute('aria-pressed', 'false');
       btn.innerHTML = `
         <div class="cc-choice-head">
-          <span class="cc-choice-title">${preset.title}</span>
+          <span class="cc-choice-title">${escapeHtml(preset.title)}</span>
           <span class="cc-choice-limit">${preset.speedLimitKmh} km/h</span>
         </div>
-        <div class="cc-choice-desc">${preset.description}</div>
+        <div class="cc-choice-sub">${escapeHtml(preset.subtitle)}</div>
+        <div class="cc-choice-desc">${escapeHtml(preset.description)}</div>
       `;
       btn.addEventListener('click', () => this.actions.onSelectScenario(id));
       scenGrid.appendChild(btn);
@@ -472,10 +556,20 @@ export class OverlayUI {
     envSection.className = 'cc-config-section';
     envSection.id = 'cc-env-section';
 
+    const bgHeadRow = document.createElement('div');
+    bgHeadRow.className = 'cc-section-head';
     const bgLabel = document.createElement('div');
     bgLabel.className = 'cc-section-label';
     bgLabel.textContent = 'Environment & Sky';
-    envSection.appendChild(bgLabel);
+    this.bgSyncBtnEl = document.createElement('button');
+    this.bgSyncBtnEl.type = 'button';
+    this.bgSyncBtnEl.className = 'cc-mini-btn cc-sync-sky-btn';
+    this.bgSyncBtnEl.textContent = 'Sync to Scenario';
+    this.bgSyncBtnEl.title = 'Restore scenario-matched sky & lighting';
+    this.bgSyncBtnEl.hidden = true;
+    this.bgSyncBtnEl.addEventListener('click', () => this.actions.onResetAutoSky());
+    bgHeadRow.append(bgLabel, this.bgSyncBtnEl);
+    envSection.appendChild(bgHeadRow);
 
     const bgRow = document.createElement('div');
     bgRow.className = 'cc-bg-row';
@@ -486,6 +580,7 @@ export class OverlayUI {
       btn.type = 'button';
       btn.className = 'cc-bg-btn';
       btn.dataset.background = id;
+      btn.setAttribute('aria-pressed', 'false');
       btn.innerHTML = `
         <span class="cc-bg-swatch" style="background:${bg.previewGradient}"></span>
         <span class="cc-bg-meta">
@@ -512,8 +607,9 @@ export class OverlayUI {
       btn.type = 'button';
       btn.className = 'cc-weather-btn';
       btn.dataset.weather = id;
+      btn.setAttribute('aria-pressed', 'false');
       btn.innerHTML = `
-        <span class="cc-w-name">${w.label}</span>
+        <span class="cc-w-name">${escapeHtml(w.label)}</span>
         <span class="cc-w-grip">Grip ${Math.round(w.gripMultiplier * 100)}%</span>
       `;
       btn.addEventListener('click', () => this.actions.onSelectWeather(id));
@@ -531,7 +627,7 @@ export class OverlayUI {
     const hintLine = document.createElement('p');
     hintLine.className = 'cc-controls-hint';
     hintLine.innerHTML =
-      '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code> Bite Zone · <code>1–6/E/R</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>Z/X</code> Signal · <code>H</code> Horn';
+      '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code>/<code>Scroll</code> Bite · <code>U</code> Up · <code>1–6/E/R/V</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>Z/X</code> Signal · <code>H</code> Horn';
 
     const secondaryActions = document.createElement('div');
     secondaryActions.className = 'cc-title-actions';
@@ -545,7 +641,8 @@ export class OverlayUI {
     const calBtn = document.createElement('button');
     calBtn.type = 'button';
     calBtn.className = 'cc-btn cc-btn-secondary';
-    calBtn.textContent = 'Wheel & Pedals Setup';
+    calBtn.textContent = 'Wheel & Pedals';
+    calBtn.setAttribute('aria-label', 'Wheel & Pedals Setup');
     calBtn.addEventListener('click', () => this.actions.onOpenCalibration());
 
     this.vrButtonTitle = document.createElement('button');
@@ -569,6 +666,8 @@ export class OverlayUI {
     // =========================================================================
     const hud = document.createElement('div');
     hud.className = 'cc-hud';
+    hud.dataset.controlsOpen = '0';
+    this.hudEl = hud;
 
     // Top-left: Dedicated Driver Telemetry Cluster
     const topLeft = document.createElement('div');
@@ -592,6 +691,7 @@ export class OverlayUI {
           <select class="cc-car-select" data-ref="carSelect" aria-label="Select vehicle">
             ${carOptionsHtml}
           </select>
+          <div class="cc-hud-context-pill" data-ref="hudContextPill">Academy · Clear Day</div>
         </div>
         <div class="cc-speed-gear-row">
           <div class="cc-speed-block">
@@ -634,6 +734,7 @@ export class OverlayUI {
       <div class="cc-tut-head">
         <span class="cc-tut-step" data-ref="tutStep">Step 1 of 5</span>
         <strong class="cc-tut-title" data-ref="tutTitle">Start the Engine</strong>
+        <span class="cc-tut-metric" data-ref="tutMetric">Waiting</span>
         <button type="button" class="cc-mini-btn" data-ref="tutReset">Restart</button>
       </div>
       <div class="cc-tut-progress"><div class="cc-tut-progress-fill" data-ref="tutProg"></div></div>
@@ -670,9 +771,9 @@ export class OverlayUI {
 
     this.hudWorldToggleBtn = document.createElement('button');
     this.hudWorldToggleBtn.type = 'button';
-    this.hudWorldToggleBtn.className = 'cc-util-btn is-active';
+    this.hudWorldToggleBtn.className = 'cc-util-btn';
     this.hudWorldToggleBtn.textContent = 'Settings';
-    this.hudWorldToggleBtn.setAttribute('aria-expanded', 'true');
+    this.hudWorldToggleBtn.setAttribute('aria-expanded', 'false');
     this.hudWorldToggleBtn.addEventListener('click', () => {
       this.worldDrawerOpen = !this.worldDrawerOpen;
       this.hudWorldDrawerEl.hidden = !this.worldDrawerOpen;
@@ -681,6 +782,24 @@ export class OverlayUI {
         'aria-expanded',
         this.worldDrawerOpen ? 'true' : 'false'
       );
+    });
+
+    this.hudControlsToggleBtn = document.createElement('button');
+    this.hudControlsToggleBtn.type = 'button';
+    this.hudControlsToggleBtn.className = 'cc-util-btn';
+    this.hudControlsToggleBtn.textContent = 'Controls';
+    this.hudControlsToggleBtn.title = 'Toggle on-screen manual gearbox & pedal telemetry';
+    this.hudControlsToggleBtn.setAttribute('aria-expanded', 'false');
+    this.hudControlsToggleBtn.addEventListener('click', () => {
+      this.controlsDockOpen = !this.controlsDockOpen;
+      this.hudBottomDockEl.hidden = !this.controlsDockOpen;
+      this.hudEl.dataset.controlsOpen = this.controlsDockOpen ? '1' : '0';
+      this.hudControlsToggleBtn.classList.toggle('is-active', this.controlsDockOpen);
+      this.hudControlsToggleBtn.setAttribute(
+        'aria-expanded',
+        this.controlsDockOpen ? 'true' : 'false'
+      );
+      this.hudControlsToggleBtn.blur();
     });
 
     const pauseBtn = document.createElement('button');
@@ -699,6 +818,7 @@ export class OverlayUI {
       this.hudMuteBtn,
       hudCalBtn,
       this.vrButtonHud,
+      this.hudControlsToggleBtn,
       this.hudWorldToggleBtn,
       pauseBtn,
       endBtn
@@ -707,7 +827,21 @@ export class OverlayUI {
     // Compact Live Environment & Traffic Switcher Card (under top-right utility bar)
     const quickBar = document.createElement('div');
     quickBar.className = 'cc-quick-switchers';
+    quickBar.hidden = !this.worldDrawerOpen;
     this.hudWorldDrawerEl = quickBar;
+
+    const scenarioShortLabels: Record<ScenarioId, string> = {
+      tutorial: 'Academy',
+      city: 'City',
+      hills: 'Hills',
+      highway: 'Highway',
+    };
+    const weatherShortLabels: Record<WeatherId, string> = {
+      clear: 'Clear',
+      rain: 'Rain',
+      snow: 'Snow',
+      fog: 'Fog',
+    };
 
     const scenStrip = document.createElement('div');
     scenStrip.className = 'cc-quick-group';
@@ -715,7 +849,8 @@ export class OverlayUI {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cc-mini-btn';
-      btn.textContent = id.toUpperCase();
+      btn.textContent = scenarioShortLabels[id];
+      btn.title = SCENARIO_PRESETS[id].title;
       btn.addEventListener('click', () => this.actions.onSelectScenario(id));
       scenStrip.appendChild(btn);
       this.hudScenarioButtons.set(id, btn);
@@ -727,11 +862,15 @@ export class OverlayUI {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cc-mini-btn';
-      btn.textContent = id.toUpperCase();
+      btn.textContent = weatherShortLabels[id];
+      btn.title = WEATHER_PRESETS[id].label;
       btn.addEventListener('click', () => this.actions.onSelectWeather(id));
       weatherStrip.appendChild(btn);
       this.hudWeatherButtons.set(id, btn);
     });
+
+    const bgSelectRow = document.createElement('div');
+    bgSelectRow.className = 'cc-bg-select-row';
 
     this.hudBgSelectEl = document.createElement('select');
     this.hudBgSelectEl.className = 'cc-bg-select';
@@ -739,12 +878,22 @@ export class OverlayUI {
     this.hudBgSelectEl.setAttribute('aria-label', 'Select realistic background');
     this.hudBgSelectEl.innerHTML = BACKGROUND_ORDER.map((id) => {
       const bg = BACKGROUND_PRESETS[id];
-      return `<option value="${id}">${escapeHtml(bg.label)} · ${escapeHtml(bg.subtitle)}</option>`;
+      const shortSub = bg.subtitle.split('·')[0].trim();
+      return `<option value="${id}">${escapeHtml(bg.label)} · ${escapeHtml(shortSub)}</option>`;
     }).join('');
     this.hudBgSelectEl.addEventListener('change', () => {
       this.actions.onSelectBackground(this.hudBgSelectEl.value as BackgroundId);
       this.hudBgSelectEl.blur();
     });
+
+    this.hudBgSyncBtnEl = document.createElement('button');
+    this.hudBgSyncBtnEl.type = 'button';
+    this.hudBgSyncBtnEl.className = 'cc-mini-btn cc-sync-sky-btn';
+    this.hudBgSyncBtnEl.textContent = 'Auto';
+    this.hudBgSyncBtnEl.title = 'Restore scenario-matched sky & lighting';
+    this.hudBgSyncBtnEl.hidden = true;
+    this.hudBgSyncBtnEl.addEventListener('click', () => this.actions.onResetAutoSky());
+    bgSelectRow.append(this.hudBgSelectEl, this.hudBgSyncBtnEl);
 
     const trafficRow = document.createElement('div');
     trafficRow.className = 'cc-traffic-slider-row';
@@ -783,7 +932,7 @@ export class OverlayUI {
       this.hudTrafficSlider.blur();
     });
 
-    quickBar.append(scenStrip, weatherStrip, this.hudBgSelectEl, trafficRow);
+    quickBar.append(scenStrip, weatherStrip, bgSelectRow, trafficRow);
 
     // Real-time Overhead Track Map (cc-map-container)
     this.hudMapContainerEl = document.createElement('div');
@@ -857,9 +1006,11 @@ export class OverlayUI {
     this.hudAlertBannerEl.hidden = true;
     hud.appendChild(this.hudAlertBannerEl);
 
-    // Bottom-center Tactile Cockpit Console
+    // Bottom-center Tactile Cockpit Console (hidden by default to reveal full 3D cabin)
     const bottomDock = document.createElement('div');
     bottomDock.className = 'cc-hud-bottom';
+    bottomDock.hidden = !this.controlsDockOpen;
+    this.hudBottomDockEl = bottomDock;
     bottomDock.innerHTML = `
       <div class="cc-shift-guide">
         <div class="cc-shift-head">
@@ -1003,7 +1154,9 @@ export class OverlayUI {
         this.actions.onPrecisionClutchInput(null);
       });
 
+    this.hudContextPillEl = hud.querySelector('[data-ref="hudContextPill"]')!;
     this.tutorialStepLabelEl = this.tutorialBoxEl.querySelector('[data-ref="tutStep"]')!;
+    this.tutorialMetricEl = this.tutorialBoxEl.querySelector('[data-ref="tutMetric"]')!;
     this.tutorialTitleEl = this.tutorialBoxEl.querySelector('[data-ref="tutTitle"]')!;
     this.tutorialInstructionEl = this.tutorialBoxEl.querySelector('[data-ref="tutInst"]')!;
     this.tutorialHintEl = this.tutorialBoxEl.querySelector('[data-ref="tutHint"]')!;
@@ -1094,8 +1247,14 @@ export class OverlayUI {
 
   setSelectedCar(id: CarId): void {
     for (const [k, btn] of this.titleCarButtons.entries()) {
-      btn.classList.toggle('is-active', k === id);
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active && this.hasInitializedCarScroll && !btn.hidden) {
+        btn.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      }
     }
+    this.hasInitializedCarScroll = true;
     if (this.hudCarSelectEl) {
       this.hudCarSelectEl.value = id;
     }
@@ -1121,33 +1280,84 @@ export class OverlayUI {
     }
   }
 
+  private refreshHudContextPill(): void {
+    if (!this.hudContextPillEl) return;
+    const scenarioNames: Record<ScenarioId, string> = {
+      tutorial: 'Academy',
+      city: 'Urban Grid',
+      hills: 'Coastal Hills',
+      highway: 'Highway',
+    };
+    const weatherLabel = WEATHER_PRESETS[this.currentWeatherId]?.label ?? 'Clear Day';
+    this.hudContextPillEl.textContent = `${scenarioNames[this.currentScenarioId]} · ${weatherLabel}`;
+  }
+
   setSelectedScenario(id: ScenarioId): void {
+    this.currentScenarioId = id;
     for (const [k, btn] of this.titleScenarioButtons.entries()) {
-      btn.classList.toggle('is-active', k === id);
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     for (const [k, btn] of this.hudScenarioButtons.entries()) {
-      btn.classList.toggle('is-active', k === id);
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     this.hudSpeedLimitEl.textContent = `LIMIT ${SCENARIO_PRESETS[id].speedLimitKmh}`;
+    this.refreshHudContextPill();
     this.renderTrackMapGeometry(id);
   }
 
   setSelectedWeather(id: WeatherId): void {
+    this.currentWeatherId = id;
     for (const [k, btn] of this.titleWeatherButtons.entries()) {
-      btn.classList.toggle('is-active', k === id);
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     for (const [k, btn] of this.hudWeatherButtons.entries()) {
-      btn.classList.toggle('is-active', k === id);
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
+    this.refreshHudContextPill();
   }
 
   setSelectedBackground(id: BackgroundId): void {
     for (const [k, btn] of this.titleBackgroundButtons.entries()) {
-      btn.classList.toggle('is-active', k === id);
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     if (this.hudBgSelectEl) {
       this.hudBgSelectEl.value = id;
     }
+  }
+
+  setBackgroundLocked(locked: boolean): void {
+    if (this.bgSyncBtnEl) {
+      this.bgSyncBtnEl.hidden = !locked;
+    }
+    if (this.hudBgSyncBtnEl) {
+      this.hudBgSyncBtnEl.hidden = !locked;
+    }
+  }
+
+  resetHudControls(): void {
+    this.clutchHoldActive = false;
+    if (this.hudClutchSlider) {
+      this.hudClutchSlider.value = '0';
+    }
+    if (this.hudHoldClutchBtn) {
+      this.hudHoldClutchBtn.classList.remove('is-active');
+      this.hudHoldClutchBtn.textContent = 'Hold Clutch';
+    }
+    this.lastHudUpdateMs = 0;
+  }
+
+  isCalibrationOpen(): boolean {
+    return Boolean(this.calibrationEl && !this.calibrationEl.hidden);
   }
 
   setTrafficCount(count: number): void {
@@ -1184,7 +1394,8 @@ export class OverlayUI {
     liveOverallScore: number,
     hapticCue: string,
     car: CarPreset = DEFAULT_CAR,
-    trackMap?: TrackMapSnapshot
+    trackMap?: TrackMapSnapshot,
+    tutorialProgressInfo?: {pct: number; detail: string}
   ): void {
     const now = performance.now();
     if (now - this.lastHudUpdateMs < 40) return; // ~25Hz crisp telemetry DOM update
@@ -1348,17 +1559,20 @@ export class OverlayUI {
       if (tutorialCompleted || !tutorialStep) {
         this.tutorialStepLabelEl.textContent = 'Academy Complete';
         this.tutorialTitleEl.textContent = 'Clutch Bite-Point Mastery Achieved';
+        this.tutorialMetricEl.textContent = '5 / 5 Complete';
         this.tutorialInstructionEl.textContent =
-          'Continue launching freely, or switch to City, Hills, or Highway from the settings panel.';
+          'Continue launching freely, or switch to City, Hills, or Highway from Settings.';
         this.tutorialHintEl.textContent =
           'Select End & Report anytime to review smoothness, shifting, and safety metrics.';
         this.tutorialProgressFillEl.style.width = '100%';
       } else {
         this.tutorialStepLabelEl.textContent = `Step ${tutorialStep.stepNumber} of 5`;
         this.tutorialTitleEl.textContent = tutorialStep.title;
+        this.tutorialMetricEl.textContent = tutorialProgressInfo?.detail ?? '';
         this.tutorialInstructionEl.textContent = tutorialStep.instruction;
         this.tutorialHintEl.textContent = tutorialStep.hint;
-        this.tutorialProgressFillEl.style.width = `${(tutorialStep.stepNumber / 5) * 100}%`;
+        const pct = tutorialProgressInfo?.pct ?? (tutorialStep.stepNumber / 5) * 100;
+        this.tutorialProgressFillEl.style.width = `${Math.max(4, Math.min(100, pct)).toFixed(0)}%`;
       }
     } else {
       this.tutorialBoxEl.hidden = true;

@@ -189,3 +189,32 @@ test('all 30 vehicles achieve realistic top speeds near their rated topSpeedKmh'
     );
   }
 });
+
+test('reverse gear lockout blocks shifting into reverse while rolling forward fast, allows when nearly stopped', () => {
+  const state = createInitialDrivetrainState(true);
+  state.gear = 2;
+  state.speedMs = 12; // ~43 km/h forward
+  const inputs = makeInputs({clutchDepressed: 1.0, requestedGear: -1});
+
+  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+  assert.equal(state.gear, 2);
+  assert.equal(state.lastShiftQuality, 'grind');
+  assert.equal(state.lastShiftBlockReason, 'direction');
+  assert.equal(inputs.requestedGear, 2);
+
+  // Slow below threshold (<= 1.5 m/s) -> Reverse engages smoothly
+  state.speedMs = 0.4;
+  inputs.requestedGear = -1;
+  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+  assert.equal(state.gear, -1);
+  assert.equal(state.lastShiftBlockReason, 'none');
+
+  // Reversing fast blocks forward 1st gear
+  state.speedMs = -6.0;
+  inputs.requestedGear = 1;
+  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+  assert.equal(state.gear, -1);
+  assert.equal(state.lastShiftQuality, 'grind');
+  assert.equal(state.lastShiftBlockReason, 'direction');
+});
+

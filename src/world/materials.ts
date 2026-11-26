@@ -49,8 +49,8 @@ export function createSkyEnvironmentMap(
 ): THREE.Texture | null {
   try {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 128;
+    canvas.width = 512;
+    canvas.height = 256;
     const ctx = canvas.getContext('2d')!;
 
     const zenith = new THREE.Color(zenithHex);
@@ -58,21 +58,36 @@ export function createSkyEnvironmentMap(
     const ground = new THREE.Color(groundHex);
     const sun = new THREE.Color(sunHex);
 
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 128);
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 256);
     skyGrad.addColorStop(0.0, `#${zenith.getHexString()}`);
-    skyGrad.addColorStop(0.47, `#${horizon.getHexString()}`);
-    skyGrad.addColorStop(0.54, `#${ground.clone().lerp(horizon, 0.35).getHexString()}`);
+    skyGrad.addColorStop(0.46, `#${horizon.getHexString()}`);
+    skyGrad.addColorStop(0.505, `#${ground.clone().lerp(horizon, 0.25).getHexString()}`);
     skyGrad.addColorStop(1.0, `#${ground.getHexString()}`);
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillRect(0, 0, 512, 256);
 
-    // Subtle solar / urban specular highlight band for metallic clearcoat reflections
-    const sunGlow = ctx.createRadialGradient(148, 46, 2, 148, 46, 44);
-    const alpha = nightFactor > 0.6 ? 0.35 : 0.72;
+    // Crisp automotive horizon reflection strip & overhead softbox highlight
+    const horizonBand = ctx.createLinearGradient(0, 114, 0, 134);
+    horizonBand.addColorStop(0, 'rgba(255,255,255,0)');
+    horizonBand.addColorStop(0.45, `rgba(255,255,255,${nightFactor > 0.6 ? 0.14 : 0.36})`);
+    horizonBand.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = horizonBand;
+    ctx.fillRect(0, 114, 512, 20);
+
+    const overheadStrip = ctx.createLinearGradient(120, 14, 392, 54);
+    overheadStrip.addColorStop(0, 'rgba(255,255,255,0)');
+    overheadStrip.addColorStop(0.5, `rgba(255,255,255,${nightFactor > 0.6 ? 0.22 : 0.55})`);
+    overheadStrip.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = overheadStrip;
+    ctx.fillRect(110, 16, 290, 26);
+
+    // Solar / urban specular highlight for metallic clearcoat reflections
+    const sunGlow = ctx.createRadialGradient(296, 92, 4, 296, 92, 86);
+    const alpha = nightFactor > 0.6 ? 0.35 : 0.78;
     sunGlow.addColorStop(0, `rgba(${Math.round(sun.r * 255)},${Math.round(sun.g * 255)},${Math.round(sun.b * 255)},${alpha})`);
     sunGlow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sunGlow;
-    ctx.fillRect(90, 0, 120, 96);
+    ctx.fillRect(180, 0, 240, 180);
 
     const equirect = new THREE.CanvasTexture(canvas);
     equirect.colorSpace = THREE.SRGBColorSpace;
@@ -788,6 +803,177 @@ export function createRoadStopTextTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+export function createCarbonWeaveTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#15181e';
+  ctx.fillRect(0, 0, size, size);
+
+  const cell = 8;
+  for (let y = 0; y < size; y += cell) {
+    for (let x = 0; x < size; x += cell) {
+      const ix = (x / cell) | 0;
+      const iy = (y / cell) | 0;
+      const diag = (ix + iy) % 4;
+      const isWarp = diag < 2;
+      const grad = isWarp
+        ? ctx.createLinearGradient(x, y, x + cell, y)
+        : ctx.createLinearGradient(x, y, x, y + cell);
+      if (isWarp) {
+        grad.addColorStop(0, '#1e222a');
+        grad.addColorStop(0.5, '#3b4250');
+        grad.addColorStop(1, '#161920');
+      } else {
+        grad.addColorStop(0, '#12151b');
+        grad.addColorStop(0.5, '#2a303b');
+        grad.addColorStop(1, '#101217');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, cell, cell);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createPerforatedLeatherTexture(
+  perforated = false,
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Neutral bright-grey base so material.color tints leather cleanly across dark/tan/cream
+  ctx.fillStyle = '#dadde2';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = perforated ? 719 : 313;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Fine natural leather pebble grain
+  for (let i = 0; i < 1600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const shade = Math.floor(204 + rand() * 38);
+    ctx.fillStyle = `rgb(${shade},${shade},${shade + 2})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  if (perforated) {
+    ctx.fillStyle = 'rgba(28, 32, 38, 0.58)';
+    for (let y = 4; y < size; y += 8) {
+      const offset = ((y / 8) | 0) % 2 === 0 ? 0 : 4;
+      for (let x = 4 + offset; x < size; x += 8) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 6);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createBrushedMetalTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#d4d8df';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 991;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const v = Math.floor(196 + rand() * 44);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(0, y, size, 1);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createBurlWalnutTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#3f2213';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y += 2) {
+    const wave = Math.sin(y * 0.08) * 14 + Math.cos(y * 0.03) * 8;
+    const tone = Math.sin(y * 0.14 + wave * 0.08);
+    const r = Math.max(24, Math.min(110, Math.round(66 + tone * 26)));
+    const g = Math.max(12, Math.min(62, Math.round(35 + tone * 15)));
+    const b = Math.max(8, Math.min(38, Math.round(19 + tone * 9)));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  let seed = 557;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 42; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = 10 + rand() * 26;
+    const ry = 4 + rand() * 10;
+    ctx.strokeStyle = 'rgba(20, 9, 4, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
 
 
 

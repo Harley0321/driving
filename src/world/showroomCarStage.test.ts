@@ -32,6 +32,13 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
 
     const geoSet = buildTrafficCarGeometries(spec);
     const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+    geoSet.bodyGeo.computeBoundingBox();
+    geoSet.glassGeo.computeBoundingBox();
+    const bodyWidth =
+      (geoSet.bodyGeo.boundingBox?.max.x ?? 0) - (geoSet.bodyGeo.boundingBox?.min.x ?? 0);
+    const glassWidth =
+      (geoSet.glassGeo.boundingBox?.max.x ?? 0) - (geoSet.glassGeo.boundingBox?.min.x ?? 0);
+    assert.ok(bodyWidth > glassWidth, `${car.id} lower body must flare wider than cabin glass`);
     assert.ok(geoSet.bodyGeo.getAttribute('position').count > 20);
     assert.ok(geoSet.glassGeo.getAttribute('position').count > 12);
     assert.ok(geoSet.headlightGeo.getAttribute('position').count > 12);
@@ -39,6 +46,7 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
     assert.ok(wheelGeos.tireGeo.getAttribute('position').count > 20);
     assert.ok(wheelGeos.rimGeo.getAttribute('position').count > 20);
     assert.ok(wheelGeos.brakeGeo.getAttribute('position').count > 12);
+    assert.ok(wheelGeos.caliperGeo.getAttribute('position').count > 12);
 
     geoSet.bodyGeo.dispose();
     geoSet.glassGeo.dispose();
@@ -51,6 +59,7 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
     wheelGeos.tireGeo.dispose();
     wheelGeos.rimGeo.dispose();
     wheelGeos.brakeGeo.dispose();
+    wheelGeos.caliperGeo.dispose();
   }
 
   assert.equal(stylesSeen.has('supercar'), true);

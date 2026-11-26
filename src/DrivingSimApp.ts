@@ -4,6 +4,7 @@ import {
   CAR_ORDER,
   CAR_PRESETS,
   DEFAULT_CAR_ID,
+  SCENARIO_PRESETS,
   WEATHER_PRESETS,
 } from './constants';
 import {SessionAnalytics} from './sim/analytics';
@@ -15,6 +16,7 @@ import {
 import {
   createTutorialProgress,
   getActiveTutorialStep,
+  getTutorialStepProgressInfo,
   updateTutorialProgress,
 } from './sim/tutorial';
 import {AudioEngine} from './systems/AudioEngine';
@@ -46,9 +48,9 @@ import {
 } from './world/trafficFlow';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
-const DRIVER_EYE_POS = new THREE.Vector3(0, 1.22, 0.16);
-const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 1.56, 0.45);
-const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.58, -4.35);
+const DRIVER_EYE_POS = new THREE.Vector3(0, 1.19, 0.28);
+const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 1.46, 0.25);
+const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.56, -4.35);
 
 export class DrivingSimApp extends xb.Script {
   private gameState: GameState = 'title';
@@ -99,7 +101,7 @@ export class DrivingSimApp extends xb.Script {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setPixelRatio(
-        this.isSoftwareGl ? 0.55 : Math.min(window.devicePixelRatio || 1, 2)
+        this.isSoftwareGl ? 0.72 : Math.min(window.devicePixelRatio || 1, 2)
       );
       renderer.shadowMap.enabled = !this.isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -115,8 +117,10 @@ export class DrivingSimApp extends xb.Script {
 
     // 2. Anchor driver head view inside cabin
     camera.position.copy(DRIVER_EYE_POS);
-    camera.lookAt(0, 1.08, -3.5);
+    camera.lookAt(0, 0.84, -3.5);
     if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = 72;
+      camera.updateProjectionMatrix();
       this.baseCameraFov = camera.fov;
     }
     this.cameraInitialized = true;
@@ -129,7 +133,6 @@ export class DrivingSimApp extends xb.Script {
       this.audio.playHorn();
       this.userHonkTimer = 0.65;
     };
-    this.input.onPauseToggle = () => this.togglePause();
 
     this.cockpit = new CockpitRig({
       onIgnitionClick: () => this.handleIgnition(),
@@ -209,6 +212,7 @@ export class DrivingSimApp extends xb.Script {
       onSelectScenario: (id) => this.selectScenario(id),
       onSelectWeather: (id) => this.selectWeather(id),
       onSelectBackground: (id) => this.selectBackground(id, true),
+      onResetAutoSky: () => this.resetAutoSky(),
       onTrafficDensityChange: (count) => this.setTrafficDensity(count),
       onRotateShowroom: (deltaRad) => this.showroomStage.rotateBy(deltaRad),
       onResume: () => this.resumeSession(),
@@ -246,10 +250,11 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setSelectedScenario(this.scenarioId);
     this.ui.setSelectedWeather(this.weatherId);
     this.ui.setSelectedBackground(this.backgroundId);
+    this.ui.setBackgroundLocked(this.backgroundLockedByUser);
     this.ui.setTrafficCount(this.trafficVehicleCount);
     this.checkVrSupport();
 
-    window.addEventListener('keydown', this.handleTitleKeyDown);
+    window.addEventListener('keydown', this.handleGlobalKeyDown, {capture: true});
     window.addEventListener('pointerdown', this.handleFirstGesture, {once: true});
 
     // Support ?autostart=1 for automated testing or instant launch
@@ -315,11 +320,42 @@ export class DrivingSimApp extends xb.Script {
     xb.core.webXRSessionManager?.startSession?.();
   }
 
-  private handleTitleKeyDown = (event: KeyboardEvent): void => {
+  private handleGlobalKeyDown = (event: KeyboardEvent): void => {
+    if (this.ui?.isCalibrationOpen()) {
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.ui.closeCalibrationModal();
+      }
+      return;
+    }
+
+    if (event.code === 'Escape' || event.code === 'KeyP') {
+      if (this.gameState === 'playing') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.togglePause();
+        return;
+      }
+      if (this.gameState === 'paused') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.resumeSession();
+        return;
+      }
+    }
+
     if (this.gameState !== 'title') return;
     if (event.code === 'Enter' || event.code === 'Space') {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'BUTTON')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'TEXTAREA')
+      ) {
         return;
       }
       event.preventDefault();
@@ -339,15 +375,24 @@ export class DrivingSimApp extends xb.Script {
     this.cockpit.applyCar(car);
     this.showroomStage.applyCar(car);
     this.analytics.setContext(this.scenarioId, this.weatherId, id);
-    if (this.gameState === 'playing') {
-      const running = this.scenarioId !== 'tutorial';
-      this.drivetrain = createInitialDrivetrainState(running, car);
+    if (this.gameState === 'playing' || this.gameState === 'paused') {
+      const prevDistanceM = this.drivetrain.distanceM;
+      const keepRunning =
+        this.scenarioId !== 'tutorial' || this.tutorialProgress.stepIndex >= 1;
+      this.drivetrain = createInitialDrivetrainState(keepRunning, car);
+      this.drivetrain.distanceM = prevDistanceM;
       this.prevStalled = false;
       this.input.resetControls();
-      this.showToast(
-        `Switched to ${car.name} (${car.powerHp} hp · ${car.topSpeedKmh} km/h).`,
-        'good'
-      );
+      this.ui.resetHudControls();
+      if (Math.abs(this.world.currentGradeRad) > 0.025) {
+        this.input.setHandbrake(true);
+      }
+      if (this.gameState === 'playing') {
+        this.showToast(
+          `Switched to ${car.name} (${car.powerHp} hp · ${car.topSpeedKmh} km/h).`,
+          'good'
+        );
+      }
     }
   }
 
@@ -360,19 +405,29 @@ export class DrivingSimApp extends xb.Script {
   private selectScenario(id: ScenarioId): void {
     this.scenarioId = id;
     this.ui.setSelectedScenario(id);
+    this.analytics.setContext(id, this.weatherId, this.carId);
     if (!this.backgroundLockedByUser) {
       this.backgroundId = SCENARIO_DEFAULT_BACKGROUNDS[id];
       this.ui.setSelectedBackground(this.backgroundId);
-      this.world.applyBackground(this.backgroundId);
-      this.refreshEnvironmentMap();
+      if (this.gameState === 'title') {
+        this.world.applyBackground(this.backgroundId);
+        this.refreshEnvironmentMap();
+      }
     }
-    this.world.applyScenario(id);
-    if (this.gameState === 'playing') {
+    if (this.gameState === 'title') {
+      this.world.applyScenario(id);
+      this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
+      return;
+    }
+    if (this.gameState === 'playing' || this.gameState === 'paused') {
       this.resetSessionState();
+      if (this.gameState === 'paused') {
+        this.resumeSession();
+      }
       if (id !== 'tutorial') {
         attemptIgnition(this.drivetrain, 1.0, true, this.getActiveCar());
       }
-      this.showToast(`Loaded ${id.toUpperCase()} scenario.`, 'info');
+      this.showToast(`Loaded ${SCENARIO_PRESETS[id].title}.`, 'info');
     }
   }
 
@@ -391,6 +446,7 @@ export class DrivingSimApp extends xb.Script {
     if (!BACKGROUND_PRESETS[id]) return;
     if (userInitiated) {
       this.backgroundLockedByUser = true;
+      this.ui.setBackgroundLocked(true);
     }
     this.backgroundId = id;
     this.ui.setSelectedBackground(id);
@@ -399,6 +455,15 @@ export class DrivingSimApp extends xb.Script {
     if (this.gameState === 'playing') {
       const preset = BACKGROUND_PRESETS[id];
       this.showToast(`Environment: ${preset.label} (${preset.subtitle})`, 'info');
+    }
+  }
+
+  private resetAutoSky(): void {
+    this.backgroundLockedByUser = false;
+    this.ui.setBackgroundLocked(false);
+    this.selectBackground(SCENARIO_DEFAULT_BACKGROUNDS[this.scenarioId], false);
+    if (this.gameState === 'playing') {
+      this.showToast('Sky synced to current training scenario.', 'info');
     }
   }
 
@@ -466,6 +531,7 @@ export class DrivingSimApp extends xb.Script {
     this.drivetrain = createInitialDrivetrainState(engineStartsRunning, car);
     this.prevStalled = false;
     this.input.resetControls();
+    this.ui?.resetHudControls();
     this.tutorialProgress = createTutorialProgress();
     this.analytics.reset(this.scenarioId, this.weatherId, this.carId);
     this.world.applyScenario(this.scenarioId);
@@ -579,7 +645,7 @@ export class DrivingSimApp extends xb.Script {
       if (cam instanceof THREE.PerspectiveCamera) {
         const targetFov =
           this.gameState === 'playing'
-            ? this.baseCameraFov + Math.pow(speedNorm, 1.15) * 14
+            ? this.baseCameraFov + Math.pow(speedNorm, 1.15) * 9
             : this.baseCameraFov;
         if (Math.abs(cam.fov - targetFov) > 0.05) {
           cam.fov += (targetFov - cam.fov) * 0.14;
@@ -587,7 +653,7 @@ export class DrivingSimApp extends xb.Script {
         }
       }
       if (!this.cameraInitialized || this.cameraMode !== 'driver') {
-        cam.lookAt(0, 1.08, -3.5);
+        cam.lookAt(0, 0.84, -3.5);
         this.cameraInitialized = true;
         this.cameraMode = 'driver';
       }
@@ -654,7 +720,17 @@ export class DrivingSimApp extends xb.Script {
     if (this.drivetrain.lastShiftQuality === 'grind') {
       this.audio.playGearGrind();
       this.haptics.triggerImpulse('grind');
-      this.showToast('Hold Clutch [Shift/C] or click "Hold Clutch" first before shifting gear!', 'warn');
+      if (this.drivetrain.lastShiftBlockReason === 'direction') {
+        this.showToast(
+          'Slow below 5 km/h before switching between forward gears and Reverse!',
+          'warn'
+        );
+      } else {
+        this.showToast(
+          'Hold Clutch [Shift/C] or click "Hold Clutch" first before shifting gear!',
+          'warn'
+        );
+      }
     } else if (this.drivetrain.lastShiftQuality === 'rough') {
       this.audio.playShiftClick(car);
       this.haptics.triggerImpulse('shock');
@@ -741,6 +817,10 @@ export class DrivingSimApp extends xb.Script {
     );
 
     const liveScores = this.analytics.getLiveScores();
+    const tutorialStepInfo =
+      this.scenarioId === 'tutorial'
+        ? getTutorialStepProgressInfo(this.tutorialProgress, this.drivetrain)
+        : undefined;
     this.ui.updateHud(
       this.drivetrain,
       inputs,
@@ -750,12 +830,15 @@ export class DrivingSimApp extends xb.Script {
       liveScores.overallScore,
       this.haptics.activeCue,
       car,
-      this.world.getTrackMapSnapshot()
+      this.world.getTrackMapSnapshot(),
+      tutorialStepInfo
     );
   }
 
   dispose(): void {
-    window.removeEventListener('keydown', this.handleTitleKeyDown);
+    window.removeEventListener('keydown', this.handleGlobalKeyDown, {
+      capture: true,
+    });
     window.removeEventListener('pointerdown', this.handleFirstGesture);
     this.input?.dispose();
     this.audio?.dispose();

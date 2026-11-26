@@ -141,6 +141,7 @@ export function createInitialDrivetrainState(
     wheelTorqueNm: 0,
     fuelRateL100Km: 0,
     lastShiftQuality: 'none',
+    lastShiftBlockReason: 'none',
     absActive: false,
     tractionSlip: false,
     roadGradeRad: 0,
@@ -193,6 +194,7 @@ export function stepDrivetrain(
   const dt = clamp(rawDt, 0.0001, 0.05);
   state.roadGradeRad = roadGradeRad;
   state.lastShiftQuality = 'none';
+  state.lastShiftBlockReason = 'none';
 
   const engagement = computeClutchEngagement(inputs.clutchDepressed);
   state.clutchEngagement = engagement;
@@ -202,22 +204,34 @@ export function stepDrivetrain(
     if (inputs.requestedGear === 0) {
       state.gear = 0;
     } else {
-      const targetSync = computeWheelSyncRpm(state.speedMs, inputs.requestedGear, car);
-      const rpmDiff = Math.abs(state.rpm - targetSync);
-      const clutchOpenEnough = inputs.clutchDepressed >= 0.58;
-      const revMatchedFloating = rpmDiff <= 220 && state.engineRunning;
+      const directionalLockout =
+        (inputs.requestedGear === -1 && state.speedMs > 1.5) ||
+        (inputs.requestedGear >= 1 && state.speedMs < -1.5);
 
-      if (clutchOpenEnough || revMatchedFloating) {
-        state.gear = inputs.requestedGear;
-        if (state.engineRunning && Math.abs(state.speedMs) > 1.2) {
-          if (rpmDiff <= 320) state.lastShiftQuality = 'perfect';
-          else if (rpmDiff <= 850) state.lastShiftQuality = 'good';
-          else state.lastShiftQuality = 'rough';
-        }
-      } else {
-        // Gear grind! Refuse engagement and emit grind feedback
+      if (directionalLockout) {
+        // Prevent engaging reverse while rolling forward (or 1-6 while reversing fast)
         state.lastShiftQuality = 'grind';
+        state.lastShiftBlockReason = 'direction';
         inputs.requestedGear = state.gear;
+      } else {
+        const targetSync = computeWheelSyncRpm(state.speedMs, inputs.requestedGear, car);
+        const rpmDiff = Math.abs(state.rpm - targetSync);
+        const clutchOpenEnough = inputs.clutchDepressed >= 0.58;
+        const revMatchedFloating = rpmDiff <= 220 && state.engineRunning;
+
+        if (clutchOpenEnough || revMatchedFloating) {
+          state.gear = inputs.requestedGear;
+          if (state.engineRunning && Math.abs(state.speedMs) > 1.2) {
+            if (rpmDiff <= 320) state.lastShiftQuality = 'perfect';
+            else if (rpmDiff <= 850) state.lastShiftQuality = 'good';
+            else state.lastShiftQuality = 'rough';
+          }
+        } else {
+          // Gear grind! Refuse engagement and emit grind feedback
+          state.lastShiftQuality = 'grind';
+          state.lastShiftBlockReason = 'clutch';
+          inputs.requestedGear = state.gear;
+        }
       }
     }
   }

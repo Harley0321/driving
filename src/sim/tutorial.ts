@@ -122,3 +122,69 @@ export function updateTutorialProgress(
 
   return outcome;
 }
+
+export function getTutorialStepProgressInfo(
+  progress: TutorialProgressState,
+  state: DrivetrainState
+): {pct: number; detail: string} {
+  if (progress.completed) {
+    return {pct: 100, detail: '5 / 5 Complete'};
+  }
+  const basePct = (progress.stepIndex / TUTORIAL_STEPS.length) * 100;
+  const stepSpan = 100 / TUTORIAL_STEPS.length;
+
+  switch (progress.stepIndex) {
+    case 0:
+      return {
+        pct: basePct + (state.engineRunning && !state.stalled ? stepSpan : 4),
+        detail: state.engineRunning ? 'Engine Ready' : 'Waiting for Ignition',
+      };
+    case 1: {
+      const holdPct = Math.min(1, progress.biteHoldTimerSec / 1.1);
+      return {
+        pct: basePct + Math.max(0.08, holdPct) * stepSpan,
+        detail:
+          state.gear !== 1
+            ? 'Select 1st Gear'
+            : state.inBiteZone
+              ? `Bite Hold ${Math.round(holdPct * 100)}%`
+              : 'Find Green Bite Zone',
+      };
+    }
+    case 2: {
+      const speedPct = Math.min(1, state.speedKmh / 18);
+      return {
+        pct: basePct + Math.max(0.08, speedPct) * stepSpan,
+        detail: `Speed ${Math.round(state.speedKmh)} / 18 km/h`,
+      };
+    }
+    case 3: {
+      const upshiftFrac =
+        state.gear >= 2
+          ? Math.min(1, 0.5 + 0.5 * Math.min(1, state.speedKmh / 24))
+          : Math.min(0.45, (state.speedKmh / 24) * 0.45);
+      return {
+        pct: basePct + Math.max(0.08, upshiftFrac) * stepSpan,
+        detail:
+          state.gear >= 2
+            ? `Gear ${state.gear} · ${Math.round(state.speedKmh)} / 24 km/h`
+            : 'Shift to 2nd+',
+      };
+    }
+    case 4: {
+      const stopFrac = Math.max(0, Math.min(1, 1 - state.speedKmh / 25));
+      return {
+        pct: basePct + Math.max(0.08, stopFrac) * stepSpan,
+        detail:
+          state.speedKmh >= 1
+            ? `Slowing ${state.speedKmh.toFixed(0)} km/h`
+            : state.gear === 0 || state.clutchEngagement < 0.25
+              ? 'Clean Stop Ready'
+              : 'Shift N or Hold Clutch',
+      };
+    }
+    default:
+      return {pct: basePct, detail: ''};
+  }
+}
+
