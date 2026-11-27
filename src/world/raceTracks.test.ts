@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  RACE_TRACK_ORDER,
+  RACE_TRACK_PRESETS,
+  evaluateRaceTrackCurvature,
+  evaluateRaceTrackElevation,
+  evaluateRaceTrackOutline,
+  getRaceTrackSectorInfo,
+} from './raceTracks';
+
+test('defines all 10 iconic real-world racetracks with unique names and valid specs', () => {
+  assert.equal(RACE_TRACK_ORDER.length, 10);
+  const names = new Set<string>();
+
+  for (const id of RACE_TRACK_ORDER) {
+    const preset = RACE_TRACK_PRESETS[id];
+    assert.ok(preset, `Missing preset for ${id}`);
+    assert.ok(preset.name.length > 3);
+    assert.ok(!names.has(preset.name), `Duplicate track name: ${preset.name}`);
+    names.add(preset.name);
+    assert.ok(preset.realLengthKm > 3 && preset.realLengthKm < 25);
+    assert.ok(preset.simLengthM >= 1400 && preset.simLengthM <= 2500);
+    assert.ok(preset.cornerCount >= 10);
+    assert.ok(preset.defaultLaps >= 2);
+  }
+});
+
+test('all 10 track outlines are closed-loop, finite, and stay within the SVG viewbox', () => {
+  for (const id of RACE_TRACK_ORDER) {
+    const pStart = evaluateRaceTrackOutline(0, id);
+    const pWrap = evaluateRaceTrackOutline(1, id);
+    assert.ok(Math.abs(pStart.x - pWrap.x) < 1e-6, `${id} x did not wrap cleanly`);
+    assert.ok(Math.abs(pStart.y - pWrap.y) < 1e-6, `${id} y did not wrap cleanly`);
+
+    for (let i = 0; i < 100; i++) {
+      const pt = evaluateRaceTrackOutline(i / 100, id);
+      assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y));
+      assert.ok(pt.x >= 20 && pt.x <= 240, `${id} x out of margin: ${pt.x}`);
+      assert.ok(pt.y >= 10 && pt.y <= 114, `${id} y out of margin: ${pt.y}`);
+      assert.ok(Math.hypot(pt.dx, pt.dy) > 1, `${id} degenerate tangent at ${i}%`);
+    }
+  }
+});
+
+test('elevation and curvature are periodic at loop boundary and corner sector info resolves', () => {
+  for (const id of RACE_TRACK_ORDER) {
+    const len = RACE_TRACK_PRESETS[id].simLengthM;
+    const elev0 = evaluateRaceTrackElevation(0, id);
+    const elevEnd = evaluateRaceTrackElevation(len, id);
+    assert.ok(Math.abs(elev0 - elevEnd) < 1e-6, `${id} elevation seam mismatch`);
+
+    const curv0 = evaluateRaceTrackCurvature(0, id);
+    const curvEnd = evaluateRaceTrackCurvature(len, id);
+    assert.ok(Math.abs(curv0 - curvEnd) < 1e-6, `${id} curvature seam mismatch`);
+
+    let maxAbsCurv = 0;
+    for (let s = 0; s < len; s += 20) {
+      const c = evaluateRaceTrackCurvature(s, id);
+      assert.ok(Number.isFinite(c));
+      maxAbsCurv = Math.max(maxAbsCurv, Math.abs(c));
+    }
+    assert.ok(maxAbsCurv > 0.008, `${id} should have meaningful corner curvature`);
+
+    const sector = getRaceTrackSectorInfo(len * 0.1, id);
+    assert.ok(sector.cornerName.length > 0);
+    assert.ok(sector.advisory.length > 0);
+  }
+});

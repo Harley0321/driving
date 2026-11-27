@@ -1,4 +1,5 @@
 import * as xb from 'xrblocks';
+import type {ShiftHapticPulse} from '../sim/shiftFeedback';
 import type {DrivetrainState} from '../types';
 
 interface DualRumbleActuator {
@@ -16,6 +17,9 @@ interface DualRumbleActuator {
 
 export class HapticsManager {
   private lastContinuousPulseMs = 0;
+  private impulseHoldUntilMs = 0;
+  private impulseCue = 'IDLE';
+  private impulseLevel = 0;
   private enabled = true;
   public activeLevel = 0;
   public activeCue = 'IDLE';
@@ -47,8 +51,13 @@ export class HapticsManager {
       cue = 'TRACTION SLIP';
     }
 
-    this.activeLevel = targetLevel;
-    this.activeCue = cue;
+    if (now < this.impulseHoldUntilMs && !state.absActive) {
+      this.activeLevel = Math.max(targetLevel, this.impulseLevel);
+      this.activeCue = this.impulseCue;
+    } else {
+      this.activeLevel = targetLevel;
+      this.activeCue = cue;
+    }
 
     if (!this.enabled || targetLevel <= 0.05) return;
     if (now - this.lastContinuousPulseMs < 55) return;
@@ -60,35 +69,61 @@ export class HapticsManager {
     this.dispatchPulse(weak, strong, 52);
   }
 
+  triggerShiftFeedback(pulse: ShiftHapticPulse): void {
+    const level = Math.max(pulse.weakMagnitude, pulse.strongMagnitude);
+    this.impulseCue = pulse.cue;
+    this.impulseLevel = level;
+    this.impulseHoldUntilMs = performance.now() + Math.max(240, pulse.durationMs + 180);
+    this.activeCue = pulse.cue;
+    this.activeLevel = level;
+    if (!this.enabled) return;
+    this.dispatchPulse(pulse.weakMagnitude, pulse.strongMagnitude, pulse.durationMs);
+  }
+
   triggerImpulse(
     kind: 'shift' | 'grind' | 'stall' | 'shock' | 'collision'
   ): void {
-    if (!this.enabled) return;
+    const now = performance.now();
     switch (kind) {
       case 'shift':
-        this.activeCue = 'GEAR LOCK';
-        this.activeLevel = 0.35;
-        this.dispatchPulse(0.35, 0.15, 38);
+        this.impulseCue = 'GEAR LOCK';
+        this.impulseLevel = 0.35;
+        this.impulseHoldUntilMs = now + 240;
+        this.activeCue = this.impulseCue;
+        this.activeLevel = this.impulseLevel;
+        if (this.enabled) this.dispatchPulse(0.35, 0.15, 38);
         break;
       case 'grind':
-        this.activeCue = 'GEAR GRIND';
-        this.activeLevel = 0.9;
-        this.dispatchPulse(0.95, 0.8, 170);
+        this.impulseCue = 'GEAR GRIND';
+        this.impulseLevel = 0.9;
+        this.impulseHoldUntilMs = now + 320;
+        this.activeCue = this.impulseCue;
+        this.activeLevel = this.impulseLevel;
+        if (this.enabled) this.dispatchPulse(0.95, 0.8, 170);
         break;
       case 'stall':
-        this.activeCue = 'ENGINE STALL';
-        this.activeLevel = 1.0;
-        this.dispatchPulse(0.7, 1.0, 220);
+        this.impulseCue = 'ENGINE STALL';
+        this.impulseLevel = 1.0;
+        this.impulseHoldUntilMs = now + 380;
+        this.activeCue = this.impulseCue;
+        this.activeLevel = this.impulseLevel;
+        if (this.enabled) this.dispatchPulse(0.7, 1.0, 220);
         break;
       case 'shock':
-        this.activeCue = 'SHIFT SHOCK';
-        this.activeLevel = 0.72;
-        this.dispatchPulse(0.45, 0.75, 110);
+        this.impulseCue = 'SHIFT SHOCK';
+        this.impulseLevel = 0.72;
+        this.impulseHoldUntilMs = now + 280;
+        this.activeCue = this.impulseCue;
+        this.activeLevel = this.impulseLevel;
+        if (this.enabled) this.dispatchPulse(0.45, 0.75, 110);
         break;
       case 'collision':
-        this.activeCue = 'IMPACT';
-        this.activeLevel = 1.0;
-        this.dispatchPulse(1.0, 1.0, 240);
+        this.impulseCue = 'IMPACT';
+        this.impulseLevel = 1.0;
+        this.impulseHoldUntilMs = now + 420;
+        this.activeCue = this.impulseCue;
+        this.activeLevel = this.impulseLevel;
+        if (this.enabled) this.dispatchPulse(1.0, 1.0, 240);
         break;
     }
   }

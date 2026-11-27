@@ -495,34 +495,35 @@ export class AudioEngine {
     barkOsc.stop(flareStart + 0.38);
   }
 
-  playShiftClick(car: CarPreset = DEFAULT_CAR): void {
+  playShiftClick(car: CarPreset = DEFAULT_CAR, rpmIntensity = 0): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;
     const isGatedMetal = getCarAcousticSpec(car.id).gatedShifter;
+    const rpmScale = 1 + Math.max(0, Math.min(1, rpmIntensity)) * 0.45;
 
     const low = this.ctx.createOscillator();
     const lowG = this.ctx.createGain();
     low.type = 'triangle';
-    low.frequency.setValueAtTime(isGatedMetal ? 215 : 175, now);
+    low.frequency.setValueAtTime((isGatedMetal ? 215 : 175) * (0.95 + rpmIntensity * 0.15), now);
     low.frequency.exponentialRampToValueAtTime(68, now + 0.045);
-    lowG.gain.setValueAtTime(0.16, now);
-    lowG.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    lowG.gain.setValueAtTime(Math.min(0.28, 0.15 * rpmScale), now);
+    lowG.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     low.connect(lowG);
     lowG.connect(this.masterGain);
     low.start(now);
-    low.stop(now + 0.055);
+    low.stop(now + 0.058);
 
     const clack = this.ctx.createOscillator();
     const clackG = this.ctx.createGain();
     clack.type = 'sine';
-    clack.frequency.setValueAtTime(isGatedMetal ? 2050 : 1480, now + 0.012);
+    clack.frequency.setValueAtTime((isGatedMetal ? 2050 : 1480) * (1 + rpmIntensity * 0.12), now + 0.012);
     clack.frequency.exponentialRampToValueAtTime(isGatedMetal ? 1020 : 720, now + 0.038);
-    clackG.gain.setValueAtTime(isGatedMetal ? 0.1 : 0.065, now + 0.012);
-    clackG.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+    clackG.gain.setValueAtTime(Math.min(0.18, (isGatedMetal ? 0.1 : 0.065) * rpmScale), now + 0.012);
+    clackG.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
     clack.connect(clackG);
     clackG.connect(this.masterGain);
     clack.start(now + 0.012);
-    clack.stop(now + 0.048);
+    clack.stop(now + 0.05);
   }
 
   playGearGrind(): void {

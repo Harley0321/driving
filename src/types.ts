@@ -1,6 +1,54 @@
 export type Gear = -1 | 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export type ScenarioId = 'tutorial' | 'city' | 'hills' | 'highway';
+export type ScenarioId = 'tutorial' | 'city' | 'hills' | 'highway' | 'race';
+
+export type RaceTrackId =
+  | 'spa'
+  | 'nurburgring'
+  | 'lemans'
+  | 'suzuka'
+  | 'bathurst'
+  | 'interlagos'
+  | 'laguna_seca'
+  | 'monza'
+  | 'silverstone'
+  | 'cota';
+
+export type RaceOpponentClass = 'mixed' | 'Hypercar' | 'Supercar' | 'Luxury';
+
+export interface RaceTrackPreset {
+  id: RaceTrackId;
+  name: string;
+  shortName: string;
+  country: string;
+  realLengthKm: number;
+  simLengthM: number;
+  elevationGainM: number;
+  cornerCount: number;
+  famousCorners: string;
+  defaultBackgroundId: BackgroundId;
+  defaultLaps: number;
+  summary: string;
+}
+
+export interface RaceTelemetrySnapshot {
+  trackId: RaceTrackId;
+  trackName: string;
+  opponentClass: RaceOpponentClass;
+  position: number;
+  totalRacers: number;
+  lap: number;
+  totalLaps: number;
+  lapTimeSec: number;
+  bestLapTimeSec: number | null;
+  countdownSec: number;
+  lightsLit: number;
+  countdownActive: boolean;
+  goBannerTimerSec: number;
+  raceFinished: boolean;
+  nextCornerName: string;
+  nextCornerAdvisory: string;
+}
 
 export type WeatherId = 'clear' | 'rain' | 'snow' | 'fog';
 
@@ -264,6 +312,11 @@ export interface SessionReport {
   collisions: number;
   avgFuelL100Km: number;
   maxSpeedKmh: number;
+  raceTrackName?: string;
+  racePosition?: number;
+  raceTotalCars?: number;
+  raceBestLapSec?: number | null;
+  raceLapsCompleted?: number;
   coachingTips: string[];
   recentEvents: DrivingEventLog[];
 }

@@ -289,6 +289,63 @@ export function createRoadTexture(
   return tex;
 }
 
+export function createRaceRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich FIA Grade 1 tarmac
+  ctx.fillStyle = '#1f242c';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 6200; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const v = 24 + Math.floor(Math.random() * 24);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Rubberized racing groove down the center & apexes
+  const groove = ctx.createLinearGradient(80, 0, 432, 0);
+  groove.addColorStop(0, 'rgba(0,0,0,0)');
+  groove.addColorStop(0.25, 'rgba(8,10,14,0.34)');
+  groove.addColorStop(0.5, 'rgba(8,10,14,0.22)');
+  groove.addColorStop(0.75, 'rgba(8,10,14,0.34)');
+  groove.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = groove;
+  ctx.fillRect(60, 0, 392, 512);
+
+  // Iconic FIA red-and-white rumble kerbs on outer shoulders
+  const kerbWidth = 30;
+  const blockH = 64;
+  for (let y = 0; y < 512; y += blockH) {
+    const isRed = ((y / blockH) | 0) % 2 === 0;
+    ctx.fillStyle = isRed ? '#dc2626' : '#f8fafc';
+    ctx.fillRect(0, y, kerbWidth, blockH);
+    ctx.fillRect(512 - kerbWidth, y, kerbWidth, blockH);
+  }
+
+  // Crisp white track-limit boundary lines inside kerbs
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(kerbWidth, 0, 8, 512);
+  ctx.fillRect(512 - kerbWidth - 8, 0, 8, 512);
+
+  // Subtle racing center reference dashes
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.14)';
+  for (let y = 16; y < 512; y += 128) {
+    ctx.fillRect(253, y, 6, 48);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
 export type TerrainTextureKind = 'grass' | 'snow' | 'desert' | 'coastal' | 'urban';
 
 export function createTerrainTexture(
@@ -443,6 +500,62 @@ export function createHighwayGantryTexture(maxAnisotropy: number): THREE.CanvasT
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(4, maxAnisotropy);
+  return tex;
+}
+
+export function createStartGantryTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 512, 128);
+
+  // Checkered left & right wing blocks
+  const sq = 16;
+  for (let y = 0; y < 128; y += sq) {
+    for (let x = 0; x < 64; x += sq) {
+      const white = ((x / sq + y / sq) | 0) % 2 === 0;
+      ctx.fillStyle = white ? '#f8fafc' : '#090d16';
+      ctx.fillRect(x, y, sq, sq);
+      ctx.fillRect(512 - 64 + x, y, sq, sq);
+    }
+  }
+
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(68, 8, 376, 112);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 22px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('CLUTCHCRAFT GP · START / FINISH', 256, 55, 350);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 17px monospace';
+  ctx.fillText('HYPERCAR · SUPERCAR · LUXURY GT', 256, 92, 350);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(4, maxAnisotropy);
+  return tex;
+}
+
+export function createCheckeredLineTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const sq = 32;
+  for (let y = 0; y < 64; y += sq) {
+    for (let x = 0; x < 512; x += sq) {
+      const white = ((x / sq + y / sq) | 0) % 2 === 0;
+      ctx.fillStyle = white ? '#f8fafc' : '#111827';
+      ctx.fillRect(x, y, sq, sq);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 

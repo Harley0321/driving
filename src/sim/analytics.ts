@@ -40,6 +40,13 @@ export class SessionAnalytics {
   private prevStalled = false;
   private prevGear: Gear = 0;
   private events: DrivingEventLog[] = [];
+  private raceSummary: {
+    trackName: string;
+    position: number;
+    totalCars: number;
+    bestLapSec: number | null;
+    lapsCompleted: number;
+  } | null = null;
 
   reset(scenarioId: ScenarioId, weatherId: WeatherId, carId: CarId = this.carId): void {
     this.carId = carId;
@@ -71,6 +78,19 @@ export class SessionAnalytics {
     this.prevStalled = false;
     this.prevGear = 0;
     this.events = [];
+    this.raceSummary = null;
+  }
+
+  setRaceSummary(
+    summary: {
+      trackName: string;
+      position: number;
+      totalCars: number;
+      bestLapSec: number | null;
+      lapsCompleted: number;
+    } | null
+  ): void {
+    this.raceSummary = summary;
   }
 
   setContext(scenarioId: ScenarioId, weatherId: WeatherId, carId: CarId = this.carId): void {
@@ -186,16 +206,18 @@ export class SessionAnalytics {
       }
     }
 
-    // Speed limit tracking
-    const speedLimit = SCENARIO_PRESETS[this.scenarioId].speedLimitKmh;
-    if (state.speedKmh > speedLimit + 6) {
-      this.speedingSeconds += dt;
-      if (this.speedingCooldown <= 0) {
-        this.speedingCooldown = 5.0;
-        this.log(
-          'speeding',
-          `Exceeded ${speedLimit} km/h zone (${Math.round(state.speedKmh)} km/h).`
-        );
+    // Speed limit tracking (disabled on race circuits where flat-out pace is expected)
+    if (this.scenarioId !== 'race') {
+      const speedLimit = SCENARIO_PRESETS[this.scenarioId].speedLimitKmh;
+      if (state.speedKmh > speedLimit + 6) {
+        this.speedingSeconds += dt;
+        if (this.speedingCooldown <= 0) {
+          this.speedingCooldown = 5.0;
+          this.log(
+            'speeding',
+            `Exceeded ${speedLimit} km/h zone (${Math.round(state.speedKmh)} km/h).`
+          );
+        }
       }
     }
 
@@ -370,6 +392,15 @@ export class SessionAnalytics {
       collisions: this.collisions,
       avgFuelL100Km,
       maxSpeedKmh: Math.round(this.maxSpeedKmh),
+      ...(this.scenarioId === 'race' && this.raceSummary
+        ? {
+            raceTrackName: this.raceSummary.trackName,
+            racePosition: this.raceSummary.position,
+            raceTotalCars: this.raceSummary.totalCars,
+            raceBestLapSec: this.raceSummary.bestLapSec,
+            raceLapsCompleted: this.raceSummary.lapsCompleted,
+          }
+        : {}),
       coachingTips,
       recentEvents: [...this.events],
     };

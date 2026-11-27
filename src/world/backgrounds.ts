@@ -167,6 +167,7 @@ export const SCENARIO_DEFAULT_BACKGROUNDS: Record<ScenarioId, BackgroundId> = {
   city: 'night_city',
   hills: 'coastal_pacific',
   highway: 'golden_sunset',
+  race: 'alpine_day',
 };
 
 export interface EffectiveAtmosphere {

@@ -113,3 +113,23 @@ test('computeTrackMapViewBox supports Full Track and Vehicle Proximity modes wit
   // Moving along track shifts the proximity viewBox accordingly
   assert.notEqual(formatTrackMapViewBox(proxA), formatTrackMapViewBox(proxB));
 });
+
+test('all 10 race circuits produce valid SVG outlines and start lines via trackMap', async () => {
+  const {RACE_TRACK_ORDER, RACE_TRACK_PRESETS} = await import('./raceTracks');
+  for (const trackId of RACE_TRACK_ORDER) {
+    const path = buildTrackOutlineSvgPath('race', 96, trackId);
+    assert.ok(path.startsWith('M') && path.endsWith('Z'));
+    const startLine = getTrackStartLineSegment('race', trackId);
+    const span = Math.hypot(startLine.x2 - startLine.x1, startLine.y2 - startLine.y1);
+    assert.ok(span > 10 && span < 25);
+    const pt = sampleTrackCircuitPoint(
+      120,
+      3.6,
+      0,
+      'race',
+      RACE_TRACK_PRESETS[trackId].simLengthM,
+      trackId
+    );
+    assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y));
+  }
+});

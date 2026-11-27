@@ -180,12 +180,27 @@ export class CockpitRig extends xb.Script {
   private vrInstructionText!: xb.UIText;
 
   private shifterPos = {x: 0, z: 0};
+  private shiftKickStrength = 0;
+  private shiftKickTime = 0;
   private wiperPhase = 0;
   private signalBlinkTime = 0;
   private callbacks: CockpitCallbacks;
   private disposableGeometries: THREE.BufferGeometry[] = [];
   private disposableMaterials: THREE.Material[] = [];
   private disposableTextures: THREE.Texture[] = [];
+
+  public triggerShiftKick(
+    rpmIntensity: number,
+    quality: DrivetrainState['lastShiftQuality']
+  ): void {
+    const qualityBoost =
+      quality === 'grind' ? 1.4 : quality === 'rough' ? 1.25 : 1.0;
+    this.shiftKickStrength = Math.min(
+      1.4,
+      (0.28 + Math.max(0, Math.min(1, rpmIntensity)) * 0.72) * qualityBoost
+    );
+    this.shiftKickTime = 0;
+  }
 
   constructor(callbacks: CockpitCallbacks) {
     super();
@@ -2502,15 +2517,28 @@ export class CockpitRig extends xb.Script {
       }
     }
 
-    // 2. Animate H-pattern shifter knob via two-phase gate travel + mechanical handbrake lever
+    // 2. Animate H-pattern shifter knob via two-phase gate travel + tactile gate snap
     this.shifterPos = stepShifterGatePosition(this.shifterPos, state.gear, dt);
+    let kickRotZ = 0;
+    let kickRotX = 0;
+    let kickPosY = 0;
+    if (this.shiftKickStrength > 0.002) {
+      this.shiftKickTime += dt;
+      this.shiftKickStrength *= Math.exp(-15 * dt);
+      const osc = Math.sin(this.shiftKickTime * 195);
+      kickRotZ = osc * 0.045 * this.shiftKickStrength;
+      kickRotX = Math.cos(this.shiftKickTime * 160) * 0.055 * this.shiftKickStrength;
+      kickPosY = Math.abs(osc) * 0.0018 * this.shiftKickStrength;
+    } else {
+      this.shiftKickStrength = 0;
+    }
     this.shifterPivot.position.set(
       this.shifterPos.x * 0.22,
-      0.008,
+      0.008 - kickPosY,
       this.shifterPos.z * 0.22
     );
-    this.shifterPivot.rotation.z = -this.shifterPos.x * 5.2;
-    this.shifterPivot.rotation.x = this.shifterPos.z * 5.2;
+    this.shifterPivot.rotation.z = -this.shifterPos.x * 5.2 + kickRotZ;
+    this.shifterPivot.rotation.x = this.shifterPos.z * 5.2 + kickRotX;
 
     const targetHbX = inputs.handbrake ? 0.34 : 0.02;
     this.handbrakePivot.rotation.x = THREE.MathUtils.damp(
@@ -2670,6 +2698,9 @@ export class CockpitRig extends xb.Script {
       if (tutorialStep && scenarioId === 'tutorial') {
         this.vrStatusText.text = `STEP ${tutorialStep.stepNumber}/5 · ${tutorialStep.title}`;
         this.vrInstructionText.text = tutorialStep.instruction;
+      } else if (scenarioId === 'race') {
+        this.vrStatusText.text = `RACE · ${GEAR_LABELS[state.gear]} · ${Math.round(state.speedKmh)} KM/H`;
+        this.vrInstructionText.text = `RPM ${Math.round(state.rpm)} · Elevation ${(Math.tan(state.roadGradeRad) * 100).toFixed(1)}%`;
       } else {
         this.vrStatusText.text = `${GEAR_LABELS[state.gear]} GEAR · ${Math.round(state.speedKmh)} KM/H`;
         this.vrInstructionText.text = `RPM ${Math.round(state.rpm)} · Grade ${(Math.tan(state.roadGradeRad) * 100).toFixed(1)}%`;

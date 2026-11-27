@@ -6,6 +6,11 @@ import {
   SCENARIO_PRESETS,
   WEATHER_PRESETS,
 } from '../constants';
+import {
+  createGearIndicatorAlertTracker,
+  evaluateGearIndicatorAlert,
+  resetGearIndicatorAlertTracker,
+} from '../sim/gearIndicatorAlert';
 import type {ConnectedGamepadInfo} from '../systems/InputManager';
 import type {
   BackgroundId,
@@ -15,6 +20,9 @@ import type {
   DrivetrainState,
   GameState,
   Gear,
+  RaceOpponentClass,
+  RaceTelemetrySnapshot,
+  RaceTrackId,
   ScenarioId,
   SessionReport,
   TutorialStep,
@@ -22,6 +30,11 @@ import type {
   WheelCalibration,
 } from '../types';
 import {BACKGROUND_ORDER, BACKGROUND_PRESETS} from '../world/backgrounds';
+import {
+  DEFAULT_RACE_TRACK_ID,
+  RACE_TRACK_ORDER,
+  RACE_TRACK_PRESETS,
+} from '../world/raceTracks';
 import {
   DEFAULT_TRAFFIC_COUNT,
   MAX_TRAFFIC_VEHICLES,
@@ -46,6 +59,8 @@ export interface OverlayActions {
   onEnterVR: () => void;
   onSelectCar: (id: CarId) => void;
   onSelectScenario: (id: ScenarioId) => void;
+  onSelectRaceTrack: (id: RaceTrackId) => void;
+  onSelectRaceOpponentClass: (cls: RaceOpponentClass) => void;
   onSelectWeather: (id: WeatherId) => void;
   onSelectBackground: (id: BackgroundId) => void;
   onResetAutoSky: () => void;
@@ -80,8 +95,12 @@ export class OverlayUI {
   // Title showroom refs
   private titleCarButtons = new Map<CarId, HTMLButtonElement>();
   private titleScenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
+  private titleRaceTrackButtons = new Map<RaceTrackId, HTMLButtonElement>();
+  private titleRaceClassButtons = new Map<RaceOpponentClass, HTMLButtonElement>();
   private titleWeatherButtons = new Map<WeatherId, HTMLButtonElement>();
   private titleBackgroundButtons = new Map<BackgroundId, HTMLButtonElement>();
+  private raceConfigPanelEl!: HTMLElement;
+  private configColEl!: HTMLElement;
   private garageSearchEl!: HTMLInputElement;
   private garageSearchClearBtn!: HTMLButtonElement;
   private garageCountEl!: HTMLElement;
@@ -107,8 +126,14 @@ export class OverlayUI {
   private hudCarSelectEl!: HTMLSelectElement;
   private hudBgSelectEl!: HTMLSelectElement;
   private hudBgSyncBtnEl!: HTMLButtonElement;
+  private hudRaceSettingsEl!: HTMLElement;
+  private hudRaceTrackSelectEl!: HTMLSelectElement;
+  private hudRaceClassSelectEl!: HTMLSelectElement;
+  private hudTrafficRowEl!: HTMLElement;
   private hudContextPillEl!: HTMLElement;
   private currentScenarioId: ScenarioId = 'tutorial';
+  private currentRaceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
+  private currentRaceOpponentClass: RaceOpponentClass = 'mixed';
   private currentWeatherId: WeatherId = 'clear';
   private hudTrafficSlider!: HTMLInputElement;
   private hudTrafficValEl!: HTMLElement;
@@ -126,6 +151,7 @@ export class OverlayUI {
   private hudSpeedEl!: HTMLElement;
   private hudSpeedLimitEl!: HTMLElement;
   private hudGearEl!: HTMLElement;
+  private gearAlertTracker = createGearIndicatorAlertTracker();
   private hudShiftArrowEl!: HTMLElement;
   private hudRpmEl!: HTMLElement;
   private hudRpmEcoBandEl!: HTMLElement;
@@ -174,7 +200,9 @@ export class OverlayUI {
   private hudMapPlayerHaloEl!: SVGCircleElement;
   private mapSignalNodes: SVGElement[] = [];
   private mapTrafficNodes: SVGCircleElement[] = [];
-  private renderedMapScenario: ScenarioId | null = null;
+  private renderedMapKey: string | null = null;
+  private renderedMapScenario: ScenarioId = 'tutorial';
+  private renderedMapTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private mapZoomMode: TrackMapZoomMode = 'full';
   private lastTrackMapSnapshot: TrackMapSnapshot | null = null;
 
@@ -186,6 +214,19 @@ export class OverlayUI {
   private tutorialInstructionEl!: HTMLElement;
   private tutorialHintEl!: HTMLElement;
   private tutorialProgressFillEl!: HTMLElement;
+
+  // Race telemetry banner refs
+  private raceBannerEl!: HTMLElement;
+  private raceLightEls: HTMLElement[] = [];
+  private raceCountdownBadgeEl!: HTMLElement;
+  private raceTrackNameEl!: HTMLElement;
+  private raceClassPillEl!: HTMLElement;
+  private racePosEl!: HTMLElement;
+  private raceLapEl!: HTMLElement;
+  private raceLapTimeEl!: HTMLElement;
+  private raceBestLapEl!: HTMLElement;
+  private raceCornerNameEl!: HTMLElement;
+  private raceCornerAdvEl!: HTMLElement;
 
   // Modals
   private pauseEl!: HTMLElement;
@@ -517,6 +558,7 @@ export class OverlayUI {
     // RIGHT COLUMN: SCENARIO + ATMOSPHERE + WEATHER + ACTIONS
     const configCol = document.createElement('div');
     configCol.className = 'cc-showroom-config';
+    this.configColEl = configCol;
 
     // Scenario Selector
     const scenSection = document.createElement('div');
@@ -549,6 +591,68 @@ export class OverlayUI {
       this.titleScenarioButtons.set(id, btn);
     });
     scenSection.appendChild(scenGrid);
+
+    // 10 Real-World Race Circuits & AI Class Selector (shown when Race Circuit is active)
+    this.raceConfigPanelEl = document.createElement('div');
+    this.raceConfigPanelEl.className = 'cc-race-config-panel';
+    this.raceConfigPanelEl.dataset.testid = 'race-config-panel';
+    this.raceConfigPanelEl.hidden = true;
+
+    const raceHead = document.createElement('div');
+    raceHead.className = 'cc-section-head';
+    raceHead.innerHTML = `
+      <span class="cc-section-label">10 World Race Circuits</span>
+      <span class="cc-garage-count">AI Grid · 8 Cars</span>
+    `;
+
+    const classBar = document.createElement('div');
+    classBar.className = 'cc-segmented cc-race-class-bar';
+    classBar.setAttribute('role', 'group');
+    classBar.setAttribute('aria-label', 'AI opponent class');
+    const classDefs: Array<{key: RaceOpponentClass; label: string}> = [
+      {key: 'mixed', label: 'Mixed All'},
+      {key: 'Hypercar', label: 'Hypercars'},
+      {key: 'Supercar', label: 'Supercars'},
+      {key: 'Luxury', label: 'Luxury GT'},
+    ];
+    classDefs.forEach(({key, label}) => {
+      const cbtn = document.createElement('button');
+      cbtn.type = 'button';
+      cbtn.className = `cc-seg-btn${key === 'mixed' ? ' is-active' : ''}`;
+      cbtn.dataset.raceClass = key;
+      cbtn.textContent = label;
+      cbtn.setAttribute('aria-pressed', key === 'mixed' ? 'true' : 'false');
+      cbtn.addEventListener('click', () => this.actions.onSelectRaceOpponentClass(key));
+      classBar.appendChild(cbtn);
+      this.titleRaceClassButtons.set(key, cbtn);
+    });
+
+    const trackGrid = document.createElement('div');
+    trackGrid.className = 'cc-race-track-grid';
+    trackGrid.setAttribute('data-testid', 'race-track-grid');
+    RACE_TRACK_ORDER.forEach((trackId, idx) => {
+      const t = RACE_TRACK_PRESETS[trackId];
+      const tbtn = document.createElement('button');
+      tbtn.type = 'button';
+      tbtn.className = 'cc-track-card';
+      tbtn.dataset.track = trackId;
+      tbtn.setAttribute('aria-pressed', 'false');
+      tbtn.innerHTML = `
+        <div class="cc-track-top">
+          <span class="cc-track-rank">#${idx + 1}</span>
+          <span class="cc-track-country">${escapeHtml(t.country)}</span>
+        </div>
+        <div class="cc-track-name">${escapeHtml(t.shortName)}</div>
+        <div class="cc-track-stats">${t.realLengthKm.toFixed(2)} km · ${t.cornerCount}T · ${t.elevationGainM}m↑</div>
+      `;
+      tbtn.title = `${t.name} — ${t.famousCorners}`;
+      tbtn.addEventListener('click', () => this.actions.onSelectRaceTrack(trackId));
+      trackGrid.appendChild(tbtn);
+      this.titleRaceTrackButtons.set(trackId, tbtn);
+    });
+
+    this.raceConfigPanelEl.append(raceHead, classBar, trackGrid);
+    scenSection.appendChild(this.raceConfigPanelEl);
     configCol.appendChild(scenSection);
 
     // Environment & Weather Section
@@ -743,6 +847,51 @@ export class OverlayUI {
     `;
     hud.appendChild(this.tutorialBoxEl);
 
+    // Top-center: Race Circuit Telemetry Banner (FIA 5-Light Start, Position, Lap & Corner Callout)
+    this.raceBannerEl = document.createElement('div');
+    this.raceBannerEl.className = 'cc-race-banner';
+    this.raceBannerEl.setAttribute('data-testid', 'race-banner');
+    this.raceBannerEl.hidden = true;
+    this.raceBannerEl.innerHTML = `
+      <div class="cc-race-head">
+        <div class="cc-race-title-wrap">
+          <span class="cc-race-track-name" data-ref="raceTrack">Spa-Francorchamps</span>
+          <span class="cc-race-class-pill" data-ref="raceClassPill">Mixed Field</span>
+        </div>
+        <div class="cc-race-lights-wrap">
+          <div class="cc-fia-lights" aria-label="FIA starting gantry lights">
+            <span class="cc-fia-bulb"></span>
+            <span class="cc-fia-bulb"></span>
+            <span class="cc-fia-bulb"></span>
+            <span class="cc-fia-bulb"></span>
+            <span class="cc-fia-bulb"></span>
+          </div>
+          <span class="cc-race-status-badge" data-ref="raceCountdown">GRID READY</span>
+        </div>
+      </div>
+      <div class="cc-race-metrics">
+        <div class="cc-race-stat"><span>POS</span><strong data-ref="racePos">P9 / 9</strong></div>
+        <div class="cc-race-stat"><span>LAP</span><strong data-ref="raceLap">1 / 3</strong></div>
+        <div class="cc-race-stat"><span>TIME</span><strong data-ref="raceLapTime">0:00.0</strong></div>
+        <div class="cc-race-stat"><span>BEST</span><strong data-ref="raceBestLap">--:--.-</strong></div>
+      </div>
+      <div class="cc-race-sector">
+        <strong data-ref="raceCorner">La Source</strong>
+        <span data-ref="raceCornerAdv">Hairpin · Heavy Braking</span>
+      </div>
+    `;
+    this.raceLightEls = Array.from(this.raceBannerEl.querySelectorAll('.cc-fia-bulb'));
+    this.raceCountdownBadgeEl = this.raceBannerEl.querySelector('[data-ref="raceCountdown"]')!;
+    this.raceTrackNameEl = this.raceBannerEl.querySelector('[data-ref="raceTrack"]')!;
+    this.raceClassPillEl = this.raceBannerEl.querySelector('[data-ref="raceClassPill"]')!;
+    this.racePosEl = this.raceBannerEl.querySelector('[data-ref="racePos"]')!;
+    this.raceLapEl = this.raceBannerEl.querySelector('[data-ref="raceLap"]')!;
+    this.raceLapTimeEl = this.raceBannerEl.querySelector('[data-ref="raceLapTime"]')!;
+    this.raceBestLapEl = this.raceBannerEl.querySelector('[data-ref="raceBestLap"]')!;
+    this.raceCornerNameEl = this.raceBannerEl.querySelector('[data-ref="raceCorner"]')!;
+    this.raceCornerAdvEl = this.raceBannerEl.querySelector('[data-ref="raceCornerAdv"]')!;
+    hud.appendChild(this.raceBannerEl);
+
     // Top-right: Utility Bar + Live World & Traffic Control Card
     const topRightWrap = document.createElement('div');
     topRightWrap.className = 'cc-hud-topright-wrap';
@@ -835,6 +984,7 @@ export class OverlayUI {
       city: 'City',
       hills: 'Hills',
       highway: 'Highway',
+      race: 'Race',
     };
     const weatherShortLabels: Record<WeatherId, string> = {
       clear: 'Clear',
@@ -844,7 +994,7 @@ export class OverlayUI {
     };
 
     const scenStrip = document.createElement('div');
-    scenStrip.className = 'cc-quick-group';
+    scenStrip.className = 'cc-quick-group cc-quick-group-5';
     (Object.keys(SCENARIO_PRESETS) as ScenarioId[]).forEach((id) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -932,7 +1082,40 @@ export class OverlayUI {
       this.hudTrafficSlider.blur();
     });
 
-    quickBar.append(scenStrip, weatherStrip, bgSelectRow, trafficRow);
+    const raceSettingsRow = document.createElement('div');
+    raceSettingsRow.className = 'cc-race-settings-row';
+    raceSettingsRow.hidden = true;
+    const trackOptionsHtml = RACE_TRACK_ORDER.map((id, i) => {
+      const t = RACE_TRACK_PRESETS[id];
+      return `<option value="${id}">${i + 1}. ${escapeHtml(t.shortName)} (${t.country})</option>`;
+    }).join('');
+    raceSettingsRow.innerHTML = `
+      <select class="cc-bg-select" data-ref="hudRaceTrackSelect" aria-label="Select race circuit">
+        ${trackOptionsHtml}
+      </select>
+      <select class="cc-bg-select cc-race-class-select" data-ref="hudRaceClassSelect" aria-label="Select AI rival class">
+        <option value="mixed">AI: Mixed All</option>
+        <option value="Hypercar">AI: Hypercars</option>
+        <option value="Supercar">AI: Supercars</option>
+        <option value="Luxury">AI: Luxury GT</option>
+      </select>
+    `;
+    this.hudRaceSettingsEl = raceSettingsRow;
+    this.hudRaceTrackSelectEl = raceSettingsRow.querySelector('[data-ref="hudRaceTrackSelect"]')!;
+    this.hudRaceClassSelectEl = raceSettingsRow.querySelector('[data-ref="hudRaceClassSelect"]')!;
+    this.hudRaceTrackSelectEl.addEventListener('change', () => {
+      this.actions.onSelectRaceTrack(this.hudRaceTrackSelectEl.value as RaceTrackId);
+      this.hudRaceTrackSelectEl.blur();
+    });
+    this.hudRaceClassSelectEl.addEventListener('change', () => {
+      this.actions.onSelectRaceOpponentClass(
+        this.hudRaceClassSelectEl.value as RaceOpponentClass
+      );
+      this.hudRaceClassSelectEl.blur();
+    });
+
+    this.hudTrafficRowEl = trafficRow;
+    quickBar.append(scenStrip, raceSettingsRow, weatherStrip, bgSelectRow, trafficRow);
 
     // Real-time Overhead Track Map (cc-map-container)
     this.hudMapContainerEl = document.createElement('div');
@@ -994,7 +1177,7 @@ export class OverlayUI {
       this.hudMapZoomBtnEl.blur();
     });
 
-    this.renderTrackMapGeometry('tutorial');
+    this.renderTrackMapGeometry('tutorial', DEFAULT_RACE_TRACK_ID);
     this.applyMapZoomState();
 
     topRightWrap.append(topRight, this.hudMapContainerEl, quickBar);
@@ -1287,6 +1470,7 @@ export class OverlayUI {
       city: 'Urban Grid',
       hills: 'Coastal Hills',
       highway: 'Highway',
+      race: RACE_TRACK_PRESETS[this.currentRaceTrackId].shortName,
     };
     const weatherLabel = WEATHER_PRESETS[this.currentWeatherId]?.label ?? 'Clear Day';
     this.hudContextPillEl.textContent = `${scenarioNames[this.currentScenarioId]} · ${weatherLabel}`;
@@ -1294,6 +1478,19 @@ export class OverlayUI {
 
   setSelectedScenario(id: ScenarioId): void {
     this.currentScenarioId = id;
+    const isRace = id === 'race';
+    if (this.configColEl) {
+      this.configColEl.dataset.raceOpen = isRace ? '1' : '0';
+    }
+    if (this.raceConfigPanelEl) {
+      this.raceConfigPanelEl.hidden = !isRace;
+    }
+    if (this.hudRaceSettingsEl) {
+      this.hudRaceSettingsEl.hidden = !isRace;
+    }
+    if (this.hudTrafficRowEl) {
+      this.hudTrafficRowEl.hidden = isRace;
+    }
     for (const [k, btn] of this.titleScenarioButtons.entries()) {
       const active = k === id;
       btn.classList.toggle('is-active', active);
@@ -1304,9 +1501,38 @@ export class OverlayUI {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
-    this.hudSpeedLimitEl.textContent = `LIMIT ${SCENARIO_PRESETS[id].speedLimitKmh}`;
+    this.hudSpeedLimitEl.dataset.race = isRace ? '1' : '0';
+    this.hudSpeedLimitEl.textContent = isRace
+      ? 'NO LIMIT'
+      : `LIMIT ${SCENARIO_PRESETS[id].speedLimitKmh}`;
     this.refreshHudContextPill();
-    this.renderTrackMapGeometry(id);
+    this.renderTrackMapGeometry(id, this.currentRaceTrackId);
+  }
+
+  setSelectedRaceTrack(trackId: RaceTrackId): void {
+    this.currentRaceTrackId = trackId;
+    for (const [k, btn] of this.titleRaceTrackButtons.entries()) {
+      const active = k === trackId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (this.hudRaceTrackSelectEl) {
+      this.hudRaceTrackSelectEl.value = trackId;
+    }
+    this.refreshHudContextPill();
+    this.renderTrackMapGeometry(this.currentScenarioId, trackId);
+  }
+
+  setSelectedRaceOpponentClass(cls: RaceOpponentClass): void {
+    this.currentRaceOpponentClass = cls;
+    for (const [k, btn] of this.titleRaceClassButtons.entries()) {
+      const active = k === cls;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (this.hudRaceClassSelectEl) {
+      this.hudRaceClassSelectEl.value = cls;
+    }
   }
 
   setSelectedWeather(id: WeatherId): void {
@@ -1353,6 +1579,12 @@ export class OverlayUI {
       this.hudHoldClutchBtn.classList.remove('is-active');
       this.hudHoldClutchBtn.textContent = 'Hold Clutch';
     }
+    resetGearIndicatorAlertTracker(this.gearAlertTracker);
+    if (this.hudGearEl) {
+      this.hudGearEl.dataset.gearAlert = 'none';
+      this.hudGearEl.dataset.gearTone = 'none';
+      delete this.hudGearEl.dataset.shakePulse;
+    }
     this.lastHudUpdateMs = 0;
   }
 
@@ -1395,15 +1627,34 @@ export class OverlayUI {
     hapticCue: string,
     car: CarPreset = DEFAULT_CAR,
     trackMap?: TrackMapSnapshot,
-    tutorialProgressInfo?: {pct: number; detail: string}
+    tutorialProgressInfo?: {pct: number; detail: string},
+    raceTelemetry?: RaceTelemetrySnapshot | null
   ): void {
     const now = performance.now();
+    const gearAlert = evaluateGearIndicatorAlert(
+      state,
+      car,
+      this.gearAlertTracker,
+      now
+    );
+    if (gearAlert.shouldTriggerPulse) {
+      this.hudGearEl.dataset.gearAlert = gearAlert.alertKind;
+      this.hudGearEl.dataset.gearTone = gearAlert.tone;
+      this.hudGearEl.dataset.shakePulse =
+        this.gearAlertTracker.pulseSeq % 2 === 0 ? 'a' : 'b';
+    }
+
     if (now - this.lastHudUpdateMs < 40) return; // ~25Hz crisp telemetry DOM update
     this.lastHudUpdateMs = now;
 
     this.hudSpeedEl.textContent = String(Math.round(state.speedKmh));
     this.hudGearEl.textContent = GEAR_LABELS[state.gear];
     this.hudGearEl.dataset.stalled = state.stalled ? '1' : '0';
+    this.hudGearEl.dataset.gearAlert = gearAlert.alertKind;
+    this.hudGearEl.dataset.gearTone = gearAlert.tone;
+    if (!this.gearAlertTracker.pulseKind) {
+      delete this.hudGearEl.dataset.shakePulse;
+    }
     this.hudShiftArrowEl.textContent =
       state.shiftSuggestion === 'up'
         ? `▲${GEAR_LABELS[state.recommendedGear]}`
@@ -1553,15 +1804,16 @@ export class OverlayUI {
     );
     this.hudSignalRightBtn.classList.toggle('is-active', inputs.turnSignal === 'right');
 
-    // Tutorial banner
+    // Tutorial banner & Race telemetry banner
     if (scenarioId === 'tutorial') {
       this.tutorialBoxEl.hidden = false;
+      this.raceBannerEl.hidden = true;
       if (tutorialCompleted || !tutorialStep) {
         this.tutorialStepLabelEl.textContent = 'Academy Complete';
         this.tutorialTitleEl.textContent = 'Clutch Bite-Point Mastery Achieved';
         this.tutorialMetricEl.textContent = '5 / 5 Complete';
         this.tutorialInstructionEl.textContent =
-          'Continue launching freely, or switch to City, Hills, or Highway from Settings.';
+          'Continue launching freely, or switch to City, Hills, Highway, or Race Circuit from Settings.';
         this.tutorialHintEl.textContent =
           'Select End & Report anytime to review smoothness, shifting, and safety metrics.';
         this.tutorialProgressFillEl.style.width = '100%';
@@ -1574,8 +1826,49 @@ export class OverlayUI {
         const pct = tutorialProgressInfo?.pct ?? (tutorialStep.stepNumber / 5) * 100;
         this.tutorialProgressFillEl.style.width = `${Math.max(4, Math.min(100, pct)).toFixed(0)}%`;
       }
+    } else if (scenarioId === 'race' && raceTelemetry) {
+      this.tutorialBoxEl.hidden = true;
+      this.raceBannerEl.hidden = false;
+      this.raceTrackNameEl.textContent = raceTelemetry.trackName;
+      const clsLabelMap: Record<RaceOpponentClass, string> = {
+        mixed: 'Mixed Grid',
+        Hypercar: 'Hypercar Class',
+        Supercar: 'Supercar Class',
+        Luxury: 'Luxury GT Class',
+      };
+      this.raceClassPillEl.textContent = clsLabelMap[raceTelemetry.opponentClass];
+      for (let i = 0; i < this.raceLightEls.length; i++) {
+        const bulb = this.raceLightEls[i];
+        const isLit = raceTelemetry.countdownActive && i < raceTelemetry.lightsLit;
+        const isGo = raceTelemetry.goBannerTimerSec > 0;
+        bulb.classList.toggle('is-red', isLit);
+        bulb.classList.toggle('is-go', isGo);
+      }
+      if (raceTelemetry.raceFinished) {
+        this.raceCountdownBadgeEl.textContent = `CHECKERED · P${raceTelemetry.position}`;
+        this.raceCountdownBadgeEl.dataset.tone = 'go';
+      } else if (raceTelemetry.goBannerTimerSec > 0) {
+        this.raceCountdownBadgeEl.textContent = 'LIGHTS OUT — GO!';
+        this.raceCountdownBadgeEl.dataset.tone = 'go';
+      } else if (raceTelemetry.countdownActive) {
+        this.raceCountdownBadgeEl.textContent = `LIGHTS ${raceTelemetry.lightsLit}/5`;
+        this.raceCountdownBadgeEl.dataset.tone = 'red';
+      } else {
+        this.raceCountdownBadgeEl.textContent = 'RACING';
+        this.raceCountdownBadgeEl.dataset.tone = 'live';
+      }
+      this.racePosEl.textContent = `P${raceTelemetry.position} / ${raceTelemetry.totalRacers}`;
+      this.raceLapEl.textContent = `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`;
+      this.raceLapTimeEl.textContent = formatLapTime(raceTelemetry.lapTimeSec);
+      this.raceBestLapEl.textContent =
+        raceTelemetry.bestLapTimeSec !== null
+          ? formatLapTime(raceTelemetry.bestLapTimeSec)
+          : '--:--.-';
+      this.raceCornerNameEl.textContent = raceTelemetry.nextCornerName;
+      this.raceCornerAdvEl.textContent = raceTelemetry.nextCornerAdvisory;
     } else {
       this.tutorialBoxEl.hidden = true;
+      this.raceBannerEl.hidden = true;
     }
 
     if (trackMap) {
@@ -1587,15 +1880,21 @@ export class OverlayUI {
     this.updateTrackMapOverlay(trackMap);
   }
 
-  private renderTrackMapGeometry(scenarioId: ScenarioId): void {
-    if (this.renderedMapScenario === scenarioId || !this.hudMapTrackRoadEl) return;
+  private renderTrackMapGeometry(
+    scenarioId: ScenarioId,
+    raceTrackId: RaceTrackId = this.currentRaceTrackId
+  ): void {
+    const mapKey = `${scenarioId}:${scenarioId === 'race' ? raceTrackId : ''}`;
+    if (this.renderedMapKey === mapKey || !this.hudMapTrackRoadEl) return;
+    this.renderedMapKey = mapKey;
     this.renderedMapScenario = scenarioId;
-    const d = buildTrackOutlineSvgPath(scenarioId, 96);
+    this.renderedMapTrackId = raceTrackId;
+    const d = buildTrackOutlineSvgPath(scenarioId, 96, raceTrackId);
     this.hudMapTrackShoulderEl.setAttribute('d', d);
     this.hudMapTrackRoadEl.setAttribute('d', d);
     this.hudMapTrackCenterEl.setAttribute('d', d);
 
-    const startLine = getTrackStartLineSegment(scenarioId);
+    const startLine = getTrackStartLineSegment(scenarioId, raceTrackId);
     this.hudMapStartLineEl.setAttribute('x1', startLine.x1.toFixed(1));
     this.hudMapStartLineEl.setAttribute('y1', startLine.y1.toFixed(1));
     this.hudMapStartLineEl.setAttribute('x2', startLine.x2.toFixed(1));
@@ -1621,7 +1920,9 @@ export class OverlayUI {
         0,
         2.1,
         0,
-        this.renderedMapScenario ?? 'tutorial'
+        this.renderedMapScenario,
+        undefined,
+        this.renderedMapTrackId
       );
       this.hudMapSvgEl.setAttribute(
         'viewBox',
@@ -1633,7 +1934,8 @@ export class OverlayUI {
   private updateTrackMapOverlay(snapshot: TrackMapSnapshot): void {
     if (!this.hudMapPlayerEl) return;
     this.lastTrackMapSnapshot = snapshot;
-    this.renderTrackMapGeometry(snapshot.scenarioId);
+    const trackId = snapshot.raceTrackId ?? this.currentRaceTrackId;
+    this.renderTrackMapGeometry(snapshot.scenarioId, trackId);
 
     const isProx = this.mapZoomMode === 'proximity';
     const playerPt = sampleTrackCircuitPoint(
@@ -1641,7 +1943,8 @@ export class OverlayUI {
       snapshot.playerLateral,
       snapshot.playerYaw,
       snapshot.scenarioId,
-      snapshot.loopLengthM
+      snapshot.loopLengthM,
+      trackId
     );
 
     if (this.hudMapSvgEl) {
@@ -1656,7 +1959,10 @@ export class OverlayUI {
       'transform',
       `translate(${playerPt.x.toFixed(1)} ${playerPt.y.toFixed(1)}) rotate(${playerPt.headingDeg.toFixed(1)})${playerScale}`
     );
-    this.hudMapProgressEl.textContent = `${Math.round(snapshot.playerS)} / ${Math.round(snapshot.loopLengthM)} m`;
+    const lapLoopM = Math.max(1, Math.round(snapshot.loopLengthM));
+    const normalizedS = ((snapshot.playerS % lapLoopM) + lapLoopM) % lapLoopM;
+    const displayS = normalizedS >= lapLoopM - 2 ? 0 : Math.floor(normalizedS);
+    this.hudMapProgressEl.textContent = `${displayS} / ${lapLoopM} m`;
 
     // Landmark markers: traffic signals & stop signs
     const landmarkTotal =
@@ -1677,7 +1983,8 @@ export class OverlayUI {
         3.6,
         0,
         snapshot.scenarioId,
-        snapshot.loopLengthM
+        snapshot.loopLengthM,
+        trackId
       );
       const node = this.mapSignalNodes[sigCursor++];
       node.setAttribute('cx', pt.x.toFixed(1));
@@ -1695,7 +2002,8 @@ export class OverlayUI {
         3.6,
         0,
         snapshot.scenarioId,
-        snapshot.loopLengthM
+        snapshot.loopLengthM,
+        trackId
       );
       const node = this.mapSignalNodes[sigCursor++];
       node.setAttribute('cx', pt.x.toFixed(1));
@@ -1708,14 +2016,14 @@ export class OverlayUI {
       this.mapSignalNodes[i].style.display = 'none';
     }
 
-    // Nearby AI traffic blips
+    // Nearby AI traffic or race competitor blips
     while (this.mapTrafficNodes.length < snapshot.trafficCars.length) {
       const dot = document.createElementNS(SVG_NS, 'circle');
       dot.setAttribute('class', 'cc-map-traffic-dot');
       this.hudMapTrafficGroupEl.appendChild(dot);
       this.mapTrafficNodes.push(dot);
     }
-    const trafficRadius = isProx ? '1.35' : '2.2';
+    const trafficRadius = isProx ? '1.45' : '2.4';
     for (let i = 0; i < snapshot.trafficCars.length; i++) {
       const tc = snapshot.trafficCars[i];
       const pt = sampleTrackCircuitPoint(
@@ -1723,13 +2031,19 @@ export class OverlayUI {
         tc.laneX,
         0,
         snapshot.scenarioId,
-        snapshot.loopLengthM
+        snapshot.loopLengthM,
+        trackId
       );
       const dot = this.mapTrafficNodes[i];
       dot.setAttribute('cx', pt.x.toFixed(1));
       dot.setAttribute('cy', pt.y.toFixed(1));
       dot.setAttribute('r', trafficRadius);
       dot.setAttribute('data-dir', tc.direction > 0 ? 'fwd' : 'rev');
+      if (tc.category) {
+        dot.setAttribute('data-cat', tc.category);
+      } else {
+        dot.removeAttribute('data-cat');
+      }
       dot.style.display = '';
     }
     for (let i = snapshot.trafficCars.length; i < this.mapTrafficNodes.length; i++) {
@@ -1763,6 +2077,18 @@ export class OverlayUI {
             .join('')
         : '<li>No major incidents recorded.</li>';
 
+    const raceSummaryHtml =
+      report.raceTrackName
+        ? `
+          <div class="cc-report-race-summary" data-testid="report-race-summary">
+            <div class="cc-stat"><span>Circuit</span><strong>${escapeHtml(report.raceTrackName)}</strong></div>
+            <div class="cc-stat"><span>Finish Position</span><strong>P${report.racePosition ?? '-'} / ${report.raceTotalCars ?? '-'}</strong></div>
+            <div class="cc-stat"><span>Laps Completed</span><strong>${report.raceLapsCompleted ?? 0}</strong></div>
+            <div class="cc-stat"><span>Best Lap</span><strong>${report.raceBestLapSec ? formatLapTime(report.raceBestLapSec) : '--:--.-'}</strong></div>
+          </div>
+        `
+        : '';
+
     this.reportEl.innerHTML = `
       <div class="cc-modal-card cc-report-card">
         <div class="cc-report-header">
@@ -1775,6 +2101,8 @@ export class OverlayUI {
             <span class="cc-grade-score">${report.overallScore} pts</span>
           </div>
         </div>
+
+        ${raceSummaryHtml}
 
         <div class="cc-report-meters">
           ${meter('Clutch Smoothness', report.clutchSmoothnessScore)}
@@ -2052,6 +2380,13 @@ function buildCarProfileSvg(car: CarPreset): string {
       ${drawWheel(fx)}
     </svg>
   `.trim();
+}
+
+function formatLapTime(sec: number): string {
+  const safe = Math.max(0, sec);
+  const mins = Math.floor(safe / 60);
+  const rem = safe - mins * 60;
+  return `${mins}:${rem.toFixed(1).padStart(4, '0')}`;
 }
 
 function escapeHtml(str: string): string {

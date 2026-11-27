@@ -1687,6 +1687,18 @@ export const SCENARIO_PRESETS: Record<ScenarioId, ScenarioPreset> = {
     description:
       'Unleash full hypercar & supercar speed into 5th and 6th gears past 300–480+ km/h, weave cleanly past reactive highway traffic, and practice high-speed rev-matched downshifts.',
   },
+  race: {
+    id: 'race',
+    title: 'Race Circuit',
+    subtitle: '10 Iconic Tracks · AI Grid',
+    speedLimitKmh: 380,
+    hasTraffic: true,
+    hasTrafficLights: false,
+    hasStopSigns: false,
+    maxGradePercent: 14,
+    description:
+      'Race across 10 legendary world circuits against AI Hypercars, Supercars, and Luxury grand tourers with 5-light grid starts, FIA kerbs, elevation drops, and live lap telemetry.',
+  },
 };
 
 export const TUTORIAL_STEPS: TutorialStep[] = [

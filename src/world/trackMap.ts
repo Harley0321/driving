@@ -1,4 +1,5 @@
-import type {ScenarioId} from '../types';
+import type {RaceTrackId, ScenarioId} from '../types';
+import {DEFAULT_RACE_TRACK_ID, evaluateRaceTrackOutline} from './raceTracks';
 import {TRAFFIC_LOOP_LENGTH_M, wrapLoopS} from './trafficFlow';
 
 export const TRACK_MAP_VIEWBOX_WIDTH = 260;
@@ -15,10 +16,12 @@ export interface TrackTrafficMarker {
   s: number;
   laneX: number;
   direction: 1 | -1;
+  category?: 'Hypercar' | 'Supercar' | 'Luxury';
 }
 
 export interface TrackMapSnapshot {
   scenarioId: ScenarioId;
+  raceTrackId?: RaceTrackId;
   loopLengthM: number;
   playerS: number;
   playerLateral: number;
@@ -45,8 +48,13 @@ export interface TrackPoint2D {
  */
 export function evaluateTrackCenterline(
   tNorm: number,
-  scenarioId: ScenarioId
+  scenarioId: ScenarioId,
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
 ): {x: number; y: number; dx: number; dy: number} {
+  if (scenarioId === 'race') {
+    return evaluateRaceTrackOutline(tNorm, raceTrackId);
+  }
+
   const phi = (((tNorm % 1) + 1) % 1) * Math.PI * 2;
   const cx = TRACK_MAP_VIEWBOX_WIDTH * 0.5;
   const cy = TRACK_MAP_VIEWBOX_HEIGHT * 0.5;
@@ -112,12 +120,13 @@ export function sampleTrackCircuitPoint(
   lateralMeters: number,
   yawRad: number,
   scenarioId: ScenarioId,
-  loopLengthM = TRAFFIC_LOOP_LENGTH_M
+  loopLengthM = TRAFFIC_LOOP_LENGTH_M,
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
 ): TrackPoint2D {
   const safeLoop = Math.max(1, loopLengthM);
   const wrappedS = wrapLoopS(sMeters, safeLoop);
   const tNorm = wrappedS / safeLoop;
-  const {x, y, dx, dy} = evaluateTrackCenterline(tNorm, scenarioId);
+  const {x, y, dx, dy} = evaluateTrackCenterline(tNorm, scenarioId, raceTrackId);
 
   const len = Math.hypot(dx, dy) || 1;
   const tx = dx / len;
@@ -126,12 +135,9 @@ export function sampleTrackCircuitPoint(
   const nx = -ty;
   const ny = tx;
 
-  const clampedLat = Math.max(
-    -TRACK_ROAD_HALF_WIDTH_M,
-    Math.min(TRACK_ROAD_HALF_WIDTH_M, lateralMeters)
-  );
-  const lateralPx =
-    (clampedLat / TRACK_ROAD_HALF_WIDTH_M) * TRACK_MAP_ROAD_VISUAL_HALF_WIDTH_PX;
+  const roadHalfW = scenarioId === 'race' ? 6.2 : TRACK_ROAD_HALF_WIDTH_M;
+  const clampedLat = Math.max(-roadHalfW, Math.min(roadHalfW, lateralMeters));
+  const lateralPx = (clampedLat / roadHalfW) * TRACK_MAP_ROAD_VISUAL_HALF_WIDTH_PX;
 
   const tangentDeg = (Math.atan2(ty, tx) * 180) / Math.PI;
   // In RoadWorld, negative carYaw corresponds to steering right (clockwise in SVG)
@@ -154,13 +160,14 @@ export function sampleTrackCircuitPoint(
  */
 export function buildTrackOutlineSvgPath(
   scenarioId: ScenarioId,
-  segments = 96
+  segments = 96,
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
 ): string {
   const count = Math.max(24, segments);
   const parts: string[] = [];
   for (let i = 0; i < count; i++) {
     const t = i / count;
-    const pt = evaluateTrackCenterline(t, scenarioId);
+    const pt = evaluateTrackCenterline(t, scenarioId, raceTrackId);
     const cmd = i === 0 ? 'M' : 'L';
     parts.push(`${cmd}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`);
   }
@@ -217,13 +224,23 @@ export function formatTrackMapViewBox(vb: TrackMapViewBox): string {
 /**
  * Computes the start/finish transverse tick line endpoints on the SVG track.
  */
-export function getTrackStartLineSegment(scenarioId: ScenarioId): {
+export function getTrackStartLineSegment(
+  scenarioId: ScenarioId,
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
+): {
   x1: number;
   y1: number;
   x2: number;
   y2: number;
 } {
-  const pt = sampleTrackCircuitPoint(0, 0, 0, scenarioId);
+  const pt = sampleTrackCircuitPoint(
+    0,
+    0,
+    0,
+    scenarioId,
+    TRAFFIC_LOOP_LENGTH_M,
+    raceTrackId
+  );
   const halfSpan = TRACK_MAP_ROAD_VISUAL_HALF_WIDTH_PX + 2.5;
   return {
     x1: pt.x - pt.nx * halfSpan,
