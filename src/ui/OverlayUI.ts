@@ -11,6 +11,13 @@ import {
   evaluateGearIndicatorAlert,
   resetGearIndicatorAlertTracker,
 } from '../sim/gearIndicatorAlert';
+import {
+  DEFAULT_HAPTIC_INTENSITY_PCT,
+  clampHapticIntensityPercent,
+  formatHapticHudBadge,
+  formatHapticIntensityLabel,
+} from '../sim/hapticsConfig';
+import {buildLapTimerViewModel, formatLapTime} from '../sim/lapTimer';
 import type {ConnectedGamepadInfo} from '../systems/InputManager';
 import type {
   BackgroundId,
@@ -44,10 +51,11 @@ import {
   TRACK_MAP_VIEWBOX_HEIGHT,
   TRACK_MAP_VIEWBOX_WIDTH,
   buildTrackOutlineSvgPath,
-  computeTrackMapViewBox,
+  computeTrackMapTransform,
   formatTrackMapViewBox,
   getTrackStartLineSegment,
   sampleTrackCircuitPoint,
+  type TrackMapOrientationMode,
   type TrackMapSnapshot,
   type TrackMapZoomMode,
 } from '../world/trackMap';
@@ -65,6 +73,7 @@ export interface OverlayActions {
   onSelectBackground: (id: BackgroundId) => void;
   onResetAutoSky: () => void;
   onTrafficDensityChange: (count: number) => void;
+  onHapticsIntensityChange: (pct: number) => void;
   onRotateShowroom: (deltaRad: number) => void;
   onResume: () => void;
   onRestart: () => void;
@@ -137,6 +146,12 @@ export class OverlayUI {
   private currentWeatherId: WeatherId = 'clear';
   private hudTrafficSlider!: HTMLInputElement;
   private hudTrafficValEl!: HTMLElement;
+  private titleHapticsSlider!: HTMLInputElement;
+  private titleHapticsValEl!: HTMLElement;
+  private hudHapticsSlider!: HTMLInputElement;
+  private hudHapticsValEl!: HTMLElement;
+  private hudHapticsPillEl!: HTMLElement;
+  private currentHapticsIntensityPct = DEFAULT_HAPTIC_INTENSITY_PCT;
   private hudWorldDrawerEl!: HTMLElement;
   private hudWorldToggleBtn!: HTMLButtonElement;
   private worldDrawerOpen = false;
@@ -187,8 +202,11 @@ export class OverlayUI {
   // Overhead track minimap refs
   private hudMapContainerEl!: HTMLElement;
   private hudMapSvgEl!: SVGSVGElement;
+  private hudMapWorldGroupEl!: SVGGElement;
+  private hudMapCompassNeedleEl!: HTMLElement;
   private hudMapProgressEl!: HTMLElement;
   private hudMapZoomBtnEl!: HTMLButtonElement;
+  private hudMapOrientationBtnEl!: HTMLButtonElement;
   private hudMapTrackShoulderEl!: SVGPathElement;
   private hudMapTrackRoadEl!: SVGPathElement;
   private hudMapTrackCenterEl!: SVGPathElement;
@@ -204,6 +222,7 @@ export class OverlayUI {
   private renderedMapScenario: ScenarioId = 'tutorial';
   private renderedMapTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private mapZoomMode: TrackMapZoomMode = 'full';
+  private mapOrientationMode: TrackMapOrientationMode = 'static';
   private lastTrackMapSnapshot: TrackMapSnapshot | null = null;
 
   // Tutorial banner refs
@@ -214,6 +233,15 @@ export class OverlayUI {
   private tutorialInstructionEl!: HTMLElement;
   private tutorialHintEl!: HTMLElement;
   private tutorialProgressFillEl!: HTMLElement;
+
+  // Persistent circuit lap timer refs
+  private lapTimerCardEl!: HTMLElement;
+  private lapTimerLapEl!: HTMLElement;
+  private lapTimerStatusEl!: HTMLElement;
+  private lapTimerCurrentEl!: HTMLElement;
+  private lapTimerPreviousEl!: HTMLElement;
+  private lapTimerBestEl!: HTMLElement;
+  private lapTimerDeltaEl!: HTMLElement;
 
   // Race telemetry banner refs
   private raceBannerEl!: HTMLElement;
@@ -733,6 +761,39 @@ export class OverlayUI {
     hintLine.innerHTML =
       '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code>/<code>Scroll</code> Bite · <code>U</code> Up · <code>1–6/E/R/V</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>Z/X</code> Signal · <code>H</code> Horn';
 
+    const titleHapticsRow = document.createElement('div');
+    titleHapticsRow.className = 'cc-title-haptics-row';
+    titleHapticsRow.innerHTML = `
+      <div class="cc-traffic-slider-head">
+        <label class="cc-traffic-label" for="cc-title-haptics-slider">Shift &amp; Collision Haptics</label>
+        <span class="cc-traffic-val" data-ref="titleHapticsVal">${DEFAULT_HAPTIC_INTENSITY_PCT}%</span>
+      </div>
+      <input
+        id="cc-title-haptics-slider"
+        type="range"
+        class="cc-traffic-range"
+        min="0"
+        max="100"
+        step="5"
+        value="${DEFAULT_HAPTIC_INTENSITY_PCT}"
+        aria-label="Haptic feedback intensity for gear shifts and collisions"
+        data-ref="titleHapticsSlider"
+      />
+    `;
+    this.titleHapticsSlider = titleHapticsRow.querySelector(
+      '[data-ref="titleHapticsSlider"]'
+    )!;
+    this.titleHapticsValEl = titleHapticsRow.querySelector(
+      '[data-ref="titleHapticsVal"]'
+    )!;
+    this.titleHapticsSlider.addEventListener('input', () => {
+      const next = clampHapticIntensityPercent(
+        Number(this.titleHapticsSlider.value)
+      );
+      this.setHapticsIntensity(next);
+      this.actions.onHapticsIntensityChange(next);
+    });
+
     const secondaryActions = document.createElement('div');
     secondaryActions.className = 'cc-title-actions';
 
@@ -757,7 +818,7 @@ export class OverlayUI {
     this.vrButtonTitle.addEventListener('click', () => this.actions.onEnterVR());
 
     secondaryActions.append(launchBtnSecondary, calBtn, this.vrButtonTitle);
-    controlsFooter.append(hintLine, secondaryActions);
+    controlsFooter.append(hintLine, titleHapticsRow, secondaryActions);
     configCol.appendChild(controlsFooter);
 
     showroomSplit.append(garageCol, stageCol, configCol);
@@ -795,7 +856,10 @@ export class OverlayUI {
           <select class="cc-car-select" data-ref="carSelect" aria-label="Select vehicle">
             ${carOptionsHtml}
           </select>
-          <div class="cc-hud-context-pill" data-ref="hudContextPill">Academy · Clear Day</div>
+          <div class="cc-hud-context-row">
+            <div class="cc-hud-context-pill" data-ref="hudContextPill">Academy · Clear Day</div>
+            <div class="cc-hud-haptics-pill" data-ref="hudHapticsPill" data-muted="0" title="Gear shift &amp; collision haptic feedback intensity">Haptics ${DEFAULT_HAPTIC_INTENSITY_PCT}%</div>
+          </div>
         </div>
         <div class="cc-speed-gear-row">
           <div class="cc-speed-block">
@@ -828,7 +892,47 @@ export class OverlayUI {
           <span>Score <strong data-ref="score">100</strong></span>
         </div>
       </div>
+      <div
+        class="cc-lap-timer-card"
+        data-ref="lapTimerCard"
+        data-testid="lap-timer"
+        role="region"
+        aria-label="Circuit lap timer"
+        hidden
+      >
+        <div class="cc-lap-timer-head">
+          <div class="cc-lap-timer-title-wrap">
+            <span class="cc-lap-timer-kicker">LAP TIMER</span>
+            <span class="cc-lap-timer-lap" data-ref="lapTimerLap">Lap 1 / 3</span>
+          </div>
+          <div class="cc-lap-timer-badges">
+            <span class="cc-lap-timer-delta" data-ref="lapTimerDelta" data-best="0" hidden></span>
+            <span class="cc-lap-timer-badge" data-ref="lapTimerStatus" data-tone="ready">GRID</span>
+          </div>
+        </div>
+        <div class="cc-lap-timer-grid">
+          <div class="cc-lap-timer-cell cc-lap-timer-cell-current">
+            <span class="cc-lap-timer-label">Current</span>
+            <strong class="cc-lap-timer-value" data-ref="lapTimerCurrent">0:00.0</strong>
+          </div>
+          <div class="cc-lap-timer-cell cc-lap-timer-cell-prev">
+            <span class="cc-lap-timer-label">Previous</span>
+            <strong class="cc-lap-timer-value" data-ref="lapTimerPrevious" data-is-best="0">--:--.-</strong>
+          </div>
+          <div class="cc-lap-timer-cell cc-lap-timer-cell-best">
+            <span class="cc-lap-timer-label">Best</span>
+            <strong class="cc-lap-timer-value" data-ref="lapTimerBest">--:--.-</strong>
+          </div>
+        </div>
+      </div>
     `;
+    this.lapTimerCardEl = topLeft.querySelector('[data-ref="lapTimerCard"]')!;
+    this.lapTimerLapEl = topLeft.querySelector('[data-ref="lapTimerLap"]')!;
+    this.lapTimerStatusEl = topLeft.querySelector('[data-ref="lapTimerStatus"]')!;
+    this.lapTimerDeltaEl = topLeft.querySelector('[data-ref="lapTimerDelta"]')!;
+    this.lapTimerCurrentEl = topLeft.querySelector('[data-ref="lapTimerCurrent"]')!;
+    this.lapTimerPreviousEl = topLeft.querySelector('[data-ref="lapTimerPrevious"]')!;
+    this.lapTimerBestEl = topLeft.querySelector('[data-ref="lapTimerBest"]')!;
     hud.appendChild(topLeft);
 
     // Top-center: Sleek Academy Lesson Guide (visible in tutorial)
@@ -973,9 +1077,11 @@ export class OverlayUI {
       endBtn
     );
 
-    // Compact Live Environment & Traffic Switcher Card (under top-right utility bar)
+    // Compact Live Environment, Traffic & Haptics Settings Panel (under top-right utility bar)
     const quickBar = document.createElement('div');
     quickBar.className = 'cc-quick-switchers';
+    quickBar.setAttribute('role', 'region');
+    quickBar.setAttribute('aria-label', 'Settings panel');
     quickBar.hidden = !this.worldDrawerOpen;
     this.hudWorldDrawerEl = quickBar;
 
@@ -1114,14 +1220,51 @@ export class OverlayUI {
       this.hudRaceClassSelectEl.blur();
     });
 
+    const hapticsRow = document.createElement('div');
+    hapticsRow.className = 'cc-haptics-slider-row';
+    hapticsRow.innerHTML = `
+      <div class="cc-traffic-slider-head">
+        <label class="cc-traffic-label" for="cc-haptics-intensity-slider">Shift &amp; Collision Haptics</label>
+        <span class="cc-traffic-val" data-ref="hapticsIntensityVal">${DEFAULT_HAPTIC_INTENSITY_PCT}%</span>
+      </div>
+      <input
+        id="cc-haptics-intensity-slider"
+        type="range"
+        class="cc-traffic-range"
+        min="0"
+        max="100"
+        step="5"
+        value="${DEFAULT_HAPTIC_INTENSITY_PCT}"
+        aria-label="Haptic feedback intensity for gear shifts and collisions"
+        data-ref="hapticsIntensitySlider"
+      />
+    `;
+    this.hudHapticsSlider = hapticsRow.querySelector(
+      '[data-ref="hapticsIntensitySlider"]'
+    )!;
+    this.hudHapticsValEl = hapticsRow.querySelector(
+      '[data-ref="hapticsIntensityVal"]'
+    )!;
+    this.hudHapticsSlider.addEventListener('input', () => {
+      const next = clampHapticIntensityPercent(
+        Number(this.hudHapticsSlider.value)
+      );
+      this.setHapticsIntensity(next);
+      this.actions.onHapticsIntensityChange(next);
+    });
+    this.hudHapticsSlider.addEventListener('change', () => {
+      this.hudHapticsSlider.blur();
+    });
+
     this.hudTrafficRowEl = trafficRow;
-    quickBar.append(scenStrip, raceSettingsRow, weatherStrip, bgSelectRow, trafficRow);
+    quickBar.append(scenStrip, raceSettingsRow, weatherStrip, bgSelectRow, trafficRow, hapticsRow);
 
     // Real-time Overhead Track Map (cc-map-container)
     this.hudMapContainerEl = document.createElement('div');
     this.hudMapContainerEl.className = 'cc-map-container';
     this.hudMapContainerEl.setAttribute('data-testid', 'cc-map-container');
     this.hudMapContainerEl.setAttribute('data-zoom', 'full');
+    this.hudMapContainerEl.setAttribute('data-orientation', 'static');
     this.hudMapContainerEl.setAttribute('aria-label', 'Overhead track map');
     this.hudMapContainerEl.innerHTML = `
       <div class="cc-map-head">
@@ -1129,37 +1272,61 @@ export class OverlayUI {
           <span class="cc-map-title">Track Map</span>
           <span class="cc-map-meta" data-ref="mapProgress">0 / 480 m</span>
         </div>
-        <button
-          type="button"
-          class="cc-map-zoom-btn"
-          data-ref="mapZoomBtn"
-          data-mode="full"
-          aria-pressed="false"
-          aria-label="Toggle map zoom between Full Track and Vehicle Proximity"
-          title="Switch to Vehicle Proximity view"
-        >Full Track</button>
+        <div class="cc-map-controls">
+          <button
+            type="button"
+            class="cc-map-zoom-btn cc-map-orientation-btn"
+            data-ref="mapOrientationBtn"
+            data-orientation="static"
+            aria-pressed="false"
+            aria-label="Toggle track map orientation between Static (North-up) and Rotating (Driver-view)"
+            title="Static (North-Up) — switch to Rotating (Driver-View)"
+          >North-Up</button>
+          <button
+            type="button"
+            class="cc-map-zoom-btn"
+            data-ref="mapZoomBtn"
+            data-mode="full"
+            aria-pressed="false"
+            aria-label="Toggle map zoom between Full Track and Vehicle Proximity"
+            title="Switch to Vehicle Proximity view"
+          >Full Track</button>
+        </div>
       </div>
-      <svg
-        class="cc-track-svg"
-        viewBox="0 0 ${TRACK_MAP_VIEWBOX_WIDTH} ${TRACK_MAP_VIEWBOX_HEIGHT}"
-        role="img"
-        aria-label="Real-time overhead view of the driving track and vehicle location"
-        data-ref="mapSvg"
-      >
-        <path class="cc-track-shoulder" data-ref="mapTrackShoulder" />
-        <path class="cc-track-road" data-ref="mapTrackRoad" />
-        <path class="cc-track-centerline" data-ref="mapTrackCenter" />
-        <line class="cc-track-startline" data-ref="mapStartLine" />
-        <g data-ref="mapSignals"></g>
-        <g data-ref="mapTraffic"></g>
-        <g class="cc-map-player" data-ref="mapPlayer" transform="translate(130 23) rotate(0)">
-          <circle class="cc-map-player-halo" data-ref="mapPlayerHalo" r="8.5" />
-          <polygon class="cc-map-player-chevron" data-ref="mapPlayerChevron" points="7,0 -4.8,-4.5 -2.4,0 -4.8,4.5" />
-        </g>
-      </svg>
+      <div class="cc-map-svg-wrap">
+        <svg
+          class="cc-track-svg"
+          viewBox="0 0 ${TRACK_MAP_VIEWBOX_WIDTH} ${TRACK_MAP_VIEWBOX_HEIGHT}"
+          role="img"
+          aria-label="Real-time overhead view of the driving track and vehicle location"
+          data-ref="mapSvg"
+        >
+          <g data-ref="mapWorld">
+            <path class="cc-track-shoulder" data-ref="mapTrackShoulder" />
+            <path class="cc-track-road" data-ref="mapTrackRoad" />
+            <path class="cc-track-centerline" data-ref="mapTrackCenter" />
+            <line class="cc-track-startline" data-ref="mapStartLine" />
+            <g data-ref="mapSignals"></g>
+            <g data-ref="mapTraffic"></g>
+            <g class="cc-map-player" data-ref="mapPlayer" transform="translate(130 23) rotate(0)">
+              <circle class="cc-map-player-halo" data-ref="mapPlayerHalo" r="8.5" />
+              <polygon class="cc-map-player-chevron" data-ref="mapPlayerChevron" points="7,0 -4.8,-4.5 -2.4,0 -4.8,4.5" />
+            </g>
+          </g>
+        </svg>
+        <div class="cc-map-compass" data-ref="mapCompass" aria-hidden="true" title="North indicator">
+          <div class="cc-map-compass-needle" data-ref="mapCompassNeedle">
+            <span class="cc-map-compass-tip"></span>
+          </div>
+          <span class="cc-map-compass-n">N</span>
+        </div>
+      </div>
     `;
     this.hudMapSvgEl = this.hudMapContainerEl.querySelector('[data-ref="mapSvg"]')!;
+    this.hudMapWorldGroupEl = this.hudMapContainerEl.querySelector('[data-ref="mapWorld"]')!;
+    this.hudMapCompassNeedleEl = this.hudMapContainerEl.querySelector('[data-ref="mapCompassNeedle"]')!;
     this.hudMapProgressEl = this.hudMapContainerEl.querySelector('[data-ref="mapProgress"]')!;
+    this.hudMapOrientationBtnEl = this.hudMapContainerEl.querySelector('[data-ref="mapOrientationBtn"]')!;
     this.hudMapZoomBtnEl = this.hudMapContainerEl.querySelector('[data-ref="mapZoomBtn"]')!;
     this.hudMapTrackShoulderEl = this.hudMapContainerEl.querySelector('[data-ref="mapTrackShoulder"]')!;
     this.hudMapTrackRoadEl = this.hudMapContainerEl.querySelector('[data-ref="mapTrackRoad"]')!;
@@ -1171,14 +1338,21 @@ export class OverlayUI {
     this.hudMapPlayerHaloEl = this.hudMapContainerEl.querySelector('[data-ref="mapPlayerHalo"]')!;
     this.hudMapPlayerChevronEl = this.hudMapContainerEl.querySelector('[data-ref="mapPlayerChevron"]')!;
 
+    this.hudMapOrientationBtnEl.addEventListener('click', () => {
+      this.mapOrientationMode =
+        this.mapOrientationMode === 'static' ? 'rotating' : 'static';
+      this.applyMapViewState();
+      this.hudMapOrientationBtnEl.blur();
+    });
+
     this.hudMapZoomBtnEl.addEventListener('click', () => {
       this.mapZoomMode = this.mapZoomMode === 'full' ? 'proximity' : 'full';
-      this.applyMapZoomState();
+      this.applyMapViewState();
       this.hudMapZoomBtnEl.blur();
     });
 
     this.renderTrackMapGeometry('tutorial', DEFAULT_RACE_TRACK_ID);
-    this.applyMapZoomState();
+    this.applyMapViewState();
 
     topRightWrap.append(topRight, this.hudMapContainerEl, quickBar);
     hud.appendChild(topRightWrap);
@@ -1338,6 +1512,7 @@ export class OverlayUI {
       });
 
     this.hudContextPillEl = hud.querySelector('[data-ref="hudContextPill"]')!;
+    this.hudHapticsPillEl = hud.querySelector('[data-ref="hudHapticsPill"]')!;
     this.tutorialStepLabelEl = this.tutorialBoxEl.querySelector('[data-ref="tutStep"]')!;
     this.tutorialMetricEl = this.tutorialBoxEl.querySelector('[data-ref="tutMetric"]')!;
     this.tutorialTitleEl = this.tutorialBoxEl.querySelector('[data-ref="tutTitle"]')!;
@@ -1505,6 +1680,9 @@ export class OverlayUI {
     this.hudSpeedLimitEl.textContent = isRace
       ? 'NO LIMIT'
       : `LIMIT ${SCENARIO_PRESETS[id].speedLimitKmh}`;
+    if (this.lapTimerCardEl && !isRace) {
+      this.lapTimerCardEl.hidden = true;
+    }
     this.refreshHudContextPill();
     this.renderTrackMapGeometry(id, this.currentRaceTrackId);
   }
@@ -1585,6 +1763,18 @@ export class OverlayUI {
       this.hudGearEl.dataset.gearTone = 'none';
       delete this.hudGearEl.dataset.shakePulse;
     }
+    if (this.lapTimerCardEl) {
+      this.lapTimerCardEl.hidden = this.currentScenarioId !== 'race';
+      this.lapTimerLapEl.textContent = 'Lap 1 / 3';
+      this.lapTimerStatusEl.textContent = 'GRID';
+      this.lapTimerStatusEl.dataset.tone = 'ready';
+      this.lapTimerCurrentEl.textContent = '0:00.0';
+      this.lapTimerPreviousEl.textContent = '--:--.-';
+      this.lapTimerPreviousEl.dataset.isBest = '0';
+      this.lapTimerBestEl.textContent = '--:--.-';
+      this.lapTimerDeltaEl.hidden = true;
+      this.lapTimerDeltaEl.textContent = '';
+    }
     this.lastHudUpdateMs = 0;
   }
 
@@ -1604,6 +1794,33 @@ export class OverlayUI {
         clamped === 0
           ? 'Off · 0 cars'
           : `${clamped} ${clamped === 1 ? 'car' : 'cars'} · ${pct}%`;
+    }
+  }
+
+  setHapticsIntensity(pct: number): void {
+    const clamped = clampHapticIntensityPercent(pct);
+    this.currentHapticsIntensityPct = clamped;
+    const label = formatHapticIntensityLabel(clamped);
+    const badge = formatHapticHudBadge(clamped);
+    if (this.hudHapticsSlider) {
+      this.hudHapticsSlider.value = String(clamped);
+      this.hudHapticsSlider.style.setProperty('--slider-pct', `${clamped}%`);
+    }
+    if (this.hudHapticsValEl) {
+      this.hudHapticsValEl.textContent = label;
+      this.hudHapticsValEl.dataset.muted = clamped === 0 ? '1' : '0';
+    }
+    if (this.titleHapticsSlider) {
+      this.titleHapticsSlider.value = String(clamped);
+      this.titleHapticsSlider.style.setProperty('--slider-pct', `${clamped}%`);
+    }
+    if (this.titleHapticsValEl) {
+      this.titleHapticsValEl.textContent = label;
+      this.titleHapticsValEl.dataset.muted = clamped === 0 ? '1' : '0';
+    }
+    if (this.hudHapticsPillEl) {
+      this.hudHapticsPillEl.textContent = badge;
+      this.hudHapticsPillEl.dataset.muted = clamped === 0 ? '1' : '0';
     }
   }
 
@@ -1871,6 +2088,23 @@ export class OverlayUI {
       this.raceBannerEl.hidden = true;
     }
 
+    const lapVm = buildLapTimerViewModel(
+      scenarioId === 'race' ? raceTelemetry : null
+    );
+    this.lapTimerCardEl.hidden = !lapVm.visible;
+    if (lapVm.visible) {
+      this.lapTimerLapEl.textContent = `Lap ${lapVm.lapLabel}`;
+      this.lapTimerStatusEl.textContent = lapVm.statusLabel;
+      this.lapTimerStatusEl.dataset.tone = lapVm.statusTone;
+      this.lapTimerCurrentEl.textContent = lapVm.currentFormatted;
+      this.lapTimerPreviousEl.textContent = lapVm.previousFormatted;
+      this.lapTimerPreviousEl.dataset.isBest = lapVm.isPreviousBest ? '1' : '0';
+      this.lapTimerBestEl.textContent = lapVm.bestFormatted;
+      this.lapTimerDeltaEl.hidden = !lapVm.deltaText;
+      this.lapTimerDeltaEl.textContent = lapVm.deltaText;
+      this.lapTimerDeltaEl.dataset.best = lapVm.isPreviousBest ? '1' : '0';
+    }
+
     if (trackMap) {
       this.updateTrackMapOverlay(trackMap);
     }
@@ -1901,17 +2135,34 @@ export class OverlayUI {
     this.hudMapStartLineEl.setAttribute('y2', startLine.y2.toFixed(1));
   }
 
-  private applyMapZoomState(): void {
+  private applyMapViewState(): void {
     if (!this.hudMapZoomBtnEl || !this.hudMapContainerEl) return;
     const isProx = this.mapZoomMode === 'proximity';
+    const isRotating = this.mapOrientationMode === 'rotating';
+
     this.hudMapContainerEl.dataset.zoom = this.mapZoomMode;
+    this.hudMapContainerEl.dataset.orientation = this.mapOrientationMode;
+
     this.hudMapZoomBtnEl.dataset.mode = this.mapZoomMode;
     this.hudMapZoomBtnEl.classList.toggle('is-active', isProx);
     this.hudMapZoomBtnEl.setAttribute('aria-pressed', isProx ? 'true' : 'false');
-    this.hudMapZoomBtnEl.textContent = isProx ? 'Vehicle Proximity' : 'Full Track';
+    this.hudMapZoomBtnEl.textContent = isProx ? 'Proximity' : 'Full Track';
     this.hudMapZoomBtnEl.title = isProx
       ? 'Switch to Full Track view'
       : 'Switch to Vehicle Proximity view';
+
+    if (this.hudMapOrientationBtnEl) {
+      this.hudMapOrientationBtnEl.dataset.orientation = this.mapOrientationMode;
+      this.hudMapOrientationBtnEl.classList.toggle('is-active', isRotating);
+      this.hudMapOrientationBtnEl.setAttribute(
+        'aria-pressed',
+        isRotating ? 'true' : 'false'
+      );
+      this.hudMapOrientationBtnEl.textContent = isRotating ? 'Driver-View' : 'North-Up';
+      this.hudMapOrientationBtnEl.title = isRotating
+        ? 'Rotating (Driver-View) — switch to Static (North-Up)'
+        : 'Static (North-Up) — switch to Rotating (Driver-View)';
+    }
 
     if (this.lastTrackMapSnapshot) {
       this.updateTrackMapOverlay(this.lastTrackMapSnapshot);
@@ -1924,10 +2175,35 @@ export class OverlayUI {
         undefined,
         this.renderedMapTrackId
       );
+      const transform = computeTrackMapTransform(
+        this.mapZoomMode,
+        this.mapOrientationMode,
+        fallbackPt
+      );
       this.hudMapSvgEl.setAttribute(
         'viewBox',
-        formatTrackMapViewBox(computeTrackMapViewBox(this.mapZoomMode, fallbackPt))
+        formatTrackMapViewBox(transform.viewBox)
       );
+      if (this.hudMapWorldGroupEl) {
+        if (transform.worldTransform) {
+          this.hudMapWorldGroupEl.setAttribute('transform', transform.worldTransform);
+        } else {
+          this.hudMapWorldGroupEl.removeAttribute('transform');
+        }
+      }
+      if (this.hudMapCompassNeedleEl) {
+        this.hudMapCompassNeedleEl.style.transform = `rotate(${transform.compassRotationDeg.toFixed(1)}deg)`;
+      }
+      if (this.hudMapPlayerEl) {
+        const playerScale =
+          Math.abs(transform.playerScale - 1) > 0.01
+            ? ` scale(${transform.playerScale.toFixed(2)})`
+            : '';
+        this.hudMapPlayerEl.setAttribute(
+          'transform',
+          `translate(${fallbackPt.x.toFixed(1)} ${fallbackPt.y.toFixed(1)}) rotate(${fallbackPt.headingDeg.toFixed(1)})${playerScale}`
+        );
+      }
     }
   }
 
@@ -1946,15 +2222,33 @@ export class OverlayUI {
       snapshot.loopLengthM,
       trackId
     );
+    const transform = computeTrackMapTransform(
+      this.mapZoomMode,
+      this.mapOrientationMode,
+      playerPt
+    );
 
     if (this.hudMapSvgEl) {
       this.hudMapSvgEl.setAttribute(
         'viewBox',
-        formatTrackMapViewBox(computeTrackMapViewBox(this.mapZoomMode, playerPt))
+        formatTrackMapViewBox(transform.viewBox)
       );
     }
+    if (this.hudMapWorldGroupEl) {
+      if (transform.worldTransform) {
+        this.hudMapWorldGroupEl.setAttribute('transform', transform.worldTransform);
+      } else {
+        this.hudMapWorldGroupEl.removeAttribute('transform');
+      }
+    }
+    if (this.hudMapCompassNeedleEl) {
+      this.hudMapCompassNeedleEl.style.transform = `rotate(${transform.compassRotationDeg.toFixed(1)}deg)`;
+    }
 
-    const playerScale = isProx ? ' scale(0.56)' : '';
+    const playerScale =
+      Math.abs(transform.playerScale - 1) > 0.01
+        ? ` scale(${transform.playerScale.toFixed(2)})`
+        : '';
     this.hudMapPlayerEl.setAttribute(
       'transform',
       `translate(${playerPt.x.toFixed(1)} ${playerPt.y.toFixed(1)}) rotate(${playerPt.headingDeg.toFixed(1)})${playerScale}`
@@ -2285,8 +2579,9 @@ const SVG_SALOON_IDS = new Set<CarId>([
   'rolls_ghost',
   'maybach_s680',
   'bentley_flying_spur',
-  'porsche_panamera',
 ]);
+
+const SVG_FASTBACK_IDS = new Set<CarId>(['porsche_panamera']);
 
 const SVG_COUPE_IDS = new Set<CarId>([
   'bentley_continental',
@@ -2294,19 +2589,32 @@ const SVG_COUPE_IDS = new Set<CarId>([
   'ferrari_roma',
   'bmw_m8',
   'lexus_lc500',
+  'amg_gt_black',
 ]);
+
+const SVG_PORSCHE_IDS = new Set<CarId>(['gt3rs', 'porsche918', 'carreragt']);
+
+const SVG_WEDGE_IDS = new Set<CarId>(['lamborghini', 'huracan_sto']);
+
+const SVG_MONOBLOCK_IDS = new Set<CarId>(['rolls_phantom', 'rolls_ghost', 'maybach_s680']);
 
 function buildCarProfileSvg(car: CarPreset): string {
   const paint = `#${car.paintHex.toString(16).padStart(6, '0')}`;
   const accent = car.accentHex;
   const gradId = `ccPaint_${car.id}`;
   const isSaloon = SVG_SALOON_IDS.has(car.id);
+  const isFastback = SVG_FASTBACK_IDS.has(car.id);
   const isCoupe = SVG_COUPE_IDS.has(car.id);
+  const isPorsche = SVG_PORSCHE_IDS.has(car.id);
+  const isWedge = SVG_WEDGE_IDS.has(car.id);
+  const isValkyrie = car.id === 'valkyrie';
+  const isBugatti = car.id === 'bugatti';
   const hasWing = SVG_WINGED_IDS.has(car.id);
 
   // Silhouette coordinates inside 180 x 62 viewBox (car faces right)
   let bodyPath = '';
   let glassPath = '';
+  let detailPath = '';
   let wingPath = '';
   let fx = 138;
   let rx = 42;
@@ -2314,27 +2622,93 @@ function buildCarProfileSvg(car: CarPreset): string {
   let wr = 11.2;
 
   if (isSaloon) {
-    // Long-wheelbase luxury saloon with upright grille & notchback trunk
-    fx = 141;
-    rx = 39;
+    // Long-wheelbase formal luxury saloon with upright grille & notchback trunk
+    fx = 142;
+    rx = 38;
     wy = 46;
     wr = 11.4;
     bodyPath =
-      'M16,44 L14,32 C14,27 20,25 32,24 L54,14 C65,11 102,11 116,15 L140,24 C157,25 166,28 167,36 L167,44 L154,45 C154,34 128,34 128,45 L52,45 C52,34 26,34 26,45 Z';
+      'M14,44 L13,30 C13,26 19,24 31,23 L50,13 C64,10 105,10 119,14 L141,23 C158,23 167,25 167,35 L167,44 L154,45 C154,34 129,34 129,45 L51,45 C51,34 25,34 25,45 Z';
     glassPath =
-      'M50,24 L61,15 L112,15 L133,24 Z';
+      'M48,23 L57,14 L114,14 L134,23 Z';
+    detailPath =
+      '<path d="M84,14 L84,23 M165,26 L165,37" stroke="rgba(226,232,240,0.48)" stroke-width="1.1"/><path d="M28,28 L148,29" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>';
+  } else if (isFastback) {
+    // Porsche Panamera 4-door luxury fastback
+    fx = 140;
+    rx = 40;
+    wy = 46.5;
+    wr = 11.2;
+    bodyPath =
+      'M15,44 L15,34 C16,27 23,24 34,23 L56,13 C72,11 102,12 117,19 L142,24 C158,26 166,30 166,38 L166,44 L153,45 C153,34 127,34 127,45 L53,45 C53,34 27,34 27,45 Z';
+    glassPath =
+      'M49,23 L60,14 L111,15 L133,24 Z';
+    detailPath =
+      '<path d="M85,14 L85,23 M112,33 L130,33" stroke="rgba(255,255,255,0.24)" stroke-width="0.95"/>';
   } else if (isCoupe) {
-    // Sculpted GT coupe with long hood & fastback roofline
+    // Sculpted long-hood front-mid GT coupe (AMG GT / Conti GT / DB12 / Roma / LC500 / M8)
     fx = 139;
     rx = 41;
     wy = 46.5;
     wr = 11.2;
     bodyPath =
-      'M16,44 L15,35 C16,28 24,25 36,24 L57,15 C70,12 99,13 114,20 L141,25 C157,26 165,30 166,38 L166,44 L152,45 C152,34 126,34 126,45 L54,45 C54,34 28,34 28,45 Z';
+      'M16,44 L15,35 C16,28 24,25 36,24 L54,15 C68,12 96,13 111,21 L142,25 C158,26 166,30 167,38 L166,44 L152,45 C152,34 126,34 126,45 L54,45 C54,34 28,34 28,45 Z';
     glassPath =
-      'M52,24 L63,16 L108,16 L128,24 Z';
+      'M49,24 L59,16 L104,16 L124,24 Z';
+    detailPath =
+      '<path d="M35,34 L145,35 M114,29 L126,29" stroke="rgba(255,255,255,0.24)" stroke-width="0.95" stroke-linecap="round"/>';
+    if (hasWing) {
+      wingPath =
+        '<path d="M18,24 L25,24 L24,16 L13,15 L14,18 L21,19 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
+    }
+  } else if (isValkyrie) {
+    // Aston Martin Valkyrie Venturi aero hypercar with undercut underfloor tunnels
+    fx = 139;
+    rx = 41;
+    wy = 47;
+    wr = 11.3;
+    bodyPath =
+      'M15,43 L16,35 C18,28 28,26 42,25 L66,14 C79,11 104,13 116,21 L142,26 C158,27 167,32 167,40 L165,44 L150,45 C150,33 124,33 124,43 L92,38 L55,43 C55,33 29,33 29,44 Z';
+    glassPath =
+      'M62,24 L71,15 L108,16 L124,24 Z';
+    detailPath =
+      '<path d="M56,39 L94,35 L123,39" stroke="rgba(56,189,248,0.45)" stroke-width="1" fill="none"/>';
+    wingPath =
+      '<path d="M18,25 L26,25 L24,15 L11,14 L12,17 L21,18 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
+  } else if (isWedge) {
+    // Sharp Lamborghini angular wedge + optional STO roof scoop/wing
+    fx = 138;
+    rx = 42;
+    wy = 47;
+    wr = 11.3;
+    bodyPath =
+      'M14,44 L15,34 L26,25 L62,14 L106,15 L125,23 L166,34 L167,41 L151,45 C151,33 125,33 125,45 L55,45 C55,33 29,33 29,45 Z';
+    glassPath =
+      'M61,23 L70,15 L108,16 L127,24 Z';
+    detailPath =
+      '<path d="M46,35 L68,27 L118,32" stroke="rgba(255,255,255,0.28)" stroke-width="0.95" fill="none"/>';
+    if (hasWing) {
+      wingPath =
+        '<path d="M17,25 L26,25 L23,16 L11,15 L12,18 L20,19 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
+    }
+  } else if (isPorsche) {
+    // Porsche 911 GT3 RS / 918 / Carrera GT teardrop flyline
+    fx = 138;
+    rx = 42;
+    wy = 47;
+    wr = 11.2;
+    bodyPath =
+      'M16,44 L16,35 C18,28 24,25 36,24 L59,14 C75,11 102,13 116,22 L144,26 C158,28 166,32 166,39 L165,44 L150,45 C150,34 124,34 124,45 L55,45 C55,34 29,34 29,45 Z';
+    glassPath =
+      'M56,23 L67,15 L105,16 L124,24 Z';
+    detailPath =
+      '<path d="M44,34 L138,34" stroke="rgba(255,255,255,0.24)" stroke-width="0.9"/>';
+    if (hasWing) {
+      wingPath =
+        '<path d="M19,24 L26,24 L23,14 L12,13 L13,16 L21,17 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
+    }
   } else {
-    // Low-slung mid-engine supercar / hypercar wedge
+    // Mid-engine hypercar / supercar sculptural tear-drop cabin + side aero scoops
     fx = 137;
     rx = 42;
     wy = 47;
@@ -2343,18 +2717,28 @@ function buildCarProfileSvg(car: CarPreset): string {
       'M15,44 L16,35 C18,29 24,26 37,25 L62,15 C76,12 103,13 117,21 L143,26 C158,28 166,32 167,39 L166,44 L150,45 C150,34 124,34 124,45 L55,45 C55,34 29,34 29,45 Z';
     glassPath =
       'M59,24 L69,16 L106,16 L124,24 Z';
+    detailPath = isBugatti
+      ? '<path d="M68,16 C82,16 86,28 84,38 C82,42 74,42 64,41" stroke="rgba(226,232,240,0.65)" stroke-width="1.3" fill="none"/>'
+      : '<path d="M35,34 L145,35 M56,29 C65,28 70,32 70,38" stroke="rgba(255,255,255,0.24)" stroke-width="0.95" stroke-linecap="round" fill="none"/>';
     if (hasWing) {
       wingPath =
-        '<path d="M16,25 L26,25 L24,18 L12,17 L13,20 L21,21 Z" fill="#0f172a" stroke="rgba(226,232,240,0.5)" stroke-width="0.9"/>';
+        '<path d="M16,25 L26,25 L24,17 L12,16 L13,19 L21,20 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
     }
   }
+
+  const isMonoblock = SVG_MONOBLOCK_IDS.has(car.id);
+  const spokeGraphic = isMonoblock
+    ? `<circle r="${wr * 0.56}" fill="#cbd5e1" fill-opacity="0.28" stroke="#e2e8f0" stroke-width="0.9"/>
+       <circle r="${wr * 0.25}" fill="#0f172a" stroke="#e2e8f0" stroke-width="0.8"/>`
+    : `<path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.62).toFixed(1)},0 L${(wr * 0.62).toFixed(1)},0 M-${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} M-${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)}" stroke="#cbd5e1" stroke-width="0.85" stroke-opacity="0.72"/>`;
 
   const drawWheel = (cx: number) => `
     <g transform="translate(${cx}, ${wy})">
       <circle r="${wr}" fill="#0b111c" stroke="#1e293b" stroke-width="1.2"/>
-      <circle r="${wr * 0.68}" fill="#cbd5e1" fill-opacity="0.16" stroke="#94a3b8" stroke-width="1.2"/>
+      <circle r="${wr * 0.68}" fill="#cbd5e1" fill-opacity="0.14" stroke="#94a3b8" stroke-width="1.15"/>
+      ${spokeGraphic}
       <path d="M-3,1 A4.5,4.5 0 0 1 1,-4" stroke="${accent}" stroke-width="2.1" stroke-linecap="round" fill="none"/>
-      <circle r="2.2" fill="#e2e8f0"/>
+      <circle r="2.1" fill="#e2e8f0"/>
     </g>
   `;
 
@@ -2373,20 +2757,13 @@ function buildCarProfileSvg(car: CarPreset): string {
       ${wingPath}
       <path d="${bodyPath}" fill="url(#${gradId})" stroke="rgba(255,255,255,0.28)" stroke-width="1.15" stroke-linejoin="round"/>
       <path d="${glassPath}" fill="#091323" fill-opacity="0.88" stroke="rgba(148,163,184,0.4)" stroke-width="0.9"/>
-      <path d="M35,34 L145,35" stroke="rgba(255,255,255,0.22)" stroke-width="0.9" stroke-linecap="round"/>
-      <rect x="155" y="31" width="9" height="3.2" rx="1.5" fill="#f8fafc" fill-opacity="0.92"/>
-      <rect x="15" y="29" width="7" height="3.2" rx="1.4" fill="#ef4444" fill-opacity="0.92"/>
+      ${detailPath}
+      <rect x="156" y="30.5" width="8.5" height="3" rx="1.4" fill="#f8fafc" fill-opacity="0.94"/>
+      <rect x="15" y="29" width="7" height="3" rx="1.3" fill="#ef4444" fill-opacity="0.94"/>
       ${drawWheel(rx)}
       ${drawWheel(fx)}
     </svg>
   `.trim();
-}
-
-function formatLapTime(sec: number): string {
-  const safe = Math.max(0, sec);
-  const mins = Math.floor(safe / 60);
-  const rem = safe - mins * 60;
-  return `${mins}:${rem.toFixed(1).padStart(4, '0')}`;
 }
 
 function escapeHtml(str: string): string {

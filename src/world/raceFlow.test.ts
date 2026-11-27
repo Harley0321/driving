@@ -60,7 +60,7 @@ test('overtaking fast player improves live standing and completes laps cleanly',
   }
   assert.equal(race.playerPosition, 1);
 
-  // Advance smoothly in realistic frame steps past lap finish (simLengthM = 1440 for Laguna Seca)
+  // Advance smoothly in realistic frame steps past lap 1 finish (simLengthM = 1440 for Laguna Seca)
   const L = race.loopLengthM;
   while (s < L - 5) {
     s = Math.min(L - 5, s + 25);
@@ -68,11 +68,42 @@ test('overtaking fast player improves live standing and completes laps cleanly',
   }
   stepRaceFlow(race, {s: L + 8, lateral: 0, speedMs: 75}, 0.1);
   assert.equal(race.playerLap, 2);
+  assert.ok(race.previousLapTimeSec !== null);
   assert.ok(race.bestLapTimeSec !== null);
+  assert.equal(race.previousLapTimeSec, race.bestLapTimeSec);
 
-  const snap = buildRaceTelemetrySnapshot(race, L + 8);
-  assert.equal(snap.trackId, 'laguna_seca');
-  assert.equal(snap.lap, 2);
-  assert.equal(snap.position, 1);
-  assert.equal(snap.totalRacers, 5);
+  const lap1Time = race.bestLapTimeSec!;
+  const snapLap2 = buildRaceTelemetrySnapshot(race, L + 8);
+  assert.equal(snapLap2.trackId, 'laguna_seca');
+  assert.equal(snapLap2.lap, 2);
+  assert.equal(snapLap2.position, 1);
+  assert.equal(snapLap2.totalRacers, 5);
+  assert.equal(snapLap2.previousLapTimeSec, lap1Time);
+  assert.equal(snapLap2.bestLapTimeSec, lap1Time);
+
+  // Complete Lap 2 more slowly: previousLapTimeSec updates, bestLapTimeSec remains lap1Time
+  while (s < 2 * L - 5) {
+    s = Math.min(2 * L - 5, s + 12);
+    stepRaceFlow(race, {s, lateral: 0, speedMs: 45}, 0.1);
+  }
+  stepRaceFlow(race, {s: 2 * L + 8, lateral: 0, speedMs: 45}, 0.1);
+  assert.equal(race.playerLap, 3);
+  assert.ok((race.previousLapTimeSec ?? 0) > lap1Time);
+  assert.equal(race.bestLapTimeSec, lap1Time);
+
+  // Complete final Lap 3 faster (~5.2s, > 4s guard and faster than Lap 1):
+  while (s < 3 * L - 5) {
+    s = Math.min(3 * L - 5, s + 28);
+    stepRaceFlow(race, {s, lateral: 0, speedMs: 95}, 0.1);
+  }
+  stepRaceFlow(race, {s: 3 * L + 8, lateral: 0, speedMs: 95}, 0.1);
+  assert.equal(race.raceFinished, true);
+  const lap3Time = race.previousLapTimeSec!;
+  assert.ok(lap3Time < lap1Time);
+  assert.equal(race.bestLapTimeSec, lap3Time);
+
+  // Coasting past finish must preserve final previous and best lap times
+  stepRaceFlow(race, {s: 4 * L + 12, lateral: 0, speedMs: 40}, 0.1);
+  assert.equal(race.previousLapTimeSec, lap3Time);
+  assert.equal(race.bestLapTimeSec, lap3Time);
 });

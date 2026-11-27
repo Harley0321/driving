@@ -28,10 +28,18 @@ test('all 8 traffic fleet specs build sculpted body, glasshouse, trim, chrome, a
     for (const [key, geo] of Object.entries(geoSet)) {
       const pos = geo.getAttribute('position');
       assert.ok(pos && pos.count > 12, `${spec.id}.${key} should contain vertices`);
+      for (let i = 0; i < pos.count; i++) {
+        assert.ok(
+          Number.isFinite(pos.getX(i)) &&
+            Number.isFinite(pos.getY(i)) &&
+            Number.isFinite(pos.getZ(i)),
+          `${spec.id}.${key} vertex ${i} must be finite`
+        );
+      }
       geo.dispose();
     }
 
-    const wheel = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+    const wheel = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
     assert.ok(wheel.tireGeo.getAttribute('position').count > 20);
     assert.ok(wheel.rimGeo.getAttribute('position').count > 20);
     assert.ok(wheel.brakeGeo.getAttribute('position').count > 12);
@@ -41,6 +49,24 @@ test('all 8 traffic fleet specs build sculpted body, glasshouse, trim, chrome, a
     wheel.brakeGeo.dispose();
     wheel.caliperGeo.dispose();
   }
+
+  const wheelCounts = new Set<number>();
+  for (const style of [
+    'forged_y_spoke',
+    'aero_turbine',
+    'luxury_multispoke',
+    'luxury_monoblock',
+  ] as const) {
+    const wheel = buildWheelArchetype(0.36, 0.3, style);
+    const rimPos = wheel.rimGeo.getAttribute('position');
+    assert.ok(rimPos && rimPos.count > 40, `Wheel style ${style} must build detailed rim geometry`);
+    wheelCounts.add(rimPos.count);
+    wheel.tireGeo.dispose();
+    wheel.rimGeo.dispose();
+    wheel.brakeGeo.dispose();
+    wheel.caliperGeo.dispose();
+  }
+  assert.ok(wheelCounts.size >= 3, 'Distinct wheel styles should produce varied spoke counts');
 });
 
 test('traffic headlight & taillight levels scale realistically between daylight, sunset, fog, and night', () => {

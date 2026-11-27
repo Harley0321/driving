@@ -40,6 +40,7 @@ export interface RaceTelemetrySnapshot {
   lap: number;
   totalLaps: number;
   lapTimeSec: number;
+  previousLapTimeSec: number | null;
   bestLapTimeSec: number | null;
   countdownSec: number;
   lightsLit: number;

@@ -3,13 +3,16 @@ import test from 'node:test';
 import type {ScenarioId} from '../types';
 import {TRAFFIC_LOOP_LENGTH_M} from './trafficFlow';
 import {
+  TRACK_MAP_PROXIMITY_LEAD_PX,
   TRACK_MAP_PROXIMITY_ZOOM,
   TRACK_MAP_VIEWBOX_HEIGHT,
   TRACK_MAP_VIEWBOX_WIDTH,
   buildTrackOutlineSvgPath,
+  computeTrackMapTransform,
   computeTrackMapViewBox,
   formatTrackMapViewBox,
   getTrackStartLineSegment,
+  normalizeAngleDeg,
   sampleTrackCircuitPoint,
 } from './trackMap';
 
@@ -112,6 +115,51 @@ test('computeTrackMapViewBox supports Full Track and Vehicle Proximity modes wit
 
   // Moving along track shifts the proximity viewBox accordingly
   assert.notEqual(formatTrackMapViewBox(proxA), formatTrackMapViewBox(proxB));
+});
+
+test('computeTrackMapTransform keeps North-up static mode unrotated and rotates driver-view straight up', () => {
+  const ptEast = sampleTrackCircuitPoint(0, 2.1, 0, 'tutorial');
+  const staticFull = computeTrackMapTransform('full', 'static', ptEast);
+  assert.equal(staticFull.rotationDeg, 0);
+  assert.equal(staticFull.compassRotationDeg, 0);
+  assert.equal(staticFull.worldTransform, '');
+  assert.deepEqual(staticFull.viewBox, computeTrackMapViewBox('full', ptEast));
+
+  const staticProx = computeTrackMapTransform('proximity', 'static', ptEast);
+  assert.equal(staticProx.rotationDeg, 0);
+  assert.equal(staticProx.worldTransform, '');
+  assert.deepEqual(staticProx.viewBox, computeTrackMapViewBox('proximity', ptEast));
+
+  // In rotating mode, worldRotationDeg + player.headingDeg must align straight up (-90 deg)
+  for (let s = 0; s < TRAFFIC_LOOP_LENGTH_M; s += 35) {
+    const pt = sampleTrackCircuitPoint(s, 2.1, -0.22, 'city');
+    const rotProx = computeTrackMapTransform('proximity', 'rotating', pt);
+    const effectiveScreenHeading = normalizeAngleDeg(pt.headingDeg + rotProx.rotationDeg);
+    assert.ok(
+      Math.abs(effectiveScreenHeading - -90) < 1e-6,
+      `Expected screen-up heading -90, got ${effectiveScreenHeading}`
+    );
+    assert.equal(rotProx.pivotX, pt.x);
+    assert.equal(rotProx.pivotY, pt.y);
+    assert.ok(rotProx.worldTransform.startsWith('rotate('));
+    // Proximity rotating viewBox keeps player horizontally centered with forward look-ahead above
+    const vbCenterX = rotProx.viewBox.minX + rotProx.viewBox.width * 0.5;
+    const vbCenterY = rotProx.viewBox.minY + rotProx.viewBox.height * 0.5;
+    assert.ok(Math.abs(vbCenterX - pt.x) < 1e-6);
+    assert.ok(Math.abs(vbCenterY - (pt.y - TRACK_MAP_PROXIMITY_LEAD_PX)) < 1e-6);
+
+    // Full rotating viewBox preserves aspect ratio and fits rotated track bounds without clipping
+    const rotFull = computeTrackMapTransform('full', 'rotating', pt);
+    const fullAspect = TRACK_MAP_VIEWBOX_WIDTH / TRACK_MAP_VIEWBOX_HEIGHT;
+    assert.ok(Math.abs(rotFull.viewBox.width / rotFull.viewBox.height - fullAspect) < 1e-6);
+    const rad = (rotFull.rotationDeg * Math.PI) / 180;
+    const dx = pt.x - rotFull.pivotX;
+    const dy = pt.y - rotFull.pivotY;
+    const rx = rotFull.pivotX + dx * Math.cos(rad) - dy * Math.sin(rad);
+    const ry = rotFull.pivotY + dx * Math.sin(rad) + dy * Math.cos(rad);
+    assert.ok(rx > rotFull.viewBox.minX && rx < rotFull.viewBox.minX + rotFull.viewBox.width);
+    assert.ok(ry > rotFull.viewBox.minY && ry < rotFull.viewBox.minY + rotFull.viewBox.height);
+  }
 });
 
 test('all 10 race circuits produce valid SVG outlines and start lines via trackMap', async () => {

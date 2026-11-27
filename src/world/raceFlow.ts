@@ -50,6 +50,7 @@ export interface RaceState {
   playerProgressM: number;
   playerLap: number;
   lapTimeSec: number;
+  previousLapTimeSec: number | null;
   bestLapTimeSec: number | null;
   playerPosition: number;
   opponents: RaceOpponentAgent[];
@@ -184,6 +185,7 @@ export function createRaceState(
     playerProgressM: 0,
     playerLap: 1,
     lapTimeSec: 0,
+    previousLapTimeSec: null,
     bestLapTimeSec: null,
     playerPosition: count + 1,
     opponents,
@@ -238,8 +240,9 @@ export function stepRaceFlow(
   race.playerProgressM += deltaS;
 
   const newLap = Math.max(1, Math.floor(race.playerProgressM / L) + 1);
-  if (newLap > race.playerLap && race.playerProgressM > L * 0.85) {
+  if (!race.raceFinished && newLap > race.playerLap && race.playerProgressM > L * 0.85) {
     if (race.lapTimeSec > 4) {
+      race.previousLapTimeSec = race.lapTimeSec;
       if (race.bestLapTimeSec === null || race.lapTimeSec < race.bestLapTimeSec) {
         race.bestLapTimeSec = race.lapTimeSec;
       }
@@ -392,6 +395,7 @@ export function buildRaceTelemetrySnapshot(
     lap: Math.min(race.totalLaps, race.playerLap),
     totalLaps: race.totalLaps,
     lapTimeSec: race.lapTimeSec,
+    previousLapTimeSec: race.previousLapTimeSec,
     bestLapTimeSec: race.bestLapTimeSec,
     countdownSec: race.countdownSec,
     lightsLit: race.lightsLit,

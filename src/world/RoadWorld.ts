@@ -269,7 +269,6 @@ export class RoadWorld extends THREE.Group {
     shadowGeo: THREE.BufferGeometry;
     poolGeo: THREE.BufferGeometry;
     basePlateGeo: THREE.BufferGeometry;
-    baseCaliperGeo: THREE.BufferGeometry;
   };
 
   // Horizon backdrop meshes
@@ -1187,7 +1186,6 @@ export class RoadWorld extends THREE.Group {
       shadowGeo: this.trackGeo(new THREE.PlaneGeometry(1, 1)).rotateX(-Math.PI / 2),
       poolGeo: this.trackGeo(new THREE.PlaneGeometry(3.2, 8.2)).rotateX(-Math.PI / 2),
       basePlateGeo: this.trackGeo(new THREE.PlaneGeometry(0.46, 0.15)),
-      baseCaliperGeo: this.trackGeo(new THREE.BoxGeometry(0.06, 0.13, 0.09)),
     };
   }
 
@@ -1206,7 +1204,7 @@ export class RoadWorld extends THREE.Group {
     this.trackGeo(geoSet.leftSignalGeo);
     this.trackGeo(geoSet.rightSignalGeo);
 
-    const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+    const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
     this.trackGeo(wheelGeos.tireGeo);
     this.trackGeo(wheelGeos.rimGeo);
 
@@ -1237,15 +1235,14 @@ export class RoadWorld extends THREE.Group {
               axleZ
             )
         );
-        caliperParts.push(
-          this.raceSharedMats.baseCaliperGeo
-            .clone()
-            .translate(
-              side * (trackHalf - spec.wheelWidthM * 0.08),
-              spec.wheelRadiusM + spec.wheelRadiusM * 0.28,
-              axleZ + (axleZ < 0 ? 0.1 : -0.1)
-            )
+        const calG = wheelGeos.caliperGeo.clone();
+        if (axleZ > 0) calG.rotateX(-Math.PI * 0.35);
+        calG.translate(
+          side * (trackHalf - spec.wheelWidthM * 0.08),
+          spec.wheelRadiusM,
+          axleZ
         );
+        caliperParts.push(calG);
       }
     }
     wheelGeos.brakeGeo.dispose();
@@ -1640,7 +1637,6 @@ export class RoadWorld extends THREE.Group {
     const shadowGeo = this.trackGeo(new THREE.PlaneGeometry(1, 1));
     shadowGeo.rotateX(-Math.PI / 2);
     const basePlateGeo = new THREE.PlaneGeometry(0.46, 0.15);
-    const baseCaliperGeo = new THREE.BoxGeometry(0.06, 0.13, 0.09);
     const poolGeo = this.trackGeo(new THREE.PlaneGeometry(3.2, 8.2));
     poolGeo.rotateX(-Math.PI / 2);
 
@@ -1672,7 +1668,7 @@ export class RoadWorld extends THREE.Group {
         this.trackGeo(geoSet.leftSignalGeo);
         this.trackGeo(geoSet.rightSignalGeo);
 
-        const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+        const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
         this.trackGeo(wheelGeos.tireGeo);
         this.trackGeo(wheelGeos.rimGeo);
 
@@ -1701,15 +1697,14 @@ export class RoadWorld extends THREE.Group {
                   axleZ
                 )
             );
-            caliperParts.push(
-              baseCaliperGeo
-                .clone()
-                .translate(
-                  side * (trackHalf - spec.wheelWidthM * 0.08),
-                  spec.wheelRadiusM + spec.wheelRadiusM * 0.28,
-                  axleZ + (axleZ < 0 ? 0.1 : -0.1)
-                )
+            const calG = wheelGeos.caliperGeo.clone();
+            if (axleZ > 0) calG.rotateX(-Math.PI * 0.35);
+            calG.translate(
+              side * (trackHalf - spec.wheelWidthM * 0.08),
+              spec.wheelRadiusM,
+              axleZ
             );
+            caliperParts.push(calG);
           }
         }
         wheelGeos.brakeGeo.dispose();
@@ -1874,7 +1869,6 @@ export class RoadWorld extends THREE.Group {
     }
 
     basePlateGeo.dispose();
-    baseCaliperGeo.dispose();
   }
 
   private buildWeatherParticles(): void {

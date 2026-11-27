@@ -17,6 +17,8 @@ const WINGED_CAR_IDS = new Set<CarId>([
   'amg_gt_black',
   'ford_gt',
   'venom_f5',
+  'p1',
+  'corvette_z06',
 ]);
 
 const LUXURY_SALOON_IDS = new Set<CarId>([
@@ -40,32 +42,81 @@ const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   koenigsegg: 'hyper_koenigsegg',
   bugatti: 'hyper_bugatti',
   lamborghini: 'hyper_wedge',
-  ferrari: 'hyper_ferrari',
+  ferrari: 'super_daytona',
   mclaren: 'hyper_mclaren',
   gt3rs: 'porsche_gt',
   valkyrie: 'hyper_valkyrie',
   gma_t50: 'hyper_t50',
   laferrari: 'hyper_ferrari',
   p1: 'hyper_mclaren',
-  porsche918: 'porsche_gt',
-  venom_f5: 'hyper_koenigsegg',
-  carreragt: 'porsche_gt',
-  lfa: 'luxury_lexus',
+  porsche918: 'hyper_918',
+  venom_f5: 'hyper_venom',
+  carreragt: 'porsche_cgt',
+  lfa: 'super_lfa',
   huracan_sto: 'hyper_wedge',
-  ford_gt: 'track_gt',
-  corvette_z06: 'hyper_wedge',
-  amg_gt_black: 'track_gt',
-  maserati_mc20: 'hyper_ferrari',
+  ford_gt: 'track_ford_gt',
+  corvette_z06: 'super_corvette',
+  amg_gt_black: 'track_amg_gt',
+  maserati_mc20: 'super_mc20',
   rolls_phantom: 'luxury_rolls',
   rolls_ghost: 'luxury_rolls',
   maybach_s680: 'luxury_maybach',
   bentley_flying_spur: 'luxury_bentley',
   bentley_continental: 'luxury_bentley',
   aston_db12: 'luxury_aston',
-  ferrari_roma: 'luxury_aston',
-  porsche_panamera: 'porsche_gt',
+  ferrari_roma: 'luxury_roma',
+  porsche_panamera: 'porsche_panamera',
   bmw_m8: 'luxury_bmw',
   lexus_lc500: 'luxury_lexus',
+};
+
+const CAR_DIMENSION_OVERRIDES: Partial<
+  Record<
+    CarId,
+    {
+      lengthM?: number;
+      widthM?: number;
+      heightM?: number;
+      frontAxleZ?: number;
+      rearAxleZ?: number;
+      cabinShiftZ?: number;
+      groundClearanceM?: number;
+      wheelStyle?: 'forged_y_spoke' | 'aero_turbine' | 'luxury_multispoke' | 'luxury_monoblock';
+      wingStyle?: 'none' | 'ducktail' | 'swan_neck' | 'dual_tier' | 'active_curved' | 'twin_fins';
+      darkChrome?: boolean;
+    }
+  >
+> = {
+  pagani: {lengthM: 4.67, widthM: 2.06, heightM: 1.16, cabinShiftZ: -0.18, wheelStyle: 'aero_turbine', wingStyle: 'none'},
+  koenigsegg: {lengthM: 4.84, widthM: 2.03, heightM: 1.21, rearAxleZ: 1.32, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'twin_fins'},
+  bugatti: {lengthM: 4.67, widthM: 2.05, heightM: 1.18, cabinShiftZ: -0.14, wheelStyle: 'aero_turbine', wingStyle: 'ducktail'},
+  lamborghini: {lengthM: 4.94, widthM: 2.04, heightM: 1.15, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  valkyrie: {lengthM: 4.50, widthM: 1.98, heightM: 1.07, groundClearanceM: 0.10, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'swan_neck'},
+  gma_t50: {lengthM: 4.42, widthM: 1.88, heightM: 1.16, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
+  laferrari: {lengthM: 4.70, widthM: 1.99, heightM: 1.12, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  p1: {lengthM: 4.59, widthM: 1.96, heightM: 1.18, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
+  porsche918: {lengthM: 4.64, widthM: 1.95, heightM: 1.17, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  venom_f5: {lengthM: 4.67, widthM: 1.98, heightM: 1.13, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  ferrari: {lengthM: 4.69, widthM: 2.05, heightM: 1.14, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
+  mclaren: {lengthM: 4.57, widthM: 1.94, heightM: 1.19, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  gt3rs: {lengthM: 4.57, widthM: 1.92, heightM: 1.30, cabinShiftZ: -0.02, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  carreragt: {lengthM: 4.61, widthM: 1.94, heightM: 1.17, cabinShiftZ: -0.12, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
+  lfa: {lengthM: 4.52, widthM: 1.91, heightM: 1.22, cabinShiftZ: 0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  huracan_sto: {lengthM: 4.55, widthM: 1.96, heightM: 1.18, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  ford_gt: {lengthM: 4.76, widthM: 2.01, heightM: 1.11, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
+  corvette_z06: {lengthM: 4.69, widthM: 2.03, heightM: 1.22, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  amg_gt_black: {lengthM: 4.60, widthM: 1.99, heightM: 1.27, cabinShiftZ: 0.22, wheelStyle: 'forged_y_spoke', wingStyle: 'dual_tier'},
+  maserati_mc20: {lengthM: 4.67, widthM: 1.97, heightM: 1.21, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  rolls_phantom: {lengthM: 5.20, widthM: 2.02, heightM: 1.58, frontAxleZ: -1.62, rearAxleZ: 1.60, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
+  rolls_ghost: {lengthM: 5.12, widthM: 1.98, heightM: 1.54, frontAxleZ: -1.58, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
+  maybach_s680: {lengthM: 5.18, widthM: 1.95, heightM: 1.51, frontAxleZ: -1.60, rearAxleZ: 1.58, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
+  bentley_flying_spur: {lengthM: 5.12, widthM: 1.98, heightM: 1.48, frontAxleZ: -1.56, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
+  bentley_continental: {lengthM: 4.85, widthM: 1.97, heightM: 1.38, cabinShiftZ: 0.14, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  aston_db12: {lengthM: 4.73, widthM: 1.98, heightM: 1.30, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  ferrari_roma: {lengthM: 4.66, widthM: 1.97, heightM: 1.30, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  porsche_panamera: {lengthM: 5.05, widthM: 1.95, heightM: 1.42, frontAxleZ: -1.54, rearAxleZ: 1.54, cabinShiftZ: 0.02, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
+  bmw_m8: {lengthM: 4.87, widthM: 1.92, heightM: 1.35, cabinShiftZ: 0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  lexus_lc500: {lengthM: 4.77, widthM: 1.93, heightM: 1.34, cabinShiftZ: 0.16, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
 };
 
 /**
@@ -88,22 +139,27 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   const isSaloon = style === 'sedan';
   const isCoupe = style === 'coupe';
   const isRolls = car.id === 'rolls_phantom' || car.id === 'rolls_ghost';
+  const ov = CAR_DIMENSION_OVERRIDES[car.id] ?? {};
 
   return {
     id: `showroom_${car.id}`,
     style,
     archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_ferrari',
+    wheelStyle: ov.wheelStyle,
+    wingStyle: ov.wingStyle,
+    cabinShiftZ: ov.cabinShiftZ,
+    darkChrome: ov.darkChrome,
     name: car.name,
     paintHex: car.paintHex,
     caliperHex,
-    lengthM: isRolls ? 5.18 : isSaloon ? 5.05 : isCoupe ? 4.76 : isHyper ? 4.62 : 4.56,
-    widthM: isRolls ? 1.98 : isSaloon ? 1.94 : isCoupe ? 1.92 : isHyper ? 2.02 : 1.96,
-    heightM: isRolls ? 1.54 : isSaloon ? 1.46 : isCoupe ? 1.33 : isHyper ? 1.13 : 1.19,
+    lengthM: ov.lengthM ?? (isRolls ? 5.18 : isSaloon ? 5.05 : isCoupe ? 4.76 : isHyper ? 4.62 : 4.56),
+    widthM: ov.widthM ?? (isRolls ? 1.98 : isSaloon ? 1.94 : isCoupe ? 1.92 : isHyper ? 2.02 : 1.96),
+    heightM: ov.heightM ?? (isRolls ? 1.54 : isSaloon ? 1.46 : isCoupe ? 1.33 : isHyper ? 1.13 : 1.19),
     wheelRadiusM: car.wheelRadiusM,
     wheelWidthM: isSaloon ? 0.25 : 0.29,
-    frontAxleZ: isSaloon ? -1.56 : -1.42,
-    rearAxleZ: isSaloon ? 1.56 : 1.38,
-    groundClearanceM: isSaloon ? 0.16 : isCoupe ? 0.13 : 0.11,
+    frontAxleZ: ov.frontAxleZ ?? (isSaloon ? -1.56 : -1.42),
+    rearAxleZ: ov.rearAxleZ ?? (isSaloon ? 1.56 : 1.38),
+    groundClearanceM: ov.groundClearanceM ?? (isSaloon ? 0.16 : isCoupe ? 0.13 : 0.11),
     hasWing: WINGED_CAR_IDS.has(car.id),
     quadExhaust: !isSaloon || car.powerHp >= 600,
   };
@@ -646,7 +702,7 @@ export class ShowroomCarStage extends THREE.Group {
     let cached = this.cachedGeos.get(car.id);
     if (!cached) {
       const geoSet = buildTrafficCarGeometries(spec);
-      const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+      const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
       cached = {
         geoSet,
         tireGeo: wheelGeos.tireGeo,
@@ -674,33 +730,33 @@ export class ShowroomCarStage extends THREE.Group {
         });
     const glassMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
-          color: 0x050912,
-          roughness: 0.06,
-          metalness: 0.42,
-          envMapIntensity: 1.65,
+          color: 0x060b16,
+          roughness: 0.05,
+          metalness: 0.45,
+          envMapIntensity: 1.75,
           transparent: true,
-          opacity: 0.92,
+          opacity: 0.78,
         })
       : new THREE.MeshPhysicalMaterial({
-          color: 0x050912,
+          color: 0x060b16,
           roughness: 0.04,
-          metalness: 0.22,
+          metalness: 0.25,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.04,
-          envMapIntensity: 1.65,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 1.85,
           transparent: true,
-          opacity: 0.92,
+          opacity: 0.78,
         });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0x0f141e,
-      roughness: 0.56,
-      metalness: 0.28,
+      roughness: 0.52,
+      metalness: 0.30,
     });
     const chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.1,
+      color: spec.darkChrome ? 0x64748b : 0xe2e8f0,
+      roughness: spec.darkChrome ? 0.18 : 0.09,
       metalness: 0.96,
-      envMapIntensity: 1.5,
+      envMapIntensity: spec.darkChrome ? 1.25 : 1.55,
     });
     const headMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -720,10 +776,10 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: 0.05,
     });
     const rimMat = new THREE.MeshStandardMaterial({
-      color: 0xdbe2ea,
-      roughness: 0.16,
-      metalness: 0.92,
-      envMapIntensity: 1.35,
+      color: spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
+      roughness: 0.14,
+      metalness: 0.93,
+      envMapIntensity: 1.45,
     });
     const rotorMat = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
@@ -788,7 +844,7 @@ export class ShowroomCarStage extends THREE.Group {
         rotor.position.x = -side * 0.025;
         const caliper = new THREE.Mesh(caliperGeo, caliperMat);
         caliper.position.x = -side * 0.015;
-        if (axleZ > 0) caliper.rotation.x = Math.PI * 0.45;
+        if (axleZ > 0) caliper.rotation.x = -Math.PI * 0.35;
         wGroup.add(tire, rim, rotor, caliper);
         carGroup.add(wGroup);
       }

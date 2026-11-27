@@ -176,6 +176,7 @@ export function buildTrackOutlineSvgPath(
 }
 
 export type TrackMapZoomMode = 'full' | 'proximity';
+export type TrackMapOrientationMode = 'static' | 'rotating';
 
 export interface TrackMapViewBox {
   minX: number;
@@ -184,8 +185,26 @@ export interface TrackMapViewBox {
   height: number;
 }
 
+export interface TrackMapTransform {
+  orientationMode: TrackMapOrientationMode;
+  rotationDeg: number;
+  pivotX: number;
+  pivotY: number;
+  worldTransform: string;
+  compassRotationDeg: number;
+  playerScale: number;
+  viewBox: TrackMapViewBox;
+}
+
 export const TRACK_MAP_PROXIMITY_ZOOM = 3.2;
 export const TRACK_MAP_PROXIMITY_LEAD_PX = 6;
+const TRACK_MAP_ROTATING_FULL_HALF_W = 122;
+const TRACK_MAP_ROTATING_FULL_HALF_H = 54;
+
+export function normalizeAngleDeg(deg: number): number {
+  const wrapped = ((((deg + 180) % 360) + 360) % 360) - 180;
+  return Object.is(wrapped, -0) ? 0 : wrapped;
+}
 
 /**
  * Computes the SVG viewBox rectangle for either the full circuit overview
@@ -214,6 +233,93 @@ export function computeTrackMapViewBox(
     minY: focusY - height * 0.5,
     width,
     height,
+  };
+}
+
+/**
+ * Computes the SVG world rotation, pivot, viewBox, and compass angle for
+ * either 'static' (North-up) or 'rotating' (driver-view heading-up) mode.
+ */
+export function computeTrackMapTransform(
+  zoomMode: TrackMapZoomMode,
+  orientationMode: TrackMapOrientationMode,
+  playerPoint?: Pick<TrackPoint2D, 'x' | 'y' | 'tx' | 'ty' | 'headingDeg'>
+): TrackMapTransform {
+  const centerX = TRACK_MAP_VIEWBOX_WIDTH * 0.5;
+  const centerY = TRACK_MAP_VIEWBOX_HEIGHT * 0.5;
+
+  if (orientationMode !== 'rotating' || !playerPoint) {
+    return {
+      orientationMode: orientationMode === 'rotating' ? 'rotating' : 'static',
+      rotationDeg: 0,
+      pivotX: centerX,
+      pivotY: centerY,
+      worldTransform: '',
+      compassRotationDeg: 0,
+      playerScale: zoomMode === 'proximity' ? 0.56 : 1,
+      viewBox: computeTrackMapViewBox(zoomMode, playerPoint),
+    };
+  }
+
+  // Rotate SVG world so player's heading points straight up (-90 deg in SVG)
+  const rotationDeg = normalizeAngleDeg(-90 - playerPoint.headingDeg);
+
+  if (zoomMode === 'proximity') {
+    const pivotX = playerPoint.x;
+    const pivotY = playerPoint.y;
+    const width = TRACK_MAP_VIEWBOX_WIDTH / TRACK_MAP_PROXIMITY_ZOOM;
+    const height = TRACK_MAP_VIEWBOX_HEIGHT / TRACK_MAP_PROXIMITY_ZOOM;
+    const focusX = pivotX;
+    const focusY = pivotY - TRACK_MAP_PROXIMITY_LEAD_PX;
+
+    return {
+      orientationMode: 'rotating',
+      rotationDeg,
+      pivotX,
+      pivotY,
+      worldTransform: `rotate(${rotationDeg.toFixed(2)} ${pivotX.toFixed(2)} ${pivotY.toFixed(2)})`,
+      compassRotationDeg: rotationDeg,
+      playerScale: 0.56,
+      viewBox: {
+        minX: focusX - width * 0.5,
+        minY: focusY - height * 0.5,
+        width,
+        height,
+      },
+    };
+  }
+
+  // Full-track rotating view: pivot at circuit center and expand viewBox uniformly
+  // so elongated circuits never clip when rotated sideways.
+  const rad = (rotationDeg * Math.PI) / 180;
+  const absCos = Math.abs(Math.cos(rad));
+  const absSin = Math.abs(Math.sin(rad));
+  const rotW =
+    2 * (TRACK_MAP_ROTATING_FULL_HALF_W * absCos + TRACK_MAP_ROTATING_FULL_HALF_H * absSin);
+  const rotH =
+    2 * (TRACK_MAP_ROTATING_FULL_HALF_W * absSin + TRACK_MAP_ROTATING_FULL_HALF_H * absCos);
+  const scale = Math.max(
+    1,
+    rotW / TRACK_MAP_VIEWBOX_WIDTH,
+    rotH / TRACK_MAP_VIEWBOX_HEIGHT
+  );
+  const width = TRACK_MAP_VIEWBOX_WIDTH * scale;
+  const height = TRACK_MAP_VIEWBOX_HEIGHT * scale;
+
+  return {
+    orientationMode: 'rotating',
+    rotationDeg,
+    pivotX: centerX,
+    pivotY: centerY,
+    worldTransform: `rotate(${rotationDeg.toFixed(2)} ${centerX.toFixed(2)} ${centerY.toFixed(2)})`,
+    compassRotationDeg: rotationDeg,
+    playerScale: Math.min(1.45, Math.sqrt(scale)),
+    viewBox: {
+      minX: centerX - width * 0.5,
+      minY: centerY - height * 0.5,
+      width,
+      height,
+    },
   };
 }
 

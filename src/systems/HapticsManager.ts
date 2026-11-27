@@ -1,4 +1,9 @@
-import * as xb from 'xrblocks';
+import {
+  DEFAULT_HAPTIC_INTENSITY_PCT,
+  clampHapticIntensityPercent,
+  hapticPercentToScale,
+  scaleHapticMagnitudes,
+} from '../sim/hapticsConfig';
 import type {ShiftHapticPulse} from '../sim/shiftFeedback';
 import type {DrivetrainState} from '../types';
 
@@ -15,14 +20,88 @@ interface DualRumbleActuator {
   pulse?: (value: number, duration: number) => Promise<boolean>;
 }
 
+export type PulseDispatcher = (
+  weakMagnitude: number,
+  strongMagnitude: number,
+  durationMs: number
+) => void;
+
+export interface HapticsManagerOptions {
+  pulseDispatcher?: PulseDispatcher;
+  getXrSession?: () => XRSession | null | undefined;
+}
+
+const IMPULSE_PRESETS: Record<
+  'shift' | 'grind' | 'stall' | 'shock' | 'collision',
+  {
+    cue: string;
+    holdMs: number;
+    weakMagnitude: number;
+    strongMagnitude: number;
+    durationMs: number;
+  }
+> = {
+  shift: {
+    cue: 'GEAR LOCK',
+    holdMs: 240,
+    weakMagnitude: 0.35,
+    strongMagnitude: 0.15,
+    durationMs: 38,
+  },
+  grind: {
+    cue: 'GEAR GRIND',
+    holdMs: 320,
+    weakMagnitude: 0.95,
+    strongMagnitude: 0.8,
+    durationMs: 170,
+  },
+  stall: {
+    cue: 'ENGINE STALL',
+    holdMs: 380,
+    weakMagnitude: 0.7,
+    strongMagnitude: 1.0,
+    durationMs: 220,
+  },
+  shock: {
+    cue: 'SHIFT SHOCK',
+    holdMs: 280,
+    weakMagnitude: 0.45,
+    strongMagnitude: 0.75,
+    durationMs: 110,
+  },
+  collision: {
+    cue: 'IMPACT',
+    holdMs: 420,
+    weakMagnitude: 1.0,
+    strongMagnitude: 1.0,
+    durationMs: 240,
+  },
+};
+
 export class HapticsManager {
   private lastContinuousPulseMs = 0;
   private impulseHoldUntilMs = 0;
   private impulseCue = 'IDLE';
   private impulseLevel = 0;
   private enabled = true;
+  private intensityPct = DEFAULT_HAPTIC_INTENSITY_PCT;
+  private eventIntensity = hapticPercentToScale(DEFAULT_HAPTIC_INTENSITY_PCT);
+  private pulseDispatcher: PulseDispatcher;
+  private getXrSession?: () => XRSession | null | undefined;
   public activeLevel = 0;
   public activeCue = 'IDLE';
+
+  constructor(options?: PulseDispatcher | HapticsManagerOptions) {
+    if (typeof options === 'function') {
+      this.pulseDispatcher = options;
+    } else {
+      this.getXrSession = options?.getXrSession;
+      this.pulseDispatcher =
+        options?.pulseDispatcher ??
+        ((weak, strong, durationMs) =>
+          this.dispatchPulse(weak, strong, durationMs));
+    }
+  }
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -30,6 +109,24 @@ export class HapticsManager {
 
   isEnabled(): boolean {
     return this.enabled;
+  }
+
+  setIntensityPercent(pct: number): void {
+    this.intensityPct = clampHapticIntensityPercent(pct);
+    this.eventIntensity = hapticPercentToScale(this.intensityPct);
+    if (this.eventIntensity <= 0) {
+      this.impulseLevel = 0;
+      this.impulseHoldUntilMs = 0;
+      this.activeLevel = 0;
+      if (this.impulseCue !== 'IDLE') {
+        this.impulseCue = 'IDLE';
+        this.activeCue = 'IDLE';
+      }
+    }
+  }
+
+  getIntensityPercent(): number {
+    return this.intensityPct;
   }
 
   updateContinuous(state: DrivetrainState): void {
@@ -66,65 +163,69 @@ export class HapticsManager {
     // Slight frequency pulse modulation inside bite zone so the user feels engagement
     const weak = Math.min(1, targetLevel);
     const strong = state.biteHapticStrength > 0.1 ? targetLevel * 0.65 : targetLevel * 0.85;
-    this.dispatchPulse(weak, strong, 52);
+    this.pulseDispatcher(weak, strong, 52);
   }
 
   triggerShiftFeedback(pulse: ShiftHapticPulse): void {
-    const level = Math.max(pulse.weakMagnitude, pulse.strongMagnitude);
+    const scaled = scaleHapticMagnitudes(
+      pulse.weakMagnitude,
+      pulse.strongMagnitude,
+      this.eventIntensity
+    );
+    const level = Math.max(scaled.weakMagnitude, scaled.strongMagnitude);
+    if (!scaled.shouldDispatch) {
+      this.impulseCue = 'IDLE';
+      this.impulseLevel = 0;
+      this.impulseHoldUntilMs = 0;
+      this.activeCue = 'IDLE';
+      this.activeLevel = 0;
+      return;
+    }
+
     this.impulseCue = pulse.cue;
     this.impulseLevel = level;
-    this.impulseHoldUntilMs = performance.now() + Math.max(240, pulse.durationMs + 180);
+    this.impulseHoldUntilMs =
+      performance.now() + Math.max(240, pulse.durationMs + 180);
     this.activeCue = pulse.cue;
     this.activeLevel = level;
     if (!this.enabled) return;
-    this.dispatchPulse(pulse.weakMagnitude, pulse.strongMagnitude, pulse.durationMs);
+    this.pulseDispatcher(
+      scaled.weakMagnitude,
+      scaled.strongMagnitude,
+      pulse.durationMs
+    );
   }
 
   triggerImpulse(
     kind: 'shift' | 'grind' | 'stall' | 'shock' | 'collision'
   ): void {
+    const preset = IMPULSE_PRESETS[kind];
+    const scaled = scaleHapticMagnitudes(
+      preset.weakMagnitude,
+      preset.strongMagnitude,
+      this.eventIntensity
+    );
+    if (!scaled.shouldDispatch) {
+      this.impulseCue = 'IDLE';
+      this.impulseLevel = 0;
+      this.impulseHoldUntilMs = 0;
+      this.activeCue = 'IDLE';
+      this.activeLevel = 0;
+      return;
+    }
+
     const now = performance.now();
-    switch (kind) {
-      case 'shift':
-        this.impulseCue = 'GEAR LOCK';
-        this.impulseLevel = 0.35;
-        this.impulseHoldUntilMs = now + 240;
-        this.activeCue = this.impulseCue;
-        this.activeLevel = this.impulseLevel;
-        if (this.enabled) this.dispatchPulse(0.35, 0.15, 38);
-        break;
-      case 'grind':
-        this.impulseCue = 'GEAR GRIND';
-        this.impulseLevel = 0.9;
-        this.impulseHoldUntilMs = now + 320;
-        this.activeCue = this.impulseCue;
-        this.activeLevel = this.impulseLevel;
-        if (this.enabled) this.dispatchPulse(0.95, 0.8, 170);
-        break;
-      case 'stall':
-        this.impulseCue = 'ENGINE STALL';
-        this.impulseLevel = 1.0;
-        this.impulseHoldUntilMs = now + 380;
-        this.activeCue = this.impulseCue;
-        this.activeLevel = this.impulseLevel;
-        if (this.enabled) this.dispatchPulse(0.7, 1.0, 220);
-        break;
-      case 'shock':
-        this.impulseCue = 'SHIFT SHOCK';
-        this.impulseLevel = 0.72;
-        this.impulseHoldUntilMs = now + 280;
-        this.activeCue = this.impulseCue;
-        this.activeLevel = this.impulseLevel;
-        if (this.enabled) this.dispatchPulse(0.45, 0.75, 110);
-        break;
-      case 'collision':
-        this.impulseCue = 'IMPACT';
-        this.impulseLevel = 1.0;
-        this.impulseHoldUntilMs = now + 420;
-        this.activeCue = this.impulseCue;
-        this.activeLevel = this.impulseLevel;
-        if (this.enabled) this.dispatchPulse(1.0, 1.0, 240);
-        break;
+    this.impulseCue = preset.cue;
+    this.impulseLevel = Math.max(scaled.weakMagnitude, scaled.strongMagnitude);
+    this.impulseHoldUntilMs = now + preset.holdMs;
+    this.activeCue = this.impulseCue;
+    this.activeLevel = this.impulseLevel;
+    if (this.enabled) {
+      this.pulseDispatcher(
+        scaled.weakMagnitude,
+        scaled.strongMagnitude,
+        preset.durationMs
+      );
     }
   }
 
@@ -135,11 +236,7 @@ export class HapticsManager {
   ): void {
     // 1. WebXR InputSource hapticActuators (VR controllers)
     try {
-      const xrSession = (
-        xb.core?.renderer?.xr as unknown as {
-          getSession?: () => XRSession | null;
-        }
-      )?.getSession?.();
+      const xrSession = this.getXrSession?.();
       if (xrSession?.inputSources) {
         for (const source of xrSession.inputSources) {
           const gp = source.gamepad as unknown as {

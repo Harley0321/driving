@@ -31,7 +31,7 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
     assert.ok(profile.shadowScaleZ > spec.lengthM);
 
     const geoSet = buildTrafficCarGeometries(spec);
-    const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM);
+    const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
     geoSet.bodyGeo.computeBoundingBox();
     geoSet.glassGeo.computeBoundingBox();
     const bodyWidth =
@@ -48,6 +48,18 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
     assert.ok(wheelGeos.brakeGeo.getAttribute('position').count > 12);
     assert.ok(wheelGeos.caliperGeo.getAttribute('position').count > 12);
 
+    for (const [key, geo] of Object.entries(geoSet)) {
+      const pos = geo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        assert.ok(
+          Number.isFinite(pos.getX(i)) &&
+            Number.isFinite(pos.getY(i)) &&
+            Number.isFinite(pos.getZ(i)),
+          `${car.id}.${key} vertex ${i} must be finite`
+        );
+      }
+    }
+
     geoSet.bodyGeo.dispose();
     geoSet.glassGeo.dispose();
     geoSet.trimGeo.dispose();
@@ -62,6 +74,12 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
     wheelGeos.caliperGeo.dispose();
   }
 
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).archetype, 'porsche_panamera');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).style, 'sedan');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.ferrari).archetype, 'super_daytona');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.ford_gt).archetype, 'track_ford_gt');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.amg_gt_black).archetype, 'track_amg_gt');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_ghost).darkChrome, true);
   assert.equal(stylesSeen.has('supercar'), true);
   assert.equal(stylesSeen.has('coupe'), true);
   assert.equal(stylesSeen.has('sedan'), true);

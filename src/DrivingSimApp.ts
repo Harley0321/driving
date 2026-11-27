@@ -14,6 +14,11 @@ import {
   stepDrivetrain,
 } from './sim/drivetrain';
 import {
+  clampHapticIntensityPercent,
+  loadHapticIntensityPercent,
+  saveHapticIntensityPercent,
+} from './sim/hapticsConfig';
+import {
   computeShiftFeedbackProfile,
   createShiftShakeState,
   resetShiftShake,
@@ -75,6 +80,7 @@ export class DrivingSimApp extends xb.Script {
   private backgroundId: BackgroundId = 'alpine_day';
   private backgroundLockedByUser = false;
   private trafficVehicleCount = DEFAULT_TRAFFIC_COUNT;
+  private hapticsIntensityPct = loadHapticIntensityPercent();
 
   private drivetrain: DrivetrainState = createInitialDrivetrainState(
     false,
@@ -83,7 +89,14 @@ export class DrivingSimApp extends xb.Script {
   private tutorialProgress = createTutorialProgress();
   private analytics = new SessionAnalytics();
   private audio = new AudioEngine();
-  private haptics = new HapticsManager();
+  private haptics = new HapticsManager({
+    getXrSession: () =>
+      (
+        xb.core?.renderer?.xr as unknown as {
+          getSession?: () => XRSession | null;
+        }
+      )?.getSession?.(),
+  });
   private input!: InputManager;
   private cockpit!: CockpitRig;
   private showroomStage!: ShowroomCarStage;
@@ -233,6 +246,7 @@ export class DrivingSimApp extends xb.Script {
       onSelectBackground: (id) => this.selectBackground(id, true),
       onResetAutoSky: () => this.resetAutoSky(),
       onTrafficDensityChange: (count) => this.setTrafficDensity(count),
+      onHapticsIntensityChange: (pct) => this.setHapticsIntensity(pct),
       onRotateShowroom: (deltaRad) => this.showroomStage.rotateBy(deltaRad),
       onResume: () => this.resumeSession(),
       onRestart: () => this.startSession(),
@@ -266,6 +280,7 @@ export class DrivingSimApp extends xb.Script {
     this.world.setTrafficVehicleCount(this.trafficVehicleCount);
     this.world.setShowroomMode(true);
     this.refreshEnvironmentMap();
+    this.haptics.setIntensityPercent(this.hapticsIntensityPct);
     this.ui.setSelectedCar(this.carId);
     this.ui.setSelectedScenario(this.scenarioId);
     this.ui.setSelectedRaceTrack(this.raceTrackId);
@@ -274,6 +289,7 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setSelectedBackground(this.backgroundId);
     this.ui.setBackgroundLocked(this.backgroundLockedByUser);
     this.ui.setTrafficCount(this.trafficVehicleCount);
+    this.ui.setHapticsIntensity(this.hapticsIntensityPct);
     this.checkVrSupport();
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, {capture: true});
@@ -554,6 +570,13 @@ export class DrivingSimApp extends xb.Script {
     this.trafficVehicleCount = next;
     this.world.setTrafficVehicleCount(next);
     this.ui.setTrafficCount(next);
+  }
+
+  private setHapticsIntensity(pct: number): void {
+    const next = saveHapticIntensityPercent(clampHapticIntensityPercent(pct));
+    this.hapticsIntensityPct = next;
+    this.haptics.setIntensityPercent(next);
+    this.ui.setHapticsIntensity(next);
   }
 
   private refreshEnvironmentMap(): void {
