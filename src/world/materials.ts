@@ -904,7 +904,7 @@ export function createBrushedMetalTexture(maxAnisotropy = 4): THREE.CanvasTextur
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#d4d8df';
+  ctx.fillStyle = '#6f7785';
   ctx.fillRect(0, 0, size, size);
 
   let seed = 991;
@@ -914,7 +914,7 @@ export function createBrushedMetalTexture(maxAnisotropy = 4): THREE.CanvasTextur
   };
 
   for (let y = 0; y < size; y++) {
-    const v = Math.floor(196 + rand() * 44);
+    const v = Math.floor(104 + rand() * 44);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
     ctx.fillRect(0, y, size, 1);
   }
@@ -974,6 +974,700 @@ export function createBurlWalnutTexture(maxAnisotropy = 4): THREE.CanvasTexture 
   return tex;
 }
 
+export function createLeatherBumpTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
 
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
 
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let y = 0; y < size; y += 3) {
+    for (let x = 0; x < size; x += 3) {
+      const v = Math.floor(96 + rand() * 88);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.beginPath();
+      ctx.arc(x + rand() * 1.4, y + rand() * 1.4, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(7, 7);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createKnurledMetalTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#707884';
+  ctx.fillRect(0, 0, size, size);
+
+  const step = 8;
+  for (let i = -size; i < size * 2; i += step) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + size, size);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(15,20,28,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(i + size, 0);
+    ctx.lineTo(i, size);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createSpeakerMeshTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#3c434f';
+  ctx.fillRect(0, 0, size, size);
+
+  // Brushed aluminum outer ring
+  ctx.strokeStyle = '#9aa3b2';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size * 0.45, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Inner acoustic mesh circle
+  ctx.fillStyle = '#181c24';
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size * 0.40, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Concentric Fibonacci-like speaker perforations
+  ctx.fillStyle = '#07090d';
+  for (let r = 10; r < size * 0.38; r += 9) {
+    const count = Math.max(6, Math.round((2 * Math.PI * r) / 9));
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(
+        size / 2 + Math.cos(a) * r,
+        size / 2 + Math.sin(a) * r,
+        2.3,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createShiftGatePlateTexture(
+  accentHex = '#38bdf8',
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Satin machined billet aluminum gradient (calibrated luminance to preserve engraving contrast)
+  const bg = ctx.createLinearGradient(0, 0, size, size);
+  bg.addColorStop(0, '#687180');
+  bg.addColorStop(0.45, '#96a0b0');
+  bg.addColorStop(1, '#586170');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Horizontal brushed milling lines
+  for (let y = 0; y < size; y += 2) {
+    ctx.fillStyle =
+      y % 4 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    ctx.fillRect(0, y, size, 1);
+  }
+
+  // Chamfered perimeter border bevel
+  ctx.strokeStyle = 'rgba(15,23,42,0.45)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(14, 14, size - 28, size - 28);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 20, size - 40, size - 40);
+
+  // Machined H-gate dark recesses (channels align with 1-3-5 top, 2-4-6/R bottom)
+  const cols = [132, 256, 380];
+  const topY = 120;
+  const midY = 256;
+  const botY = 392;
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#090c12';
+  ctx.lineWidth = 34;
+
+  ctx.beginPath();
+  ctx.moveTo(cols[0], midY);
+  ctx.lineTo(cols[2], midY);
+  for (const cx of cols) {
+    ctx.moveTo(cx, topY);
+    ctx.lineTo(cx, botY);
+  }
+  ctx.stroke();
+
+  // Inner chamfer edge inside gate slots
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(113, topY - 19, 38, botY - topY + 38);
+  ctx.strokeRect(237, topY - 19, 38, botY - topY + 38);
+  ctx.strokeRect(361, topY - 19, 38, botY - topY + 38);
+
+  // Engraved crisp gear numerals above/below slots
+  const labels: Array<{text: string; x: number; y: number; color: string}> = [
+    {text: '1', x: cols[0], y: 66, color: '#0f172a'},
+    {text: '3', x: cols[1], y: 66, color: '#0f172a'},
+    {text: '5', x: cols[2], y: 66, color: '#0f172a'},
+    {text: '2', x: cols[0], y: 454, color: '#0f172a'},
+    {text: '4', x: cols[1], y: 454, color: '#0f172a'},
+    {text: '6 / R', x: cols[2], y: 454, color: '#b91c1c'},
+  ];
+  ctx.font = '800 34px "Oxanium", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const item of labels) {
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillText(item.text, item.x, item.y + 2);
+    ctx.fillStyle = item.color;
+    ctx.fillText(item.text, item.x, item.y);
+  }
+
+  // Subtle accent micro-dot on neutral crossbar
+  ctx.fillStyle = accentHex;
+  ctx.beginPath();
+  ctx.arc(cols[1], midY, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createShiftGateAOTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#f2f2f2';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle recessed perimeter frame shadow
+  ctx.strokeStyle = '#6e6e6e';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(5, 5, size - 10, size - 10);
+
+  // Soft ambient occlusion halos around H-gate slot channels
+  const cols = [66, 128, 190];
+  const topY = 60;
+  const midY = 128;
+  const botY = 196;
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(28, 28, 28, 0.55)';
+  ctx.lineWidth = 30;
+  ctx.beginPath();
+  ctx.moveTo(cols[0], midY);
+  ctx.lineTo(cols[2], midY);
+  for (const cx of cols) {
+    ctx.moveTo(cx, topY);
+    ctx.lineTo(cx, botY);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#141414';
+  ctx.lineWidth = 18;
+  ctx.stroke();
+
+  // Contact AO rings around the 4 corner Torx bolt pockets
+  for (const bx of [22, 234]) {
+    for (const by of [20, 236]) {
+      const grad = ctx.createRadialGradient(bx, by, 2, bx, by, 14);
+      grad.addColorStop(0, 'rgba(30,30,30,0.8)');
+      grad.addColorStop(1, 'rgba(240,240,240,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(bx, by, 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.channel = 0;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createShiftKnobCapTexture(
+  accentHex = '#ef4444',
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const cx = size / 2;
+  const cy = size / 2;
+
+  // Satin black anodized medallion insert with brushed silver ring
+  const rad = ctx.createRadialGradient(cx, cy - 18, 12, cx, cy, 124);
+  rad.addColorStop(0, '#222936');
+  rad.addColorStop(0.84, '#0c1018');
+  rad.addColorStop(1, '#94a3b8');
+  ctx.fillStyle = rad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 124, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 114, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Crisp classic 6-speed + R diagram on the knob cap
+  const xs = [78, 128, 178];
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(xs[0], cy);
+  ctx.lineTo(xs[2], cy);
+  for (const x of xs) {
+    ctx.moveTo(x, 86);
+    ctx.lineTo(x, 170);
+  }
+  ctx.stroke();
+
+  ctx.font = '800 28px "Oxanium", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText('1', xs[0], 56);
+  ctx.fillText('3', xs[1], 56);
+  ctx.fillText('5', xs[2], 56);
+  ctx.fillText('2', xs[0], 198);
+  ctx.fillText('4', xs[1], 198);
+  ctx.fillStyle = accentHex;
+  ctx.fillText('R', xs[2], 198);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createRearviewReflectionTexture(
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Subtle tinted sky/horizon/road behind cabin for auto-dimming mirror realism
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0.0, '#1e3a5f');
+  sky.addColorStop(0.52, '#6485a8');
+  sky.addColorStop(0.56, '#232832');
+  sky.addColorStop(1.0, '#12151c');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle receding lane perspective stripes in mirror
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.25)';
+  ctx.beginPath();
+  ctx.moveTo(128, 54);
+  ctx.lineTo(106, h);
+  ctx.lineTo(112, h);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(128, 54);
+  ctx.lineTo(148, h);
+  ctx.lineTo(142, h);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(4, maxAnisotropy);
+  return tex;
+}
+
+export type SeatStitchStyle =
+  | 'quilted_diamond'
+  | 'ribbed_sport'
+  | 'bolster'
+  | 'smooth_nappa';
+
+export interface SeatPBRTextureSet {
+  colorMap: THREE.DataTexture;
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstepRange(edge0: number, edge1: number, x: number): number {
+  if (edge0 === edge1) return x < edge0 ? 0 : 1;
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function fract(x: number): number {
+  return x - Math.floor(x);
+}
+
+/**
+ * Generates a tileable 2D Worley/Voronoi organic leather pebble grain field in [0, 1].
+ */
+function sampleTileableLeatherPebbleGrid(size: number, seed: number): Float32Array {
+  const cells = 38;
+  const fx = new Float32Array(cells * cells);
+  const fy = new Float32Array(cells * cells);
+  let s = seed >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < cells * cells; i++) {
+    fx[i] = 0.14 + rand() * 0.72;
+    fy[i] = 0.14 + rand() * 0.72;
+  }
+
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const gy = (y / size) * cells;
+    const iy = Math.floor(gy);
+    for (let x = 0; x < size; x++) {
+      const gx = (x / size) * cells;
+      const ix = Math.floor(gx);
+
+      let d1Sq = 99;
+      let d2Sq = 99;
+      for (let oy = -1; oy <= 1; oy++) {
+        const cy = (iy + oy + cells) % cells;
+        for (let ox = -1; ox <= 1; ox++) {
+          const cx = (ix + ox + cells) % cells;
+          const idx = cy * cells + cx;
+          const px = ix + ox + fx[idx];
+          const py = iy + oy + fy[idx];
+          const dx = px - gx;
+          const dy = py - gy;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < d1Sq) {
+            d2Sq = d1Sq;
+            d1Sq = dSq;
+          } else if (dSq < d2Sq) {
+            d2Sq = dSq;
+          }
+        }
+      }
+
+      const d1 = Math.sqrt(d1Sq);
+      const d2 = Math.sqrt(d2Sq);
+      const edgeGap = d2 - d1;
+      // Fine rounded calfskin pebbles separated by natural dermis micro-creases
+      const pebble = smoothstepRange(0.03, 0.34, edgeGap) * (1.0 - 0.24 * d1Sq);
+      const microRipple =
+        0.035 *
+        Math.sin((x / size) * Math.PI * 2 * 24 + Math.cos((y / size) * Math.PI * 2 * 16)) *
+        Math.cos((y / size) * Math.PI * 2 * 26);
+      out[y * size + x] = clamp01(0.36 + pebble * 0.56 + microRipple);
+    }
+  }
+  return out;
+}
+
+/**
+ * Converts a continuous heightfield [0, 1] into a wrapping OpenGL tangent-space
+ * normal map (`THREE.NoColorSpace`) using central differences.
+ */
+export function buildNormalMapFromHeightfield(
+  heights: Float32Array,
+  size: number,
+  slopeStrength = 4.0,
+  maxAnisotropy = 4
+): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+
+      const hL = heights[y * size + xm];
+      const hR = heights[y * size + xp];
+      const hD = heights[ym * size + x];
+      const hU = heights[yp * size + x];
+
+      const dx = (hR - hL) * 0.5 * slopeStrength;
+      const dy = (hU - hD) * 0.5 * slopeStrength;
+      const nx = -dx;
+      const ny = -dy;
+      const nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round((nx * invLen * 0.5 + 0.5) * 255)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round((ny * invLen * 0.5 + 0.5) * 255)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round((nz * invLen * 0.5 + 0.5) * 255)));
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Builds matched PBR maps (sRGB colorMap, linear tangent-space normalMap, linear roughnessMap)
+ * simulating luxury automotive seat leather grain, diamond quilting / sport ribbing,
+ * micro-perforations, and raised stitched seam threads.
+ */
+export function createSeatLeatherPBRMaps(
+  style: SeatStitchStyle,
+  maxAnisotropy = 4
+): SeatPBRTextureSet {
+  const size = 256;
+  const seedMap: Record<SeatStitchStyle, number> = {
+    quilted_diamond: 4099,
+    ribbed_sport: 6197,
+    bolster: 8111,
+    smooth_nappa: 9341,
+  };
+  const pebble = sampleTileableLeatherPebbleGrid(size, seedMap[style]);
+
+  const heights = new Float32Array(size * size);
+  const colorData = new Uint8Array(size * size * 4);
+  const roughData = new Uint8Array(size * size * 4);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = y * size + x;
+      const grain = pebble[idx];
+
+      let h = 0.48 + (grain - 0.5) * 0.14;
+      let albedoLum = 0.87 + (grain - 0.5) * 0.09;
+      let rough = 0.62 + (1.0 - grain) * 0.22;
+      let stitchMask = 0;
+      let seamShade = 0;
+
+      if (style === 'quilted_diamond') {
+        const k = 3.0; // integer tiling for seamless edges
+        const a = (u + v) * k;
+        const b = (u - v + 4.0) * k;
+        const fa = fract(a);
+        const fb = fract(b);
+        const da = Math.abs(fa - 0.5);
+        const db = Math.abs(fb - 0.5);
+        const dLine = Math.min(da, db);
+
+        // Padded diamond pillow swell + pinched leather seam fold
+        const dome = Math.pow(
+          Math.max(0, Math.sin(Math.PI * fa) * Math.sin(Math.PI * fb)),
+          0.42
+        );
+        const seamDitch = 1.0 - smoothstepRange(0.008, 0.058, dLine);
+        h = 0.42 + dome * 0.34 + (grain - 0.5) * 0.10 - seamDitch * 0.22;
+        seamShade = seamDitch * 0.24;
+
+        // Angled thread stitches running along whichever diagonal seam is closer
+        const along = da < db ? b : a;
+        const dashPhase = fract(along * 9.0);
+        const dashBell = Math.sin(Math.PI * dashPhase);
+        const threadCore =
+          (1.0 - smoothstepRange(0.006, 0.017, dLine)) *
+          smoothstepRange(0.28, 0.72, dashBell);
+        stitchMask = threadCore;
+
+        // Subtle ventilated center micro-perforations inside each diamond pillow
+        const pPhaseA = fract(a * 4.0) - 0.5;
+        const pPhaseB = fract(b * 4.0) - 0.5;
+        const perfDist = Math.hypot(pPhaseA, pPhaseB);
+        const innerZone = smoothstepRange(0.08, 0.18, dLine);
+        const perfHole = (1.0 - smoothstepRange(0.06, 0.14, perfDist)) * innerZone;
+        h -= perfHole * 0.12;
+        albedoLum -= perfHole * 0.18;
+        rough += perfHole * 0.24;
+      } else if (style === 'ribbed_sport') {
+        const ribs = 4.0;
+        const fv = fract(v * ribs);
+        const ribDist = Math.min(fv, 1.0 - fv);
+        const ribDome = Math.pow(Math.max(0, Math.sin(Math.PI * fv)), 0.38);
+        const ribDitch = 1.0 - smoothstepRange(0.008, 0.065, ribDist);
+
+        // Twin vertical French-stitch bolster seams near left/right panel margins
+        const seamDistL = Math.abs(u - 0.09);
+        const seamDistR = Math.abs(u - 0.91);
+        const seamTwinL = Math.min(Math.abs(u - 0.072), Math.abs(u - 0.108));
+        const seamTwinR = Math.min(Math.abs(u - 0.892), Math.abs(u - 0.928));
+        const borderDitch =
+          (1.0 - smoothstepRange(0.01, 0.045, Math.min(seamDistL, seamDistR))) * 0.75;
+
+        h = 0.44 + ribDome * 0.28 + (grain - 0.5) * 0.11 - Math.max(ribDitch, borderDitch) * 0.20;
+        seamShade = Math.max(ribDitch, borderDitch) * 0.22;
+
+        // Horizontal stitches in rib valleys + vertical twin stitches along panel margins
+        const hDash = Math.sin(Math.PI * fract(u * 26.0));
+        const hThread =
+          (1.0 - smoothstepRange(0.006, 0.016, ribDist)) *
+          smoothstepRange(0.28, 0.72, hDash);
+        const vDash = Math.sin(Math.PI * fract(v * 28.0));
+        const vThread =
+          (1.0 - smoothstepRange(0.005, 0.013, Math.min(seamTwinL, seamTwinR))) *
+          smoothstepRange(0.28, 0.72, vDash);
+        stitchMask = Math.max(hThread, vThread);
+
+        // Perforated Alcantara-style center zone between twin seams
+        if (u > 0.15 && u < 0.85) {
+          const pu = fract(u * 24.0) - 0.5;
+          const pv = fract(v * 24.0 + (Math.floor(u * 24.0) % 2) * 0.5) - 0.5;
+          const hole =
+            (1.0 - smoothstepRange(0.11, 0.22, Math.hypot(pu, pv))) *
+            smoothstepRange(0.08, 0.16, ribDist);
+          h -= hole * 0.09;
+          albedoLum -= hole * 0.14;
+          rough += hole * 0.20;
+        }
+      } else if (style === 'bolster') {
+        // Seat bolster leather: fine Nappa grain + crisp twin-needle French seam edge
+        const seamCenter = Math.min(Math.abs(u - 0.14), Math.abs(u - 0.86));
+        const twinDist = Math.min(
+          Math.abs(u - 0.118),
+          Math.abs(u - 0.162),
+          Math.abs(u - 0.838),
+          Math.abs(u - 0.882)
+        );
+        const seamChannel = 1.0 - smoothstepRange(0.006, 0.036, seamCenter);
+        const creaseWave =
+          0.022 * Math.sin(v * Math.PI * 2 * 3 + u * 2.1) * (1.0 - seamChannel);
+        h = 0.48 + (grain - 0.5) * 0.13 + creaseWave - seamChannel * 0.16;
+        seamShade = seamChannel * 0.18;
+
+        const vDash = Math.sin(Math.PI * fract(v * 30.0));
+        stitchMask =
+          (1.0 - smoothstepRange(0.004, 0.012, twinDist)) *
+          smoothstepRange(0.26, 0.74, vDash);
+      } else {
+        // Seam-free fine Italian Nappa calfskin grain for dash cowl, door cards & console trim
+        const suppleWave =
+          0.024 * Math.sin(v * Math.PI * 2 * 2 + Math.cos(u * Math.PI * 2 * 2));
+        h = 0.49 + (grain - 0.5) * 0.24 + suppleWave;
+      }
+
+      // Apply stitch bead relief, stitch thread luminance & matte roughness contrast
+      h = clamp01(h + stitchMask * 0.21);
+      albedoLum = clamp01(albedoLum * (1.0 - seamShade) + stitchMask * 0.22);
+      rough = clamp01(rough * (1.0 - stitchMask * 0.25) + seamShade * 0.35);
+
+      heights[idx] = h;
+
+      const c = Math.round(albedoLum * 255);
+      const rVal = Math.round(rough * 255);
+      const pIdx = idx * 4;
+      colorData[pIdx] = c;
+      colorData[pIdx + 1] = c;
+      colorData[pIdx + 2] = Math.min(255, c + 2);
+      colorData[pIdx + 3] = 255;
+
+      roughData[pIdx] = rVal;
+      roughData[pIdx + 1] = rVal;
+      roughData[pIdx + 2] = rVal;
+      roughData[pIdx + 3] = 255;
+    }
+  }
+
+  const colorMap = new THREE.DataTexture(colorData, size, size, THREE.RGBAFormat);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.magFilter = THREE.LinearFilter;
+  colorMap.minFilter = THREE.LinearMipmapLinearFilter;
+  colorMap.generateMipmaps = true;
+  colorMap.anisotropy = Math.min(8, maxAnisotropy);
+  colorMap.needsUpdate = true;
+
+  const roughMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughMap.colorSpace = THREE.NoColorSpace;
+  roughMap.wrapS = THREE.RepeatWrapping;
+  roughMap.wrapT = THREE.RepeatWrapping;
+  roughMap.magFilter = THREE.LinearFilter;
+  roughMap.minFilter = THREE.LinearMipmapLinearFilter;
+  roughMap.generateMipmaps = true;
+  roughMap.anisotropy = Math.min(8, maxAnisotropy);
+  roughMap.needsUpdate = true;
+
+  const slopeStrength =
+    style === 'smooth_nappa' ? 3.2 : style === 'bolster' ? 3.8 : 4.8;
+  const normalMap = buildNormalMapFromHeightfield(heights, size, slopeStrength, maxAnisotropy);
+
+  const repeatX = style === 'smooth_nappa' ? 4.5 : style === 'bolster' ? 2 : 1.5;
+  const repeatY = style === 'smooth_nappa' ? 4.5 : style === 'bolster' ? 3 : 2.2;
+  colorMap.repeat.set(repeatX, repeatY);
+  roughMap.repeat.set(repeatX, repeatY);
+  normalMap.repeat.set(repeatX, repeatY);
+
+  return {colorMap, normalMap, roughnessMap: roughMap};
+}
 

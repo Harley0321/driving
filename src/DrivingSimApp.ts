@@ -48,7 +48,7 @@ import {
 } from './world/trafficFlow';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
-const DRIVER_EYE_POS = new THREE.Vector3(0, 1.19, 0.28);
+const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
 const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 1.46, 0.25);
 const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.56, -4.35);
 
@@ -117,9 +117,9 @@ export class DrivingSimApp extends xb.Script {
 
     // 2. Anchor driver head view inside cabin
     camera.position.copy(DRIVER_EYE_POS);
-    camera.lookAt(0, 0.84, -3.5);
+    camera.lookAt(0.02, 0.78, -3.5);
     if (camera instanceof THREE.PerspectiveCamera) {
-      camera.fov = 72;
+      camera.fov = 76;
       camera.updateProjectionMatrix();
       this.baseCameraFov = camera.fov;
     }
@@ -653,7 +653,7 @@ export class DrivingSimApp extends xb.Script {
         }
       }
       if (!this.cameraInitialized || this.cameraMode !== 'driver') {
-        cam.lookAt(0, 0.84, -3.5);
+        cam.lookAt(0.02, 0.78, -3.5);
         this.cameraInitialized = true;
         this.cameraMode = 'driver';
       }
@@ -683,6 +683,7 @@ export class DrivingSimApp extends xb.Script {
         this.showroomStage.update(dt);
       }
       const idleInputs = this.input.sample(dt, 0, car.topSpeedKmh);
+      const activeAtm = this.world.getActiveAtmosphere();
       this.cockpit.updateCockpit(
         dt,
         this.drivetrain,
@@ -692,7 +693,8 @@ export class DrivingSimApp extends xb.Script {
         getActiveTutorialStep(this.tutorialProgress),
         'IDLE',
         car,
-        this.world.getActiveAtmosphere().headlightIntensity
+        activeAtm.headlightIntensity,
+        activeAtm
       );
       this.audio.update(dt, this.drivetrain, 0, this.weatherId, 'none', false, car);
       return;
@@ -804,6 +806,7 @@ export class DrivingSimApp extends xb.Script {
     );
 
     const activeStep = getActiveTutorialStep(this.tutorialProgress);
+    const activeAtm = this.world.getActiveAtmosphere();
     this.cockpit.updateCockpit(
       dt,
       this.drivetrain,
@@ -813,7 +816,8 @@ export class DrivingSimApp extends xb.Script {
       activeStep,
       this.haptics.activeCue,
       car,
-      this.world.getActiveAtmosphere().headlightIntensity
+      activeAtm.headlightIntensity,
+      activeAtm
     );
 
     const liveScores = this.analytics.getLiveScores();

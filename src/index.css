@@ -1526,8 +1526,9 @@ xb-blocks-loading-spinner {
 .cc-alert-toast {
   position: fixed;
   bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 16px;
+  transform: none;
+  max-width: min(440px, calc(100vw - 32px));
   z-index: 25;
   background: var(--cc-surface-solid);
   border: 1px solid var(--cc-border);

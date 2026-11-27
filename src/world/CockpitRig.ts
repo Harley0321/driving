@@ -4,6 +4,7 @@ import {
   DEFAULT_CAR,
   GEAR_LABELS,
   TUTORIAL_STEPS,
+  WEATHER_PRESETS,
 } from '../constants';
 import type {
   CarPreset,
@@ -15,27 +16,42 @@ import type {
   WeatherId,
 } from '../types';
 import {
+  BACKGROUND_PRESETS,
+  computeEffectiveAtmosphere,
+  type EffectiveAtmosphere,
+} from './backgrounds';
+import {
+  SHIFTER_SLOTS,
   getCarInteriorSpec,
+  stepShifterGatePosition,
   type CarInteriorSpec,
+  type ConsoleStyle,
+  type KnobShape,
   type SteeringWheelStyle,
+  type VentStyle,
 } from './cockpitSpecs';
 import {
   createBrushedMetalTexture,
   createBurlWalnutTexture,
   createCarbonWeaveTexture,
+  createKnurledMetalTexture,
+  createLeatherBumpTexture,
   createPerforatedLeatherTexture,
+  createRearviewReflectionTexture,
+  createSeatLeatherPBRMaps,
+  createShiftGateAOTexture,
+  createShiftGatePlateTexture,
+  createShiftKnobCapTexture,
+  createSpeakerMeshTexture,
+  type SeatPBRTextureSet,
 } from './materials';
-
-const SHIFTER_SLOTS: Record<Gear, {x: number; z: number}> = {
-  [-1]: {x: 0.042, z: 0.042}, // Reverse: bottom-right
-  0: {x: 0, z: 0},
-  1: {x: -0.042, z: -0.042}, // 1st: top-left
-  2: {x: -0.042, z: 0.042}, // 2nd: bottom-left
-  3: {x: 0, z: -0.042}, // 3rd: top-center
-  4: {x: 0, z: 0.042}, // 4th: bottom-center
-  5: {x: 0.042, z: -0.042}, // 5th: top-right
-  6: {x: 0.042, z: 0.042}, // 6th: bottom-right
-};
+import {
+  applyInteriorAOShader,
+  createInteriorAOSharedUniforms,
+  updateInteriorAOUniforms,
+  type InteriorAOSharedUniforms,
+} from './interiorAO';
+import {computeDynamicInteriorLighting} from './interiorLighting';
 
 export interface CockpitCallbacks {
   onIgnitionClick: () => void;
@@ -57,9 +73,28 @@ export class CockpitRig extends xb.Script {
   private wheelShiftLedMats: THREE.MeshStandardMaterial[] = [];
   private turnStalkPivot = new THREE.Group();
 
+  private shifterAssemblyRoot = new THREE.Group();
   private shifterPivot = new THREE.Group();
   private gatedPlateGroup = new THREE.Group();
   private bootedGaiterGroup = new THREE.Group();
+  private knobCapGroup = new THREE.Group();
+  private knobShapeGroups: Record<KnobShape, THREE.Group> = {
+    sphere: new THREE.Group(),
+    teardrop: new THREE.Group(),
+    pistol: new THREE.Group(),
+    crystal: new THREE.Group(),
+  };
+  private consoleStyleGroups: Record<ConsoleStyle, THREE.Group> = {
+    sculpted_bridge: new THREE.Group(),
+    raised_magnesium: new THREE.Group(),
+    grand_tunnel: new THREE.Group(),
+  };
+  private ventStyleGroups: Record<VentStyle, THREE.Group[]> = {
+    turbine: [],
+    hex_jet: [],
+    classic_organ: [],
+  };
+  private starterCoverPivot = new THREE.Group();
   private handbrakePivot = new THREE.Group();
 
   private clutchPedalPivot = new THREE.Group();
@@ -72,14 +107,23 @@ export class CockpitRig extends xb.Script {
   private bodyPaintMat!: THREE.MeshPhysicalMaterial;
   private upholsteryMat!: THREE.MeshStandardMaterial;
   private secondaryLeatherMat!: THREE.MeshStandardMaterial;
+  private seatBolsterMat!: THREE.MeshPhysicalMaterial;
+  private seatInsertMat!: THREE.MeshPhysicalMaterial;
   private alcantaraMat!: THREE.MeshStandardMaterial;
   private stitchAccentMat!: THREE.MeshStandardMaterial;
   private trimInlayMat!: THREE.MeshPhysicalMaterial;
   private metalTrimMat!: THREE.MeshStandardMaterial;
   private chromeMat!: THREE.MeshStandardMaterial;
+  private knurledMat!: THREE.MeshStandardMaterial;
   private shiftKnobMat!: THREE.MeshPhysicalMaterial;
+  private crystalKnobMat!: THREE.MeshPhysicalMaterial;
   private ambientLedMat!: THREE.MeshStandardMaterial;
+  private dashButtonBacklightMat!: THREE.MeshStandardMaterial;
+  private steeringButtonBacklightMat!: THREE.MeshStandardMaterial;
   private startBtnGlowMat!: THREE.MeshStandardMaterial;
+  private clusterScreenMat!: THREE.MeshStandardMaterial;
+  private infoScreenMat!: THREE.MeshStandardMaterial;
+  private chronoFaceMat!: THREE.MeshStandardMaterial;
   private clutchPadMaterial!: THREE.MeshStandardMaterial;
   private wheelBiteLedMat!: THREE.MeshStandardMaterial;
 
@@ -87,7 +131,25 @@ export class CockpitRig extends xb.Script {
   private brushedMetalTex!: THREE.CanvasTexture;
   private walnutTex!: THREE.CanvasTexture;
   private leatherTex!: THREE.CanvasTexture;
+  private leatherBumpTex!: THREE.CanvasTexture;
   private perforatedLeatherTex!: THREE.CanvasTexture;
+  private seatBolsterPbr!: SeatPBRTextureSet;
+  private smoothNappaPbr!: SeatPBRTextureSet;
+  private seatQuiltedPbr!: SeatPBRTextureSet;
+  private seatRibbedPbr!: SeatPBRTextureSet;
+  private knurledTex!: THREE.CanvasTexture;
+  private speakerTex!: THREE.CanvasTexture;
+  private gatePlateTex!: THREE.CanvasTexture;
+  private gatePlateAoTex!: THREE.CanvasTexture;
+  private knobCapTex!: THREE.CanvasTexture;
+  private mirrorTex!: THREE.CanvasTexture;
+  private aoSharedUniforms: InteriorAOSharedUniforms =
+    createInteriorAOSharedUniforms();
+
+  private cabinDomeLight!: THREE.PointLight;
+  private dashBounceLight!: THREE.PointLight;
+  private cabinAmbientFillLight!: THREE.PointLight;
+  private targetColorTmp = new THREE.Color();
 
   private headlightBeamLeft!: THREE.SpotLight;
   private headlightBeamRight!: THREE.SpotLight;
@@ -117,7 +179,7 @@ export class CockpitRig extends xb.Script {
   private vrShiftText!: xb.UIText;
   private vrInstructionText!: xb.UIText;
 
-  private shifterPos = new THREE.Vector2(0, 0);
+  private shifterPos = {x: 0, z: 0};
   private wiperPhase = 0;
   private signalBlinkTime = 0;
   private callbacks: CockpitCallbacks;
@@ -140,6 +202,7 @@ export class CockpitRig extends xb.Script {
     this.buildWipersAndLights();
     this.buildVrCompanionCard();
     this.applyCar(DEFAULT_CAR);
+    updateInteriorAOUniforms(this.aoSharedUniforms, this);
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -162,81 +225,223 @@ export class CockpitRig extends xb.Script {
     this.brushedMetalTex = this.trackTex(createBrushedMetalTexture(4));
     this.walnutTex = this.trackTex(createBurlWalnutTexture(4));
     this.leatherTex = this.trackTex(createPerforatedLeatherTexture(false, 4));
+    this.leatherBumpTex = this.trackTex(createLeatherBumpTexture(4));
     this.perforatedLeatherTex = this.trackTex(
       createPerforatedLeatherTexture(true, 4)
     );
+    this.seatBolsterPbr = createSeatLeatherPBRMaps('bolster', 4);
+    this.trackTex(this.seatBolsterPbr.colorMap);
+    this.trackTex(this.seatBolsterPbr.normalMap);
+    this.trackTex(this.seatBolsterPbr.roughnessMap);
 
-    this.upholsteryMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x1a1e26,
-        map: this.leatherTex,
-        roughness: 0.72,
-        metalness: 0.05,
-      })
+    this.smoothNappaPbr = createSeatLeatherPBRMaps('smooth_nappa', 4);
+    this.trackTex(this.smoothNappaPbr.colorMap);
+    this.trackTex(this.smoothNappaPbr.normalMap);
+    this.trackTex(this.smoothNappaPbr.roughnessMap);
+
+    this.seatQuiltedPbr = createSeatLeatherPBRMaps('quilted_diamond', 4);
+    this.trackTex(this.seatQuiltedPbr.colorMap);
+    this.trackTex(this.seatQuiltedPbr.normalMap);
+    this.trackTex(this.seatQuiltedPbr.roughnessMap);
+
+    this.seatRibbedPbr = createSeatLeatherPBRMaps('ribbed_sport', 4);
+    this.trackTex(this.seatRibbedPbr.colorMap);
+    this.trackTex(this.seatRibbedPbr.normalMap);
+    this.trackTex(this.seatRibbedPbr.roughnessMap);
+
+    this.knurledTex = this.trackTex(createKnurledMetalTexture(4));
+    this.speakerTex = this.trackTex(createSpeakerMeshTexture(4));
+    this.gatePlateTex = this.trackTex(createShiftGatePlateTexture('#38bdf8', 4));
+    this.gatePlateAoTex = this.trackTex(createShiftGateAOTexture(4));
+    this.knobCapTex = this.trackTex(createShiftKnobCapTexture('#ef4444', 4));
+    this.mirrorTex = this.trackTex(createRearviewReflectionTexture(4));
+
+    this.upholsteryMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x1a1e26,
+          map: this.smoothNappaPbr.colorMap,
+          normalMap: this.smoothNappaPbr.normalMap,
+          normalScale: new THREE.Vector2(0.45, 0.45),
+          roughnessMap: this.smoothNappaPbr.roughnessMap,
+          roughness: 0.72,
+          metalness: 0.05,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.94, directWeight: 0.44, variantKey: 'leather'}
     );
 
-    this.secondaryLeatherMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x6b442a,
-        map: this.leatherTex,
-        roughness: 0.68,
-        metalness: 0.06,
-      })
+    this.secondaryLeatherMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x6b442a,
+          map: this.smoothNappaPbr.colorMap,
+          normalMap: this.smoothNappaPbr.normalMap,
+          normalScale: new THREE.Vector2(0.50, 0.50),
+          roughnessMap: this.smoothNappaPbr.roughnessMap,
+          roughness: 0.68,
+          metalness: 0.06,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.94, directWeight: 0.44, variantKey: 'leather2'}
     );
 
-    this.alcantaraMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x161920,
-        map: this.perforatedLeatherTex,
-        roughness: 0.9,
-        metalness: 0.03,
-      })
+    this.seatBolsterMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0x1a1e26,
+          map: this.seatBolsterPbr.colorMap,
+          normalMap: this.seatBolsterPbr.normalMap,
+          normalMapType: THREE.TangentSpaceNormalMap,
+          normalScale: new THREE.Vector2(1.0, 1.0),
+          roughnessMap: this.seatBolsterPbr.roughnessMap,
+          roughness: 0.70,
+          metalness: 0.04,
+          sheen: 0.45,
+          sheenRoughness: 0.68,
+          sheenColor: new THREE.Color(0x94a3b8),
+          clearcoat: 0.08,
+          clearcoatRoughness: 0.42,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.94, directWeight: 0.44, variantKey: 'seat-bolster'}
     );
 
-    this.stitchAccentMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xd4a373,
-        roughness: 0.55,
-        metalness: 0.08,
-      })
+    this.seatInsertMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0x6b442a,
+          map: this.seatQuiltedPbr.colorMap,
+          normalMap: this.seatQuiltedPbr.normalMap,
+          normalMapType: THREE.TangentSpaceNormalMap,
+          normalScale: new THREE.Vector2(1.28, 1.28),
+          roughnessMap: this.seatQuiltedPbr.roughnessMap,
+          roughness: 0.76,
+          metalness: 0.03,
+          sheen: 0.56,
+          sheenRoughness: 0.64,
+          sheenColor: new THREE.Color(0xcbd5e1),
+          clearcoat: 0.05,
+          clearcoatRoughness: 0.48,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.94, directWeight: 0.44, variantKey: 'seat-insert'}
     );
 
-    this.trimInlayMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        map: this.carbonTex,
-        roughness: 0.24,
-        metalness: 0.35,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.14,
-      })
+    this.alcantaraMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x161920,
+          map: this.perforatedLeatherTex,
+          bumpMap: this.leatherBumpTex,
+          bumpScale: 0.003,
+          roughness: 0.9,
+          metalness: 0.03,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.92, directWeight: 0.42, variantKey: 'alcantara'}
     );
 
-    this.metalTrimMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xcbd5e1,
-        map: this.brushedMetalTex,
-        roughness: 0.28,
-        metalness: 0.86,
-      })
+    this.stitchAccentMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xd4a373,
+          roughness: 0.55,
+          metalness: 0.08,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.78, directWeight: 0.34, variantKey: 'stitch'}
     );
 
-    this.chromeMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xe5e7eb,
-        roughness: 0.14,
-        metalness: 0.96,
-      })
+    this.trimInlayMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          map: this.carbonTex,
+          roughness: 0.24,
+          metalness: 0.35,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.14,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.80, directWeight: 0.35, variantKey: 'inlay'}
     );
 
-    this.shiftKnobMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xd1d5db,
-        roughness: 0.22,
-        metalness: 0.65,
-        clearcoat: 0.6,
-        clearcoatRoughness: 0.16,
-      })
+    this.metalTrimMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x94a3b8,
+          map: this.brushedMetalTex,
+          roughness: 0.34,
+          metalness: 0.76,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.72, directWeight: 0.28, variantKey: 'metal'}
+    );
+
+    this.chromeMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xb8c2d0,
+          roughness: 0.18,
+          metalness: 0.9,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.58, directWeight: 0.20, variantKey: 'chrome'}
+    );
+
+    this.knurledMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xcbd5e1,
+          map: this.knurledTex,
+          bumpMap: this.knurledTex,
+          bumpScale: 0.004,
+          roughness: 0.36,
+          metalness: 0.82,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.72, directWeight: 0.28, variantKey: 'knurled'}
+    );
+
+    this.shiftKnobMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xd1d5db,
+          roughness: 0.24,
+          metalness: 0.58,
+          clearcoat: 0.65,
+          clearcoatRoughness: 0.16,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.76, directWeight: 0.32, variantKey: 'knob'}
+    );
+
+    this.crystalKnobMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xe2e8f0,
+          roughness: 0.06,
+          metalness: 0.12,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.05,
+          transparent: true,
+          opacity: 0.88,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.48, directWeight: 0.16, variantKey: 'crystal'}
     );
 
     this.bodyPaintMat = this.trackMat(
@@ -253,8 +458,28 @@ export class CockpitRig extends xb.Script {
       new THREE.MeshStandardMaterial({
         color: 0x38bdf8,
         emissive: 0x38bdf8,
-        emissiveIntensity: 0.9,
+        emissiveIntensity: 0.42,
         roughness: 0.3,
+      })
+    );
+
+    this.dashButtonBacklightMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0x93c5fd,
+        emissiveIntensity: 0.35,
+        roughness: 0.32,
+        metalness: 0.18,
+      })
+    );
+
+    this.steeringButtonBacklightMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0x93c5fd,
+        emissiveIntensity: 0.32,
+        roughness: 0.32,
+        metalness: 0.18,
       })
     );
 
@@ -262,7 +487,7 @@ export class CockpitRig extends xb.Script {
       new THREE.MeshStandardMaterial({
         color: 0xdc2626,
         emissive: 0xef4444,
-        emissiveIntensity: 0.5,
+        emissiveIntensity: 0.55,
         roughness: 0.32,
         metalness: 0.35,
       })
@@ -270,44 +495,61 @@ export class CockpitRig extends xb.Script {
   }
 
   private buildCabin(): void {
-    const carpetMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x0f1218,
-        roughness: 0.95,
-        metalness: 0.02,
-      })
+    const carpetMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x0f1218,
+          roughness: 0.95,
+          metalness: 0.02,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.96, directWeight: 0.48, variantKey: 'carpet'}
     );
-    const darkPlasticMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x12151b,
-        roughness: 0.78,
-        metalness: 0.08,
-      })
+    const darkPlasticMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x12151b,
+          roughness: 0.78,
+          metalness: 0.08,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.92, directWeight: 0.42, variantKey: 'plastic'}
     );
-    const headlinerMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x1d2129,
-        roughness: 0.92,
-        metalness: 0.03,
-      })
+    const headlinerMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x1d2129,
+          roughness: 0.92,
+          metalness: 0.03,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.86, directWeight: 0.38, variantKey: 'headliner'}
     );
     const mirrorGlassMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x94a3b8,
-        roughness: 0.06,
-        metalness: 0.94,
+        color: 0xffffff,
+        map: this.mirrorTex,
+        roughness: 0.08,
+        metalness: 0.72,
         clearcoat: 1.0,
       })
     );
 
-    // Soft interior cabin dome & dash fill lights so leather, stitching, walnut/carbon & metal read crisply
-    const cabinDomeLight = new THREE.PointLight(0xf1f5f9, 1.35, 3.2, 1.35);
-    cabinDomeLight.position.set(0.18, 1.48, -0.18);
-    this.add(cabinDomeLight);
+    // Dynamic environment-reactive cabin lighting: sky dome fill, windshield bounce & ambient LED spill
+    this.cabinDomeLight = new THREE.PointLight(0xf1f5f9, 1.35, 3.2, 1.35);
+    this.cabinDomeLight.position.set(0.18, 1.48, -0.18);
+    this.add(this.cabinDomeLight);
 
-    const dashBounceLight = new THREE.PointLight(0xe2e8f0, 0.75, 2.1, 1.35);
-    dashBounceLight.position.set(0.16, 1.02, -0.20);
-    this.add(dashBounceLight);
+    this.dashBounceLight = new THREE.PointLight(0xfef3c7, 0.5, 2.2, 1.35);
+    this.dashBounceLight.position.set(0.24, 0.96, -0.22);
+    this.add(this.dashBounceLight);
+
+    this.cabinAmbientFillLight = new THREE.PointLight(0x38bdf8, 0.16, 2.3, 1.5);
+    this.cabinAmbientFillLight.position.set(0.22, 0.88, -0.34);
+    this.add(this.cabinAmbientFillLight);
 
     // 1. Cabin floor, footwell carpet & recessed driver mat
     const floor = new THREE.Mesh(
@@ -358,44 +600,60 @@ export class CockpitRig extends xb.Script {
     dashLower.xb = {pointerEvents: 'none'};
     this.add(dashLower);
 
-    // Contrast stitched brow line across dash lip
+    // Contrast stitched brow seam nestled cleanly on upper dash brow (behind vents & center stack)
     const browStitch = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(1.40, 0.005, 0.006)),
+      this.trackGeo(new THREE.BoxGeometry(1.40, 0.0045, 0.006)),
       this.stitchAccentMat
     );
-    browStitch.position.set(0.22, 0.854, -0.506);
+    browStitch.position.set(0.22, 0.870, -0.548);
     this.add(browStitch);
 
-    // Carbon / Walnut / Titanium dashboard inlay fascia strip (passenger + left side)
+    // Carbon / Walnut / Titanium dashboard inlay fascia strip (passenger + left side, trimmed cleanly around center stack)
     const dashInlayRight = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.68, 0.068, 0.022)),
+      this.trackGeo(new THREE.BoxGeometry(0.38, 0.068, 0.022)),
       this.trimInlayMat
     );
-    dashInlayRight.position.set(0.58, 0.798, -0.522);
+    dashInlayRight.position.set(0.73, 0.798, -0.530);
     this.add(dashInlayRight);
 
     const dashInlayLeft = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.22, 0.068, 0.022)),
       this.trimInlayMat
     );
-    dashInlayLeft.position.set(-0.36, 0.798, -0.522);
+    dashInlayLeft.position.set(-0.36, 0.798, -0.530);
     this.add(dashInlayLeft);
 
-    // Subtle ambient LED light strip tucked under the dash inlay
+    // Subtle ambient LED light strip tucked under the dash inlay + footwell & console edge strips
     const ambientStrip = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(1.38, 0.0045, 0.008)),
+      this.trackGeo(new THREE.BoxGeometry(1.38, 0.004, 0.008)),
       this.ambientLedMat
     );
-    ambientStrip.position.set(0.22, 0.758, -0.514);
+    ambientStrip.position.set(0.22, 0.758, -0.520);
     this.add(ambientStrip);
+
+    const footwellStripGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.004, 0.010));
+    for (const fx of [-0.04, 0.56]) {
+      const footwellLed = new THREE.Mesh(footwellStripGeo, this.ambientLedMat);
+      footwellLed.position.set(fx, 0.578, -0.59);
+      footwellLed.xb = {pointerEvents: 'none'};
+      this.add(footwellLed);
+    }
+
+    const consoleEdgeStripGeo = this.trackGeo(new THREE.BoxGeometry(0.0032, 0.0028, 0.44));
+    for (const cx of [0.157, 0.383]) {
+      const consoleEdgeLed = new THREE.Mesh(consoleEdgeStripGeo, this.ambientLedMat);
+      consoleEdgeLed.position.set(cx, 0.704, -0.24);
+      consoleEdgeLed.xb = {pointerEvents: 'none'};
+      this.add(consoleEdgeLed);
+    }
 
     // Clean symmetric extruded leather instrument binnacle hood framing the cluster snugly
     const binnacleArchShape = new THREE.Shape();
     const archSteps = 32;
-    const outerRx = 0.218;
-    const outerRy = 0.108;
+    const outerRx = 0.214;
+    const outerRy = 0.104;
     const innerRx = 0.194;
-    const innerRy = 0.086;
+    const innerRy = 0.088;
     for (let i = 0; i <= archSteps; i++) {
       const a = Math.PI - (i / archSteps) * Math.PI;
       const x = Math.cos(a) * outerRx;
@@ -427,87 +685,190 @@ export class CockpitRig extends xb.Script {
     binnacleMesh.xb = {pointerEvents: 'none'};
     this.add(binnacleMesh);
 
-    // 3. Four machined turbine air vents mounted proud on the dash face
+    // 3. Four signature automotive air vents (Turbine / Hexagonal Jet / Classic Luxury Organ-Stop)
     const ventPositions: Array<[number, number, number, number]> = [
-      [-0.38, 0.798, -0.498, 0.14],
-      [0.215, 0.798, -0.502, -0.04],
-      [0.485, 0.798, -0.502, 0.06],
-      [0.82, 0.798, -0.498, -0.14],
+      [-0.38, 0.802, -0.502, 0.14],
+      [0.255, 0.922, -0.515, -0.04],
+      [0.515, 0.922, -0.515, 0.06],
+      [0.82, 0.802, -0.502, -0.14],
     ];
-    const ventOuterGeo = this.trackGeo(new THREE.TorusGeometry(0.032, 0.005, 10, 24));
-    const ventCoreGeo = this.trackGeo(new THREE.CylinderGeometry(0.029, 0.029, 0.018, 20));
-    const ventVaneGeo = this.trackGeo(new THREE.BoxGeometry(0.052, 0.003, 0.012));
-    const ventPipGeo = this.trackGeo(new THREE.CylinderGeometry(0.005, 0.005, 0.014, 10));
+    const ventOuterGeo = this.trackGeo(new THREE.TorusGeometry(0.031, 0.0045, 10, 24));
+    const ventCoreGeo = this.trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.018, 20));
+    const ventVaneGeo = this.trackGeo(new THREE.BoxGeometry(0.050, 0.0028, 0.012));
+    const ventPipGeo = this.trackGeo(new THREE.CylinderGeometry(0.0048, 0.0048, 0.014, 10));
+
+    const hexBezelGeo = this.trackGeo(new THREE.CylinderGeometry(0.035, 0.037, 0.014, 6));
+    const hexCoreGeo = this.trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.016, 6));
+
+    const organFrameGeo = this.trackGeo(new THREE.BoxGeometry(0.074, 0.042, 0.014));
+    const organCoreGeo = this.trackGeo(new THREE.BoxGeometry(0.062, 0.031, 0.016));
+    const organSlatGeo = this.trackGeo(new THREE.BoxGeometry(0.058, 0.0026, 0.010));
+    const organPullGeo = this.trackGeo(new THREE.CylinderGeometry(0.0038, 0.0038, 0.018, 12));
 
     for (const [vx, vy, vz, yaw] of ventPositions) {
-      const ventGroup = new THREE.Group();
-      ventGroup.position.set(vx, vy, vz);
-      ventGroup.rotation.y = yaw;
+      // A: Turbine round vents
+      const turbineG = new THREE.Group();
+      turbineG.position.set(vx, vy, vz);
+      turbineG.rotation.y = yaw;
       const ring = new THREE.Mesh(ventOuterGeo, this.chromeMat);
       const core = new THREE.Mesh(ventCoreGeo, darkPlasticMat);
       core.rotation.x = Math.PI / 2;
       core.position.z = -0.006;
       const v1 = new THREE.Mesh(ventVaneGeo, this.metalTrimMat);
-      v1.position.y = 0.011;
+      v1.position.y = 0.01;
       const v2 = new THREE.Mesh(ventVaneGeo, this.metalTrimMat);
       const v3 = new THREE.Mesh(ventVaneGeo, this.metalTrimMat);
-      v3.position.y = -0.011;
+      v3.position.y = -0.01;
       const pip = new THREE.Mesh(ventPipGeo, this.chromeMat);
       pip.rotation.x = Math.PI / 2;
       pip.position.z = 0.006;
-      ventGroup.add(ring, core, v1, v2, v3, pip);
-      this.add(ventGroup);
+      turbineG.add(ring, core, v1, v2, v3, pip);
+      this.add(turbineG);
+      this.ventStyleGroups.turbine.push(turbineG);
+
+      // B: Hexagonal Lamborghini fighter-jet vents
+      const hexG = new THREE.Group();
+      hexG.position.set(vx, vy, vz);
+      hexG.rotation.y = yaw;
+      const hexFrame = new THREE.Mesh(hexBezelGeo, this.metalTrimMat);
+      hexFrame.rotation.x = Math.PI / 2;
+      hexFrame.rotation.y = Math.PI / 6;
+      const hexCore = new THREE.Mesh(hexCoreGeo, darkPlasticMat);
+      hexCore.rotation.x = Math.PI / 2;
+      hexCore.rotation.y = Math.PI / 6;
+      hexCore.position.z = 0.002;
+      const hv1 = new THREE.Mesh(ventVaneGeo, this.metalTrimMat);
+      hv1.position.y = 0.009;
+      const hv2 = new THREE.Mesh(ventVaneGeo, this.metalTrimMat);
+      hv2.position.y = -0.009;
+      hexG.add(hexFrame, hexCore, hv1, hv2);
+      this.add(hexG);
+      this.ventStyleGroups.hex_jet.push(hexG);
+
+      // C: Classic Rolls-Royce / Bentley chrome organ-stop vents
+      const organG = new THREE.Group();
+      organG.position.set(vx, vy, vz);
+      organG.rotation.y = yaw;
+      const oFrame = new THREE.Mesh(organFrameGeo, this.chromeMat);
+      const oCore = new THREE.Mesh(organCoreGeo, darkPlasticMat);
+      oCore.position.z = 0.002;
+      const os1 = new THREE.Mesh(organSlatGeo, this.chromeMat);
+      os1.position.set(0, 0.009, 0.004);
+      const os2 = new THREE.Mesh(organSlatGeo, this.chromeMat);
+      os2.position.set(0, 0, 0.004);
+      const os3 = new THREE.Mesh(organSlatGeo, this.chromeMat);
+      os3.position.set(0, -0.009, 0.004);
+      const oPull = new THREE.Mesh(organPullGeo, this.chromeMat);
+      oPull.rotation.x = Math.PI / 2;
+      oPull.position.set(0, 0, 0.011);
+      organG.add(oFrame, oCore, os1, os2, os3, oPull);
+      this.add(organG);
+      this.ventStyleGroups.classic_organ.push(organG);
     }
 
-    // 4. Sculpted transmission tunnel & bridge deck (center stack fascia now unified with infotainment screen)
-    const tunnelBody = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.28, 0.34, 0.88)),
+    // 4. Three authentic Center Console Architectures (Sculpted Bridge / Raised Magnesium / Grand Tunnel)
+    // Shared lower tunnel floor spine
+    const tunnelFloor = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.28, 0.24, 0.90)),
       this.secondaryLeatherMat
     );
-    tunnelBody.position.set(0.32, 0.47, -0.14);
-    this.add(tunnelBody);
+    tunnelFloor.position.set(0.28, 0.42, -0.14);
+    this.add(tunnelFloor);
 
-    // Top trim bridge deck around shifter & cupholders
-    const consoleDeck = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.25, 0.025, 0.62)),
+    // Console A: Sculpted Bridge (Pagani / Ferrari / Lambo / McLaren)
+    const scBridge = this.consoleStyleGroups.sculpted_bridge;
+    this.add(scBridge);
+    const scBody = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.27, 0.22, 0.78)),
+      this.secondaryLeatherMat
+    );
+    scBody.position.set(0.27, 0.585, -0.22);
+    const scDeck = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.24, 0.022, 0.62)),
       this.trimInlayMat
     );
-    consoleDeck.position.set(0.32, 0.648, -0.22);
-    this.add(consoleDeck);
+    scDeck.position.set(0.27, 0.692, -0.24);
+    const scRailL = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.018, 0.032, 0.60)),
+      this.metalTrimMat
+    );
+    scRailL.position.set(0.145, 0.698, -0.24);
+    const scRailR = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.018, 0.032, 0.60)),
+      this.metalTrimMat
+    );
+    scRailR.position.set(0.395, 0.698, -0.24);
+    scBridge.add(scBody, scDeck, scRailL, scRailR);
+
+    // Console B: Raised Magnesium Floating Bridge (Porsche Carrera GT / 918 / GMA T.50)
+    const magBridge = this.consoleStyleGroups.raised_magnesium;
+    this.add(magBridge);
+    const magPillar = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.21, 0.26, 0.48)),
+      this.metalTrimMat
+    );
+    magPillar.position.set(0.27, 0.56, -0.28);
+    magPillar.rotation.x = 0.22;
+    const magTop = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.245, 0.024, 0.56)),
+      this.metalTrimMat
+    );
+    magTop.position.set(0.27, 0.696, -0.27);
+    magBridge.add(magPillar, magTop);
+
+    // Console C: Grand Luxury Veneer Tunnel (Rolls-Royce / Bentley / Maybach / Aston / Roma)
+    const grandTunnel = this.consoleStyleGroups.grand_tunnel;
+    this.add(grandTunnel);
+    const grandBody = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.30, 0.24, 0.84)),
+      this.upholsteryMat
+    );
+    grandBody.position.set(0.27, 0.575, -0.20);
+    const grandDeck = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.27, 0.024, 0.66)),
+      this.trimInlayMat
+    );
+    grandDeck.position.set(0.27, 0.690, -0.22);
+    const grandBeading = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.28, 0.008, 0.67)),
+      this.chromeMat
+    );
+    grandBeading.position.set(0.27, 0.678, -0.22);
+    grandTunnel.add(grandBody, grandDeck, grandBeading);
 
     // Twin metallic cupholder rings behind shifter
-    const cupWellGeo = this.trackGeo(new THREE.CylinderGeometry(0.036, 0.032, 0.03, 20));
-    const cupRingGeo = this.trackGeo(new THREE.TorusGeometry(0.037, 0.0035, 8, 22));
-    for (const cz of [-0.07, -0.155]) {
+    const cupWellGeo = this.trackGeo(new THREE.CylinderGeometry(0.035, 0.031, 0.028, 20));
+    const cupRingGeo = this.trackGeo(new THREE.TorusGeometry(0.036, 0.0035, 8, 22));
+    for (const cz of [-0.075, -0.155]) {
       const well = new THREE.Mesh(cupWellGeo, darkPlasticMat);
-      well.position.set(0.355, 0.652, cz);
-      const ring = new THREE.Mesh(cupRingGeo, this.metalTrimMat);
+      well.position.set(0.32, 0.684, cz);
+      const ring = new THREE.Mesh(cupRingGeo, this.chromeMat);
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(0.355, 0.663, cz);
+      ring.position.set(0.32, 0.700, cz);
       this.add(well, ring);
     }
 
     // Center leather-padded armrest behind tunnel
     const armrest = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.24, 0.09, 0.34)),
+      this.trackGeo(new THREE.BoxGeometry(0.24, 0.085, 0.34)),
       this.upholsteryMat
     );
-    armrest.position.set(0.32, 0.70, 0.14);
+    armrest.position.set(0.28, 0.715, 0.14);
     this.add(armrest);
 
     const armrestStitch = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.21, 0.006, 0.30)),
+      this.trackGeo(new THREE.BoxGeometry(0.21, 0.005, 0.30)),
       this.stitchAccentMat
     );
-    armrestStitch.position.set(0.32, 0.744, 0.14);
+    armrestStitch.position.set(0.28, 0.758, 0.14);
     this.add(armrestStitch);
 
-    // 5. Sculpted low-profile car hood with twin fender ridges visible cleanly through windshield
+    // 5. Sculpted low-profile car hood with twin fender ridges & widened shoulder corners
     const hoodShape = new THREE.Shape();
-    hoodShape.moveTo(-0.78, 0.0);
-    hoodShape.lineTo(0.78, 0.0);
-    hoodShape.lineTo(0.66, 1.30);
-    hoodShape.quadraticCurveTo(0, 1.38, -0.66, 1.30);
+    hoodShape.moveTo(-0.84, 0.0);
+    hoodShape.lineTo(0.84, 0.0);
+    hoodShape.lineTo(0.68, 1.32);
+    hoodShape.quadraticCurveTo(0, 1.40, -0.68, 1.32);
     hoodShape.closePath();
     const hoodGeo = this.trackGeo(
       new THREE.ExtrudeGeometry(hoodShape, {
@@ -638,54 +999,91 @@ export class CockpitRig extends xb.Script {
     windshield.xb = {pointerEvents: 'none'};
     this.add(windshield);
 
-    // Subtle lower fender & A-pillar sill gussets tucked cleanly below dash cowl (y=0.73..0.85)
+    // Ceramic frit upper windshield sunband for realistic exterior-interior light transition
+    const sunband = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(1.16, 0.085)),
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x06090f,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        })
+      )
+    );
+    sunband.position.set(0.22, 1.56, -0.46);
+    sunband.rotation.x = 0.58;
+    sunband.xb = {pointerEvents: 'none'};
+    this.add(sunband);
+
+    // Sealed lower fender shoulders, outer front fender haunches & slim angled A-pillar trim gussets
     for (const side of [-1, 1]) {
-      const gussetX = side === -1 ? -0.51 : 0.95;
-      const gusset = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.065, 0.14, 0.36)),
+      const shoulderX = side === -1 ? -0.53 : 0.97;
+      const fenderShoulder = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.11, 0.19, 0.68)),
         darkPlasticMat
       );
-      gusset.position.set(gussetX, 0.77, -0.74);
-      this.add(gusset);
+      fenderShoulder.position.set(shoulderX, 0.815, -0.64);
+      this.add(fenderShoulder);
+
+      const outerWing = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.58)),
+        this.bodyPaintMat
+      );
+      outerWing.position.set(side === -1 ? -0.66 : 1.10, 0.835, -0.78);
+      this.add(outerWing);
+
+      const trimGusset = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.028, 0.065, 0.11)),
+        darkPlasticMat
+      );
+      trimGusset.position.set(side === -1 ? -0.495 : 0.935, 0.908, -0.715);
+      trimGusset.rotation.x = 0.58;
+      this.add(trimGusset);
     }
 
-    // 9. Sculpted Aerodynamic Side Mirrors (stalk + tapered painted housing + reflective mirror)
-    const mirrorCapGeo = this.trackGeo(new THREE.SphereGeometry(0.064, 16, 12));
-    mirrorCapGeo.scale(1.18, 0.62, 0.85);
-    const mirrorStalkGeo = this.trackGeo(new THREE.BoxGeometry(0.08, 0.02, 0.032));
-    const mirrorLensGeo = this.trackGeo(new THREE.CircleGeometry(0.05, 16));
-    mirrorLensGeo.scale(1.22, 0.65, 1);
+    // 9. Sculpted Aerodynamic Side Mirrors mounted cleanly on door sill shoulder
+    const mirrorCapGeo = this.trackGeo(new THREE.SphereGeometry(0.062, 16, 12));
+    mirrorCapGeo.scale(1.16, 0.60, 0.84);
+    const mirrorStalkGeo = this.trackGeo(new THREE.BoxGeometry(0.075, 0.018, 0.028));
+    const mirrorLensGeo = this.trackGeo(new THREE.CircleGeometry(0.048, 16));
+    mirrorLensGeo.scale(1.20, 0.62, 1);
 
     const mirrorStalkL = new THREE.Mesh(mirrorStalkGeo, darkPlasticMat);
-    mirrorStalkL.position.set(-0.54, 0.965, -0.68);
-    mirrorStalkL.rotation.z = -0.25;
+    mirrorStalkL.position.set(-0.54, 0.928, -0.66);
+    mirrorStalkL.rotation.z = -0.22;
     const mirrorHousingL = new THREE.Mesh(mirrorCapGeo, this.bodyPaintMat);
-    mirrorHousingL.position.set(-0.62, 0.99, -0.69);
+    mirrorHousingL.position.set(-0.615, 0.950, -0.67);
     mirrorHousingL.rotation.y = 0.18;
     const mirrorGlassL = new THREE.Mesh(mirrorLensGeo, mirrorGlassMat);
-    mirrorGlassL.position.set(-0.62, 0.99, -0.642);
+    mirrorGlassL.position.set(-0.615, 0.950, -0.624);
     mirrorGlassL.rotation.y = 0.18;
     this.add(mirrorStalkL, mirrorHousingL, mirrorGlassL);
 
     const mirrorStalkR = new THREE.Mesh(mirrorStalkGeo, darkPlasticMat);
-    mirrorStalkR.position.set(0.98, 0.965, -0.68);
-    mirrorStalkR.rotation.z = 0.25;
+    mirrorStalkR.position.set(0.98, 0.928, -0.66);
+    mirrorStalkR.rotation.z = 0.22;
     const mirrorHousingR = new THREE.Mesh(mirrorCapGeo, this.bodyPaintMat);
-    mirrorHousingR.position.set(1.06, 0.99, -0.69);
+    mirrorHousingR.position.set(1.055, 0.950, -0.67);
     mirrorHousingR.rotation.y = -0.18;
     const mirrorGlassR = new THREE.Mesh(mirrorLensGeo, mirrorGlassMat);
-    mirrorGlassR.position.set(1.06, 0.99, -0.642);
+    mirrorGlassR.position.set(1.055, 0.950, -0.624);
     mirrorGlassR.rotation.y = -0.18;
     this.add(mirrorStalkR, mirrorHousingR, mirrorGlassR);
   }
 
   private buildDoorPanelsAndSeats(): void {
-    const speakerMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x161a22,
-        roughness: 0.48,
-        metalness: 0.72,
-      })
+    const speakerMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.speakerTex,
+          roughness: 0.36,
+          metalness: 0.72,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.82, directWeight: 0.34, variantKey: 'speaker'}
     );
 
     // Driver & Passenger Sculpted Door Cards (pulled comfortably into cabin peripheral frame)
@@ -694,19 +1092,19 @@ export class CockpitRig extends xb.Script {
       const insetSign = -side; // points inward into cabin
 
       const doorPanel = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.06, 0.66, 0.98)),
+        this.trackGeo(new THREE.BoxGeometry(0.06, 0.66, 1.08)),
         this.upholsteryMat
       );
-      doorPanel.position.set(doorX, 0.56, -0.22);
+      doorPanel.position.set(doorX, 0.56, -0.27);
       doorPanel.xb = {pointerEvents: 'none'};
       this.add(doorPanel);
 
       // Padded upper window sill
       const sill = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.088, 0.058, 0.96)),
+        this.trackGeo(new THREE.BoxGeometry(0.088, 0.058, 1.08)),
         this.upholsteryMat
       );
-      sill.position.set(doorX + insetSign * 0.015, 0.885, -0.22);
+      sill.position.set(doorX + insetSign * 0.015, 0.885, -0.27);
       this.add(sill);
 
       // Door inlay trim strip
@@ -741,72 +1139,150 @@ export class CockpitRig extends xb.Script {
       doorHandle.position.set(doorX + insetSign * 0.044, 0.725, -0.30);
       this.add(doorHandle);
 
-      // Metallic lower door speaker grille
+      // Perforated acoustic Burmester / Sonus Faber speaker grille
       const speaker = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.012, 20)),
+        this.trackGeo(new THREE.CircleGeometry(0.068, 28)),
         speakerMat
       );
-      speaker.rotation.z = Math.PI / 2;
-      speaker.position.set(doorX + insetSign * 0.034, 0.38, -0.44);
+      speaker.rotation.y = insetSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      speaker.position.set(doorX + insetSign * 0.034, 0.39, -0.44);
       this.add(speaker);
     }
 
-    // Driver & Passenger Seat Cushions + Shoulder Bolsters (tucked cleanly behind camera z=0.28)
+    // Driver & Passenger Sculpted PBR Leather Seats (quilted/ribbed center inserts, stitched bolsters & headrest)
+    const seatBaseGeo = this.trackGeo(new THREE.BoxGeometry(0.42, 0.078, 0.46));
+    const seatPanInsertGeo = this.trackGeo(new THREE.BoxGeometry(0.30, 0.028, 0.42));
+    const frontThighRollGeo = this.trackGeo(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.31, 18)
+    );
+    const frontPipingGeo = this.trackGeo(
+      new THREE.CylinderGeometry(0.0042, 0.0042, 0.305, 8)
+    );
+    const thighBolsterGeo = this.trackGeo(new THREE.BoxGeometry(0.088, 0.115, 0.46));
+    const thighPipingGeo = this.trackGeo(
+      new THREE.CylinderGeometry(0.0042, 0.0042, 0.42, 8)
+    );
+    const seatBackFrameGeo = this.trackGeo(new THREE.BoxGeometry(0.42, 0.62, 0.085));
+    const seatBackInsertGeo = this.trackGeo(new THREE.BoxGeometry(0.29, 0.56, 0.042));
+    const shoulderBolsterGeo = this.trackGeo(new THREE.BoxGeometry(0.095, 0.58, 0.125));
+    const backPipingGeo = this.trackGeo(
+      new THREE.CylinderGeometry(0.004, 0.004, 0.55, 8)
+    );
+    const headrestShellGeo = this.trackGeo(new THREE.BoxGeometry(0.25, 0.19, 0.095));
+    const headrestPadGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 0.14, 0.024));
+    const harnessTrimGeo = this.trackGeo(new THREE.BoxGeometry(0.12, 0.034, 0.014));
+
     for (const seatX of [0.0, 0.62]) {
-      const cushion = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.44, 0.09, 0.46)),
-        this.secondaryLeatherMat
-      );
-      cushion.position.set(seatX, 0.24, 0.10);
-      cushion.rotation.x = 0.08;
-      this.add(cushion);
+      const seatBase = new THREE.Mesh(seatBaseGeo, this.seatBolsterMat);
+      seatBase.position.set(seatX, 0.228, 0.11);
+      seatBase.rotation.x = 0.08;
+      seatBase.xb = {pointerEvents: 'none'};
+      this.add(seatBase);
+
+      const seatPanInsert = new THREE.Mesh(seatPanInsertGeo, this.seatInsertMat);
+      seatPanInsert.position.set(seatX, 0.268, 0.105);
+      seatPanInsert.rotation.x = 0.08;
+      seatPanInsert.xb = {pointerEvents: 'none'};
+      this.add(seatPanInsert);
+
+      const thighRoll = new THREE.Mesh(frontThighRollGeo, this.seatBolsterMat);
+      thighRoll.rotation.z = Math.PI / 2;
+      thighRoll.position.set(seatX, 0.244, -0.108);
+      thighRoll.xb = {pointerEvents: 'none'};
+      this.add(thighRoll);
+
+      const frontWelt = new THREE.Mesh(frontPipingGeo, this.stitchAccentMat);
+      frontWelt.rotation.z = Math.PI / 2;
+      frontWelt.position.set(seatX, 0.278, -0.096);
+      frontWelt.xb = {pointerEvents: 'none'};
+      this.add(frontWelt);
 
       for (const side of [-1, 1]) {
-        const thighBolster = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(0.08, 0.11, 0.44)),
-          this.upholsteryMat
-        );
-        thighBolster.position.set(seatX + side * 0.20, 0.27, 0.10);
-        thighBolster.rotation.z = -side * 0.22;
+        const thighBolster = new THREE.Mesh(thighBolsterGeo, this.seatBolsterMat);
+        thighBolster.position.set(seatX + side * 0.205, 0.272, 0.105);
+        thighBolster.rotation.x = 0.08;
+        thighBolster.rotation.z = -side * 0.24;
+        thighBolster.xb = {pointerEvents: 'none'};
         this.add(thighBolster);
 
+        const thighWelt = new THREE.Mesh(thighPipingGeo, this.stitchAccentMat);
+        thighWelt.rotation.x = Math.PI / 2 + 0.08;
+        thighWelt.position.set(seatX + side * 0.156, 0.292, 0.105);
+        thighWelt.xb = {pointerEvents: 'none'};
+        this.add(thighWelt);
+
         const shoulderBolster = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(0.085, 0.56, 0.12)),
-          this.upholsteryMat
+          shoulderBolsterGeo,
+          this.seatBolsterMat
         );
-        shoulderBolster.position.set(seatX + side * 0.21, 0.58, 0.44);
+        shoulderBolster.position.set(seatX + side * 0.205, 0.575, 0.428);
         shoulderBolster.rotation.x = -0.14;
-        shoulderBolster.rotation.z = -side * 0.12;
+        shoulderBolster.rotation.y = -side * 0.16;
+        shoulderBolster.rotation.z = -side * 0.09;
+        shoulderBolster.xb = {pointerEvents: 'none'};
         this.add(shoulderBolster);
+
+        const backWelt = new THREE.Mesh(backPipingGeo, this.stitchAccentMat);
+        backWelt.position.set(seatX + side * 0.152, 0.575, 0.415);
+        backWelt.rotation.x = -0.14;
+        backWelt.rotation.z = -side * 0.06;
+        backWelt.xb = {pointerEvents: 'none'};
+        this.add(backWelt);
       }
 
-      const seatBack = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.38, 0.60, 0.10)),
-        this.alcantaraMat
-      );
-      seatBack.position.set(seatX, 0.56, 0.46);
-      seatBack.rotation.x = -0.14;
-      this.add(seatBack);
+      const seatBackFrame = new THREE.Mesh(seatBackFrameGeo, this.seatBolsterMat);
+      seatBackFrame.position.set(seatX, 0.565, 0.475);
+      seatBackFrame.rotation.x = -0.14;
+      seatBackFrame.xb = {pointerEvents: 'none'};
+      this.add(seatBackFrame);
+
+      const seatBackInsert = new THREE.Mesh(seatBackInsertGeo, this.seatInsertMat);
+      seatBackInsert.position.set(seatX, 0.565, 0.442);
+      seatBackInsert.rotation.x = -0.14;
+      seatBackInsert.xb = {pointerEvents: 'none'};
+      this.add(seatBackInsert);
+
+      const headrestShell = new THREE.Mesh(headrestShellGeo, this.seatBolsterMat);
+      headrestShell.position.set(seatX, 0.935, 0.398);
+      headrestShell.rotation.x = -0.10;
+      headrestShell.xb = {pointerEvents: 'none'};
+      this.add(headrestShell);
+
+      const headrestPad = new THREE.Mesh(headrestPadGeo, this.seatInsertMat);
+      headrestPad.position.set(seatX, 0.938, 0.354);
+      headrestPad.rotation.x = -0.10;
+      headrestPad.xb = {pointerEvents: 'none'};
+      this.add(headrestPad);
+
+      const harnessBezel = new THREE.Mesh(harnessTrimGeo, this.metalTrimMat);
+      harnessBezel.position.set(seatX, 0.842, 0.376);
+      harnessBezel.rotation.x = -0.12;
+      harnessBezel.xb = {pointerEvents: 'none'};
+      this.add(harnessBezel);
     }
   }
 
   private buildSteeringWheel(): void {
-    const stalkMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x161920,
-        roughness: 0.62,
-        metalness: 0.18,
-      })
+    const stalkMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x161920,
+          roughness: 0.62,
+          metalness: 0.18,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.86, directWeight: 0.36, variantKey: 'stalk'}
     );
 
-    // Coaxial steering column mount matching wheelPivot origin & tilt so column & stalks never poke above hub
+    // Coaxial steering column mount matching wheelPivot origin & tilt so gauge cluster clears rim cleanly
     const columnMount = new THREE.Group();
-    columnMount.position.set(0, 0.802, -0.352);
+    columnMount.position.set(0, 0.788, -0.352);
     columnMount.rotation.x = -0.28;
     this.add(columnMount);
 
     const column = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.036, 0.046, 0.22, 20)),
+      this.trackGeo(new THREE.CylinderGeometry(0.034, 0.044, 0.22, 20)),
       stalkMat
     );
     column.rotation.x = Math.PI / 2;
@@ -814,27 +1290,27 @@ export class CockpitRig extends xb.Script {
     columnMount.add(column);
 
     // Column stalks (left turn signal stalk + right wiper stalk) tucked right behind wheel spokes
-    this.turnStalkPivot.position.set(-0.038, 0, -0.055);
+    this.turnStalkPivot.position.set(-0.036, 0, -0.055);
     const turnStalk = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.005, 0.007, 0.105, 10)),
+      this.trackGeo(new THREE.CylinderGeometry(0.0048, 0.0068, 0.102, 10)),
       stalkMat
     );
     turnStalk.rotation.z = Math.PI / 2 - 0.18;
-    turnStalk.position.set(-0.052, 0.012, 0);
+    turnStalk.position.set(-0.050, 0.012, 0);
     const turnTip = new THREE.Mesh(
-      this.trackGeo(new THREE.SphereGeometry(0.0075, 10, 8)),
+      this.trackGeo(new THREE.SphereGeometry(0.0072, 10, 8)),
       this.metalTrimMat
     );
-    turnTip.position.set(-0.102, 0.022, 0);
+    turnTip.position.set(-0.10, 0.022, 0);
     this.turnStalkPivot.add(turnStalk, turnTip);
     columnMount.add(this.turnStalkPivot);
 
     const wiperStalk = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.005, 0.007, 0.105, 10)),
+      this.trackGeo(new THREE.CylinderGeometry(0.0048, 0.0068, 0.102, 10)),
       stalkMat
     );
     wiperStalk.rotation.z = -Math.PI / 2 + 0.18;
-    wiperStalk.position.set(0.09, 0.012, -0.055);
+    wiperStalk.position.set(0.088, 0.012, -0.055);
     columnMount.add(wiperStalk);
 
     // Subtle steering column bite-point LED ring flush on coaxial column collar
@@ -847,14 +1323,14 @@ export class CockpitRig extends xb.Script {
       })
     );
     const biteCollar = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.037, 0.0022, 8, 24)),
+      this.trackGeo(new THREE.TorusGeometry(0.035, 0.0022, 8, 24)),
       this.wheelBiteLedMat
     );
     biteCollar.position.set(0, 0, -0.022);
     columnMount.add(biteCollar);
 
     // Main rotating steering wheel pivot (coaxial with columnMount)
-    this.wheelPivot.position.set(0, 0.802, -0.352);
+    this.wheelPivot.position.set(0, 0.788, -0.352);
     this.wheelPivot.rotation.x = -0.28;
     this.add(this.wheelPivot);
 
@@ -874,10 +1350,10 @@ export class CockpitRig extends xb.Script {
     // Shared contoured paddle shifters behind wheel spokes
     for (const side of [-1, 1]) {
       const paddle = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.028, 0.078, 0.005)),
+        this.trackGeo(new THREE.BoxGeometry(0.026, 0.072, 0.005)),
         this.metalTrimMat
       );
-      paddle.position.set(side * 0.095, 0.015, -0.024);
+      paddle.position.set(side * 0.088, 0.014, -0.024);
       paddle.rotation.z = -side * 0.14;
       paddle.rotation.y = side * 0.15;
       wheelGroup.add(paddle);
@@ -894,13 +1370,13 @@ export class CockpitRig extends xb.Script {
     tubeRadius: number
   ): THREE.TubeGeometry {
     const pts: THREE.Vector3[] = [];
-    const steps = 44;
+    const steps = 48;
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2;
       const x = Math.cos(a) * rx;
       let y = Math.sin(a) * ry;
       if (y < flatBottomY) {
-        y = THREE.MathUtils.lerp(y, flatBottomY, 0.82);
+        y = THREE.MathUtils.lerp(y, flatBottomY, 0.84);
       }
       pts.push(new THREE.Vector3(x, y, 0));
     }
@@ -912,14 +1388,15 @@ export class CockpitRig extends xb.Script {
     const g = this.wheelVariants.hyper_flat;
     parent.add(g);
 
+    const rimR = 0.138;
     // Flat-bottom ergonomic motorsport rim
-    const rimGeo = this.createFlatBottomRimGeometry(0.152, 0.148, -0.118, 0.0175);
+    const rimGeo = this.createFlatBottomRimGeometry(rimR, rimR, -0.108, 0.0165);
     const rim = new THREE.Mesh(rimGeo, this.alcantaraMat);
     g.add(rim);
 
-    // Carbon top & bottom bridge plates on rim
+    // Carbon top arch bridge seamlessly matched to exact rimR
     const topCarbon = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.151, 0.0185, 14, 24, 0.92)),
+      this.trackGeo(new THREE.TorusGeometry(rimR, 0.0175, 14, 28, 0.92)),
       this.trimInlayMat
     );
     topCarbon.rotation.z = Math.PI / 2 - 0.46;
@@ -927,7 +1404,7 @@ export class CockpitRig extends xb.Script {
 
     // 12-o'clock center marker stripe
     const topBand = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.151, 0.0195, 12, 12, 0.11)),
+      this.trackGeo(new THREE.TorusGeometry(rimR, 0.0184, 12, 12, 0.11)),
       this.stitchAccentMat
     );
     topBand.rotation.z = Math.PI / 2 - 0.055;
@@ -947,10 +1424,10 @@ export class CockpitRig extends xb.Script {
       );
       this.wheelShiftLedMats.push(mat);
       const led = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.007, 0.004, 0.004)),
+        this.trackGeo(new THREE.BoxGeometry(0.0065, 0.0038, 0.004)),
         mat
       );
-      led.position.set(t * 0.036, 0.148 - Math.abs(t) * 0.004, 0.018);
+      led.position.set(t * 0.032, rimR - Math.abs(t) * 0.004, 0.017);
       led.rotation.z = -t * 0.22;
       g.add(led);
     }
@@ -958,64 +1435,90 @@ export class CockpitRig extends xb.Script {
     // Sculpted 9 & 3 o'clock thumb bolsters
     for (const side of [-1, 1]) {
       const grip = new THREE.Mesh(
-        this.trackGeo(new THREE.SphereGeometry(0.022, 12, 10)),
+        this.trackGeo(new THREE.SphereGeometry(0.020, 12, 10)),
         this.upholsteryMat
       );
-      grip.scale.set(0.82, 1.38, 0.96);
-      grip.position.set(side * 0.145, 0.018, 0.002);
+      grip.scale.set(0.82, 1.32, 0.96);
+      grip.position.set(side * (rimR - 0.005), 0.014, 0.002);
       g.add(grip);
     }
 
-    // Contoured hexagonal airbag boss & brushed metal crest ring
+    // Smooth sculpted spherical airbag boss & brushed metal crest ring
     const hub = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.048, 0.056, 0.032, 6)),
+      this.trackGeo(new THREE.SphereGeometry(0.048, 24, 16)),
       this.upholsteryMat
     );
-    hub.rotation.x = Math.PI / 2;
-    hub.rotation.y = Math.PI / 6;
+    hub.scale.set(1.04, 0.96, 0.42);
+    hub.position.z = 0.004;
     g.add(hub);
 
     const crestRing = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.021, 0.0028, 8, 20)),
+      this.trackGeo(new THREE.TorusGeometry(0.019, 0.0025, 8, 20)),
       this.chromeMat
     );
-    crestRing.position.z = 0.017;
+    crestRing.position.z = 0.024;
     g.add(crestRing);
 
     // Machined Y-spokes + thumb control pods + Manettino drive-mode dial
     for (const side of [-1, 1]) {
       const spoke = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.105, 0.026, 0.013)),
+        this.trackGeo(new THREE.BoxGeometry(0.095, 0.023, 0.012)),
         this.metalTrimMat
       );
-      spoke.position.set(side * 0.095, -0.006, -0.003);
+      spoke.position.set(side * 0.086, -0.005, -0.003);
       spoke.rotation.z = -side * 0.08;
       g.add(spoke);
 
       const pod = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.024, 0.028, 0.015)),
+        this.trackGeo(new THREE.BoxGeometry(0.022, 0.026, 0.014)),
         this.upholsteryMat
       );
-      pod.position.set(side * 0.098, -0.006, 0.004);
+      pod.position.set(side * 0.088, -0.005, 0.004);
       g.add(pod);
 
+      // Subtle backlit steering-wheel switchgear pips
+      const btnPipGeo = this.trackGeo(new THREE.BoxGeometry(0.0065, 0.0045, 0.003));
+      for (const py of [-0.004, 0.005]) {
+        const pip = new THREE.Mesh(btnPipGeo, this.steeringButtonBacklightMat);
+        pip.position.set(side * 0.088, -0.005 + py, 0.0115);
+        g.add(pip);
+      }
+
       const twinLower = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.016, 0.088, 0.012)),
+        this.trackGeo(new THREE.BoxGeometry(0.015, 0.082, 0.011)),
         this.trimInlayMat
       );
-      twinLower.position.set(side * 0.018, -0.082, -0.003);
+      twinLower.position.set(side * 0.016, -0.074, -0.003);
       twinLower.rotation.z = side * 0.1;
       g.add(twinLower);
     }
 
-    // Anodized Drive-Mode rotary dial on lower-right hub corner
+    // Anodized Drive-Mode rotary dial on lower-right hub corner + subtle backlit collar
+    const manettinoMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: 0x7f1d1d,
+          emissiveIntensity: 0.25,
+          roughness: 0.28,
+          metalness: 0.42,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.70, directWeight: 0.26, variantKey: 'manettino'}
+    );
     const manettino = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.012, 14)),
-      this.startBtnGlowMat
+      this.trackGeo(new THREE.CylinderGeometry(0.010, 0.010, 0.011, 14)),
+      manettinoMat
     );
     manettino.rotation.x = Math.PI / 2;
-    manettino.position.set(0.044, -0.036, 0.014);
-    g.add(manettino);
+    manettino.position.set(0.038, -0.032, 0.015);
+    const manettinoHalo = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(0.0124, 0.0012, 8, 20)),
+      this.steeringButtonBacklightMat
+    );
+    manettinoHalo.position.set(0.038, -0.032, 0.0115);
+    g.add(manettino, manettinoHalo);
   }
 
   private buildSportRoundWheel(parent: THREE.Group): void {
@@ -1023,60 +1526,73 @@ export class CockpitRig extends xb.Script {
     parent.add(g);
 
     const rim = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.152, 0.0175, 20, 48)),
+      this.trackGeo(new THREE.TorusGeometry(0.145, 0.0165, 20, 48)),
       this.upholsteryMat
     );
     g.add(rim);
 
     // Top 12-o'clock alignment band
     const topBand = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.153, 0.0185, 12, 14, 0.16)),
+      this.trackGeo(new THREE.TorusGeometry(0.146, 0.0176, 12, 14, 0.16)),
       this.stitchAccentMat
     );
     topBand.rotation.z = Math.PI / 2 - 0.08;
     g.add(topBand);
 
+    const sportPodGeo = this.trackGeo(new THREE.BoxGeometry(0.020, 0.024, 0.012));
+    const sportPipGeo = this.trackGeo(new THREE.BoxGeometry(0.006, 0.004, 0.003));
     for (const side of [-1, 1]) {
       const grip = new THREE.Mesh(
-        this.trackGeo(new THREE.SphereGeometry(0.021, 12, 10)),
+        this.trackGeo(new THREE.SphereGeometry(0.019, 12, 10)),
         this.alcantaraMat
       );
-      grip.scale.set(0.84, 1.32, 0.95);
-      grip.position.set(side * 0.146, 0.018, 0.002);
+      grip.scale.set(0.84, 1.28, 0.95);
+      grip.position.set(side * 0.139, 0.014, 0.002);
       g.add(grip);
 
       const spoke = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.105, 0.024, 0.013)),
+        this.trackGeo(new THREE.BoxGeometry(0.098, 0.022, 0.012)),
         this.metalTrimMat
       );
-      spoke.position.set(side * 0.095, -0.005, -0.003);
+      spoke.position.set(side * 0.089, -0.005, -0.003);
       spoke.rotation.z = -side * 0.06;
       g.add(spoke);
+
+      const sportPod = new THREE.Mesh(sportPodGeo, this.upholsteryMat);
+      sportPod.position.set(side * 0.088, -0.005, 0.003);
+      g.add(sportPod);
+
+      for (const py of [-0.004, 0.004]) {
+        const pip = new THREE.Mesh(sportPipGeo, this.steeringButtonBacklightMat);
+        pip.position.set(side * 0.088, -0.005 + py, 0.010);
+        g.add(pip);
+      }
     }
 
     // Twin lower split spoke
     for (const side of [-1, 1]) {
       const lowSpoke = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.014, 0.102, 0.012)),
+        this.trackGeo(new THREE.BoxGeometry(0.013, 0.096, 0.011)),
         this.metalTrimMat
       );
-      lowSpoke.position.set(side * 0.016, -0.092, -0.003);
+      lowSpoke.position.set(side * 0.015, -0.086, -0.003);
       lowSpoke.rotation.z = side * 0.07;
       g.add(lowSpoke);
     }
 
     const hub = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.048, 0.055, 0.032, 24)),
+      this.trackGeo(new THREE.SphereGeometry(0.047, 24, 16)),
       this.upholsteryMat
     );
-    hub.rotation.x = Math.PI / 2;
+    hub.scale.set(1.0, 0.96, 0.42);
+    hub.position.z = 0.004;
     g.add(hub);
 
     const crestRing = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.022, 0.003, 8, 20)),
+      this.trackGeo(new THREE.TorusGeometry(0.020, 0.0028, 8, 20)),
       this.chromeMat
     );
-    crestRing.position.z = 0.017;
+    crestRing.position.z = 0.024;
     g.add(crestRing);
   }
 
@@ -1085,47 +1601,55 @@ export class CockpitRig extends xb.Script {
     parent.add(g);
 
     const rim = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.16, 0.016, 20, 48)),
+      this.trackGeo(new THREE.TorusGeometry(0.152, 0.0155, 20, 48)),
       this.upholsteryMat
     );
     g.add(rim);
 
     // Classic chrome inner horn ring (Rolls-Royce / Maybach / vintage grand tourer touch)
     const innerChromeRing = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.132, 0.0035, 10, 42)),
+      this.trackGeo(new THREE.TorusGeometry(0.125, 0.0032, 10, 42)),
       this.chromeMat
     );
     innerChromeRing.position.z = 0.004;
     g.add(innerChromeRing);
 
+    const luxPipGeo = this.trackGeo(new THREE.BoxGeometry(0.007, 0.004, 0.003));
     for (const side of [-1, 1]) {
       const spoke = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.112, 0.026, 0.012)),
+        this.trackGeo(new THREE.BoxGeometry(0.104, 0.024, 0.012)),
         this.metalTrimMat
       );
-      spoke.position.set(side * 0.098, -0.004, -0.002);
+      spoke.position.set(side * 0.092, -0.004, -0.002);
       g.add(spoke);
+
+      for (const px of [-0.006, 0.006]) {
+        const pip = new THREE.Mesh(luxPipGeo, this.steeringButtonBacklightMat);
+        pip.position.set(side * 0.092 + px, -0.004, 0.0052);
+        g.add(pip);
+      }
     }
 
     const centerLower = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.034, 0.11, 0.012)),
+      this.trackGeo(new THREE.BoxGeometry(0.032, 0.104, 0.012)),
       this.metalTrimMat
     );
-    centerLower.position.set(0, -0.096, -0.002);
+    centerLower.position.set(0, -0.090, -0.002);
     g.add(centerLower);
 
     const hub = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.03, 24)),
+      this.trackGeo(new THREE.SphereGeometry(0.050, 24, 16)),
       this.upholsteryMat
     );
-    hub.rotation.x = Math.PI / 2;
+    hub.scale.set(1.0, 0.96, 0.40);
+    hub.position.z = 0.004;
     g.add(hub);
 
     const crestRing = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.025, 0.003, 10, 24)),
+      this.trackGeo(new THREE.TorusGeometry(0.022, 0.0028, 10, 24)),
       this.chromeMat
     );
-    crestRing.position.z = 0.016;
+    crestRing.position.z = 0.024;
     g.add(crestRing);
   }
 
@@ -1153,8 +1677,18 @@ export class CockpitRig extends xb.Script {
     this.add(bezelFrame);
 
     const screenGeo = this.trackGeo(new THREE.PlaneGeometry(0.376, 0.126));
-    const screenMat = this.trackMat(new THREE.MeshBasicMaterial({map: tex}));
-    const screen = new THREE.Mesh(screenGeo, screenMat);
+    this.clusterScreenMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0b0f17,
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.72,
+        roughness: 0.42,
+        metalness: 0.06,
+      })
+    );
+    const screen = new THREE.Mesh(screenGeo, this.clusterScreenMat);
     screen.position.set(0, 0.905, -0.579);
     screen.rotation.x = -0.06;
     screen.xb = {pointerEvents: 'none'};
@@ -1196,77 +1730,122 @@ export class CockpitRig extends xb.Script {
     this.infoTexture = infoTex;
 
     const centerStackGroup = new THREE.Group();
-    centerStackGroup.position.set(0.34, 0.745, -0.465);
+    centerStackGroup.position.set(0.385, 0.794, -0.515);
     centerStackGroup.rotation.y = 0.14;
-    centerStackGroup.rotation.x = -0.22;
+    centerStackGroup.rotation.x = -0.18;
     this.add(centerStackGroup);
 
-    // Sculpted leather & brushed-metal center stack housing
+    // Sculpted leather & brushed-metal center stack housing (compact vertical height so shifter sits clear below)
     const centerStack = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.268, 0.34, 0.18)),
+      this.trackGeo(new THREE.BoxGeometry(0.258, 0.215, 0.16)),
       this.upholsteryMat
     );
-    centerStack.position.set(0, -0.01, -0.09);
+    centerStack.position.set(0, -0.004, -0.08);
     centerStackGroup.add(centerStack);
 
     // Carbon/walnut/titanium faceplate surrounding screen & switches
     const stackPlate = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.248, 0.31, 0.014)),
+      this.trackGeo(new THREE.BoxGeometry(0.242, 0.20, 0.012)),
       this.trimInlayMat
     );
-    stackPlate.position.set(0, -0.01, 0.002);
+    stackPlate.position.set(0, -0.004, 0.002);
     centerStackGroup.add(stackPlate);
 
     const infoBezel = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.228, 0.136, 0.014)),
+      this.trackGeo(new THREE.BoxGeometry(0.224, 0.118, 0.012)),
       this.metalTrimMat
     );
-    infoBezel.position.set(0, 0.072, 0.012);
+    infoBezel.position.set(0, 0.036, 0.011);
     centerStackGroup.add(infoBezel);
 
-    const infoScreen = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(0.214, 0.124)),
-      this.trackMat(new THREE.MeshBasicMaterial({map: infoTex}))
+    this.infoScreenMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x090e17,
+        map: infoTex,
+        emissive: 0xffffff,
+        emissiveMap: infoTex,
+        emissiveIntensity: 0.64,
+        roughness: 0.42,
+        metalness: 0.06,
+      })
     );
-    infoScreen.position.set(0, 0.072, 0.020);
+    const infoScreen = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(0.212, 0.108)),
+      this.infoScreenMat
+    );
+    infoScreen.position.set(0, 0.036, 0.018);
     infoScreen.xb = {pointerEvents: 'none'};
     centerStackGroup.add(infoScreen);
 
-    // Tactile Climate Rotary Dials + Engine Start/Stop Button + Toggle Switches right below screen
+    // Tactile Knurled Climate Rotary Dials + Engine Start/Stop Button + Toggle Switches right below screen
     const switchPod = new THREE.Group();
-    switchPod.position.set(0, -0.042, 0.014);
+    switchPod.position.set(0, -0.056, 0.012);
     centerStackGroup.add(switchPod);
 
-    const dialGeo = this.trackGeo(new THREE.CylinderGeometry(0.015, 0.017, 0.016, 18));
+    const dialGeo = this.trackGeo(new THREE.CylinderGeometry(0.014, 0.016, 0.015, 22));
+    const dialHaloGeo = this.trackGeo(new THREE.TorusGeometry(0.0188, 0.0016, 8, 24));
     for (const dx of [-0.072, 0.072]) {
-      const dial = new THREE.Mesh(dialGeo, this.chromeMat);
+      const dial = new THREE.Mesh(dialGeo, this.knurledMat);
       dial.rotation.x = Math.PI / 2;
       dial.position.set(dx, 0.004, 0.006);
-      switchPod.add(dial);
+
+      const dialHalo = new THREE.Mesh(dialHaloGeo, this.dashButtonBacklightMat);
+      dialHalo.position.set(dx, 0.004, 0.0012);
+      switchPod.add(dialHalo, dial);
     }
 
-    // Center anodized Start/Stop Ignition Button
+    // Center anodized Start/Stop Ignition Button (+ backlit outer ring + Lamborghini red flip-up missile cover)
     const startBezel = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.018, 0.019, 0.008, 20)),
+      this.trackGeo(new THREE.CylinderGeometry(0.017, 0.018, 0.008, 20)),
       this.chromeMat
     );
     startBezel.rotation.x = Math.PI / 2;
     startBezel.position.set(0, 0.004, 0.004);
+    const startHalo = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(0.0160, 0.0012, 8, 22)),
+      this.dashButtonBacklightMat
+    );
+    startHalo.position.set(0, 0.004, 0.0095);
     const startBtn = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 20)),
+      this.trackGeo(new THREE.CylinderGeometry(0.013, 0.013, 0.012, 20)),
       this.startBtnGlowMat
     );
     startBtn.rotation.x = Math.PI / 2;
     startBtn.position.set(0, 0.004, 0.008);
-    switchPod.add(startBezel, startBtn);
+    switchPod.add(startBezel, startHalo, startBtn);
 
-    // Brushed aluminum toggle switches row
-    const toggleGeo = this.trackGeo(new THREE.CylinderGeometry(0.003, 0.004, 0.018, 8));
+    const starterCoverMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xdc2626,
+          roughness: 0.22,
+          metalness: 0.38,
+          clearcoat: 0.85,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.72, directWeight: 0.26, variantKey: 'starter'}
+    );
+    this.starterCoverPivot.position.set(0, 0.022, 0.016);
+    const coverFlap = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.032, 0.036, 0.004)),
+      starterCoverMat
+    );
+    coverFlap.position.set(0, -0.018, 0);
+    this.starterCoverPivot.add(coverFlap);
+    switchPod.add(this.starterCoverPivot);
+
+    // Brushed aluminum toggle switches row + subtle backlit indicator bars
+    const toggleGeo = this.trackGeo(new THREE.CylinderGeometry(0.0028, 0.0038, 0.016, 8));
+    const toggleLedGeo = this.trackGeo(new THREE.BoxGeometry(0.009, 0.0026, 0.0035));
     for (const tx of [-0.042, -0.022, 0.022, 0.042]) {
       const sw = new THREE.Mesh(toggleGeo, this.chromeMat);
       sw.rotation.x = Math.PI / 2 - 0.35;
-      sw.position.set(tx, -0.022, 0.006);
-      switchPod.add(sw);
+      sw.position.set(tx, -0.020, 0.006);
+
+      const led = new THREE.Mesh(toggleLedGeo, this.dashButtonBacklightMat);
+      led.position.set(tx, -0.0075, 0.0038);
+      switchPod.add(sw, led);
     }
 
     // 2. Top-Center Analog Dash Chronometer (Sport Chrono / Atelier Clock)
@@ -1281,158 +1860,296 @@ export class CockpitRig extends xb.Script {
     this.chronoTexture = chronoTex;
 
     const chronoGroup = new THREE.Group();
-    chronoGroup.position.set(0.34, 0.902, -0.515);
-    chronoGroup.rotation.x = -0.12;
+    chronoGroup.position.set(0.385, 0.955, -0.548);
+    chronoGroup.rotation.x = -0.10;
     chronoGroup.rotation.y = 0.14;
     this.add(chronoGroup);
 
     const chronoPod = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.032, 0.035, 0.038, 22)),
+      this.trackGeo(new THREE.CylinderGeometry(0.030, 0.033, 0.036, 22)),
       this.upholsteryMat
     );
     chronoPod.rotation.x = Math.PI / 2;
-    chronoPod.position.z = -0.018;
+    chronoPod.position.z = -0.017;
     const chronoRing = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(0.029, 0.0035, 10, 24)),
+      this.trackGeo(new THREE.TorusGeometry(0.027, 0.0032, 10, 24)),
       this.chromeMat
     );
+    this.chronoFaceMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0d1118,
+        map: chronoTex,
+        emissive: 0xffffff,
+        emissiveMap: chronoTex,
+        emissiveIntensity: 0.68,
+        roughness: 0.38,
+        metalness: 0.08,
+      })
+    );
     const chronoFace = new THREE.Mesh(
-      this.trackGeo(new THREE.CircleGeometry(0.027, 24)),
-      this.trackMat(new THREE.MeshBasicMaterial({map: chronoTex}))
+      this.trackGeo(new THREE.CircleGeometry(0.025, 24)),
+      this.chronoFaceMat
     );
     chronoFace.position.z = 0.002;
     chronoGroup.add(chronoPod, chronoRing, chronoFace);
   }
 
   private buildShifterAndHandbrake(): void {
-    const darkSlotMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x090b0f,
-        roughness: 0.55,
-        metalness: 0.35,
-      })
+    const darkSlotMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x07090d,
+          roughness: 0.72,
+          metalness: 0.18,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.96, directWeight: 0.48, variantKey: 'slot'}
+    );
+    const gatePlateMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.gatePlateTex,
+          aoMap: this.gatePlateAoTex,
+          aoMapIntensity: 0.78,
+          roughness: 0.28,
+          metalness: 0.74,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.74, directWeight: 0.30, variantKey: 'gateplate'}
+    );
+    const knobCapMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.knobCapTex,
+          roughness: 0.28,
+          metalness: 0.45,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.68, directWeight: 0.24, variantKey: 'knobcap'}
     );
 
-    const shifterBaseCenter = new THREE.Vector3(0.28, 0.662, -0.32);
+    // Elevated, slightly driver-tilted hero shifter unit cleanly below center stack switches
+    this.shifterAssemblyRoot.position.set(0.255, 0.708, -0.382);
+    this.shifterAssemblyRoot.rotation.set(0.08, 0.09, 0);
+    this.add(this.shifterAssemblyRoot);
 
-    // Style A: Iconic Exposed Machined Aluminum Open H-Gate Plate (Pagani / Ferrari / Carrera GT / GMA)
-    this.gatedPlateGroup.position.copy(shifterBaseCenter);
-    this.add(this.gatedPlateGroup);
+    // Style A: CNC Billet Exposed H-Gate (Pagani / Ferrari SP3 / Carrera GT / GMA T.50 / Lamborghini)
+    this.shifterAssemblyRoot.add(this.gatedPlateGroup);
 
-    const gateBezel = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.145, 0.012, 0.148)),
-      this.metalTrimMat
-    );
-    this.gatedPlateGroup.add(gateBezel);
-
-    // Recessed dark H-gate slot channels
-    const centerSlot = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.096, 0.005, 0.012)),
+    // Lower black linkage housing well underneath gate plate
+    const linkageWell = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.148, 0.016, 0.152)),
       darkSlotMat
     );
-    centerSlot.position.y = 0.005;
-    this.gatedPlateGroup.add(centerSlot);
+    linkageWell.position.y = -0.002;
+    this.gatedPlateGroup.add(linkageWell);
 
-    for (const sx of [-0.036, 0, 0.036]) {
-      const leg = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.011, 0.005, 0.104)),
-        darkSlotMat
-      );
-      leg.position.set(sx, 0.005, 0);
-      this.gatedPlateGroup.add(leg);
+    // Top CNC billet gate plate with engraved 1-2-3-4-5-6/R legend
+    const gateTopPlate = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(0.152, 0.156)),
+      gatePlateMat
+    );
+    gateTopPlate.rotation.x = -Math.PI / 2;
+    gateTopPlate.position.y = 0.008;
+    this.gatedPlateGroup.add(gateTopPlate);
+
+    // Outer chamfered aluminum frame + physical 3D aluminum gate fingers separating columns
+    const outerFrame = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.158, 0.009, 0.162)),
+      this.metalTrimMat
+    );
+    outerFrame.position.y = 0.003;
+    this.gatedPlateGroup.add(outerFrame);
+
+    for (const fx of [-0.020, 0.020]) {
+      for (const fz of [-0.036, 0.036]) {
+        const finger = new THREE.Mesh(
+          this.trackGeo(new THREE.BoxGeometry(0.014, 0.006, 0.044)),
+          this.chromeMat
+        );
+        finger.position.set(fx, 0.0095, fz);
+        this.gatedPlateGroup.add(finger);
+      }
     }
 
-    // 4 machined perimeter hex bolts on gated plate
-    const boltGeo = this.trackGeo(new THREE.CylinderGeometry(0.0035, 0.0035, 0.004, 6));
-    for (const bx of [-0.06, 0.06]) {
-      for (const bz of [-0.062, 0.062]) {
+    // 4 machined perimeter hex/Torx bolts
+    const boltGeo = this.trackGeo(new THREE.CylinderGeometry(0.004, 0.004, 0.004, 6));
+    for (const bx of [-0.066, 0.066]) {
+      for (const bz of [-0.068, 0.068]) {
         const bolt = new THREE.Mesh(boltGeo, this.chromeMat);
-        bolt.position.set(bx, 0.007, bz);
+        bolt.position.set(bx, 0.010, bz);
         this.gatedPlateGroup.add(bolt);
       }
     }
 
-    // Style B: Stitched Pleated Leather Boot + Chrome Collar (Porsche GT3 / McLaren / Luxury)
-    this.bootedGaiterGroup.position.copy(shifterBaseCenter);
-    this.add(this.bootedGaiterGroup);
+    // Style B: Stitched Pleated Leather Boot + Chrome Collar (GT3 RS / Roma / Luxury)
+    this.shifterAssemblyRoot.add(this.bootedGaiterGroup);
 
     const collar = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.138, 0.012, 0.142)),
+      this.trackGeo(new THREE.BoxGeometry(0.146, 0.012, 0.150)),
       this.chromeMat
     );
+    collar.position.y = 0.004;
     this.bootedGaiterGroup.add(collar);
 
+    const innerPad = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.132, 0.013, 0.136)),
+      darkSlotMat
+    );
+    innerPad.position.y = 0.0045;
+    this.bootedGaiterGroup.add(innerPad);
+
     const bootCone = new THREE.Mesh(
-      this.trackGeo(new THREE.ConeGeometry(0.056, 0.068, 16)),
+      this.trackGeo(new THREE.ConeGeometry(0.056, 0.062, 16)),
       this.upholsteryMat
     );
-    bootCone.position.y = 0.034;
+    bootCone.position.y = 0.035;
     this.bootedGaiterGroup.add(bootCone);
 
-    // Articulated Shifter Lever & Ergonomic Knob (visible clearly at driver right hand)
-    this.shifterPivot.position.set(0.28, 0.665, -0.32);
-    this.add(this.shifterPivot);
+    for (const sx of [-0.034, 0.034]) {
+      const pleat = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.004, 0.056, 0.006)),
+        this.stitchAccentMat
+      );
+      pleat.position.set(sx, 0.034, 0.016);
+      pleat.rotation.z = sx > 0 ? 0.42 : -0.42;
+      this.bootedGaiterGroup.add(pleat);
+    }
+
+    // Articulated Shifter Lever & 4 Authentic Knob Shapes
+    this.shifterPivot.position.set(0, 0.008, 0);
+    this.shifterAssemblyRoot.add(this.shifterPivot);
 
     const stalk = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.006, 0.008, 0.125, 14)),
+      this.trackGeo(new THREE.CylinderGeometry(0.0068, 0.009, 0.086, 16)),
       this.chromeMat
     );
-    stalk.position.y = 0.062;
+    stalk.position.y = 0.043;
     this.shifterPivot.add(stalk);
 
     const neckRing = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.012, 0.009, 0.016, 16)),
+      this.trackGeo(new THREE.CylinderGeometry(0.013, 0.0095, 0.016, 18)),
       this.metalTrimMat
     );
-    neckRing.position.y = 0.118;
+    neckRing.position.y = 0.082;
     this.shifterPivot.add(neckRing);
 
-    const knob = new THREE.Mesh(
-      this.trackGeo(new THREE.SphereGeometry(0.024, 20, 16)),
+    // Knob 1: Machined Sphere (Pagani / Ferrari SP3 / GMA T.50)
+    const sphereG = this.knobShapeGroups.sphere;
+    this.shifterPivot.add(sphereG);
+    const sphereKnob = new THREE.Mesh(
+      this.trackGeo(new THREE.SphereGeometry(0.024, 24, 18)),
       this.shiftKnobMat
     );
-    knob.position.y = 0.142;
-    knob.scale.set(1, 1.14, 1);
-    this.shifterPivot.add(knob);
+    sphereKnob.position.y = 0.108;
+    sphereKnob.scale.set(1, 1.08, 1);
+    sphereG.add(sphereKnob);
 
-    // Top H-pattern cap emblem on shift knob
-    const capRing = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.013, 0.013, 0.004, 16)),
+    // Knob 2: Sculpted Beechwood / Motorsport Teardrop (Carrera GT / GT3 RS / 918)
+    const tearG = this.knobShapeGroups.teardrop;
+    this.shifterPivot.add(tearG);
+    const tearPts = [
+      new THREE.Vector2(0.009, 0),
+      new THREE.Vector2(0.015, 0.014),
+      new THREE.Vector2(0.023, 0.038),
+      new THREE.Vector2(0.022, 0.054),
+      new THREE.Vector2(0.012, 0.062),
+      new THREE.Vector2(0, 0.063),
+    ];
+    const tearGeo = this.trackGeo(new THREE.LatheGeometry(tearPts, 24));
+    const tearMesh = new THREE.Mesh(tearGeo, this.shiftKnobMat);
+    tearMesh.position.y = 0.082;
+    tearG.add(tearMesh);
+
+    // Knob 3: Fighter-Jet Pistol Selector Grip (Lamborghini / McLaren / Valkyrie)
+    const pistolG = this.knobShapeGroups.pistol;
+    this.shifterPivot.add(pistolG);
+    const pistolBody = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.036, 0.042, 0.046)),
+      this.shiftKnobMat
+    );
+    pistolBody.position.y = 0.106;
+    pistolBody.rotation.x = 0.22;
+    const pistolTrigger = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.016, 0.024, 0.018)),
+      this.stitchAccentMat
+    );
+    pistolTrigger.position.set(0, 0.102, -0.024);
+    pistolG.add(pistolBody, pistolTrigger);
+
+    // Knob 4: Faceted Luxury Crystal Crown (Rolls-Royce / Maybach)
+    const crystalG = this.knobShapeGroups.crystal;
+    this.shifterPivot.add(crystalG);
+    const crystalBase = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.020, 0.014, 0.024, 12)),
       this.chromeMat
     );
-    capRing.position.y = 0.168;
-    this.shifterPivot.add(capRing);
+    crystalBase.position.y = 0.090;
+    const crystalCrown = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.023, 0.020, 0.028, 8)),
+      this.crystalKnobMat
+    );
+    crystalCrown.position.y = 0.114;
+    crystalG.add(crystalBase, crystalCrown);
+
+    // Crisp Engraved H-Pattern Medallion Cap on Top of Knob
+    this.shifterPivot.add(this.knobCapGroup);
+    const capRing = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.004, 22)),
+      this.chromeMat
+    );
+    capRing.position.y = 0.134;
+    const capFace = new THREE.Mesh(
+      this.trackGeo(new THREE.CircleGeometry(0.0145, 22)),
+      knobCapMat
+    );
+    capFace.rotation.x = -Math.PI / 2;
+    capFace.position.y = 0.1365;
+    this.knobCapGroup.add(capRing, capFace);
 
     // Mechanical Handbrake Lever beside console
-    this.handbrakePivot.position.set(0.185, 0.655, -0.18);
+    this.handbrakePivot.position.set(0.145, 0.690, -0.20);
     this.add(this.handbrakePivot);
 
     const hbGrip = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.014, 0.016, 0.14, 14)),
+      this.trackGeo(new THREE.CylinderGeometry(0.013, 0.015, 0.135, 14)),
       this.upholsteryMat
     );
     hbGrip.rotation.x = Math.PI / 2;
-    hbGrip.position.set(0, 0.018, -0.07);
+    hbGrip.position.set(0, 0.018, -0.068);
     const hbBtn = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.007, 0.007, 0.016, 10)),
+      this.trackGeo(new THREE.CylinderGeometry(0.0068, 0.0068, 0.016, 10)),
       this.chromeMat
     );
     hbBtn.rotation.x = Math.PI / 2;
-    hbBtn.position.set(0, 0.018, -0.144);
+    hbBtn.position.set(0, 0.018, -0.140);
     this.handbrakePivot.add(hbGrip, hbBtn);
   }
 
   private buildPedals(): void {
-    const rubberMat = this.trackMat(
-      new THREE.MeshStandardMaterial({color: 0x111318, roughness: 0.88})
+    const rubberMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({color: 0x111318, roughness: 0.88})
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.90, directWeight: 0.42, variantKey: 'pedal'}
     );
-    this.clutchPadMaterial = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x111318,
-        emissive: 0x10b981,
-        emissiveIntensity: 0,
-        roughness: 0.8,
-      })
+    this.clutchPadMaterial = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x111318,
+          emissive: 0x10b981,
+          emissiveIntensity: 0,
+          roughness: 0.8,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.90, directWeight: 0.42, variantKey: 'clutchpedal'}
     );
 
     // Far-left aluminum dead-pedal footrest
@@ -1621,11 +2338,35 @@ export class CockpitRig extends xb.Script {
     this.bodyPaintMat.color.setHex(car.paintHex);
     this.upholsteryMat.color.setHex(spec.upholsteryHex);
     this.secondaryLeatherMat.color.setHex(spec.secondaryLeatherHex);
+    this.seatBolsterMat.color.setHex(spec.upholsteryHex);
+    this.seatBolsterMat.sheenColor
+      .setHex(spec.upholsteryHex)
+      .lerp(new THREE.Color(0xf8fafc), 0.35);
+
+    const seatMaps =
+      spec.seatPattern === 'quilted_diamond'
+        ? this.seatQuiltedPbr
+        : this.seatRibbedPbr;
+    this.seatInsertMat.color.setHex(spec.secondaryLeatherHex);
+    this.seatInsertMat.sheenColor
+      .setHex(spec.secondaryLeatherHex)
+      .lerp(new THREE.Color(0xf8fafc), 0.40);
+    this.seatInsertMat.map = seatMaps.colorMap;
+    this.seatInsertMat.normalMap = seatMaps.normalMap;
+    this.seatInsertMat.roughnessMap = seatMaps.roughnessMap;
+    this.seatInsertMat.sheen = spec.seatPattern === 'quilted_diamond' ? 0.58 : 0.42;
+    this.seatInsertMat.roughness =
+      spec.seatPattern === 'quilted_diamond' ? 0.72 : 0.84;
+    this.seatInsertMat.needsUpdate = true;
+
     this.stitchAccentMat.color.setHex(spec.stitchHex);
     this.metalTrimMat.color.setHex(spec.metalHex);
     this.shiftKnobMat.color.setHex(spec.knobHex);
     this.ambientLedMat.color.setHex(spec.ambientHex);
     this.ambientLedMat.emissive.setHex(spec.ambientHex);
+    this.cabinAmbientFillLight.color.setHex(spec.ambientHex);
+    this.dashButtonBacklightMat.emissive.set(spec.dialAccentHex);
+    this.steeringButtonBacklightMat.emissive.set(spec.dialAccentHex);
 
     // Swap inlay texture based on car's authentic interior material
     if (spec.trimKind === 'walnut') {
@@ -1636,10 +2377,10 @@ export class CockpitRig extends xb.Script {
       this.trimInlayMat.clearcoat = 0.95;
     } else if (spec.trimKind === 'titanium' || spec.trimKind === 'aluminum') {
       this.trimInlayMat.map = this.brushedMetalTex;
-      this.trimInlayMat.color.setHex(spec.metalHex);
-      this.trimInlayMat.roughness = 0.28;
-      this.trimInlayMat.metalness = 0.84;
-      this.trimInlayMat.clearcoat = 0.35;
+      this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.68);
+      this.trimInlayMat.roughness = 0.42;
+      this.trimInlayMat.metalness = 0.64;
+      this.trimInlayMat.clearcoat = 0.18;
     } else {
       this.trimInlayMat.map = this.carbonTex;
       this.trimInlayMat.color.setHex(0xffffff);
@@ -1654,10 +2395,37 @@ export class CockpitRig extends xb.Script {
       this.wheelVariants[k].visible = k === spec.wheelStyle;
     });
 
-    // Toggle open gated aluminum plate vs pleated leather shift boot
+    // Toggle open gated CNC plate vs stitched pleated leather shift boot
     const isGated = spec.shifterStyle === 'gated_billet';
     this.gatedPlateGroup.visible = isGated;
     this.bootedGaiterGroup.visible = !isGated;
+
+    // Toggle 3 console bridge architectures
+    (Object.keys(this.consoleStyleGroups) as ConsoleStyle[]).forEach((k) => {
+      this.consoleStyleGroups[k].visible = k === spec.consoleStyle;
+    });
+
+    // Toggle 3 air vent styles
+    (Object.keys(this.ventStyleGroups) as VentStyle[]).forEach((k) => {
+      for (const grp of this.ventStyleGroups[k]) {
+        grp.visible = k === spec.ventStyle;
+      }
+    });
+
+    // Toggle 4 shift knob shapes & top H-pattern medallion
+    (Object.keys(this.knobShapeGroups) as KnobShape[]).forEach((k) => {
+      this.knobShapeGroups[k].visible = k === spec.knobShape;
+    });
+    this.knobCapGroup.visible = spec.knobShape !== 'crystal';
+    this.knobCapGroup.position.y =
+      spec.knobShape === 'teardrop'
+        ? 0.011
+        : spec.knobShape === 'pistol'
+          ? 0.004
+          : 0;
+
+    // Toggle Lamborghini red flip-up starter cover
+    this.starterCoverPivot.visible = spec.hasStarterCover;
 
     this.lastDashDrawMs = 0;
   }
@@ -1686,9 +2454,11 @@ export class CockpitRig extends xb.Script {
     tutorialStep: TutorialStep | null,
     _hapticCue: string,
     car: CarPreset = DEFAULT_CAR,
-    headlightIntensity?: number
+    headlightIntensity?: number,
+    atmosphere?: EffectiveAtmosphere
   ): void {
     this.signalBlinkTime += dt;
+    updateInteriorAOUniforms(this.aoSharedUniforms, this);
 
     // 1. Rotate steering wheel & animate shift LEDs on hypercar wheel rim
     const targetWheelZ = -inputs.steer * Math.PI * 1.25;
@@ -1732,22 +2502,15 @@ export class CockpitRig extends xb.Script {
       }
     }
 
-    // 2. Animate H-pattern shifter knob & mechanical handbrake lever
-    const targetSlot = SHIFTER_SLOTS[state.gear];
-    this.shifterPos.x = THREE.MathUtils.damp(
-      this.shifterPos.x,
-      targetSlot.x,
-      16,
-      dt
+    // 2. Animate H-pattern shifter knob via two-phase gate travel + mechanical handbrake lever
+    this.shifterPos = stepShifterGatePosition(this.shifterPos, state.gear, dt);
+    this.shifterPivot.position.set(
+      this.shifterPos.x * 0.22,
+      0.008,
+      this.shifterPos.z * 0.22
     );
-    this.shifterPos.y = THREE.MathUtils.damp(
-      this.shifterPos.y,
-      targetSlot.z,
-      16,
-      dt
-    );
-    this.shifterPivot.rotation.z = -this.shifterPos.x * 4.2;
-    this.shifterPivot.rotation.x = this.shifterPos.y * 4.2;
+    this.shifterPivot.rotation.z = -this.shifterPos.x * 5.2;
+    this.shifterPivot.rotation.x = this.shifterPos.z * 5.2;
 
     const targetHbX = inputs.handbrake ? 0.34 : 0.02;
     this.handbrakePivot.rotation.x = THREE.MathUtils.damp(
@@ -1757,18 +2520,109 @@ export class CockpitRig extends xb.Script {
       dt
     );
 
-    // Ignition button subtle pulse when awaiting start, solid emerald glow when running
-    if (state.engineRunning) {
-      this.startBtnGlowMat.color.setHex(0x10b981);
-      this.startBtnGlowMat.emissive.setHex(0x10b981);
-      this.startBtnGlowMat.emissiveIntensity = 0.65;
-    } else {
-      this.startBtnGlowMat.color.setHex(0xdc2626);
-      this.startBtnGlowMat.emissive.setHex(0xef4444);
-      this.startBtnGlowMat.emissiveIntensity = 0.45;
-    }
+    // Flip-up starter cover opens smoothly once engine cranks/runs on Lamborghinis
+    const targetCoverX = state.engineRunning ? -1.45 : -0.18;
+    this.starterCoverPivot.rotation.x = THREE.MathUtils.damp(
+      this.starterCoverPivot.rotation.x,
+      targetCoverX,
+      12,
+      dt
+    );
 
-    // 3. Animate 3 floor pedals
+    // 3. Dynamic Interior Lighting & Subtle Emissive Backlighting (reacts to time of day, weather, & ignition)
+    const activeAtm =
+      atmosphere ??
+      computeEffectiveAtmosphere(
+        BACKGROUND_PRESETS.alpine_day,
+        WEATHER_PRESETS[weatherId]
+      );
+    const cabinLighting = computeDynamicInteriorLighting({
+      atmosphere: activeAtm,
+      weatherId,
+      ambientHex: this.activeSpec.ambientHex,
+      dialAccentHex: this.activeSpec.dialAccentHex,
+      engineRunning: state.engineRunning,
+      timeSec: this.signalBlinkTime,
+    });
+    const lightBlend = 1 - Math.exp(-8.5 * Math.max(0.001, dt));
+
+    this.targetColorTmp.setHex(cabinLighting.domeColorHex);
+    this.cabinDomeLight.color.lerp(this.targetColorTmp, lightBlend);
+    this.cabinDomeLight.intensity = THREE.MathUtils.damp(
+      this.cabinDomeLight.intensity,
+      cabinLighting.domeIntensity,
+      8.5,
+      dt
+    );
+
+    this.targetColorTmp.setHex(cabinLighting.dashBounceColorHex);
+    this.dashBounceLight.color.lerp(this.targetColorTmp, lightBlend);
+    this.dashBounceLight.intensity = THREE.MathUtils.damp(
+      this.dashBounceLight.intensity,
+      cabinLighting.dashBounceIntensity,
+      8.5,
+      dt
+    );
+
+    this.targetColorTmp.setHex(cabinLighting.cabinAmbientFillColorHex);
+    this.cabinAmbientFillLight.color.lerp(this.targetColorTmp, lightBlend);
+    this.cabinAmbientFillLight.intensity = THREE.MathUtils.damp(
+      this.cabinAmbientFillLight.intensity,
+      cabinLighting.cabinAmbientFillIntensity,
+      8.5,
+      dt
+    );
+
+    this.clusterScreenMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.clusterScreenMat.emissiveIntensity,
+      cabinLighting.clusterEmissiveIntensity,
+      10,
+      dt
+    );
+    this.infoScreenMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.infoScreenMat.emissiveIntensity,
+      cabinLighting.infotainmentEmissiveIntensity,
+      10,
+      dt
+    );
+    this.chronoFaceMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.chronoFaceMat.emissiveIntensity,
+      cabinLighting.chronoEmissiveIntensity,
+      10,
+      dt
+    );
+
+    this.targetColorTmp.setHex(cabinLighting.buttonBacklightColorHex);
+    this.dashButtonBacklightMat.emissive.lerp(this.targetColorTmp, lightBlend);
+    this.dashButtonBacklightMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.dashButtonBacklightMat.emissiveIntensity,
+      cabinLighting.buttonBacklightIntensity,
+      10,
+      dt
+    );
+    this.steeringButtonBacklightMat.emissive.lerp(
+      this.targetColorTmp,
+      lightBlend
+    );
+    this.steeringButtonBacklightMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.steeringButtonBacklightMat.emissiveIntensity,
+      cabinLighting.buttonBacklightIntensity * 0.9,
+      10,
+      dt
+    );
+
+    this.ambientLedMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.ambientLedMat.emissiveIntensity,
+      cabinLighting.ambientStripIntensity,
+      8.5,
+      dt
+    );
+
+    this.startBtnGlowMat.color.setHex(cabinLighting.startButtonColorHex);
+    this.startBtnGlowMat.emissive.setHex(cabinLighting.startButtonEmissiveHex);
+    this.startBtnGlowMat.emissiveIntensity = cabinLighting.startButtonIntensity;
+
+    // 4. Animate 3 floor pedals
     this.clutchPedalPivot.rotation.x = -inputs.clutchDepressed * 0.42;
     this.brakePedalPivot.rotation.x = -inputs.brake * 0.36;
     this.throttlePedalPivot.rotation.x = -inputs.throttle * 0.38;
@@ -1776,7 +2630,7 @@ export class CockpitRig extends xb.Script {
       ? 0.45 + state.biteHapticStrength * 1.4
       : 0;
 
-    // 4. Windshield wipers during rain or snow
+    // 5. Windshield wipers during rain or snow
     if (weatherId === 'rain' || weatherId === 'snow') {
       const speed = weatherId === 'rain' ? 4.4 : 2.1;
       this.wiperPhase += dt * speed;
@@ -1798,7 +2652,7 @@ export class CockpitRig extends xb.Script {
       );
     }
 
-    // 5. Headlights intensity by background biome + weather
+    // 6. Headlights intensity by background biome + weather
     const fallbackIntensity =
       weatherId === 'fog'
         ? 4.2
