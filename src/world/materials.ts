@@ -1784,3 +1784,178 @@ export function createSeatLeatherPBRMaps(
   return {colorMap, normalMap, roughnessMap: roughMap};
 }
 
+/**
+ * Procedural radial cross-drilled & J-hook slotted brake rotor texture.
+ * Designed for circular RingGeometry / planar rotor faces with polar UVs
+ * or cylindrical projection where u/v map centered around (0.5, 0.5).
+ */
+export function createBrakeRotorTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const maxR = size * 0.49;
+
+  // Brushed metallic base
+  ctx.fillStyle = '#8b949e';
+  ctx.fillRect(0, 0, size, size);
+
+  // Concentric machine-turned micro-grooves
+  for (let r = maxR * 0.44; r < maxR; r += 2.2) {
+    const tone = 128 + Math.round(Math.sin(r * 0.85) * 18);
+    ctx.strokeStyle = `rgb(${tone}, ${tone + 4}, ${tone + 10})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Dark anodized rotor hat core
+  const hatGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, maxR * 0.43);
+  hatGrad.addColorStop(0, '#1e293b');
+  hatGrad.addColorStop(0.85, '#334155');
+  hatGrad.addColorStop(1, '#475569');
+  ctx.fillStyle = hatGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, maxR * 0.43, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Radial swept cooling slots + spiral cross-drilled ventilation ports
+  const spokes = 10;
+  for (let s = 0; s < spokes; s++) {
+    const baseA = (s / spokes) * Math.PI * 2;
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(baseA) * maxR * 0.49, cy + Math.sin(baseA) * maxR * 0.49);
+    ctx.lineTo(
+      cx + Math.cos(baseA + 0.16) * maxR * 0.94,
+      cy + Math.sin(baseA + 0.16) * maxR * 0.94
+    );
+    ctx.stroke();
+
+    // 3 staggered cross-drilled holes between slots
+    const holeStartA = baseA + 0.24;
+    for (let h = 0; h < 3; h++) {
+      const hr = maxR * (0.56 + h * 0.15);
+      const ha = holeStartA + h * 0.09;
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(ha) * hr, cy + Math.sin(ha) * hr, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Procedural performance tire tread & sidewall micro-relief bump/roughness map.
+ */
+export function createTireSidewallTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#17191f';
+  ctx.fillRect(0, 0, size, size);
+
+  // Diagonal V-channel tread pattern along V coordinate
+  for (let y = 0; y < size; y += 16) {
+    ctx.fillStyle = '#0c0e12';
+    ctx.fillRect(0, y, size, 4);
+    ctx.strokeStyle = '#0a0c10';
+    ctx.lineWidth = 4;
+    for (let x = -32; x < size + 32; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 14, y + 12);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 32, y);
+      ctx.lineTo(x + 18, y + 12);
+      ctx.stroke();
+    }
+  }
+
+  // Fine sidewall grain & circumferential molding rib
+  for (let i = 0; i < 650; i++) {
+    const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+    const y = (Math.sin(i * 78.233) * 43758.5453) % 1;
+    const px = Math.abs(x) * size;
+    const py = Math.abs(y) * size;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.09)';
+    ctx.fillRect(px, py, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 2);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Procedural chopped forged carbon composite texture (Lamborghini/Pagani style)
+ * with anisotropic shard reflections for hypercar aero splitters & console trim.
+ */
+export function createForgedCarbonTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 1337;
+  const rand = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 260; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const w = 8 + rand() * 20;
+    const h = 4 + rand() * 10;
+    const angle = rand() * Math.PI;
+    const shade = Math.round(14 + rand() * 34);
+
+    // Tile across edges for seamless wrapping
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        ctx.save();
+        ctx.translate(cx + ox, cy + oy);
+        ctx.rotate(angle);
+        ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 6})`;
+        ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+        ctx.restore();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+

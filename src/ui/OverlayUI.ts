@@ -59,6 +59,7 @@ import {
   type TrackMapSnapshot,
   type TrackMapZoomMode,
 } from '../world/trackMap';
+import type {ShowroomCameraPreset} from '../world/showroomCamera';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -75,6 +76,9 @@ export interface OverlayActions {
   onTrafficDensityChange: (count: number) => void;
   onHapticsIntensityChange: (pct: number) => void;
   onRotateShowroom: (deltaRad: number) => void;
+  onSelectShowroomView: (preset: ShowroomCameraPreset) => void;
+  onToggleShowroomSpin: () => boolean;
+  onToggleShowroomBeams: () => boolean;
   onResume: () => void;
   onRestart: () => void;
   onEndSession: () => void;
@@ -117,6 +121,12 @@ export class OverlayUI {
   private bgSyncBtnEl!: HTMLButtonElement;
   private activeGarageFilter: 'all' | 'Hypercar' | 'Supercar' | 'Luxury' = 'all';
   private hasInitializedCarScroll = false;
+  private showroomViewButtons = new Map<ShowroomCameraPreset, HTMLButtonElement>();
+  private showroomSpinBtn!: HTMLButtonElement;
+  private showroomBeamsBtn!: HTMLButtonElement;
+  private stageHintEl!: HTMLElement;
+  private hudFocusBtn!: HTMLButtonElement;
+  private hudMinimalFocus = false;
 
   // Selected vehicle spotlight refs
   private spotAccentEl!: HTMLElement;
@@ -523,7 +533,77 @@ export class OverlayUI {
     stageViewport.className = 'cc-stage-viewport';
     stageViewport.setAttribute('role', 'region');
     stageViewport.setAttribute('aria-label', 'Interactive 3D vehicle preview');
-    stageViewport.innerHTML = `<span class="cc-stage-hint">Drag to rotate 360°</span>`;
+
+    this.stageHintEl = document.createElement('span');
+    this.stageHintEl.className = 'cc-stage-hint';
+    this.stageHintEl.textContent = 'Drag to rotate 360°';
+
+    const stageToolbar = document.createElement('div');
+    stageToolbar.className = 'cc-stage-toolbar';
+    stageToolbar.setAttribute('role', 'toolbar');
+    stageToolbar.setAttribute('aria-label', 'Showroom inspection camera & lighting');
+    stageToolbar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    const viewPresets: Array<{preset: ShowroomCameraPreset; label: string}> = [
+      {preset: 'hero', label: 'Hero 3/4'},
+      {preset: 'profile', label: 'Side Aero'},
+      {preset: 'rear', label: 'Rear OLED'},
+      {preset: 'cabin', label: 'Cockpit'},
+    ];
+    for (const {preset, label} of viewPresets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-stage-pill' + (preset === 'hero' ? ' is-active' : '');
+      btn.textContent = label;
+      btn.dataset.viewPreset = preset;
+      btn.setAttribute('aria-pressed', preset === 'hero' ? 'true' : 'false');
+      btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.actions.onSelectShowroomView(preset);
+      });
+      this.showroomViewButtons.set(preset, btn);
+      stageToolbar.appendChild(btn);
+    }
+
+    const divider = document.createElement('span');
+    divider.className = 'cc-stage-divider';
+    divider.setAttribute('aria-hidden', 'true');
+    stageToolbar.appendChild(divider);
+
+    this.showroomSpinBtn = document.createElement('button');
+    this.showroomSpinBtn.type = 'button';
+    this.showroomSpinBtn.className = 'cc-stage-pill cc-spin-btn';
+    this.showroomSpinBtn.textContent = '360° Spin';
+    this.showroomSpinBtn.dataset.testid = 'showroom-spin-btn';
+    this.showroomSpinBtn.setAttribute(
+      'aria-label',
+      'Toggle smooth 360-degree camera rotation around the vehicle'
+    );
+    this.showroomSpinBtn.setAttribute('aria-pressed', 'false');
+    this.showroomSpinBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.showroomSpinBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const next = this.actions.onToggleShowroomSpin();
+      this.setShowroomSpin(next);
+    });
+    stageToolbar.appendChild(this.showroomSpinBtn);
+
+    this.showroomBeamsBtn = document.createElement('button');
+    this.showroomBeamsBtn.type = 'button';
+    this.showroomBeamsBtn.className = 'cc-stage-pill cc-beams-btn';
+    this.showroomBeamsBtn.textContent = 'Beams: DRL';
+    this.showroomBeamsBtn.dataset.testid = 'showroom-beams-btn';
+    this.showroomBeamsBtn.setAttribute('aria-pressed', 'false');
+    this.showroomBeamsBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.showroomBeamsBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const next = this.actions.onToggleShowroomBeams();
+      this.setShowroomBeams(next);
+    });
+    stageToolbar.appendChild(this.showroomBeamsBtn);
+
+    stageViewport.append(this.stageHintEl, stageToolbar);
 
     let draggingStage = false;
     let lastStageX = 0;
@@ -832,6 +912,7 @@ export class OverlayUI {
     const hud = document.createElement('div');
     hud.className = 'cc-hud';
     hud.dataset.controlsOpen = '0';
+    hud.dataset.focus = 'full';
     this.hudEl = hud;
 
     // Top-left: Dedicated Driver Telemetry Cluster
@@ -1067,10 +1148,27 @@ export class OverlayUI {
     endBtn.textContent = 'End & Report';
     endBtn.addEventListener('click', () => this.actions.onEndSession());
 
+    this.hudFocusBtn = document.createElement('button');
+    this.hudFocusBtn.type = 'button';
+    this.hudFocusBtn.className = 'cc-util-btn';
+    this.hudFocusBtn.textContent = 'Clean HUD';
+    this.hudFocusBtn.dataset.testid = 'hud-focus-btn';
+    this.hudFocusBtn.title = 'Minimize HUD overlays to showcase the 3D cockpit & windshield PHUD';
+    this.hudFocusBtn.setAttribute('aria-pressed', 'false');
+    this.hudFocusBtn.addEventListener('click', () => {
+      this.hudMinimalFocus = !this.hudMinimalFocus;
+      this.hudEl.dataset.focus = this.hudMinimalFocus ? 'minimal' : 'full';
+      this.hudFocusBtn.classList.toggle('is-active', this.hudMinimalFocus);
+      this.hudFocusBtn.textContent = this.hudMinimalFocus ? 'Full HUD' : 'Clean HUD';
+      this.hudFocusBtn.setAttribute('aria-pressed', this.hudMinimalFocus ? 'true' : 'false');
+      this.hudFocusBtn.blur();
+    });
+
     topRight.append(
       this.hudMuteBtn,
       hudCalBtn,
       this.vrButtonHud,
+      this.hudFocusBtn,
       this.hudControlsToggleBtn,
       this.hudWorldToggleBtn,
       pauseBtn,
@@ -1746,6 +1844,32 @@ export class OverlayUI {
     if (this.hudBgSyncBtnEl) {
       this.hudBgSyncBtnEl.hidden = !locked;
     }
+  }
+
+  setShowroomView(preset: ShowroomCameraPreset): void {
+    for (const [k, btn] of this.showroomViewButtons.entries()) {
+      const active = k === preset;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  setShowroomSpin(enabled: boolean): void {
+    if (!this.showroomSpinBtn) return;
+    this.showroomSpinBtn.classList.toggle('is-active', enabled);
+    this.showroomSpinBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    if (this.stageHintEl) {
+      this.stageHintEl.textContent = enabled
+        ? '360° Camera Orbit Active'
+        : 'Drag to rotate 360°';
+    }
+  }
+
+  setShowroomBeams(enabled: boolean): void {
+    if (!this.showroomBeamsBtn) return;
+    this.showroomBeamsBtn.classList.toggle('is-active', enabled);
+    this.showroomBeamsBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    this.showroomBeamsBtn.textContent = enabled ? 'Beams: High' : 'Beams: DRL';
   }
 
   resetHudControls(): void {

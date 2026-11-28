@@ -1,6 +1,11 @@
 import type {CarId, CarPreset, Gear} from '../types';
 
-export type InteriorTrimKind = 'carbon' | 'titanium' | 'walnut' | 'aluminum';
+export type InteriorTrimKind =
+  | 'carbon'
+  | 'forged_carbon'
+  | 'titanium'
+  | 'walnut'
+  | 'aluminum';
 export type SteeringWheelStyle = 'hyper_flat' | 'sport_round' | 'luxury_classic';
 export type ShifterStyle = 'gated_billet' | 'booted_sport' | 'luxury_crest';
 export type ClusterTheme = 'pagani' | 'ferrari' | 'porsche' | 'hyper' | 'luxury';
@@ -91,6 +96,12 @@ export interface CarInteriorSpec {
   hasWheelShiftLeds: boolean;
   /** Iconic Lamborghini flip-up red missile-switch starter cover */
   hasStarterCover: boolean;
+  /** Flush Co-Pilot passenger OLED telemetry display in right dash fascia (Revuelto / Roma / Panamera / GT) */
+  hasPassengerDisplay: boolean;
+  /** Bespoke fiber-optic Starlight Headliner roof canopy (Rolls-Royce / Maybach) */
+  hasStarlightRoof: boolean;
+  /** Lightweight woven motorsport door pull-straps (GT3 RS / STO / Valkyrie / T.50) */
+  hasTrackPullStraps: boolean;
 }
 
 const WOOD_LUXURY_IDS = new Set<CarId>([
@@ -120,10 +131,45 @@ const PORSCHE_IDS = new Set<CarId>([
   'carreragt',
   'porsche_panamera',
 ]);
+const TRACK_PULL_STRAP_IDS = new Set<CarId>([
+  'gt3rs',
+  'huracan_sto',
+  'gma_t50',
+  'valkyrie',
+  'amg_gt_black',
+  'mclaren',
+]);
+const PASSENGER_DISPLAY_IDS = new Set<CarId>([
+  'lamborghini',
+  'ferrari_roma',
+  'porsche_panamera',
+  'maybach_s680',
+  'bentley_flying_spur',
+  'bentley_continental',
+  'aston_db12',
+  'bmw_m8',
+  'lexus_lc500',
+  'koenigsegg',
+]);
+const STARLIGHT_ROOF_IDS = new Set<CarId>([
+  'rolls_phantom',
+  'rolls_ghost',
+  'maybach_s680',
+]);
+const FORGED_CARBON_IDS = new Set<CarId>([
+  'lamborghini',
+  'huracan_sto',
+  'valkyrie',
+  'amg_gt_black',
+]);
 
 export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
   const accentNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
   const safeAccentNum = Number.isFinite(accentNum) ? accentNum : 0x38bdf8;
+  const hasPassengerDisplay = PASSENGER_DISPLAY_IDS.has(car.id);
+  const hasStarlightRoof = STARLIGHT_ROOF_IDS.has(car.id);
+  const hasTrackPullStraps = TRACK_PULL_STRAP_IDS.has(car.id);
+  const isForgedCarbon = FORGED_CARBON_IDS.has(car.id);
 
   // Pagani Utopia: bespoke tan Cuoio leather, brushed titanium & exposed bronze/silver gated linkage
   if (car.id === 'pagani') {
@@ -147,6 +193,9 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       cabinLabel: 'PAGANI MODENA · ATELIER',
       hasWheelShiftLeds: false,
       hasStarterCover: false,
+      hasPassengerDisplay: false,
+      hasStarlightRoof: false,
+      hasTrackPullStraps: false,
     };
   }
 
@@ -172,6 +221,9 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       cabinLabel: 'GMA T.50 · COSWORTH V12',
       hasWheelShiftLeds: true,
       hasStarterCover: false,
+      hasPassengerDisplay: false,
+      hasStarlightRoof: false,
+      hasTrackPullStraps: true,
     };
   }
 
@@ -197,13 +249,16 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       cabinLabel: 'PORSCHE · CARRERA GT',
       hasWheelShiftLeds: false,
       hasStarterCover: false,
+      hasPassengerDisplay: false,
+      hasStarlightRoof: false,
+      hasTrackPullStraps: false,
     };
   }
 
-  // Lamborghini Revuelto & Huracan STO: hexagonal jet vents, red flip-up starter cover & fighter pistol grip
+  // Lamborghini Revuelto & Huracan STO: forged carbon, hexagonal jet vents, red flip-up starter cover & fighter pistol grip
   if (LAMBO_IDS.has(car.id)) {
     return {
-      trimKind: 'carbon',
+      trimKind: 'forged_carbon',
       wheelStyle: 'hyper_flat',
       shifterStyle: 'gated_billet',
       clusterTheme: 'hyper',
@@ -222,6 +277,9 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       cabinLabel: `LAMBORGHINI · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: true,
       hasStarterCover: true,
+      hasPassengerDisplay,
+      hasStarlightRoof: false,
+      hasTrackPullStraps,
     };
   }
 
@@ -249,6 +307,9 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       cabinLabel: `FERRARI · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: true,
       hasStarterCover: false,
+      hasPassengerDisplay,
+      hasStarlightRoof: false,
+      hasTrackPullStraps: false,
     };
   }
 
@@ -280,6 +341,9 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       cabinLabel: `PORSCHE · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: !isPanamera,
       hasStarterCover: false,
+      hasPassengerDisplay,
+      hasStarlightRoof: false,
+      hasTrackPullStraps,
     };
   }
 
@@ -318,6 +382,9 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       cabinLabel: car.name.toUpperCase(),
       hasWheelShiftLeds: false,
       hasStarterCover: false,
+      hasPassengerDisplay,
+      hasStarlightRoof,
+      hasTrackPullStraps: false,
     };
   }
 
@@ -327,11 +394,11 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
   const isPistolGrip =
     car.id === 'mclaren' || car.id === 'p1' || car.id === 'valkyrie';
   return {
-    trimKind: isBugatti ? 'titanium' : 'carbon',
+    trimKind: isBugatti ? 'titanium' : isForgedCarbon ? 'forged_carbon' : 'carbon',
     wheelStyle: 'hyper_flat',
     shifterStyle: isGated ? 'gated_billet' : 'booted_sport',
     clusterTheme: isBugatti ? 'pagani' : 'hyper',
-    consoleStyle: isGated ? 'sculpted_bridge' : 'sculpted_bridge',
+    consoleStyle: 'sculpted_bridge',
     knobShape: isGated ? 'sphere' : isPistolGrip ? 'pistol' : 'teardrop',
     ventStyle: 'turbine',
     seatPattern: isBugatti ? 'quilted_diamond' : 'ribbed_sport',
@@ -346,5 +413,8 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
     cabinLabel: car.name.toUpperCase(),
     hasWheelShiftLeds: true,
     hasStarterCover: false,
+    hasPassengerDisplay,
+    hasStarlightRoof: false,
+    hasTrackPullStraps,
   };
 }

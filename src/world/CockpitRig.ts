@@ -34,6 +34,7 @@ import {
   createBrushedMetalTexture,
   createBurlWalnutTexture,
   createCarbonWeaveTexture,
+  createForgedCarbonTexture,
   createKnurledMetalTexture,
   createLeatherBumpTexture,
   createPerforatedLeatherTexture,
@@ -51,7 +52,10 @@ import {
   updateInteriorAOUniforms,
   type InteriorAOSharedUniforms,
 } from './interiorAO';
-import {computeDynamicInteriorLighting} from './interiorLighting';
+import {
+  computeDynamicInteriorLighting,
+  computeFunctionalCabinCue,
+} from './interiorLighting';
 
 export interface CockpitCallbacks {
   onIgnitionClick: () => void;
@@ -96,6 +100,10 @@ export class CockpitRig extends xb.Script {
   };
   private starterCoverPivot = new THREE.Group();
   private handbrakePivot = new THREE.Group();
+  private trackPullStrapGroups: THREE.Group[] = [];
+  private passengerDisplayGroup = new THREE.Group();
+  private starlightGroup = new THREE.Group();
+  private starlightLedMat!: THREE.MeshBasicMaterial;
 
   private clutchPedalPivot = new THREE.Group();
   private brakePedalPivot = new THREE.Group();
@@ -124,10 +132,12 @@ export class CockpitRig extends xb.Script {
   private clusterScreenMat!: THREE.MeshStandardMaterial;
   private infoScreenMat!: THREE.MeshStandardMaterial;
   private chronoFaceMat!: THREE.MeshStandardMaterial;
+  private passengerScreenMat!: THREE.MeshStandardMaterial;
   private clutchPadMaterial!: THREE.MeshStandardMaterial;
   private wheelBiteLedMat!: THREE.MeshStandardMaterial;
 
   private carbonTex!: THREE.CanvasTexture;
+  private forgedCarbonTex!: THREE.CanvasTexture;
   private brushedMetalTex!: THREE.CanvasTexture;
   private walnutTex!: THREE.CanvasTexture;
   private leatherTex!: THREE.CanvasTexture;
@@ -169,6 +179,18 @@ export class CockpitRig extends xb.Script {
   private chronoCtx!: CanvasRenderingContext2D;
   private chronoTexture!: THREE.CanvasTexture;
 
+  // Co-Pilot Passenger OLED fascia display canvas
+  private passengerCanvas!: HTMLCanvasElement;
+  private passengerCtx!: CanvasRenderingContext2D;
+  private passengerTexture!: THREE.CanvasTexture;
+
+  // 2025-2026 Panoramic Windshield HUD (PHUD) projection strip
+  private phudCanvas!: HTMLCanvasElement;
+  private phudCtx!: CanvasRenderingContext2D;
+  private phudTexture!: THREE.CanvasTexture;
+  private phudScreenMat!: THREE.MeshBasicMaterial;
+  private phudAccentHexStr = '#38bdf8';
+
   private lastDashDrawMs = 0;
   private activeCar: CarPreset = DEFAULT_CAR;
   private activeSpec: CarInteriorSpec = getCarInteriorSpec(DEFAULT_CAR);
@@ -182,6 +204,7 @@ export class CockpitRig extends xb.Script {
   private shifterPos = {x: 0, z: 0};
   private shiftKickStrength = 0;
   private shiftKickTime = 0;
+  private gearGrindTimer = 0;
   private wiperPhase = 0;
   private signalBlinkTime = 0;
   private callbacks: CockpitCallbacks;
@@ -200,6 +223,9 @@ export class CockpitRig extends xb.Script {
       (0.28 + Math.max(0, Math.min(1, rpmIntensity)) * 0.72) * qualityBoost
     );
     this.shiftKickTime = 0;
+    if (quality === 'grind') {
+      this.gearGrindTimer = 0.65;
+    }
   }
 
   constructor(callbacks: CockpitCallbacks) {
@@ -211,7 +237,9 @@ export class CockpitRig extends xb.Script {
     this.buildDoorPanelsAndSeats();
     this.buildSteeringWheel();
     this.buildDashboardCluster();
+    this.buildPanoramicHud();
     this.buildInfotainmentAndChrono();
+    this.buildCoPilotDisplay();
     this.buildShifterAndHandbrake();
     this.buildPedals();
     this.buildWipersAndLights();
@@ -237,6 +265,7 @@ export class CockpitRig extends xb.Script {
 
   private initInteriorTexturesAndMaterials(): void {
     this.carbonTex = this.trackTex(createCarbonWeaveTexture(4));
+    this.forgedCarbonTex = this.trackTex(createForgedCarbonTexture());
     this.brushedMetalTex = this.trackTex(createBrushedMetalTexture(4));
     this.walnutTex = this.trackTex(createBurlWalnutTexture(4));
     this.leatherTex = this.trackTex(createPerforatedLeatherTexture(false, 4));
@@ -606,11 +635,25 @@ export class CockpitRig extends xb.Script {
     dashUpper.xb = {pointerEvents: 'none'};
     this.add(dashUpper);
 
-    // Lower knee bolster & passenger glovebox fascia
-    const dashLower = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(1.42, 0.19, 0.24)),
-      this.secondaryLeatherMat
+    // Sculpted lower knee bolster & contoured passenger glovebox fascia
+    const lowerBolsterShape = new THREE.Shape();
+    lowerBolsterShape.moveTo(-0.11, -0.095);
+    lowerBolsterShape.lineTo(0.11, -0.095);
+    lowerBolsterShape.quadraticCurveTo(0.128, -0.02, 0.115, 0.085);
+    lowerBolsterShape.lineTo(-0.105, 0.095);
+    lowerBolsterShape.quadraticCurveTo(-0.125, 0.01, -0.11, -0.095);
+    const lowerBolsterGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(lowerBolsterShape, {
+        depth: 1.40,
+        bevelEnabled: true,
+        bevelThickness: 0.014,
+        bevelSize: 0.012,
+        bevelSegments: 2,
+      })
     );
+    lowerBolsterGeo.translate(0, 0, -0.70);
+    lowerBolsterGeo.rotateY(Math.PI / 2);
+    const dashLower = new THREE.Mesh(lowerBolsterGeo, this.secondaryLeatherMat);
     dashLower.position.set(0.22, 0.675, -0.68);
     dashLower.xb = {pointerEvents: 'none'};
     this.add(dashLower);
@@ -623,19 +666,19 @@ export class CockpitRig extends xb.Script {
     browStitch.position.set(0.22, 0.870, -0.548);
     this.add(browStitch);
 
-    // Carbon / Walnut / Titanium dashboard inlay fascia strip (passenger + left side, trimmed cleanly around center stack)
+    // Carbon / Walnut / Titanium dashboard inlay fascia strip (passenger + left side, proud of upper dash face)
     const dashInlayRight = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.38, 0.068, 0.022)),
       this.trimInlayMat
     );
-    dashInlayRight.position.set(0.73, 0.798, -0.530);
+    dashInlayRight.position.set(0.73, 0.798, -0.506);
     this.add(dashInlayRight);
 
     const dashInlayLeft = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.22, 0.068, 0.022)),
       this.trimInlayMat
     );
-    dashInlayLeft.position.set(-0.36, 0.798, -0.530);
+    dashInlayLeft.position.set(-0.36, 0.798, -0.506);
     this.add(dashInlayLeft);
 
     // Subtle ambient LED light strip tucked under the dash inlay + footwell & console edge strips
@@ -643,7 +686,7 @@ export class CockpitRig extends xb.Script {
       this.trackGeo(new THREE.BoxGeometry(1.38, 0.004, 0.008)),
       this.ambientLedMat
     );
-    ambientStrip.position.set(0.22, 0.758, -0.520);
+    ambientStrip.position.set(0.22, 0.758, -0.495);
     this.add(ambientStrip);
 
     const footwellStripGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.004, 0.010));
@@ -851,7 +894,7 @@ export class CockpitRig extends xb.Script {
     grandBeading.position.set(0.27, 0.678, -0.22);
     grandTunnel.add(grandBody, grandDeck, grandBeading);
 
-    // Twin metallic cupholder rings behind shifter
+    // Twin metallic cupholder rings behind shifter + wireless smartphone charging dock
     const cupWellGeo = this.trackGeo(new THREE.CylinderGeometry(0.035, 0.031, 0.028, 20));
     const cupRingGeo = this.trackGeo(new THREE.TorusGeometry(0.036, 0.0035, 8, 22));
     for (const cz of [-0.075, -0.155]) {
@@ -861,6 +904,32 @@ export class CockpitRig extends xb.Script {
       ring.rotation.x = Math.PI / 2;
       ring.position.set(0.32, 0.700, cz);
       this.add(well, ring);
+    }
+
+    // Inductive Qi wireless charging pad beside cupholders on console deck
+    const qiPad = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.068, 0.006, 0.125)),
+      this.alcantaraMat
+    );
+    qiPad.position.set(0.215, 0.703, -0.115);
+    const qiRim = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.073, 0.003, 0.130)),
+      this.ambientLedMat
+    );
+    qiRim.position.set(0.215, 0.700, -0.115);
+    this.add(qiRim, qiPad);
+
+    // Sculpted leather/Alcantara center-tunnel knee bolsters with contrast stitching
+    const kneeBolsterGeo = this.trackGeo(new THREE.BoxGeometry(0.028, 0.105, 0.34));
+    const kneeStitchGeo = this.trackGeo(new THREE.BoxGeometry(0.004, 0.004, 0.31));
+    for (const side of [-1, 1]) {
+      const kx = side === -1 ? 0.126 : 0.414;
+      const pad = new THREE.Mesh(kneeBolsterGeo, this.seatBolsterMat);
+      pad.position.set(kx, 0.59, -0.31);
+      pad.rotation.z = side * 0.08;
+      const kStitch = new THREE.Mesh(kneeStitchGeo, this.stitchAccentMat);
+      kStitch.position.set(kx + side * 0.015, 0.625, -0.31);
+      this.add(pad, kStitch);
     }
 
     // Center leather-padded armrest behind tunnel
@@ -953,13 +1022,40 @@ export class CockpitRig extends xb.Script {
     visorR.rotation.x = 0.18;
     this.add(visorL, visorR);
 
-    // Overhead dome console bezel
+    // Overhead dome console bezel + subtle ambient light blade + Starlight headliner pinpoints
     const overheadConsole = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.18, 0.028, 0.14)),
       darkPlasticMat
     );
     overheadConsole.position.set(0.22, 1.615, -0.42);
-    this.add(overheadConsole);
+    const domeLightBlade = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.11, 0.004, 0.012)),
+      this.dashButtonBacklightMat
+    );
+    domeLightBlade.position.set(0.22, 1.599, -0.39);
+    this.add(overheadConsole, domeLightBlade);
+
+    // Bespoke fiber-optic Starlight Headliner (Rolls-Royce / Maybach)
+    this.starlightLedMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xe2e8f0,
+        transparent: true,
+        opacity: 0.78,
+      })
+    );
+    const starGeo = this.trackGeo(new THREE.SphereGeometry(0.0022, 6, 4));
+    for (let s = 0; s < 36; s++) {
+      const fx = ((s * 37) % 100) / 100;
+      const fz = ((s * 61 + 17) % 100) / 100;
+      const sx = -0.34 + fx * 1.12;
+      const sz = -0.52 + fz * 0.24;
+      if (Math.abs(sx - 0.22) < 0.12 && sz > -0.49 && sz < -0.34) continue;
+      const star = new THREE.Mesh(starGeo, this.starlightLedMat);
+      star.position.set(sx, 1.623, sz);
+      this.starlightGroup.add(star);
+    }
+    this.starlightGroup.visible = false;
+    this.add(this.starlightGroup);
 
     // 7. Frameless Interior Rearview Mirror mounted cleanly to windshield header
     const mirrorStem = new THREE.Mesh(
@@ -1042,10 +1138,11 @@ export class CockpitRig extends xb.Script {
       this.add(fenderShoulder);
 
       const outerWing = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.58)),
+        this.trackGeo(new THREE.BoxGeometry(0.22, 0.09, 0.58)),
         this.bodyPaintMat
       );
-      outerWing.position.set(side === -1 ? -0.66 : 1.10, 0.835, -0.78);
+      outerWing.position.set(side === -1 ? -0.65 : 1.09, 0.795, -0.80);
+      outerWing.rotation.x = 0.06;
       this.add(outerWing);
 
       const trimGusset = new THREE.Mesh(
@@ -1138,7 +1235,7 @@ export class CockpitRig extends xb.Script {
       doorLed.position.set(doorX + insetSign * 0.045, 0.76, -0.22);
       this.add(doorLed);
 
-      // Stitched leather door armrest
+      // Stitched leather door armrest + floating angled grab bridge + window switches
       const doorArmrest = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.08, 0.054, 0.44)),
         this.secondaryLeatherMat
@@ -1146,15 +1243,71 @@ export class CockpitRig extends xb.Script {
       doorArmrest.position.set(doorX + insetSign * 0.048, 0.635, -0.14);
       this.add(doorArmrest);
 
-      // Brushed metallic door release latch
+      const grabBridge = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.036, 0.028, 0.21)),
+        this.secondaryLeatherMat
+      );
+      grabBridge.position.set(doorX + insetSign * 0.062, 0.692, -0.34);
+      grabBridge.rotation.x = -0.48;
+      const grabSpine = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.012, 0.014, 0.19)),
+        this.metalTrimMat
+      );
+      grabSpine.position.set(doorX + insetSign * 0.075, 0.692, -0.34);
+      grabSpine.rotation.x = -0.48;
+      this.add(grabBridge, grabSpine);
+
+      // Backlit capacitive window & mirror switches on armrest ledge
+      const winPod = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.028, 0.008, 0.11)),
+        this.metalTrimMat
+      );
+      winPod.position.set(doorX + insetSign * 0.056, 0.665, -0.25);
+      this.add(winPod);
+      for (const wz of [-0.28, -0.25, -0.22]) {
+        const wPip = new THREE.Mesh(
+          this.trackGeo(new THREE.BoxGeometry(0.012, 0.004, 0.012)),
+          this.dashButtonBacklightMat
+        );
+        wPip.position.set(doorX + insetSign * 0.056, 0.670, wz);
+        this.add(wPip);
+      }
+
+      // Sculpted dark pull-handle recess pocket + brushed metallic door release latch
+      const doorPocket = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.012, 0.036, 0.13)),
+        this.alcantaraMat
+      );
+      doorPocket.position.set(doorX + insetSign * 0.032, 0.725, -0.30);
+      this.add(doorPocket);
+
       const doorHandle = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.02, 0.024, 0.095)),
+        this.trackGeo(new THREE.BoxGeometry(0.02, 0.022, 0.095)),
         this.chromeMat
       );
       doorHandle.position.set(doorX + insetSign * 0.044, 0.725, -0.30);
       this.add(doorHandle);
 
-      // Perforated acoustic Burmester / Sonus Faber speaker grille
+      // Lightweight woven motorsport fabric door pull-strap (GT3 RS / STO / Valkyrie / T.50)
+      const strapGroup = new THREE.Group();
+      const strapAnchor = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.014, 0.026, 0.024)),
+        this.metalTrimMat
+      );
+      strapAnchor.position.set(doorX + insetSign * 0.038, 0.720, -0.39);
+      const strapLoop = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.022, 0.0042, 8, 16)),
+        this.stitchAccentMat
+      );
+      strapLoop.rotation.y = Math.PI / 2 - side * 0.18;
+      strapLoop.rotation.x = 0.28;
+      strapLoop.position.set(doorX + insetSign * 0.052, 0.704, -0.39);
+      strapGroup.add(strapAnchor, strapLoop);
+      strapGroup.visible = false;
+      this.add(strapGroup);
+      this.trackPullStrapGroups.push(strapGroup);
+
+      // Perforated acoustic Burmester / Sonus Faber speaker grille + backlit halo bezel
       const speaker = new THREE.Mesh(
         this.trackGeo(new THREE.CircleGeometry(0.068, 28)),
         speakerMat
@@ -1162,6 +1315,27 @@ export class CockpitRig extends xb.Script {
       speaker.rotation.y = insetSign > 0 ? Math.PI / 2 : -Math.PI / 2;
       speaker.position.set(doorX + insetSign * 0.034, 0.39, -0.44);
       this.add(speaker);
+
+      const speakerHalo = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.070, 0.0022, 8, 28)),
+        this.ambientLedMat
+      );
+      speakerHalo.rotation.y = insetSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      speakerHalo.position.set(doorX + insetSign * 0.036, 0.39, -0.44);
+      this.add(speakerHalo);
+
+      // Illuminated brushed door sill kick-plate along threshold
+      const sillPlate = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.048, 0.008, 0.56)),
+        this.metalTrimMat
+      );
+      sillPlate.position.set(doorX + insetSign * 0.028, 0.215, -0.22);
+      const sillStrip = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.008, 0.003, 0.44)),
+        this.ambientLedMat
+      );
+      sillStrip.position.set(doorX + insetSign * 0.030, 0.221, -0.22);
+      this.add(sillPlate, sillStrip);
     }
 
     // Driver & Passenger Sculpted PBR Leather Seats (quilted/ribbed center inserts, stitched bolsters & headrest)
@@ -1362,13 +1536,25 @@ export class CockpitRig extends xb.Script {
     this.buildSportRoundWheel(wheelGroup);
     this.buildLuxuryClassicWheel(wheelGroup);
 
-    // Shared contoured paddle shifters behind wheel spokes
+    // Shared sculpted & contoured CNC column paddle shifters behind wheel spokes
+    const paddleShape = new THREE.Shape();
+    paddleShape.moveTo(-0.008, -0.026);
+    paddleShape.lineTo(0.009, -0.022);
+    paddleShape.quadraticCurveTo(0.016, 0.012, 0.012, 0.048);
+    paddleShape.lineTo(-0.007, 0.042);
+    paddleShape.quadraticCurveTo(-0.011, 0.008, -0.008, -0.026);
+    const paddleGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(paddleShape, {
+        depth: 0.004,
+        bevelEnabled: true,
+        bevelThickness: 0.0012,
+        bevelSize: 0.0012,
+        bevelSegments: 2,
+      })
+    );
     for (const side of [-1, 1]) {
-      const paddle = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.026, 0.072, 0.005)),
-        this.metalTrimMat
-      );
-      paddle.position.set(side * 0.088, 0.014, -0.024);
+      const paddle = new THREE.Mesh(paddleGeo, this.metalTrimMat);
+      paddle.position.set(side * 0.088, 0.012, -0.025);
       paddle.rotation.z = -side * 0.14;
       paddle.rotation.y = side * 0.15;
       wheelGroup.add(paddle);
@@ -1491,13 +1677,20 @@ export class CockpitRig extends xb.Script {
       pod.position.set(side * 0.088, -0.005, 0.004);
       g.add(pod);
 
-      // Subtle backlit steering-wheel switchgear pips
+      // Subtle backlit steering-wheel switchgear pips + Aston/Revuelto knurled thumb roller
       const btnPipGeo = this.trackGeo(new THREE.BoxGeometry(0.0065, 0.0045, 0.003));
       for (const py of [-0.004, 0.005]) {
         const pip = new THREE.Mesh(btnPipGeo, this.steeringButtonBacklightMat);
         pip.position.set(side * 0.088, -0.005 + py, 0.0115);
         g.add(pip);
       }
+      const roller = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.0048, 0.0048, 0.014, 14)),
+        this.knurledMat
+      );
+      roller.rotation.z = Math.PI / 2;
+      roller.position.set(side * 0.078, -0.005, 0.011);
+      g.add(roller);
 
       const twinLower = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.015, 0.082, 0.011)),
@@ -1582,6 +1775,13 @@ export class CockpitRig extends xb.Script {
         pip.position.set(side * 0.088, -0.005 + py, 0.010);
         g.add(pip);
       }
+      const roller = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.0044, 0.0044, 0.013, 14)),
+        this.knurledMat
+      );
+      roller.rotation.z = Math.PI / 2;
+      roller.position.set(side * 0.078, -0.005, 0.010);
+      g.add(roller);
     }
 
     // Twin lower split spoke
@@ -1668,6 +1868,25 @@ export class CockpitRig extends xb.Script {
     g.add(crestRing);
   }
 
+  private createCurvedPanelGeometry(
+    width: number,
+    height: number,
+    segsX: number,
+    curveDepth: number
+  ): THREE.PlaneGeometry {
+    const geo = new THREE.PlaneGeometry(width, height, segsX, 1);
+    const pos = geo.getAttribute('position');
+    const halfW = width * 0.5;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const normX = halfW > 0 ? x / halfW : 0;
+      // Smooth concave curve wrapping gently toward the driver at edges
+      pos.setZ(i, curveDepth * (normX * normX - 0.5));
+    }
+    geo.computeVertexNormals();
+    return this.trackGeo(geo);
+  }
+
   private buildDashboardCluster(): void {
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
@@ -1682,25 +1901,23 @@ export class CockpitRig extends xb.Script {
     tex.anisotropy = 4;
     this.dashTexture = tex;
 
-    // Recessed gauge cluster frame tucked cleanly inside the sculpted extruded leather binnacle
-    const bezelFrame = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.392, 0.138, 0.022)),
-      this.metalTrimMat
-    );
-    bezelFrame.position.set(0, 0.905, -0.592);
+    // Curved recessed P-OLED gauge cluster housing tucked cleanly inside sculpted leather binnacle
+    const bezelGeo = this.createCurvedPanelGeometry(0.392, 0.138, 20, 0.014);
+    const bezelFrame = new THREE.Mesh(bezelGeo, this.metalTrimMat);
+    bezelFrame.position.set(0, 0.905, -0.583);
     bezelFrame.rotation.x = -0.06;
     this.add(bezelFrame);
 
-    const screenGeo = this.trackGeo(new THREE.PlaneGeometry(0.376, 0.126));
+    const screenGeo = this.createCurvedPanelGeometry(0.376, 0.126, 20, 0.014);
     this.clusterScreenMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x0b0f17,
+        color: 0x000000,
         map: tex,
         emissive: 0xffffff,
         emissiveMap: tex,
-        emissiveIntensity: 0.72,
-        roughness: 0.42,
-        metalness: 0.06,
+        emissiveIntensity: 0.96,
+        roughness: 0.92,
+        metalness: 0.02,
       })
     );
     const screen = new THREE.Mesh(screenGeo, this.clusterScreenMat);
@@ -1709,19 +1926,19 @@ export class CockpitRig extends xb.Script {
     screen.xb = {pointerEvents: 'none'};
     this.add(screen);
 
-    // Subtle anti-glare instrument glass lens
+    // Subtle curved anti-glare instrument glass lens
     const lensMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
         color: 0xe2e8f0,
         transparent: true,
-        opacity: 0.055,
+        opacity: 0.06,
         roughness: 0.04,
-        metalness: 0.15,
+        metalness: 0.16,
         depthWrite: false,
       })
     );
     const lens = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(0.378, 0.128)),
+      this.createCurvedPanelGeometry(0.378, 0.128, 20, 0.014),
       lensMat
     );
     lens.position.set(0, 0.905, -0.574);
@@ -1730,8 +1947,61 @@ export class CockpitRig extends xb.Script {
     this.add(lens);
   }
 
+  private buildPanoramicHud(): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 128;
+    this.phudCanvas = canvas;
+    this.phudCtx = canvas.getContext('2d')!;
+
+    const tex = this.trackTex(new THREE.CanvasTexture(canvas));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 4;
+    this.phudTexture = tex;
+
+    // Smoked lower windshield ceramic frit shelf for high-contrast PHUD readability
+    const fritMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x05080f,
+        transparent: true,
+        opacity: 0.74,
+        depthWrite: false,
+      })
+    );
+    const fritBacking = new THREE.Mesh(
+      this.createCurvedPanelGeometry(0.92, 0.078, 24, 0.036),
+      fritMat
+    );
+    fritBacking.position.set(0.11, 0.996, -0.748);
+    fritBacking.rotation.x = -0.22;
+    fritBacking.renderOrder = 4;
+    fritBacking.xb = {pointerEvents: 'none'};
+    this.add(fritBacking);
+
+    this.phudScreenMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    const phudStrip = new THREE.Mesh(
+      this.createCurvedPanelGeometry(0.86, 0.066, 24, 0.036),
+      this.phudScreenMat
+    );
+    phudStrip.position.set(0.11, 0.998, -0.735);
+    phudStrip.rotation.x = -0.22;
+    phudStrip.renderOrder = 5;
+    phudStrip.xb = {pointerEvents: 'none'};
+    this.add(phudStrip);
+  }
+
   private buildInfotainmentAndChrono(): void {
-    // 1. Unified Angled Center Stack + Infotainment Screen + Tactile Switch Pod
+    // 1. Unified Angled Center Stack + Curved SDV Infotainment Display + Tactile Switch Pod
     const infoCanvas = document.createElement('canvas');
     infoCanvas.width = 512;
     infoCanvas.height = 300;
@@ -1767,28 +2037,28 @@ export class CockpitRig extends xb.Script {
     centerStackGroup.add(stackPlate);
 
     const infoBezel = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.224, 0.118, 0.012)),
+      this.createCurvedPanelGeometry(0.224, 0.118, 16, 0.009),
       this.metalTrimMat
     );
-    infoBezel.position.set(0, 0.036, 0.011);
+    infoBezel.position.set(0, 0.036, 0.015);
     centerStackGroup.add(infoBezel);
 
     this.infoScreenMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x090e17,
+        color: 0x000000,
         map: infoTex,
         emissive: 0xffffff,
         emissiveMap: infoTex,
-        emissiveIntensity: 0.64,
-        roughness: 0.42,
-        metalness: 0.06,
+        emissiveIntensity: 0.92,
+        roughness: 0.92,
+        metalness: 0.02,
       })
     );
     const infoScreen = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(0.212, 0.108)),
+      this.createCurvedPanelGeometry(0.212, 0.108, 16, 0.009),
       this.infoScreenMat
     );
-    infoScreen.position.set(0, 0.036, 0.018);
+    infoScreen.position.set(0, 0.036, 0.019);
     infoScreen.xb = {pointerEvents: 'none'};
     centerStackGroup.add(infoScreen);
 
@@ -1892,13 +2162,13 @@ export class CockpitRig extends xb.Script {
     );
     this.chronoFaceMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x0d1118,
+        color: 0x000000,
         map: chronoTex,
         emissive: 0xffffff,
         emissiveMap: chronoTex,
-        emissiveIntensity: 0.68,
-        roughness: 0.38,
-        metalness: 0.08,
+        emissiveIntensity: 0.92,
+        roughness: 0.90,
+        metalness: 0.02,
       })
     );
     const chronoFace = new THREE.Mesh(
@@ -1907,6 +2177,50 @@ export class CockpitRig extends xb.Script {
     );
     chronoFace.position.z = 0.002;
     chronoGroup.add(chronoPod, chronoRing, chronoFace);
+  }
+
+  private buildCoPilotDisplay(): void {
+    const pCanvas = document.createElement('canvas');
+    pCanvas.width = 384;
+    pCanvas.height = 96;
+    this.passengerCanvas = pCanvas;
+    this.passengerCtx = pCanvas.getContext('2d')!;
+
+    const pTex = this.trackTex(new THREE.CanvasTexture(pCanvas));
+    pTex.colorSpace = THREE.SRGBColorSpace;
+    pTex.minFilter = THREE.LinearFilter;
+    pTex.magFilter = THREE.LinearFilter;
+    this.passengerTexture = pTex;
+
+    this.passengerDisplayGroup.position.set(0.652, 0.798, -0.491);
+    this.passengerDisplayGroup.rotation.y = 0.04;
+    this.add(this.passengerDisplayGroup);
+
+    const pBezel = new THREE.Mesh(
+      this.createCurvedPanelGeometry(0.214, 0.056, 16, 0.005),
+      this.metalTrimMat
+    );
+    this.passengerDisplayGroup.add(pBezel);
+
+    this.passengerScreenMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x000000,
+        map: pTex,
+        emissive: 0xffffff,
+        emissiveMap: pTex,
+        emissiveIntensity: 0.94,
+        roughness: 0.92,
+        metalness: 0.02,
+      })
+    );
+    const pScreen = new THREE.Mesh(
+      this.createCurvedPanelGeometry(0.202, 0.048, 16, 0.005),
+      this.passengerScreenMat
+    );
+    pScreen.position.z = 0.004;
+    pScreen.xb = {pointerEvents: 'none'};
+    this.passengerDisplayGroup.add(pScreen);
+    this.passengerDisplayGroup.visible = false;
   }
 
   private buildShifterAndHandbrake(): void {
@@ -2207,6 +2521,15 @@ export class CockpitRig extends xb.Script {
       pad.position.set(0, -0.18, 0.009);
       pad.rotation.x = -0.35;
       pivot.add(pad);
+
+      // Machined aluminum horizontal anti-slip pedal ribs
+      const ribGeo = this.trackGeo(new THREE.BoxGeometry(width - 0.014, 0.005, 0.004));
+      for (const ry of [-0.022, 0.0, 0.022]) {
+        const rib = new THREE.Mesh(ribGeo, this.chromeMat);
+        rib.position.set(0, -0.18 + ry * Math.cos(0.35), 0.0155 + ry * Math.sin(0.35));
+        rib.rotation.x = -0.35;
+        pivot.add(rib);
+      }
     };
 
     makePedal(this.clutchPedalPivot, -0.14, 0.068, 0.09, this.clutchPadMaterial);
@@ -2390,6 +2713,12 @@ export class CockpitRig extends xb.Script {
       this.trimInlayMat.roughness = 0.16;
       this.trimInlayMat.metalness = 0.08;
       this.trimInlayMat.clearcoat = 0.95;
+    } else if (spec.trimKind === 'forged_carbon') {
+      this.trimInlayMat.map = this.forgedCarbonTex;
+      this.trimInlayMat.color.setHex(0xffffff);
+      this.trimInlayMat.roughness = 0.28;
+      this.trimInlayMat.metalness = 0.28;
+      this.trimInlayMat.clearcoat = 0.78;
     } else if (spec.trimKind === 'titanium' || spec.trimKind === 'aluminum') {
       this.trimInlayMat.map = this.brushedMetalTex;
       this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.68);
@@ -2439,8 +2768,13 @@ export class CockpitRig extends xb.Script {
           ? 0.004
           : 0;
 
-    // Toggle Lamborghini red flip-up starter cover
+    // Toggle Lamborghini red flip-up starter cover, Co-Pilot OLED, Starlight headliner & Track door pull-straps
     this.starterCoverPivot.visible = spec.hasStarterCover;
+    this.passengerDisplayGroup.visible = spec.hasPassengerDisplay;
+    this.starlightGroup.visible = spec.hasStarlightRoof;
+    for (const strap of this.trackPullStrapGroups) {
+      strap.visible = spec.hasTrackPullStraps;
+    }
 
     this.lastDashDrawMs = 0;
   }
@@ -2592,11 +2926,35 @@ export class CockpitRig extends xb.Script {
       dt
     );
 
-    this.targetColorTmp.setHex(cabinLighting.cabinAmbientFillColorHex);
+    if (state.lastShiftQuality === 'grind') {
+      this.gearGrindTimer = Math.max(this.gearGrindTimer, 0.55);
+    } else {
+      this.gearGrindTimer = Math.max(0, this.gearGrindTimer - dt);
+    }
+    const turnBlinkOn = Math.floor(this.signalBlinkTime * 2.4) % 2 === 0;
+    const functionalCue = computeFunctionalCabinCue({
+      baseAmbientHex: this.activeSpec.ambientHex,
+      baseStripIntensity: cabinLighting.ambientStripIntensity,
+      baseFillColorHex: cabinLighting.cabinAmbientFillColorHex,
+      baseFillIntensity: cabinLighting.cabinAmbientFillIntensity,
+      engineRunning: state.engineRunning,
+      stalled: state.stalled,
+      gearGrindTimer: this.gearGrindTimer,
+      rpmRatio: car.redlineRpm > 0 ? state.rpm / car.redlineRpm : 0,
+      clutchBite: state.biteHapticStrength,
+      gear: state.gear,
+      turnSignal: inputs.turnSignal,
+      turnSignalPhaseOn: turnBlinkOn,
+      darknessFactor: cabinLighting.darknessFactor,
+      timeSec: this.signalBlinkTime,
+    });
+    this.phudAccentHexStr = `#${functionalCue.phudAccentHex.toString(16).padStart(6, '0')}`;
+
+    this.targetColorTmp.setHex(functionalCue.fillColorHex);
     this.cabinAmbientFillLight.color.lerp(this.targetColorTmp, lightBlend);
     this.cabinAmbientFillLight.intensity = THREE.MathUtils.damp(
       this.cabinAmbientFillLight.intensity,
-      cabinLighting.cabinAmbientFillIntensity,
+      functionalCue.fillIntensity,
       8.5,
       dt
     );
@@ -2616,6 +2974,22 @@ export class CockpitRig extends xb.Script {
     this.chronoFaceMat.emissiveIntensity = THREE.MathUtils.damp(
       this.chronoFaceMat.emissiveIntensity,
       cabinLighting.chronoEmissiveIntensity,
+      10,
+      dt
+    );
+    this.passengerScreenMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.passengerScreenMat.emissiveIntensity,
+      cabinLighting.infotainmentEmissiveIntensity,
+      10,
+      dt
+    );
+    if (this.activeSpec.hasStarlightRoof) {
+      const shimmer = 0.55 + Math.sin(this.signalBlinkTime * 2.1) * 0.16;
+      this.starlightLedMat.opacity = Math.min(0.95, shimmer + cabinLighting.darknessFactor * 0.28);
+    }
+    this.phudScreenMat.opacity = THREE.MathUtils.damp(
+      this.phudScreenMat.opacity,
+      functionalCue.phudOpacity,
       10,
       dt
     );
@@ -2639,10 +3013,13 @@ export class CockpitRig extends xb.Script {
       dt
     );
 
+    this.targetColorTmp.setHex(functionalCue.stripColorHex);
+    this.ambientLedMat.color.lerp(this.targetColorTmp, lightBlend);
+    this.ambientLedMat.emissive.lerp(this.targetColorTmp, lightBlend);
     this.ambientLedMat.emissiveIntensity = THREE.MathUtils.damp(
       this.ambientLedMat.emissiveIntensity,
-      cabinLighting.ambientStripIntensity,
-      8.5,
+      functionalCue.stripIntensity,
+      9.5,
       dt
     );
 
@@ -2718,14 +3095,76 @@ export class CockpitRig extends xb.Script {
       }
     }
 
-    // 7. Redraw recessed instrument cluster, infotainment screen & chronometer (~24 Hz)
+    // 7. Redraw recessed curved P-OLED cluster, PHUD, infotainment screen, co-pilot OLED & chronometer (~24 Hz)
     const now = performance.now();
     if (now - this.lastDashDrawMs >= 42) {
       this.lastDashDrawMs = now;
       this.drawInstrumentCluster(state, inputs, car);
+      this.drawPanoramicHud(state, inputs, car);
       this.drawInfotainmentScreen(state, inputs, weatherId, car);
+      if (this.activeSpec.hasPassengerDisplay) {
+        this.drawPassengerDisplay(state, inputs, car);
+      }
       this.drawChronometer(state);
     }
+  }
+
+  private drawHorologyGear(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    radius: number,
+    teeth: number,
+    angle: number,
+    metalFill: string,
+    bridgeStroke: string,
+    jewelColor = '#dc2626'
+  ): void {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    // Outer gear teeth ring with skeletonized even-odd inner cutout
+    ctx.fillStyle = metalFill;
+    ctx.beginPath();
+    const innerR = radius * 0.82;
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = ((i + 0.35) / teeth) * Math.PI * 2;
+      const a2 = ((i + 0.5) / teeth) * Math.PI * 2;
+      const a3 = ((i + 0.85) / teeth) * Math.PI * 2;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      ctx.lineTo(Math.cos(a1) * radius, Math.sin(a1) * radius);
+      ctx.lineTo(Math.cos(a2) * radius, Math.sin(a2) * radius);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    }
+    ctx.closePath();
+    ctx.moveTo(radius * 0.65, 0);
+    ctx.arc(0, 0, radius * 0.65, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+
+    ctx.strokeStyle = bridgeStroke;
+    ctx.lineWidth = Math.max(2, radius * 0.11);
+    for (let s = 0; s < 5; s++) {
+      const sa = (s / 5) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(sa) * radius * 0.68, Math.sin(sa) * radius * 0.68);
+      ctx.stroke();
+    }
+
+    // Center hub + synthetic ruby jewel bearing
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+    ctx.fillStyle = metalFill;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(2.5, radius * 0.12), 0, Math.PI * 2);
+    ctx.fillStyle = jewelColor;
+    ctx.fill();
+
+    ctx.restore();
   }
 
   private drawInstrumentCluster(
@@ -2737,18 +3176,236 @@ export class CockpitRig extends xb.Script {
     const W = 1024;
     const H = 360;
     const spec = this.activeSpec;
-    const isFerrari = spec.clusterTheme === 'ferrari';
-    const isLuxury = spec.clusterTheme === 'luxury';
+    const theme = spec.clusterTheme;
+    const isFerrari = theme === 'ferrari';
+    const isLuxury = theme === 'luxury';
+    const isHorology = theme === 'pagani';
+    const isPorsche = theme === 'porsche';
+    const isHyper = theme === 'hyper';
 
-    ctx.fillStyle = '#070a10';
+    ctx.fillStyle = isHorology ? '#080b12' : '#060910';
     ctx.fillRect(0, 0, W, H);
 
-    // Metallic cluster bezel frame
-    ctx.strokeStyle = '#253042';
+    // Subtle perimeter bezel frame
+    ctx.strokeStyle = isHorology ? '#3e4858' : isLuxury ? '#475569' : '#253042';
     ctx.lineWidth = 4;
     ctx.strokeRect(4, 4, W - 8, H - 8);
 
-    // --- LEFT DIAL: PRECISION TACHOMETER ---
+    const maxRpm = car.maxRpm;
+    const rpmClamped = Math.min(maxRpm, Math.max(0, state.rpm));
+    const rpmRatio = rpmClamped / Math.max(1000, maxRpm);
+    const torqueRatio = Math.min(
+      1,
+      Math.max(0, Math.abs(state.wheelTorqueNm) / Math.max(400, car.peakTorqueNm * 3.5))
+    );
+    const blinkOn = Math.floor(this.signalBlinkTime * 2.4) % 2 === 0;
+    const gradePct = (Math.tan(state.roadGradeRad) * 100).toFixed(1);
+
+    const drawTellTales = (centerX: number, y: number) => {
+      const lamps: Array<{label: string; active: boolean; color: string}> = [
+        {label: 'STALL', active: state.stalled, color: '#ef4444'},
+        {label: 'PARK', active: inputs.handbrake, color: '#f59e0b'},
+        {label: 'ABS', active: state.absActive, color: '#fbbf24'},
+        {label: 'TCS', active: state.tractionSlip, color: '#f97316'},
+        {label: 'TEMP', active: state.isLugging, color: '#f59e0b'},
+      ];
+      let lx = centerX - 156;
+      for (const lamp of lamps) {
+        ctx.fillStyle = lamp.active ? lamp.color : '#141c2c';
+        ctx.beginPath();
+        ctx.roundRect(lx, y, 56, 22, 5);
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = lamp.active ? '#070a10' : '#475569';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(lamp.label, lx + 28, y + 11);
+        lx += 64;
+      }
+    };
+
+    const drawTurnSignals = (centerX: number, y: number, spread = 124) => {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillStyle =
+        inputs.turnSignal === 'left' && blinkOn ? '#22c55e' : '#1e293b';
+      ctx.fillText('◀', centerX - spread, y);
+      ctx.fillStyle =
+        inputs.turnSignal === 'right' && blinkOn ? '#22c55e' : '#1e293b';
+      ctx.fillText('▶', centerX + spread, y);
+    };
+
+    if (isPorsche) {
+      // --- PORSCHE SIGNATURE 5-RING CHRONO COCKPIT: Dominant Centered Tachometer ---
+      const cx = 512;
+      const cy = 176;
+      const r = 148;
+      const startAngle = Math.PI * 0.78;
+      const endAngle = Math.PI * 2.22;
+      const sweep = endAngle - startAngle;
+
+      // Outer subtle ghost flank chrono rings
+      for (const ox of [102, 922]) {
+        ctx.beginPath();
+        ctx.arc(ox, 194, 78, 0, Math.PI * 2);
+        ctx.fillStyle = '#090e18';
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Left Chrono Ring: Speedometer & Bite Readiness
+      const lcx = 224;
+      const lcy = 186;
+      const lr = 112;
+      ctx.beginPath();
+      ctx.arc(lcx, lcy, lr + 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b1019';
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      const speedRatio = Math.min(1, state.speedKmh / Math.max(240, car.topSpeedKmh));
+      ctx.beginPath();
+      ctx.arc(lcx, lcy, lr - 10, Math.PI * 0.8, Math.PI * 2.2);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 12;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(lcx, lcy, lr - 10, Math.PI * 0.8, Math.PI * 0.8 + speedRatio * Math.PI * 1.4);
+      ctx.strokeStyle = spec.dialAccentHex;
+      ctx.lineWidth = 12;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('SPEED KM/H', lcx, lcy - 44);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 54px monospace';
+      ctx.fillText(String(Math.round(state.speedKmh)), lcx, lcy + 2);
+      ctx.fillStyle = state.inBiteZone ? '#10b981' : '#64748b';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(
+        state.inBiteZone ? 'BITE ENGAGED' : `CLUTCH ${Math.round(inputs.clutchDepressed * 100)}%`,
+        lcx,
+        lcy + 46
+      );
+
+      // Center Hero Tachometer
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#0c111a';
+      ctx.fill();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 6, startAngle, endAngle);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 14;
+      ctx.stroke();
+
+      const redStart = startAngle + (car.redlineRpm / maxRpm) * sweep;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 6, redStart, endAngle);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 12;
+      ctx.stroke();
+
+      const maxK = Math.ceil(maxRpm / 1000);
+      const redK = Math.floor(car.redlineRpm / 1000);
+      for (let k = 0; k <= maxK; k++) {
+        const a = startAngle + ((k * 1000) / maxRpm) * sweep;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * (r - 22), cy + Math.sin(a) * (r - 22));
+        ctx.lineTo(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2));
+        ctx.strokeStyle = k >= redK ? '#ef4444' : '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = k >= redK ? '#fca5a5' : '#f1f5f9';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(String(k), cx + Math.cos(a) * (r - 40), cy + Math.sin(a) * (r - 40));
+      }
+
+      const needleAngle = startAngle + (rpmClamped / maxRpm) * sweep;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(needleAngle) * (r - 16), cy + Math.sin(needleAngle) * (r - 16));
+      ctx.strokeStyle = spec.dialAccentHex;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      // Digital Gear Window inside lower center tach
+      ctx.fillStyle = '#070b12';
+      ctx.strokeStyle = state.lastShiftQuality === 'grind' ? '#ef4444' : spec.dialAccentHex;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - 46, cy + 28, 92, 60, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = state.gear === -1 ? '#f59e0b' : spec.dialAccentHex;
+      ctx.font = 'bold 44px monospace';
+      ctx.fillText(GEAR_LABELS[state.gear], cx - (state.shiftSuggestion === 'ok' ? 0 : 12), cy + 58);
+      if (state.shiftSuggestion !== 'ok') {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 18px monospace';
+        ctx.fillText(
+          `${state.shiftSuggestion === 'up' ? '▲' : '▼'}${GEAR_LABELS[state.recommendedGear]}`,
+          cx + 26,
+          cy + 58
+        );
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fill();
+
+      drawTurnSignals(cx, 28, 174);
+      drawTellTales(cx, 326);
+
+      // Right Chrono Ring: Torque / Oil / Fuel / Grade
+      const rcx = 800;
+      const rcy = 186;
+      const rr = 112;
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr + 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b1019';
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr - 10, Math.PI * 0.8, Math.PI * 0.8 + torqueRatio * Math.PI * 1.4);
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('CHRONO TELEMETRY', rcx, rcy - 44);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(`OIL ${state.engineRunning ? '94°C' : '24°C'}`, rcx, rcy - 10);
+      ctx.fillStyle = '#34d399';
+      ctx.fillText(`${state.fuelRateL100Km.toFixed(1)} L/100`, rcx, rcy + 18);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`GRADE ${gradePct}%`, rcx, rcy + 48);
+
+      this.dashTexture.needsUpdate = true;
+      return;
+    }
+
+    // --- STANDARD / HOROLOGY / HYPER / FERRARI / LUXURY 3-ZONE LAYOUT ---
     const cx = 195;
     const cy = 186;
     const r = 136;
@@ -2756,39 +3413,106 @@ export class CockpitRig extends xb.Script {
     const endAngle = Math.PI * 2.22;
     const sweep = endAngle - startAngle;
 
-    // Dial face fill (Ferrari Giallo Modena yellow or dark satin dial)
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
-    ctx.fillStyle = isFerrari ? '#ca8a04' : isLuxury ? '#0c111b' : '#0b0f17';
-    ctx.fill();
-    ctx.strokeStyle = isLuxury ? '#94a3b8' : '#334155';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // Track arc
-    ctx.beginPath();
-    ctx.arc(cx, cy, r - 6, startAngle, endAngle);
-    ctx.strokeStyle = isFerrari ? 'rgba(15,23,42,0.28)' : '#1e293b';
-    ctx.lineWidth = 14;
-    ctx.stroke();
-
-    const maxRpm = car.maxRpm;
-    if (!isLuxury) {
-      const ecoStart = startAngle + (car.optimalRpmLow / maxRpm) * sweep;
-      const ecoEnd = startAngle + (car.optimalRpmHigh / maxRpm) * sweep;
+    if (isHyper) {
+      // Fighter-Jet Angular Framing for Revuelto / McLaren / Koenigsegg / Valkyrie
+      ctx.strokeStyle = spec.dialAccentHex;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(cx, cy, r - 6, ecoStart, ecoEnd);
-      ctx.strokeStyle = isFerrari ? '#15803d' : '#10b981';
-      ctx.lineWidth = 8;
+      ctx.moveTo(42, 30);
+      ctx.lineTo(18, 54);
+      ctx.lineTo(18, 306);
+      ctx.lineTo(42, 330);
+      ctx.moveTo(W - 42, 30);
+      ctx.lineTo(W - 18, 54);
+      ctx.lineTo(W - 18, 306);
+      ctx.lineTo(W - 42, 330);
       ctx.stroke();
     }
 
-    const redStart = startAngle + (car.redlineRpm / maxRpm) * sweep;
+    // --- LEFT DIAL ---
     ctx.beginPath();
-    ctx.arc(cx, cy, r - 6, redStart, endAngle);
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 12;
+    ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+    ctx.fillStyle = isFerrari
+      ? '#ca8a04'
+      : isHorology
+        ? '#0d121d'
+        : isLuxury
+          ? '#0b111d'
+          : '#0b0f17';
+    ctx.fill();
+    ctx.strokeStyle = isHorology
+      ? '#b89a67'
+      : isLuxury
+        ? '#cbd5e1'
+        : isHyper
+          ? spec.dialAccentHex
+          : '#334155';
+    ctx.lineWidth = isHorology ? 5 : 4;
     ctx.stroke();
+
+    if (isHorology) {
+      // Skeletonized Haute Horology mechanical gear wheels rotating inside dial face!
+      const gearRot = this.signalBlinkTime * (0.35 + rpmRatio * 2.2);
+      this.drawHorologyGear(ctx, cx - 34, cy - 18, 50, 14, gearRot, 'rgba(180, 142, 86, 0.42)', '#64748b');
+      this.drawHorologyGear(ctx, cx + 38, cy + 20, 42, 12, -gearRot * 1.16, 'rgba(148, 163, 184, 0.36)', '#475569');
+      // Guilloche inner chapter ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 28, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(212, 163, 115, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    if (isHyper) {
+      // Fighter-Jet Segmented RPM Power Arc
+      const segs = 28;
+      for (let i = 0; i < segs; i++) {
+        const frac = i / segs;
+        const a0 = startAngle + frac * sweep;
+        const a1 = a0 + (sweep / segs) * 0.72;
+        const lit = frac <= rpmRatio;
+        const color =
+          frac >= car.redlineRpm / maxRpm
+            ? lit
+              ? '#ef4444'
+              : '#3b151a'
+            : frac > 0.72
+              ? lit
+                ? '#f59e0b'
+                : '#292214'
+              : lit
+                ? spec.dialAccentHex
+                : '#162032';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 8, a0, a1);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 15;
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 6, startAngle, endAngle);
+      ctx.strokeStyle = isFerrari ? 'rgba(15,23,42,0.28)' : '#1e293b';
+      ctx.lineWidth = isLuxury ? 8 : 14;
+      ctx.stroke();
+
+      if (!isLuxury) {
+        const ecoStart = startAngle + (car.optimalRpmLow / maxRpm) * sweep;
+        const ecoEnd = startAngle + (car.optimalRpmHigh / maxRpm) * sweep;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 6, ecoStart, ecoEnd);
+        ctx.strokeStyle = isFerrari ? '#15803d' : '#10b981';
+        ctx.lineWidth = 8;
+        ctx.stroke();
+      }
+
+      const redStart = startAngle + (car.redlineRpm / maxRpm) * sweep;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 6, redStart, endAngle);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = isLuxury ? 7 : 12;
+      ctx.stroke();
+    }
 
     const maxK = Math.ceil(maxRpm / 1000);
     const redK = Math.floor(car.redlineRpm / 1000);
@@ -2796,44 +3520,47 @@ export class CockpitRig extends xb.Script {
     ctx.textBaseline = 'middle';
     for (let k = 0; k <= maxK; k++) {
       const a = startAngle + ((k * 1000) / maxRpm) * sweep;
-      const x1 = cx + Math.cos(a) * (r - 22);
-      const y1 = cy + Math.sin(a) * (r - 22);
-      const x2 = cx + Math.cos(a) * (r + 2);
-      const y2 = cy + Math.sin(a) * (r + 2);
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = k >= redK ? '#ef4444' : isFerrari ? '#0f172a' : '#94a3b8';
+      ctx.moveTo(cx + Math.cos(a) * (r - 22), cy + Math.sin(a) * (r - 22));
+      ctx.lineTo(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2));
+      ctx.strokeStyle =
+        k >= redK
+          ? '#ef4444'
+          : isFerrari
+            ? '#0f172a'
+            : isHorology
+              ? '#d4a373'
+              : '#94a3b8';
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      const tx = cx + Math.cos(a) * (r - 38);
-      const ty = cy + Math.sin(a) * (r - 38);
-      ctx.fillStyle = isFerrari ? '#090d14' : '#e2e8f0';
-      ctx.font = 'bold 20px monospace';
-      ctx.fillText(String(k), tx, ty);
+      ctx.fillStyle = isFerrari ? '#090d14' : isHorology ? '#f8fafc' : '#e2e8f0';
+      ctx.font = isHorology ? 'bold 20px Georgia, serif' : 'bold 20px monospace';
+      ctx.fillText(String(k), cx + Math.cos(a) * (r - 38), cy + Math.sin(a) * (r - 38));
     }
 
-    // Needle
-    const rpmClamped = Math.min(maxRpm, Math.max(0, state.rpm));
+    // Watch / Tachometer Needle (with machined counterweight tail for horology & luxury)
     const needleAngle = startAngle + (rpmClamped / maxRpm) * sweep;
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(
-      cx + Math.cos(needleAngle) * (r - 16),
-      cy + Math.sin(needleAngle) * (r - 16)
-    );
+    if (isHorology || isLuxury) {
+      ctx.moveTo(cx - Math.cos(needleAngle) * 24, cy - Math.sin(needleAngle) * 24);
+    } else {
+      ctx.moveTo(cx, cy);
+    }
+    ctx.lineTo(cx + Math.cos(needleAngle) * (r - 16), cy + Math.sin(needleAngle) * (r - 16));
     ctx.strokeStyle = isFerrari
       ? '#dc2626'
       : state.rpm > car.redlineRpm - 300
         ? '#ef4444'
-        : spec.dialAccentHex;
-    ctx.lineWidth = 5;
+        : isHorology
+          ? '#f8fafc'
+          : spec.dialAccentHex;
+    ctx.lineWidth = isHorology ? 4 : 5;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fillStyle = '#cbd5e1';
+    ctx.fillStyle = isHorology ? '#d4a373' : '#cbd5e1';
     ctx.fill();
 
     ctx.fillStyle = isFerrari ? '#1e293b' : '#94a3b8';
@@ -2843,42 +3570,42 @@ export class CockpitRig extends xb.Script {
     ctx.font = 'bold 22px monospace';
     ctx.fillText(`${Math.round(state.rpm)}`, cx, cy + 76);
 
-    // --- CENTER DISPLAY: DIGITAL SPEEDOMETER, GEAR & WARNING LAMPS ---
+    // --- CENTER DISPLAY ---
     const midX = 512;
-    const blinkOn = Math.floor(this.signalBlinkTime * 2.4) % 2 === 0;
+    drawTurnSignals(midX, 42, 118);
 
-    // Turn signals
-    ctx.font = 'bold 28px sans-serif';
-    ctx.fillStyle =
-      inputs.turnSignal === 'left' && blinkOn ? '#22c55e' : '#1e293b';
-    ctx.fillText('◀', midX - 118, 42);
-    ctx.fillStyle =
-      inputs.turnSignal === 'right' && blinkOn ? '#22c55e' : '#1e293b';
-    ctx.fillText('▶', midX + 118, 42);
-
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = isHorology ? '#d4a373' : '#64748b';
     ctx.font = 'bold 13px sans-serif';
     ctx.fillText(car.shortName.toUpperCase(), midX, 34);
 
-    // Speed readout
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 84px monospace';
+    ctx.font = isHorology ? 'bold 80px Georgia, serif' : 'bold 84px monospace';
     ctx.fillText(String(Math.round(state.speedKmh)), midX, 118);
     ctx.fillStyle = '#64748b';
     ctx.font = 'bold 16px sans-serif';
     ctx.fillText('KM/H', midX, 168);
 
-    // Active Gear Box
+    // Active Gear Window
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle =
-      state.lastShiftQuality === 'grind' ? '#ef4444' : spec.dialAccentHex;
+      state.lastShiftQuality === 'grind'
+        ? '#ef4444'
+        : isHorology
+          ? '#d4a373'
+          : spec.dialAccentHex;
     ctx.lineWidth = 3;
-    ctx.fillRect(midX - 54, 190, 108, 78);
-    ctx.strokeRect(midX - 54, 190, 108, 78);
+    ctx.beginPath();
+    ctx.roundRect(midX - 54, 190, 108, 78, isHyper ? 2 : 10);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.fillStyle = state.gear === -1 ? '#f59e0b' : spec.dialAccentHex;
     ctx.font = 'bold 52px monospace';
-    ctx.fillText(GEAR_LABELS[state.gear], midX - 10, 232);
+    ctx.fillText(
+      GEAR_LABELS[state.gear],
+      midX - (state.shiftSuggestion === 'ok' ? 0 : 12),
+      232
+    );
 
     if (state.shiftSuggestion !== 'ok') {
       ctx.fillStyle = '#fbbf24';
@@ -2892,8 +3619,6 @@ export class CockpitRig extends xb.Script {
       );
     }
 
-    // Odometer & Grade
-    const gradePct = (Math.tan(state.roadGradeRad) * 100).toFixed(1);
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 15px monospace';
     ctx.fillText(
@@ -2902,79 +3627,105 @@ export class CockpitRig extends xb.Script {
       298
     );
 
-    // OEM Warning Tell-Tales
-    const lamps: Array<{label: string; active: boolean; color: string}> = [
-      {label: 'STALL', active: state.stalled, color: '#ef4444'},
-      {label: 'PARK', active: inputs.handbrake, color: '#f59e0b'},
-      {label: 'ABS', active: state.absActive, color: '#fbbf24'},
-      {label: 'TCS', active: state.tractionSlip, color: '#f97316'},
-      {label: 'TEMP', active: state.isLugging, color: '#f59e0b'},
-    ];
-    let lx = midX - 136;
-    for (const lamp of lamps) {
-      ctx.fillStyle = lamp.active ? lamp.color : '#161e2e';
-      ctx.fillRect(lx, 320, 56, 22);
-      ctx.fillStyle = lamp.active ? '#070a10' : '#475569';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(lamp.label, lx + 28, 332);
-      lx += 64;
-    }
+    drawTellTales(midX, 320);
 
-    // --- RIGHT DIAL: ENGINE TELEMETRY, TORQUE & TEMPERATURE GAUGE ---
+    // --- RIGHT DIAL ---
     const rcx = 829;
     const rcy = 186;
     const rr = 136;
 
     ctx.beginPath();
     ctx.arc(rcx, rcy, rr + 10, 0, Math.PI * 2);
-    ctx.fillStyle = isLuxury ? '#0c111b' : '#0b0f17';
+    ctx.fillStyle = isHorology ? '#0d121d' : isLuxury ? '#0b111d' : '#0b0f17';
     ctx.fill();
-    ctx.strokeStyle = isLuxury ? '#94a3b8' : '#334155';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = isHorology
+      ? '#b89a67'
+      : isLuxury
+        ? '#cbd5e1'
+        : isHyper
+          ? spec.dialAccentHex
+          : '#334155';
+    ctx.lineWidth = isHorology ? 5 : 4;
     ctx.stroke();
 
-    // Right dial arc: Live Power / Torque Delivery (or Power Reserve for Luxury)
-    const torqueRatio = Math.min(
-      1,
-      Math.max(0, Math.abs(state.wheelTorqueNm) / Math.max(400, car.peakTorqueNm * 3.5))
-    );
-    ctx.beginPath();
-    ctx.arc(rcx, rcy, rr - 10, Math.PI * 0.8, Math.PI * 2.2);
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 14;
-    ctx.stroke();
+    if (isHorology) {
+      // Tourbillon Skeleton Cage in Right Sub-dial
+      const cageRot = this.signalBlinkTime * (1.2 + rpmRatio * 3.0);
+      this.drawHorologyGear(ctx, rcx, rcy - 18, 56, 16, cageRot, 'rgba(212, 163, 115, 0.36)', '#94a3b8');
+      this.drawHorologyGear(ctx, rcx, rcy - 18, 32, 10, -cageRot * 1.8, 'rgba(226, 232, 240, 0.45)', '#64748b', '#38bdf8');
+    } else if (isLuxury) {
+      // Authentic Rolls-Royce / Luxury "POWER RESERVE %" Gauge with physical watch needle
+      const reservePct = Math.round((1 - torqueRatio * 0.72) * 100);
+      const prStart = Math.PI * 0.82;
+      const prEnd = Math.PI * 2.18;
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr - 14, prStart, prEnd);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr - 14, prStart, prStart + (reservePct / 100) * (prEnd - prStart));
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 6;
+      ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(
-      rcx,
-      rcy,
-      rr - 10,
-      Math.PI * 0.8,
-      Math.PI * 0.8 + torqueRatio * Math.PI * 1.4
-    );
-    ctx.strokeStyle = spec.dialAccentHex;
-    ctx.lineWidth = 14;
-    ctx.stroke();
+      const prAngle = prStart + (reservePct / 100) * (prEnd - prStart);
+      ctx.beginPath();
+      ctx.moveTo(rcx, rcy);
+      ctx.lineTo(rcx + Math.cos(prAngle) * (rr - 24), rcy + Math.sin(prAngle) * (rr - 24));
+      ctx.strokeStyle = spec.dialAccentHex;
+      ctx.lineWidth = 4;
+      ctx.stroke();
 
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fill();
+    }
+
+    if (!isLuxury) {
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr - 10, Math.PI * 0.8, Math.PI * 2.2);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 14;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(
+        rcx,
+        rcy,
+        rr - 10,
+        Math.PI * 0.8,
+        Math.PI * 0.8 + torqueRatio * Math.PI * 1.4
+      );
+      ctx.strokeStyle = isHorology ? '#d4a373' : spec.dialAccentHex;
+      ctx.lineWidth = 14;
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(isLuxury ? 'POWER RESERVE' : 'ENGINE LOAD', rcx, rcy - 54);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(
+      isLuxury ? 'POWER RESERVE' : isHorology ? 'TOURBILLON TORQUE' : isHyper ? 'AERO / TORQUE' : 'TORQUE / BITE',
+      rcx,
+      rcy - 72
+    );
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 34px monospace';
-    ctx.fillText(`${Math.round((1 - torqueRatio * 0.65) * 100)}%`, rcx, rcy - 18);
+    ctx.fillText(`${Math.round((1 - torqueRatio * 0.65) * 100)}%`, rcx, rcy - 22);
 
-    // Oil Temp & Water Temp sub-bars inside right dial
     ctx.textAlign = 'left';
     ctx.font = 'bold 13px monospace';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('OIL', rcx - 76, rcy + 30);
+    ctx.fillText('OIL', rcx - 76, rcy + 34);
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(state.engineRunning ? '92°C' : '24°C', rcx - 38, rcy + 30);
+    ctx.fillText(state.engineRunning ? '92°C' : '24°C', rcx - 38, rcy + 34);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('FUEL', rcx - 76, rcy + 56);
+    ctx.fillText('FUEL', rcx - 76, rcy + 58);
     ctx.fillStyle = '#34d399';
-    ctx.fillText(`${state.fuelRateL100Km.toFixed(1)} L`, rcx - 34, rcy + 56);
+    ctx.fillText(`${state.fuelRateL100Km.toFixed(1)} L`, rcx - 34, rcy + 58);
 
     ctx.fillStyle = '#94a3b8';
     ctx.fillText('SYNC', rcx - 76, rcy + 82);
@@ -2982,6 +3733,210 @@ export class CockpitRig extends xb.Script {
     ctx.fillText(`${Math.round(Math.abs(state.targetSyncRpm))}`, rcx - 34, rcy + 82);
 
     this.dashTexture.needsUpdate = true;
+  }
+
+  private drawPanoramicHud(
+    state: DrivetrainState,
+    inputs: ControlInputs,
+    car: CarPreset = DEFAULT_CAR
+  ): void {
+    const ctx = this.phudCtx;
+    const W = 1024;
+    const H = 128;
+    const spec = this.activeSpec;
+    const accent = this.phudAccentHexStr || spec.dialAccentHex;
+    const blinkOn = Math.floor(this.signalBlinkTime * 2.4) % 2 === 0;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle glass-projection top & bottom horizon hairlines
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.fillRect(28, 6, W - 56, 2);
+    ctx.fillRect(28, H - 8, W - 56, 2);
+
+    // Left Zone: Turn signal + Drive Mode / Clutch Bite Readiness
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillStyle = inputs.turnSignal === 'left' && blinkOn ? '#22c55e' : 'rgba(148, 163, 184, 0.25)';
+    ctx.fillText('◀', 36, 62);
+
+    const modeLabel = car.category === 'Hypercar' ? 'TRACK' : car.category === 'Supercar' ? 'SPORT+' : 'COMFORT';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(82, 24, 118, 30, 8);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText(modeLabel, 96, 40);
+
+    // Clutch bite-point arc bar
+    const biteRatio = Math.max(0, Math.min(1, state.biteHapticStrength));
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+    ctx.fillRect(82, 72, 180, 12);
+    ctx.fillStyle = state.inBiteZone ? '#10b981' : '#38bdf8';
+    ctx.fillRect(82, 72, Math.max(0.04, biteRatio) * 180, 12);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(
+      state.inBiteZone ? 'CLUTCH IN BITE ZONE' : `CLUTCH ${Math.round(inputs.clutchDepressed * 100)}%`,
+      82,
+      100
+    );
+
+    // Center Zone: Primary Speed + Gear Box + Shift Prompt + Panoramic RPM Ribbon
+    const cx = W * 0.5;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 58px monospace';
+    ctx.fillText(String(Math.round(state.speedKmh)), cx - 18, 52);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('KM/H', cx - 10, 64);
+
+    // Active Gear pill
+    ctx.fillStyle = state.gear === -1 ? 'rgba(245, 158, 11, 0.25)' : 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeStyle = state.lastShiftQuality === 'grind' ? '#ef4444' : accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(cx + 58, 22, 66, 58, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = state.gear === -1 ? '#fbbf24' : accent;
+    ctx.font = 'bold 38px monospace';
+    ctx.fillText(GEAR_LABELS[state.gear], cx + 91, 52);
+
+    if (state.shiftSuggestion !== 'ok') {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(
+        state.shiftSuggestion === 'up'
+          ? `▲${GEAR_LABELS[state.recommendedGear]}`
+          : `▼${GEAR_LABELS[state.recommendedGear]}`,
+        cx + 134,
+        52
+      );
+    }
+
+    // Horizontal Panoramic RPM Ribbon across center lower band
+    const rpmW = 340;
+    const rpmX = cx - rpmW * 0.5;
+    const rpmRatio = Math.max(0, Math.min(1, state.rpm / Math.max(1000, car.maxRpm)));
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+    ctx.fillRect(rpmX, 94, rpmW, 14);
+    ctx.fillStyle =
+      rpmRatio > 0.88 ? '#ef4444' : rpmRatio > 0.74 ? '#f59e0b' : accent;
+    ctx.fillRect(rpmX, 94, rpmRatio * rpmW, 14);
+
+    // Right Zone: ADAS Lane-Keep Graphic + Grade + Turn Signal Right
+    const rx = W - 268;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(rx, 100);
+    ctx.lineTo(rx + 28, 32);
+    ctx.moveTo(rx + 96, 100);
+    ctx.lineTo(rx + 68, 32);
+    ctx.stroke();
+
+    // Driver ego chevron inside ADAS lane corridor
+    ctx.fillStyle = state.stalled ? '#ef4444' : '#34d399';
+    ctx.beginPath();
+    ctx.moveTo(rx + 48, 56);
+    ctx.lineTo(rx + 36, 84);
+    ctx.lineTo(rx + 48, 78);
+    ctx.lineTo(rx + 60, 84);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = state.stalled ? '#ef4444' : '#cbd5e1';
+    ctx.font = 'bold 16px monospace';
+    const gradePct = (Math.tan(state.roadGradeRad) * 100).toFixed(1);
+    ctx.fillText(
+      state.stalled
+        ? 'STALLED'
+        : !state.engineRunning
+          ? 'IGNITION OFF'
+          : `GRADE ${gradePct}%`,
+      rx + 112,
+      50
+    );
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(`${Math.round(state.rpm)} RPM`, rx + 112, 80);
+
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillStyle = inputs.turnSignal === 'right' && blinkOn ? '#22c55e' : 'rgba(148, 163, 184, 0.25)';
+    ctx.fillText('▶', W - 36, 62);
+
+    this.phudTexture.needsUpdate = true;
+  }
+
+  private drawPassengerDisplay(
+    state: DrivetrainState,
+    inputs: ControlInputs,
+    car: CarPreset
+  ): void {
+    const ctx = this.passengerCtx;
+    const W = 384;
+    const H = 96;
+    const spec = this.activeSpec;
+
+    ctx.fillStyle = '#05080f';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle accent top trace
+    ctx.fillStyle = spec.dialAccentHex;
+    ctx.fillRect(10, 6, W - 20, 2);
+
+    // Left: Speed telemetry
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 38px monospace';
+    ctx.fillText(String(Math.round(state.speedKmh)), 18, 46);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('KM/H · CO-PILOT', 18, 76);
+
+    // Center: Engaged Gear pill
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = spec.dialAccentHex;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(128, 18, 52, 58, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = state.gear === -1 ? '#f59e0b' : spec.dialAccentHex;
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText(GEAR_LABELS[state.gear], 154, 48);
+
+    // Right: Performance load bar & car telemetry
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(car.shortName.toUpperCase(), 196, 30);
+
+    const powerLoad = Math.min(1, Math.max(0.05, inputs.throttle * 0.7 + (state.rpm / Math.max(1000, car.maxRpm)) * 0.3));
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(196, 46, 168, 12);
+    ctx.fillStyle = spec.dialAccentHex;
+    ctx.fillRect(196, 46, powerLoad * 168, 12);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(`${Math.round(state.rpm)} RPM · ${car.powerHp} HP`, 196, 74);
+
+    this.passengerTexture.needsUpdate = true;
   }
 
   private drawInfotainmentScreen(
@@ -2995,28 +3950,30 @@ export class CockpitRig extends xb.Script {
     const H = 300;
     const spec = this.activeSpec;
 
-    ctx.fillStyle = '#090e17';
+    ctx.fillStyle = '#070b13';
     ctx.fillRect(0, 0, W, H);
 
-    // Header bar
-    ctx.fillStyle = '#111827';
+    // 2025-2026 SDV Status Header bar + adaptive mode pill
+    ctx.fillStyle = '#101726';
     ctx.fillRect(0, 0, W, 44);
     ctx.fillStyle = spec.dialAccentHex;
-    ctx.font = 'bold 16px sans-serif';
+    ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(spec.cabinLabel, 18, 28);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 15px monospace';
-    ctx.fillText(weatherId.toUpperCase(), W - 18, 28);
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(`${weatherId.toUpperCase()} · SDV OS`, W - 18, 28);
 
-    // Left Card: Mini Navigation Road Graphic
-    ctx.fillStyle = '#0f172a';
+    // Left Card: Mini Navigation + ADAS Lane Corridor (rounded 2026 card UI)
+    ctx.fillStyle = '#0d1524';
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 2;
-    ctx.fillRect(16, 60, 232, 168);
-    ctx.strokeRect(16, 60, 232, 168);
+    ctx.beginPath();
+    ctx.roundRect(16, 56, 232, 174, 12);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 14;
@@ -3032,7 +3989,13 @@ export class CockpitRig extends xb.Script {
     ctx.quadraticCurveTo(132, 130, 178, 72);
     ctx.stroke();
 
-    // Navigation arrow chevron
+    // Ego arrow + ADAS radar arcs
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(132, 178, 28, -Math.PI * 0.78, -Math.PI * 0.22);
+    ctx.stroke();
+
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
     ctx.moveTo(132, 172);
@@ -3045,53 +4008,63 @@ export class CockpitRig extends xb.Script {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#cbd5e1';
     ctx.font = 'bold 13px sans-serif';
-    ctx.fillText('LIVE ROUTE', 26, 82);
+    ctx.fillText('3D NAV · ADAS RADAR', 26, 78);
 
     // Right Card: Drive Telemetry & Clutch Bite Meter
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(264, 60, 232, 168);
-    ctx.strokeRect(264, 60, 232, 168);
+    ctx.fillStyle = '#0d1524';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(264, 56, 232, 174, 12);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 13px sans-serif';
-    ctx.fillText('CHASSIS & DRIVETRAIN', 278, 82);
+    ctx.fillText('POWERTRAIN TELEMETRY', 278, 78);
 
     const drawMiniBar = (label: string, val: number, y: number, color: string) => {
       ctx.fillStyle = '#94a3b8';
       ctx.font = 'bold 12px monospace';
       ctx.fillText(label, 278, y);
       ctx.fillStyle = '#1e293b';
-      ctx.fillRect(278, y + 6, 198, 10);
+      ctx.beginPath();
+      ctx.roundRect(278, y + 6, 198, 10, 4);
+      ctx.fill();
       ctx.fillStyle = color;
-      ctx.fillRect(278, y + 6, Math.max(0, Math.min(1, val)) * 198, 10);
+      ctx.beginPath();
+      ctx.roundRect(278, y + 6, Math.max(0.02, Math.min(1, val)) * 198, 10, 4);
+      ctx.fill();
     };
 
     drawMiniBar(
       `CLUTCH ${Math.round(inputs.clutchDepressed * 100)}%`,
       inputs.clutchDepressed,
-      106,
+      104,
       state.inBiteZone ? '#10b981' : '#38bdf8'
     );
     drawMiniBar(
       `THROTTLE ${Math.round(inputs.throttle * 100)}%`,
       inputs.throttle,
-      146,
+      144,
       '#22c55e'
     );
     drawMiniBar(
       `BRAKE ${Math.round(inputs.brake * 100)}%`,
       inputs.brake,
-      186,
+      184,
       '#ef4444'
     );
 
-    // Bottom Climate Control Bar
+    // Bottom Climate & Ambient Status Bar
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(16, 240, 480, 44);
+    ctx.beginPath();
+    ctx.roundRect(16, 240, 480, 44, 10);
+    ctx.fill();
     ctx.fillStyle = '#e2e8f0';
     ctx.font = 'bold 16px monospace';
     ctx.fillText('20.5°C', 32, 268);
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 13px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(

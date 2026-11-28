@@ -617,6 +617,11 @@ export function buildWheelArchetypeWithStyle(
   outerFlange.translate(width * 0.41, 0, 0);
   rimParts.push(outerFlange);
 
+  const outerStepLip = new THREE.TorusGeometry(rimR * 0.935, 0.007, 6, 32);
+  outerStepLip.rotateY(Math.PI / 2);
+  outerStepLip.translate(width * 0.37, 0, 0);
+  rimParts.push(outerStepLip);
+
   const innerFlange = outerFlange.clone();
   innerFlange.translate(-width * 0.82, 0, 0);
   rimParts.push(innerFlange);
@@ -638,6 +643,21 @@ export function buildWheelArchetypeWithStyle(
     centerLock.rotateZ(Math.PI / 2);
     centerLock.translate(width * 0.27, 0, 0);
     faceParts.push(centerLock);
+
+    if (wheelStyle === 'luxury_multispoke' || wheelStyle === 'luxury_monoblock') {
+      const boltRingR = radius * 0.125;
+      for (let li = 0; li < 5; li++) {
+        const la = (li / 5) * Math.PI * 2;
+        const lug = new THREE.CylinderGeometry(0.009, 0.009, 0.022, 6);
+        lug.rotateZ(Math.PI / 2);
+        lug.translate(
+          width * (wheelStyle === 'luxury_monoblock' ? 0.365 : 0.32),
+          Math.sin(la) * boltRingR,
+          Math.cos(la) * boltRingR
+        );
+        faceParts.push(lug);
+      }
+    }
 
     const rInner = radius * 0.135;
     const rOuter = rimR * 0.955;
@@ -742,14 +762,35 @@ export function buildWheelArchetypeWithStyle(
     rimParts.push(m);
   }
 
-  // 3. Vented Performance Brake Rotor (steel disc + central rotor hat)
-  const rotorDisc = new THREE.CylinderGeometry(radius * 0.57, radius * 0.57, width * 0.10, 28);
+  // 3. Vented Performance Brake Rotor (steel disc + concentric UV faces + rotor hat)
+  const rotorOuterR = radius * 0.57;
+  const rotorInnerR = radius * 0.24;
+  const rotorDisc = new THREE.CylinderGeometry(rotorOuterR, rotorOuterR, width * 0.10, 28);
   rotorDisc.rotateZ(Math.PI / 2);
+
+  // Planar annular rotor discs with concentric UVs for cross-drilled & slotted texture
+  const makeRotorFace = (xOffset: number, flipY: boolean): THREE.BufferGeometry => {
+    const ring = new THREE.RingGeometry(rotorInnerR, rotorOuterR * 0.992, 28, 1);
+    const pos = ring.getAttribute('position');
+    const uv = ring.getAttribute('uv');
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      uv.setXY(i, 0.5 + (px / rotorOuterR) * 0.49, 0.5 + (py / rotorOuterR) * 0.49);
+    }
+    uv.needsUpdate = true;
+    ring.rotateY(flipY ? -Math.PI / 2 : Math.PI / 2);
+    ring.translate(xOffset, 0, 0);
+    return ring;
+  };
+  const rotorFacePos = makeRotorFace(width * 0.052, false);
+  const rotorFaceNeg = makeRotorFace(-width * 0.052, true);
+
   const rotorHat = new THREE.CylinderGeometry(radius * 0.26, radius * 0.28, width * 0.20, 20);
   rotorHat.rotateZ(Math.PI / 2);
-  const brakeGeo = mergeCarParts([rotorDisc, rotorHat]);
+  const brakeGeo = mergeCarParts([rotorDisc, rotorFacePos, rotorFaceNeg, rotorHat]);
 
-  // 4. Curved Multi-Piston Fixed Brake Caliper (arc wrapping rotor rim)
+  // 4. Curved Multi-Piston Fixed Brake Caliper (arc wrapping rotor rim + bridge ribs)
   const calRIn = radius * 0.42;
   const calROut = radius * 0.61;
   const calStart = Math.PI * 0.62;
@@ -768,7 +809,16 @@ export function buildWheelArchetypeWithStyle(
     calShape.lineTo(Math.cos(a) * calRIn, Math.sin(a) * calRIn);
   }
   calShape.closePath();
-  const caliperGeo = extrudeSideProfile(calShape, width * 0.26, 0.008, 8);
+  const caliperMain = extrudeSideProfile(calShape, width * 0.26, 0.008, 8);
+  const caliperBridge = new THREE.BoxGeometry(width * 0.28, radius * 0.05, radius * 0.09);
+  caliperBridge.rotateX(Math.PI * 0.78);
+  const midCalA = (calStart + calEnd) * 0.5;
+  caliperBridge.translate(
+    0,
+    Math.sin(midCalA) * (calROut * 0.92),
+    Math.cos(midCalA) * (calROut * 0.92)
+  );
+  const caliperGeo = mergeCarParts([caliperMain, caliperBridge]);
   caliperGeo.computeVertexNormals();
 
   return {

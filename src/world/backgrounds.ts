@@ -221,7 +221,7 @@ export function computeEffectiveAtmosphere(
           : 0.0;
 
   // Keep night atmosphere authentically dark even under rain/fog/snow
-  const nightPreservation = 1 - bg.nightFactor * 0.62;
+  const nightPreservation = 1 - bg.nightFactor * 0.86;
   const tintWeight = weatherTintWeight * nightPreservation;
 
   const zenithHex = isClear
@@ -232,7 +232,11 @@ export function computeEffectiveAtmosphere(
     : lerpHexColor(bg.horizonHex, weather.fogColorHex, tintWeight);
   const fogColorHex = isClear
     ? bg.fogColorHex
-    : lerpHexColor(bg.fogColorHex, weather.fogColorHex, Math.min(0.88, tintWeight + 0.14));
+    : lerpHexColor(
+        bg.fogColorHex,
+        weather.fogColorHex,
+        Math.min(0.88, tintWeight + 0.14 * nightPreservation)
+      );
   const hemiSkyHex = isClear
     ? bg.hemiSkyHex
     : lerpHexColor(bg.hemiSkyHex, weather.skyColorHex, tintWeight * 0.85);

@@ -147,20 +147,20 @@ export function computeDynamicInteriorLighting(
   // Stay crisp against daylight glare without over-saturating; ramp smoothly at dusk/night.
   const clusterEmissiveIntensity = Number(
     (engineRunning
-      ? 0.62 + darknessFactor * 0.48
-      : 0.20 + darknessFactor * 0.18
+      ? 0.96 + darknessFactor * 0.42
+      : 0.62 + darknessFactor * 0.24
     ).toFixed(3)
   );
   const infotainmentEmissiveIntensity = Number(
     (engineRunning
-      ? 0.54 + darknessFactor * 0.42
-      : 0.16 + darknessFactor * 0.16
+      ? 0.90 + darknessFactor * 0.38
+      : 0.56 + darknessFactor * 0.22
     ).toFixed(3)
   );
   const chronoEmissiveIntensity = Number(
     (engineRunning
-      ? 0.58 + darknessFactor * 0.46
-      : 0.18 + darknessFactor * 0.16
+      ? 0.92 + darknessFactor * 0.36
+      : 0.58 + darknessFactor * 0.20
     ).toFixed(3)
   );
 
@@ -207,3 +207,126 @@ export function computeDynamicInteriorLighting(
     startButtonIntensity,
   };
 }
+
+export interface FunctionalCabinCueInput {
+  baseAmbientHex: number;
+  baseStripIntensity: number;
+  baseFillColorHex: number;
+  baseFillIntensity: number;
+  engineRunning: boolean;
+  stalled: boolean;
+  gearGrindTimer: number;
+  rpmRatio: number;
+  clutchBite: number;
+  gear: number;
+  turnSignal: 'none' | 'left' | 'right';
+  turnSignalPhaseOn: boolean;
+  darknessFactor: number;
+  timeSec: number;
+}
+
+export interface FunctionalCabinCueState {
+  mode: 'idle' | 'bite_zone' | 'shift_alert' | 'stall_grind' | 'signal';
+  stripColorHex: number;
+  stripIntensity: number;
+  fillColorHex: number;
+  fillIntensity: number;
+  phudAccentHex: number;
+  phudOpacity: number;
+}
+
+/**
+ * Computes 2025-2026 "functional ambient lighting" overrides where interior
+ * LED light blades communicate tactile vehicle telemetry (clutch bite zone,
+ * high-RPM shift threshold, turn-signal sweep, or stall/grind alerts) alongside
+ * Panoramic Windshield HUD opacity and accent coloring.
+ */
+export function computeFunctionalCabinCue(
+  input: FunctionalCabinCueInput
+): FunctionalCabinCueState {
+  const {
+    baseAmbientHex,
+    baseStripIntensity,
+    baseFillColorHex,
+    baseFillIntensity,
+    engineRunning,
+    stalled,
+    gearGrindTimer,
+    rpmRatio,
+    clutchBite,
+    gear,
+    turnSignal,
+    turnSignalPhaseOn,
+    darknessFactor,
+    timeSec,
+  } = input;
+
+  const phudOpacity = Number(
+    clamp(engineRunning ? 0.86 + darknessFactor * 0.12 : 0.28, 0.22, 0.98).toFixed(3)
+  );
+
+  if (stalled || gearGrindTimer > 0) {
+    const flash = 0.65 + 0.35 * Math.sin(timeSec * 14.0);
+    return {
+      mode: 'stall_grind',
+      stripColorHex: 0xef4444,
+      stripIntensity: Number(clamp(baseStripIntensity * (1.25 + flash * 0.45), 0.45, 2.2).toFixed(3)),
+      fillColorHex: 0xef4444,
+      fillIntensity: Number(clamp(baseFillIntensity * 1.45, 0.12, 0.9).toFixed(3)),
+      phudAccentHex: 0xef4444,
+      phudOpacity,
+    };
+  }
+
+  if (engineRunning && rpmRatio >= 0.86 && gear !== 0) {
+    const urgent = clamp((rpmRatio - 0.86) / 0.14, 0, 1);
+    const pulse = 0.72 + 0.28 * Math.sin(timeSec * 16.0);
+    const alertHex = lerpHexColor(0xf59e0b, 0xef4444, urgent);
+    return {
+      mode: 'shift_alert',
+      stripColorHex: lerpHexColor(baseAmbientHex, alertHex, 0.75 + urgent * 0.25),
+      stripIntensity: Number(clamp(baseStripIntensity * (1.15 + urgent * 0.55 * pulse), 0.35, 2.1).toFixed(3)),
+      fillColorHex: lerpHexColor(baseFillColorHex, alertHex, 0.55),
+      fillIntensity: Number(clamp(baseFillIntensity * (1.1 + urgent * 0.28), 0.08, 0.85).toFixed(3)),
+      phudAccentHex: alertHex,
+      phudOpacity,
+    };
+  }
+
+  if (engineRunning && clutchBite >= 0.25 && gear !== 0) {
+    const biteBlend = clamp((clutchBite - 0.25) / 0.75, 0, 1);
+    const pulse = 0.8 + 0.2 * Math.sin(timeSec * 7.5);
+    return {
+      mode: 'bite_zone',
+      stripColorHex: lerpHexColor(baseAmbientHex, 0x10b981, 0.55 + biteBlend * 0.45),
+      stripIntensity: Number(clamp(baseStripIntensity * (1.08 + biteBlend * 0.36 * pulse), 0.32, 1.85).toFixed(3)),
+      fillColorHex: lerpHexColor(baseFillColorHex, 0x10b981, 0.45 * biteBlend),
+      fillIntensity: Number(clamp(baseFillIntensity * (1.05 + biteBlend * 0.2), 0.06, 0.8).toFixed(3)),
+      phudAccentHex: 0x10b981,
+      phudOpacity,
+    };
+  }
+
+  if (turnSignal !== 'none' && turnSignalPhaseOn) {
+    return {
+      mode: 'signal',
+      stripColorHex: lerpHexColor(baseAmbientHex, 0xf59e0b, 0.55),
+      stripIntensity: Number(clamp(baseStripIntensity * 1.18, 0.3, 1.8).toFixed(3)),
+      fillColorHex: lerpHexColor(baseFillColorHex, 0xf59e0b, 0.35),
+      fillIntensity: Number(clamp(baseFillIntensity * 1.08, 0.06, 0.8).toFixed(3)),
+      phudAccentHex: 0xf59e0b,
+      phudOpacity,
+    };
+  }
+
+  return {
+    mode: 'idle',
+    stripColorHex: baseAmbientHex,
+    stripIntensity: Number(baseStripIntensity.toFixed(3)),
+    fillColorHex: baseFillColorHex,
+    fillIntensity: Number(baseFillIntensity.toFixed(3)),
+    phudAccentHex: baseAmbientHex,
+    phudOpacity,
+  };
+}
+

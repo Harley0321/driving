@@ -703,24 +703,35 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
     rearCap,
   ]);
 
-  // Dark inner wheel-well liners behind all 4 wheel arches
+  // Dark inner wheel-well liners behind all 4 wheel arches (open upper semi-cylinder arch)
   const wheelWells: THREE.BufferGeometry[] = [];
-  const wellDepth = spec.wheelWidthM + 0.13;
+  const wellDepth = spec.wheelWidthM + 0.10;
   for (const side of [-1, 1]) {
     for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
       const well = new THREE.CylinderGeometry(
-        archR - 0.016,
-        archR - 0.016,
+        archR - 0.012,
+        archR - 0.012,
         wellDepth,
         20,
         1,
-        false,
+        true,
         0,
         Math.PI
       );
+      // Rotate +X arc by +90deg around Z so arc wraps over top (+Y) along wheel X axle
       well.rotateZ(Math.PI / 2);
-      well.rotateX(Math.PI / 2);
-      well.translate(side * (halfW - wellDepth * 0.52), wheelCY, axleZ);
+      // Invert triangle winding so the concave inner arch ceiling faces downward toward the tire
+      if (well.index) {
+        const arr = well.index.array as Uint16Array | Uint32Array;
+        for (let i = 0; i < arr.length; i += 3) {
+          const tmp = arr[i + 1];
+          arr[i + 1] = arr[i + 2];
+          arr[i + 2] = tmp;
+        }
+        well.index.needsUpdate = true;
+        well.computeVertexNormals();
+      }
+      well.translate(side * (halfW - 0.034 - wellDepth * 0.5), wheelCY, axleZ);
       wheelWells.push(well);
     }
   }
@@ -1099,21 +1110,48 @@ export function buildTrafficCarGeometries(
     chromeParts.push(lens);
   }
 
-  // 4. Flush Sculpted Door Handles & Luxury Coachline / Side Strakes
+  // 4. Flush Pop-Out Aero Door Handles (with dark recess pocket), Fender Vents & Side Strakes
   const handleY = isSuv ? 0.93 : isMid ? 0.66 : 0.78;
   const handleZ = isLongGt ? 0.12 : -0.02;
   const handleSt = sampleBodyStation(handleZ);
   for (const side of [-1, 1]) {
-    const hFront = new THREE.CapsuleGeometry(0.012, 0.11, 4, 6);
+    const hPocket = new THREE.BoxGeometry(0.016, 0.028, 0.148);
+    hPocket.translate(side * (handleSt.halfW * 0.945), handleY, handleZ);
+    trimParts.push(hPocket);
+
+    const hFront = new THREE.CapsuleGeometry(0.010, 0.112, 4, 6);
     hFront.rotateX(Math.PI / 2);
-    hFront.translate(side * (handleSt.halfW * 0.96), handleY, handleZ);
+    hFront.translate(side * (handleSt.halfW * 0.962), handleY, handleZ);
     chromeParts.push(hFront);
     if (spec.style === 'sedan' || spec.style === 'suv') {
       const rHandleSt = sampleBodyStation(0.70);
-      const hRear = new THREE.CapsuleGeometry(0.012, 0.11, 4, 6);
+      const rPocket = new THREE.BoxGeometry(0.016, 0.028, 0.148);
+      rPocket.translate(side * (rHandleSt.halfW * 0.945), handleY, 0.70);
+      trimParts.push(rPocket);
+
+      const hRear = new THREE.CapsuleGeometry(0.010, 0.112, 4, 6);
       hRear.rotateX(Math.PI / 2);
-      hRear.translate(side * (rHandleSt.halfW * 0.96), handleY, 0.70);
+      hRear.translate(side * (rHandleSt.halfW * 0.962), handleY, 0.70);
       chromeParts.push(hRear);
+    }
+
+    // Front fender aerodynamic wheel-arch extractor louvers on supercars & hypercars
+    if (spec.style === 'supercar' || arch === 'track_amg_gt' || arch === 'luxury_aston') {
+      const fVentZ = spec.frontAxleZ + 0.44;
+      const fVentSt = sampleBodyStation(fVentZ);
+      const fenderRecess = new THREE.BoxGeometry(0.018, 0.11, 0.14);
+      fenderRecess.translate(side * (fVentSt.halfW * 0.948), fVentSt.beltY - 0.14, fVentZ);
+      trimParts.push(fenderRecess);
+      for (let li = -1; li <= 1; li++) {
+        const louverBlade = new THREE.BoxGeometry(0.022, 0.012, 0.11);
+        louverBlade.rotateZ(side * -0.18);
+        louverBlade.translate(
+          side * (fVentSt.halfW * 0.960),
+          fVentSt.beltY - 0.14 + li * 0.030,
+          fVentZ
+        );
+        chromeParts.push(louverBlade);
+      }
     }
 
     // Rolls-Royce chrome lower sill strip + Aston side fender strake
@@ -1496,15 +1534,15 @@ export function buildTrafficCarGeometries(
         headParts.push(bulb);
       }
     } else {
-      const housingW = Math.min(0.29, fNose.halfW * 0.34);
+      const housingW = Math.min(0.30, fNose.halfW * 0.35);
       const yaw = isRolls ? side * -0.05 : side * -0.22;
-      const housing = new THREE.BoxGeometry(housingW, 0.088, 0.07);
+      const housing = new THREE.BoxGeometry(housingW, 0.092, 0.072);
       housing.rotateY(yaw);
       housing.translate(side * hlX, hlY, hlZ + 0.012);
       trimParts.push(housing);
 
-      for (const px of [-0.052, 0.044]) {
-        const shroud = new THREE.TorusGeometry(0.024, 0.006, 6, 14);
+      for (const px of [-0.054, 0.046]) {
+        const shroud = new THREE.TorusGeometry(0.025, 0.006, 6, 14);
         shroud.rotateY(yaw);
         shroud.translate(side * (hlX + px * 0.82), hlY + 0.008, hlZ - 0.018);
         chromeParts.push(shroud);
@@ -1516,10 +1554,17 @@ export function buildTrafficCarGeometries(
         headParts.push(proj);
       }
 
-      const drl = new THREE.BoxGeometry(housingW * 0.90, 0.018, 0.042);
+      // Upper laser matrix brow + lower sculpted DRL light guide
+      const upperBrow = new THREE.BoxGeometry(housingW * 0.86, 0.011, 0.036);
+      upperBrow.rotateY(yaw);
+      upperBrow.rotateZ(side * -0.06);
+      upperBrow.translate(side * hlX, hlY + 0.033, hlZ - 0.021);
+      headParts.push(upperBrow);
+
+      const drl = new THREE.BoxGeometry(housingW * 0.92, 0.016, 0.042);
       drl.rotateY(yaw);
       drl.rotateZ(side * 0.08);
-      drl.translate(side * hlX, hlY - 0.028, hlZ - 0.022);
+      drl.translate(side * hlX, hlY - 0.030, hlZ - 0.022);
       headParts.push(drl);
     }
   }
@@ -1684,15 +1729,20 @@ export function buildTrafficCarGeometries(
       tower.translate(side * (rearLipSt.halfW * 0.76), tlY, rearZ - 0.02);
       tailParts.push(tower);
     } else {
-      const tailBucket = new THREE.BoxGeometry(Math.min(0.32, rearLipSt.halfW * 0.38), 0.072, 0.065);
+      const tailBucket = new THREE.BoxGeometry(Math.min(0.34, rearLipSt.halfW * 0.40), 0.076, 0.068);
       tailBucket.rotateY(side * 0.22);
       tailBucket.translate(side * tlX, tlY, rearZ - 0.048);
       trimParts.push(tailBucket);
 
-      const tailBlade = new THREE.BoxGeometry(Math.min(0.28, rearLipSt.halfW * 0.34), 0.026, 0.042);
+      const tailBlade = new THREE.BoxGeometry(Math.min(0.29, rearLipSt.halfW * 0.34), 0.020, 0.042);
       tailBlade.rotateY(side * 0.22);
-      tailBlade.translate(side * tlX, tlY + 0.012, rearZ - 0.020);
+      tailBlade.translate(side * tlX, tlY + 0.016, rearZ - 0.020);
       tailParts.push(tailBlade);
+
+      const tailLowerBlade = new THREE.BoxGeometry(Math.min(0.25, rearLipSt.halfW * 0.30), 0.014, 0.038);
+      tailLowerBlade.rotateY(side * 0.22);
+      tailLowerBlade.translate(side * tlX, tlY - 0.014, rearZ - 0.022);
+      tailParts.push(tailLowerBlade);
     }
   }
   if (
@@ -1704,8 +1754,13 @@ export function buildTrafficCarGeometries(
     arch === 'luxury_aston' ||
     isSuv
   ) {
+    // Smoked recessed dark channel behind continuous curved OLED lightbar
+    const lightBarChannel = buildCurvedLightBarGeo(rearLipSt.halfW * 0.76, 0.048, 0.056);
+    lightBarChannel.translate(0, tlY + 0.012, rearZ - 0.058);
+    trimParts.push(lightBarChannel);
+
     const lightBar = buildCurvedLightBarGeo(rearLipSt.halfW * 0.72, 0.022, 0.042);
-    lightBar.translate(0, tlY + 0.012, rearZ - 0.046);
+    lightBar.translate(0, tlY + 0.012, rearZ - 0.044);
     tailParts.push(lightBar);
   }
 

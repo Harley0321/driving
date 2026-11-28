@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WEATHER_PRESETS} from '../constants';
 import {BACKGROUND_PRESETS, computeEffectiveAtmosphere} from './backgrounds';
-import {computeDynamicInteriorLighting} from './interiorLighting';
+import {
+  computeDynamicInteriorLighting,
+  computeFunctionalCabinCue,
+} from './interiorLighting';
 
 test('dynamic interior lighting scales dome fill down and emissive cluster/buttons up from day to night', () => {
   const dayAtm = computeEffectiveAtmosphere(
@@ -133,3 +136,52 @@ test('inclement weather (fog and rain) gently dims sky dome and elevates interio
   assert.ok(fogLighting.buttonBacklightIntensity > clearLighting.buttonBacklightIntensity);
   assert.ok(fogLighting.clusterEmissiveIntensity > clearLighting.clusterEmissiveIntensity);
 });
+
+test('functional cabin cues prioritize stall/grind alerts, high-RPM shift prompts, clutch bite zone, and signals', () => {
+  const baseInput = {
+    baseAmbientHex: 0x38bdf8,
+    baseStripIntensity: 0.7,
+    baseFillColorHex: 0x38bdf8,
+    baseFillIntensity: 0.3,
+    engineRunning: true,
+    stalled: false,
+    gearGrindTimer: 0,
+    rpmRatio: 0.45,
+    clutchBite: 0,
+    gear: 1,
+    turnSignal: 'none' as const,
+    turnSignalPhaseOn: false,
+    darknessFactor: 0.6,
+    timeSec: 1.2,
+  };
+
+  const idle = computeFunctionalCabinCue(baseInput);
+  assert.equal(idle.mode, 'idle');
+  assert.equal(idle.stripColorHex, 0x38bdf8);
+  assert.ok(idle.phudOpacity > 0.8);
+
+  const bite = computeFunctionalCabinCue({...baseInput, clutchBite: 0.8});
+  assert.equal(bite.mode, 'bite_zone');
+  assert.equal(bite.phudAccentHex, 0x10b981);
+  assert.ok(bite.stripIntensity > idle.stripIntensity);
+
+  const shift = computeFunctionalCabinCue({...baseInput, rpmRatio: 0.94, clutchBite: 0.8});
+  assert.equal(shift.mode, 'shift_alert');
+  assert.ok(shift.stripIntensity > idle.stripIntensity);
+
+  const stall = computeFunctionalCabinCue({...baseInput, stalled: true, rpmRatio: 0.96});
+  assert.equal(stall.mode, 'stall_grind');
+  assert.equal(stall.stripColorHex, 0xef4444);
+
+  const signal = computeFunctionalCabinCue({
+    ...baseInput,
+    turnSignal: 'left',
+    turnSignalPhaseOn: true,
+  });
+  assert.equal(signal.mode, 'signal');
+  assert.equal(signal.phudAccentHex, 0xf59e0b);
+
+  const off = computeFunctionalCabinCue({...baseInput, engineRunning: false});
+  assert.ok(off.phudOpacity < 0.35);
+});
+
