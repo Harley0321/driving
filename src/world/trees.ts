@@ -33,7 +33,7 @@ export function getTreeSpeciesForBiome(
   const hash = Math.abs((index * 37 + (side > 0 ? 11 : 5)) % 20);
   switch (backgroundId) {
     case 'coastal_pacific':
-      return hash < 14 ? 'palm' : 'pine';
+      return hash < 16 ? 'palm' : 'broadleaf';
     case 'alpine_day':
       return hash < 16 ? 'pine' : 'broadleaf';
     case 'misty_valley':
@@ -41,7 +41,7 @@ export function getTreeSpeciesForBiome(
     case 'golden_sunset':
       return hash < 12 ? 'broadleaf' : 'pine';
     case 'night_city':
-      return hash < 17 ? 'broadleaf' : 'pine';
+      return hash < 18 ? 'broadleaf' : 'palm';
     case 'desert_canyon':
       return 'desert';
   }
@@ -169,14 +169,14 @@ function addCrossFoliageCluster(
   aoDark: THREE.Color,
   aoBright: THREE.Color
 ): void {
-  for (const crossRot of [0, Math.PI * 0.42]) {
+  // 3-plane botanical rosette with gentle concave bow so silhouette never collapses edge-on
+  for (const crossRot of [0, Math.PI * 0.34, Math.PI * 0.68]) {
     const card = new THREE.PlaneGeometry(width, height, 2, 2);
-    // Slight natural V-fold curvature across the card so it catches directional light from all sides
     const pos = card.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
-      const bendZ = -Math.abs(x) * 0.18 + (y / Math.max(0.1, height)) * 0.08;
+      const bendZ = -Math.abs(x) * 0.22 + (y / Math.max(0.1, height)) * 0.1;
       pos.setZ(i, bendZ);
     }
     card.computeVertexNormals();
@@ -195,26 +195,64 @@ function addCrossFoliageCluster(
   }
 }
 
+function addVolumetricCrownCore(
+  parts: THREE.BufferGeometry[],
+  center: THREE.Vector3,
+  radiusX: number,
+  radiusY: number,
+  radiusZ: number,
+  aoDark: THREE.Color,
+  aoBright: THREE.Color,
+  seed: number
+): void {
+  const rand = mulberry32(seed);
+  const sphere = new THREE.IcosahedronGeometry(1, 1);
+  const pos = sphere.getAttribute('position') as THREE.BufferAttribute;
+  const uv = sphere.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const jitter = 0.86 + rand() * 0.24;
+    pos.setXYZ(i, vx * radiusX * jitter, vy * radiusY * jitter, vz * radiusZ * jitter);
+    // Keep UVs inside the opaque center of the 512x512 foliage texture so core stays solid & leafy
+    if (uv) {
+      uv.setXY(i, 0.35 + (vx * 0.5 + 0.5) * 0.3, 0.35 + (vy * 0.5 + 0.5) * 0.3);
+    }
+  }
+  sphere.computeVertexNormals();
+  sphere.translate(center.x, center.y, center.z);
+  parts.push(
+    preparePart(
+      sphere,
+      aoDark,
+      aoBright,
+      center.y - radiusY,
+      center.y + radiusY
+    )
+  );
+}
+
 export function buildPineArchetype(variant: number): TreeArchetype {
   const rand = mulberry32(1400 + variant * 97);
   const barkParts: THREE.BufferGeometry[] = [];
   const foliageParts: THREE.BufferGeometry[] = [];
 
-  const barkDark = new THREE.Color(0x6e5c4f);
-  const barkLight = new THREE.Color(0xc2b0a0);
-  const needleInner = new THREE.Color(0x526956);
-  const needleOuter = new THREE.Color(0xe6f5e3);
+  const barkDark = new THREE.Color(0x8a7768);
+  const barkLight = new THREE.Color(0xd2c2b2);
+  const needleInner = new THREE.Color(0x637d65);
+  const needleOuter = new THREE.Color(0xf2faec);
 
-  const totalH = variant === 0 ? 7.3 : 6.5;
-  const leanX = (variant === 0 ? 0.14 : -0.18);
-  const leanZ = (variant === 0 ? -0.08 : 0.11);
+  const totalH = variant === 0 ? 7.8 : 6.9;
+  const leanX = variant === 0 ? 0.14 : -0.18;
+  const leanZ = variant === 0 ? -0.08 : 0.11;
 
   // Flared root buttresses + curved tapered main trunk
-  const rootFlange = new THREE.CylinderGeometry(0.24, 0.42, 0.65, 7, 1);
-  rootFlange.translate(0, 0.18, 0);
-  barkParts.push(preparePart(rootFlange, barkDark, barkLight, -0.15, 0.5));
+  const rootFlange = new THREE.CylinderGeometry(0.25, 0.46, 0.72, 8, 1);
+  rootFlange.translate(0, 0.2, 0);
+  barkParts.push(preparePart(rootFlange, barkDark, barkLight, -0.15, 0.56));
 
-  const trunkSegs = 5;
+  const trunkSegs = 6;
   let prev = new THREE.Vector3(0, -0.15, 0);
   for (let s = 1; s <= trunkSegs; s++) {
     const t = s / trunkSegs;
@@ -223,35 +261,54 @@ export function buildPineArchetype(variant: number): TreeArchetype {
       -0.15 + t * totalH,
       leanZ * t * t + (rand() - 0.5) * 0.04
     );
-    const rB = 0.25 * (1 - (s - 1) / trunkSegs) + 0.045;
-    const rT = 0.25 * (1 - t) + 0.035;
+    const rB = 0.26 * (1 - (s - 1) / trunkSegs) + 0.045;
+    const rT = 0.26 * (1 - t) + 0.035;
     addSegment(barkParts, prev, next, rB, rT, 7, barkDark, barkLight);
     prev = next;
   }
 
-  // Whorls of woody pine branches + angled radiating evergreen bough cards
-  const tiers = 7;
+  // Subtle shaded inner evergreen needle core cones for natural forest density
+  for (let c = 0; c < 3; c++) {
+    const frac = c / 2;
+    const cy = 2.6 + frac * (totalH - 3.6);
+    const spineX = leanX * Math.pow(cy / totalH, 2);
+    const spineZ = leanZ * Math.pow(cy / totalH, 2);
+    const rad = (1 - frac * 0.56) * 0.92;
+    addVolumetricCrownCore(
+      foliageParts,
+      new THREE.Vector3(spineX, cy, spineZ),
+      rad,
+      0.95 - frac * 0.2,
+      rad,
+      needleInner,
+      needleInner.clone().lerp(needleOuter, 0.45),
+      1500 + variant * 31 + c * 17
+    );
+  }
+
+  // Whorls of woody pine branches + angled radiating evergreen bough fans
+  const tiers = 9;
   for (let tier = 0; tier < tiers; tier++) {
     const frac = tier / (tiers - 1);
-    const y = 1.65 + frac * (totalH - 2.1);
+    const y = 1.55 + frac * (totalH - 1.95);
     const spineX = leanX * Math.pow(y / totalH, 2);
     const spineZ = leanZ * Math.pow(y / totalH, 2);
-    const tierRadius = (1 - frac * 0.78) * 1.95;
-    const boughsInTier = tier < 3 ? 5 : tier < 5 ? 4 : 3;
+    const tierRadius = (1 - frac * 0.8) * 2.1;
+    const boughsInTier = tier < 4 ? 5 : tier < 7 ? 4 : 3;
 
     for (let b = 0; b < boughsInTier; b++) {
       const yaw =
         (b / boughsInTier) * Math.PI * 2 + tier * 0.72 + (rand() - 0.5) * 0.3;
       const dx = Math.cos(yaw);
       const dz = Math.sin(yaw);
-      const branchLen = tierRadius * (0.85 + rand() * 0.28);
-      const droop = -0.35 + frac * 0.55;
+      const branchLen = tierRadius * (0.86 + rand() * 0.26);
+      const droop = -0.38 + frac * 0.56;
 
       const bStart = new THREE.Vector3(spineX, y, spineZ);
       const bEnd = new THREE.Vector3(
-        spineX + dx * branchLen * 0.85,
-        y + droop * 0.6,
-        spineZ + dz * branchLen * 0.85
+        spineX + dx * branchLen * 0.86,
+        y + droop * 0.58,
+        spineZ + dz * branchLen * 0.86
       );
       addSegment(
         barkParts,
@@ -264,10 +321,9 @@ export function buildPineArchetype(variant: number): TreeArchetype {
         barkLight
       );
 
-      // Primary bough fan angled along branch
-      const boughMid = new THREE.Vector3().lerpVectors(bStart, bEnd, 0.62);
-      const boughW = 1.45 * (1 - frac * 0.48) + 0.35;
-      const boughH = 1.25 * (1 - frac * 0.42) + 0.35;
+      const boughMid = new THREE.Vector3().lerpVectors(bStart, bEnd, 0.58);
+      const boughW = 1.52 * (1 - frac * 0.52) + 0.36;
+      const boughH = 1.3 * (1 - frac * 0.44) + 0.34;
       addCrossFoliageCluster(
         foliageParts,
         boughMid,
@@ -279,16 +335,15 @@ export function buildPineArchetype(variant: number): TreeArchetype {
         needleOuter
       );
 
-      // Outer sunlit needle tip fan
-      if (tier < 5) {
+      if (tier < 6) {
         addCrossFoliageCluster(
           foliageParts,
           bEnd,
-          boughW * 0.78,
-          boughH * 0.78,
+          boughW * 0.76,
+          boughH * 0.76,
           -0.25 + frac * 0.3,
-          yaw + 0.35,
-          needleInner.clone().lerp(needleOuter, 0.25),
+          yaw + 0.38,
+          needleInner.clone().lerp(needleOuter, 0.28),
           needleOuter
         );
       }
@@ -298,9 +353,9 @@ export function buildPineArchetype(variant: number): TreeArchetype {
   // Crown spire tip
   addCrossFoliageCluster(
     foliageParts,
-    new THREE.Vector3(leanX, totalH - 0.15, leanZ),
+    new THREE.Vector3(leanX, totalH - 0.1, leanZ),
     0.85,
-    1.35,
+    1.38,
     0.05,
     rand() * Math.PI,
     needleInner,
@@ -320,38 +375,57 @@ export function buildBroadleafArchetype(variant: number): TreeArchetype {
   const barkParts: THREE.BufferGeometry[] = [];
   const foliageParts: THREE.BufferGeometry[] = [];
 
-  const barkDark = new THREE.Color(0x695e54);
-  const barkLight = new THREE.Color(0xbdb1a4);
-  const leafDark = new THREE.Color(0x52664f);
-  const leafBright = new THREE.Color(0xf2faea);
+  const barkDark = new THREE.Color(0x887a6e);
+  const barkLight = new THREE.Color(0xd1c5b6);
+  const leafDark = new THREE.Color(0x66805c);
+  const leafBright = new THREE.Color(0xf8fdef);
 
-  // Flared root collar + lower trunk
-  const collar = new THREE.CylinderGeometry(0.28, 0.46, 0.65, 8, 1);
-  collar.translate(0, 0.16, 0);
-  barkParts.push(preparePart(collar, barkDark, barkLight, -0.15, 0.5));
+  // Flared root collar + organic curved 2-segment lower trunk
+  const collar = new THREE.CylinderGeometry(0.28, 0.49, 0.72, 8, 1);
+  collar.translate(0, 0.18, 0);
+  barkParts.push(preparePart(collar, barkDark, barkLight, -0.15, 0.55));
 
-  const forkPos = new THREE.Vector3(
-    variant === 0 ? 0.08 : -0.1,
-    2.25,
-    variant === 0 ? -0.05 : 0.08
+  const midTrunk = new THREE.Vector3(
+    variant === 0 ? -0.05 : 0.06,
+    1.15,
+    variant === 0 ? 0.04 : -0.05
   );
   addSegment(
     barkParts,
     new THREE.Vector3(0, -0.15, 0),
-    forkPos,
-    0.29,
-    0.19,
+    midTrunk,
+    0.3,
+    0.24,
     8,
     barkDark,
     barkLight
   );
 
-  // 4 asymmetric spreading primary limbs -> secondary twigs -> intersecting leaf cluster fans
-  const limbCount = 4;
+  const forkPos = new THREE.Vector3(
+    variant === 0 ? 0.08 : -0.1,
+    2.32,
+    variant === 0 ? -0.06 : 0.08
+  );
+  addSegment(barkParts, midTrunk, forkPos, 0.24, 0.19, 8, barkDark, barkLight);
+
+  // Central shaded canopy core so deciduous crown reads lush and solid from all angles
+  addVolumetricCrownCore(
+    foliageParts,
+    new THREE.Vector3(forkPos.x, forkPos.y + 1.85, forkPos.z),
+    1.42,
+    1.28,
+    1.38,
+    leafDark,
+    leafDark.clone().lerp(leafBright, 0.55),
+    2700 + variant * 43
+  );
+
+  // 5 asymmetric spreading primary limbs -> secondary twigs -> curved leaf cluster rosettes
+  const limbCount = 5;
   for (let l = 0; l < limbCount; l++) {
-    const yaw = (l / limbCount) * Math.PI * 2 + variant * 0.55 + (rand() - 0.5) * 0.3;
-    const spread = 1.15 + rand() * 0.55;
-    const limbHeight = 1.35 + rand() * 0.65;
+    const yaw = (l / limbCount) * Math.PI * 2 + variant * 0.55 + (rand() - 0.5) * 0.28;
+    const spread = 1.2 + rand() * 0.55;
+    const limbHeight = 1.25 + rand() * 0.72;
     const limbEnd = new THREE.Vector3(
       forkPos.x + Math.cos(yaw) * spread,
       forkPos.y + limbHeight,
@@ -359,21 +433,31 @@ export function buildBroadleafArchetype(variant: number): TreeArchetype {
     );
     addSegment(barkParts, forkPos, limbEnd, 0.13, 0.065, 6, barkDark, barkLight);
 
-    // 2 sub-branches per primary limb
+    addVolumetricCrownCore(
+      foliageParts,
+      limbEnd,
+      0.78,
+      0.66,
+      0.78,
+      leafDark,
+      leafDark.clone().lerp(leafBright, 0.68),
+      2800 + variant * 71 + l * 19
+    );
+
     for (const subOffset of [-0.55, 0.52]) {
       const subYaw = yaw + subOffset;
       const subEnd = new THREE.Vector3(
-        limbEnd.x + Math.cos(subYaw) * (0.85 + rand() * 0.45),
-        limbEnd.y + 0.7 + rand() * 0.55,
-        limbEnd.z + Math.sin(subYaw) * (0.85 + rand() * 0.45)
+        limbEnd.x + Math.cos(subYaw) * (0.9 + rand() * 0.45),
+        limbEnd.y + 0.65 + rand() * 0.55,
+        limbEnd.z + Math.sin(subYaw) * (0.9 + rand() * 0.45)
       );
       addSegment(barkParts, limbEnd, subEnd, 0.06, 0.025, 5, barkDark, barkLight);
 
       addCrossFoliageCluster(
         foliageParts,
         subEnd,
-        2.15 + rand() * 0.45,
-        1.85 + rand() * 0.4,
+        2.2 + rand() * 0.45,
+        1.9 + rand() * 0.4,
         (rand() - 0.5) * 0.55,
         subYaw,
         leafDark,
@@ -381,12 +465,11 @@ export function buildBroadleafArchetype(variant: number): TreeArchetype {
       );
     }
 
-    // Mid-limb leaf cluster
     addCrossFoliageCluster(
       foliageParts,
       limbEnd,
-      2.25,
-      1.95,
+      2.3,
+      2.0,
       (rand() - 0.5) * 0.4,
       yaw + 0.4,
       leafDark,
@@ -396,16 +479,16 @@ export function buildBroadleafArchetype(variant: number): TreeArchetype {
 
   // Central upper crown limb + dense top leaf dome
   const crownTop = new THREE.Vector3(
-    forkPos.x + (rand() - 0.5) * 0.25,
-    forkPos.y + 2.55,
-    forkPos.z + (rand() - 0.5) * 0.25
+    forkPos.x + (rand() - 0.5) * 0.24,
+    forkPos.y + 2.65,
+    forkPos.z + (rand() - 0.5) * 0.24
   );
   addSegment(barkParts, forkPos, crownTop, 0.11, 0.04, 6, barkDark, barkLight);
   addCrossFoliageCluster(
     foliageParts,
     crownTop,
-    2.4,
-    2.1,
+    2.48,
+    2.15,
     0.15,
     rand() * Math.PI,
     leafDark.clone().lerp(leafBright, 0.35),
@@ -428,9 +511,8 @@ function createArchedPalmFrond(
   aoDark: THREE.Color,
   aoBright: THREE.Color
 ): THREE.BufferGeometry {
-  const segsLen = 7;
+  const segsLen = 8;
   const geo = new THREE.PlaneGeometry(width, length, 2, segsLen);
-  // Shift plane so base is at y=0 and tip extends along +Y before bending
   geo.translate(0, length * 0.5, 0);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
 
@@ -439,7 +521,6 @@ function createArchedPalmFrond(
     const y = pos.getY(i);
     const t = Math.max(0, Math.min(1, y / length));
 
-    // Parabolic arch extending outward along +Z and drooping at tip, plus V-fold across X
     const forwardZ = Math.sin(t * Math.PI * 0.62) * length * 0.88;
     const archY =
       Math.sin(t * Math.PI * 0.65) * length * 0.46 - Math.pow(t, 2.2) * length * 0.52;
@@ -457,16 +538,16 @@ export function buildPalmArchetype(variant: number): TreeArchetype {
   const barkParts: THREE.BufferGeometry[] = [];
   const foliageParts: THREE.BufferGeometry[] = [];
 
-  const barkDark = new THREE.Color(0x7c6a58);
-  const barkLight = new THREE.Color(0xd2bfa9);
-  const frondDark = new THREE.Color(0x5b7049);
-  const frondBright = new THREE.Color(0xeefae0);
+  const barkDark = new THREE.Color(0x917f6d);
+  const barkLight = new THREE.Color(0xdccbb6);
+  const frondDark = new THREE.Color(0x6e8558);
+  const frondBright = new THREE.Color(0xf4fce6);
 
-  const height = variant === 0 ? 7.0 : 6.1;
-  const curveX = variant === 0 ? 0.82 : -0.74;
-  const curveZ = variant === 0 ? -0.35 : 0.42;
+  const height = variant === 0 ? 7.2 : 6.3;
+  const curveX = variant === 0 ? 0.85 : -0.76;
+  const curveZ = variant === 0 ? -0.36 : 0.44;
 
-  const baseFlare = new THREE.CylinderGeometry(0.24, 0.37, 0.7, 8, 1);
+  const baseFlare = new THREE.CylinderGeometry(0.24, 0.39, 0.72, 8, 1);
   baseFlare.translate(0, 0.18, 0);
   barkParts.push(preparePart(baseFlare, barkDark, barkLight, -0.15, 0.55));
 
@@ -488,12 +569,19 @@ export function buildPalmArchetype(variant: number): TreeArchetype {
 
   const crownOrigin = prev.clone();
 
-  // Lower drooping whorl (7 fronds)
-  for (let i = 0; i < 7; i++) {
-    const yaw = (i / 7) * Math.PI * 2 + variant * 0.4 + (rand() - 0.5) * 0.18;
+  // Fibrous crown shaft collar & coconut cluster beneath palm fronds
+  const crownCap = new THREE.CylinderGeometry(0.18, 0.25, 0.42, 8, 1);
+  crownCap.translate(crownOrigin.x, crownOrigin.y - 0.12, crownOrigin.z);
+  barkParts.push(
+    preparePart(crownCap, barkDark, barkLight, crownOrigin.y - 0.35, crownOrigin.y + 0.12)
+  );
+
+  // Lower drooping whorl (8 fronds)
+  for (let i = 0; i < 8; i++) {
+    const yaw = (i / 8) * Math.PI * 2 + variant * 0.4 + (rand() - 0.5) * 0.18;
     const frond = createArchedPalmFrond(
-      2.65 + rand() * 0.35,
-      1.18,
+      2.7 + rand() * 0.35,
+      1.22,
       0.16 + rand() * 0.14,
       yaw,
       frondDark,
@@ -507,8 +595,8 @@ export function buildPalmArchetype(variant: number): TreeArchetype {
   for (let i = 0; i < 6; i++) {
     const yaw = (i / 6) * Math.PI * 2 + 0.45 + variant * 0.35;
     const frond = createArchedPalmFrond(
-      2.25 + rand() * 0.25,
-      1.05,
+      2.3 + rand() * 0.25,
+      1.08,
       -0.28 + rand() * 0.12,
       yaw,
       frondDark.clone().lerp(frondBright, 0.35),
@@ -521,8 +609,8 @@ export function buildPalmArchetype(variant: number): TreeArchetype {
   // Two young central crown shoots
   for (let i = 0; i < 2; i++) {
     const frond = createArchedPalmFrond(
-      1.45,
-      0.72,
+      1.5,
+      0.74,
       -0.75,
       i * Math.PI + 0.5,
       frondDark.clone().lerp(frondBright, 0.5),
@@ -550,39 +638,49 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
   const scrubDark = new THREE.Color(0x6d7452);
   const scrubBright = new THREE.Color(0xe6ebc8);
 
-  const fork = new THREE.Vector3(variant === 0 ? 0.16 : -0.14, 1.15, 0.08);
+  const fork = new THREE.Vector3(variant === 0 ? 0.16 : -0.14, 1.18, 0.08);
   addSegment(
     barkParts,
     new THREE.Vector3(0, -0.15, 0),
     fork,
-    0.2,
+    0.22,
     0.13,
     6,
     barkDark,
     barkLight
   );
 
-  for (let b = 0; b < 3; b++) {
-    const yaw = (b / 3) * Math.PI * 2 + variant * 0.8 + (rand() - 0.5) * 0.4;
+  for (let b = 0; b < 4; b++) {
+    const yaw = (b / 4) * Math.PI * 2 + variant * 0.8 + (rand() - 0.5) * 0.4;
     const elbow = new THREE.Vector3(
-      fork.x + Math.cos(yaw) * (0.55 + rand() * 0.25),
-      fork.y + 0.75 + rand() * 0.35,
-      fork.z + Math.sin(yaw) * (0.55 + rand() * 0.25)
+      fork.x + Math.cos(yaw) * (0.58 + rand() * 0.25),
+      fork.y + 0.72 + rand() * 0.35,
+      fork.z + Math.sin(yaw) * (0.58 + rand() * 0.25)
     );
     addSegment(barkParts, fork, elbow, 0.1, 0.055, 5, barkDark, barkLight);
 
     const tip = new THREE.Vector3(
-      elbow.x + Math.cos(yaw + 0.45) * 0.42,
-      elbow.y + 0.78 + rand() * 0.45,
-      elbow.z + Math.sin(yaw + 0.45) * 0.42
+      elbow.x + Math.cos(yaw + 0.45) * 0.44,
+      elbow.y + 0.76 + rand() * 0.45,
+      elbow.z + Math.sin(yaw + 0.45) * 0.44
     );
     addSegment(barkParts, elbow, tip, 0.05, 0.025, 5, barkDark, barkLight);
 
+    addVolumetricCrownCore(
+      foliageParts,
+      tip,
+      0.55,
+      0.42,
+      0.55,
+      scrubDark,
+      scrubBright,
+      5000 + variant * 41 + b * 17
+    );
     addCrossFoliageCluster(
       foliageParts,
       tip,
-      1.45 + rand() * 0.3,
-      1.15 + rand() * 0.25,
+      1.52 + rand() * 0.3,
+      1.2 + rand() * 0.25,
       (rand() - 0.5) * 0.45,
       yaw,
       scrubDark,
@@ -591,8 +689,8 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
     addCrossFoliageCluster(
       foliageParts,
       elbow,
-      1.2,
-      0.95,
+      1.25,
+      0.98,
       0.2,
       yaw + 0.7,
       scrubDark,
@@ -616,3 +714,56 @@ export function buildAllTreeArchetypes(): Record<TreeSpecies, TreeArchetype[]> {
     desert: [buildDesertArchetype(0), buildDesertArchetype(1)],
   };
 }
+
+export interface BushArchetype {
+  variant: number;
+  foliageGeo: THREE.BufferGeometry;
+}
+
+export function buildBushArchetypes(): BushArchetype[] {
+  const archetypes: BushArchetype[] = [];
+  for (let variant = 0; variant < 2; variant++) {
+    const rand = mulberry32(6200 + variant * 107);
+    const parts: THREE.BufferGeometry[] = [];
+    const bushDark = new THREE.Color(0x607a52);
+    const bushBright = new THREE.Color(0xf4fce8);
+
+    const lobeCount = variant === 0 ? 4 : 5;
+    for (let i = 0; i < lobeCount; i++) {
+      const yaw = (i / lobeCount) * Math.PI * 2 + rand() * 0.4;
+      const dist = i === 0 ? 0 : 0.35 + rand() * 0.25;
+      const cx = Math.cos(yaw) * dist;
+      const cz = Math.sin(yaw) * dist;
+      const cy = i === 0 ? 0.48 : 0.34 + rand() * 0.14;
+      const r = i === 0 ? 0.52 : 0.38 + rand() * 0.14;
+
+      addVolumetricCrownCore(
+        parts,
+        new THREE.Vector3(cx, cy, cz),
+        r,
+        r * 0.78,
+        r,
+        bushDark,
+        bushDark.clone().lerp(bushBright, 0.7),
+        6300 + variant * 53 + i * 19
+      );
+      addCrossFoliageCluster(
+        parts,
+        new THREE.Vector3(cx, cy + 0.05, cz),
+        r * 2.55,
+        r * 2.1,
+        (rand() - 0.5) * 0.4,
+        yaw,
+        bushDark,
+        bushBright
+      );
+    }
+
+    archetypes.push({
+      variant,
+      foliageGeo: mergeSafe(parts),
+    });
+  }
+  return archetypes;
+}
+

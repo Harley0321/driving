@@ -106,4 +106,45 @@ test('overtaking fast player improves live standing and completes laps cleanly',
   stepRaceFlow(race, {s: 4 * L + 12, lateral: 0, speedMs: 40}, 0.1);
   assert.equal(race.previousLapTimeSec, lap3Time);
   assert.equal(race.bestLapTimeSec, lap3Time);
+  assert.equal(race.winnerIsPlayer, true);
+  assert.equal(race.winnerName, 'You');
+  assert.equal(race.standings.length, 5);
+  assert.equal(race.standings[0].position, 1);
+  assert.equal(race.standings[0].isPlayer, true);
+  assert.equal(race.standings[0].gapSec, 0);
+});
+
+test('race finish recognizes an AI opponent as P1 winner when AI finishes first', () => {
+  const race = createRaceState('spa', 'Hypercar', 'ferrari', 4, 1);
+  assert.equal(race.totalLaps, 1);
+  race.raceStarted = true;
+  race.countdownSec = 0;
+  race.lightsLit = 0;
+
+  // Give AI #0 a fast finish across 1 lap before the player reaches the checkered line
+  const L = race.loopLengthM;
+  for (let step = 0; step < 30; step++) {
+    stepRaceFlow(race, {s: Math.min(L - 40, step * 5), lateral: 0, speedMs: 12}, 0.1);
+    if (step === 10) {
+      race.opponents[0].totalProgressM = L + 5;
+      race.opponents[0].s = 5;
+    }
+  }
+
+  // Player finishes after AI #0
+  const playerStart = race.playerProgressM;
+  for (let step = 1; step <= 10; step++) {
+    const s = playerStart + ((L + 10 - playerStart) * step) / 10;
+    stepRaceFlow(race, {s, lateral: 0, speedMs: 50}, 0.1);
+  }
+
+  assert.equal(race.raceFinished, true);
+  const snap = buildRaceTelemetrySnapshot(race, L + 10);
+  assert.equal(snap.winnerIsPlayer, false);
+  assert.equal(snap.winnerName, race.opponents[0].racerName);
+  assert.equal(snap.standings[0].position, 1);
+  assert.equal(snap.standings[0].isPlayer, false);
+  const playerRow = snap.standings.find((row) => row.isPlayer);
+  assert.ok(playerRow && playerRow.position >= 2);
+  assert.ok(playerRow.gapSec > 0);
 });

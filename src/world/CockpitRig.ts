@@ -21,12 +21,19 @@ import {
   type EffectiveAtmosphere,
 } from './backgrounds';
 import {
+  SHIFTER_COLUMNS,
+  SHIFTER_PIVOT_TO_GATE_M,
+  SHIFTER_PLATE_DEPTH_M,
+  SHIFTER_PLATE_WIDTH_M,
   SHIFTER_SLOTS,
+  computeShifterPivotPose,
+  createInitialShifterMechanicalState,
   getCarInteriorSpec,
-  stepShifterGatePosition,
+  stepShifterMechanicalState,
   type CarInteriorSpec,
   type ConsoleStyle,
   type KnobShape,
+  type ShifterMechanicalState,
   type SteeringWheelStyle,
   type VentStyle,
 } from './cockpitSpecs';
@@ -81,6 +88,18 @@ export class CockpitRig extends xb.Script {
   private shifterPivot = new THREE.Group();
   private gatedPlateGroup = new THREE.Group();
   private bootedGaiterGroup = new THREE.Group();
+  private bootedPivotSleeve = new THREE.Group();
+  private bootMidRing = new THREE.Group();
+  private linkageSlideX = new THREE.Group();
+  private linkageSlideZ = new THREE.Group();
+  private reverseCollarGroup = new THREE.Group();
+  private reverseCollarMat!: THREE.MeshStandardMaterial;
+  private activeSlotMarker!: THREE.Mesh;
+  private activeSlotMarkerMat!: THREE.MeshBasicMaterial;
+  private shifterBadgeCanvas!: HTMLCanvasElement;
+  private shifterBadgeCtx!: CanvasRenderingContext2D;
+  private shifterBadgeTex!: THREE.CanvasTexture;
+  private lastShifterBadgeKey = '';
   private knobCapGroup = new THREE.Group();
   private knobShapeGroups: Record<KnobShape, THREE.Group> = {
     sphere: new THREE.Group(),
@@ -201,7 +220,9 @@ export class CockpitRig extends xb.Script {
   private vrShiftText!: xb.UIText;
   private vrInstructionText!: xb.UIText;
 
-  private shifterPos = {x: 0, z: 0};
+  private shifterMechState: ShifterMechanicalState =
+    createInitialShifterMechanicalState();
+  private pendingGrindVisual = false;
   private shiftKickStrength = 0;
   private shiftKickTime = 0;
   private gearGrindTimer = 0;
@@ -225,6 +246,7 @@ export class CockpitRig extends xb.Script {
     this.shiftKickTime = 0;
     if (quality === 'grind') {
       this.gearGrindTimer = 0.65;
+      this.pendingGrindVisual = true;
     }
   }
 
@@ -244,6 +266,7 @@ export class CockpitRig extends xb.Script {
     this.buildPedals();
     this.buildWipersAndLights();
     this.buildVrCompanionCard();
+    this.configureCockpitShadows();
     this.applyCar(DEFAULT_CAR);
     updateInteriorAOUniforms(this.aoSharedUniforms, this);
   }
@@ -261,6 +284,49 @@ export class CockpitRig extends xb.Script {
   private trackTex<T extends THREE.Texture>(t: T): T {
     this.disposableTextures.push(t);
     return t;
+  }
+
+  private configureCockpitShadows(): void {
+    const isDescendantOfVrCard = (obj: THREE.Object3D): boolean => {
+      let curr: THREE.Object3D | null = obj;
+      while (curr) {
+        if (curr === this.vrCard) return true;
+        curr = curr.parent;
+      }
+      return false;
+    };
+
+    const excludedMats = new Set<THREE.Material | undefined>([
+      this.clusterScreenMat,
+      this.infoScreenMat,
+      this.passengerScreenMat,
+      this.phudScreenMat,
+    ]);
+
+    this.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj.userData?.noShadow || isDescendantOfVrCard(obj)) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        return;
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const skipShadow = mats.some(
+        (m) =>
+          !m ||
+          excludedMats.has(m) ||
+          m.transparent ||
+          m.depthWrite === false ||
+          m instanceof THREE.MeshBasicMaterial
+      );
+      if (skipShadow) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        return;
+      }
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    });
   }
 
   private initInteriorTexturesAndMaterials(): void {
@@ -1082,6 +1148,7 @@ export class CockpitRig extends xb.Script {
     rearviewGlass.position.set(0.22, 1.505, -0.490);
     rearviewGlass.rotation.x = 0.06;
     rearviewGlass.rotation.y = -0.14;
+    rearviewGlass.userData.noShadow = true;
     this.add(rearviewGlass);
 
     // 8. Tapered trapezoid windshield glass aligned cleanly (+0.58 rad) between A-pillars
@@ -1170,6 +1237,7 @@ export class CockpitRig extends xb.Script {
     const mirrorGlassL = new THREE.Mesh(mirrorLensGeo, mirrorGlassMat);
     mirrorGlassL.position.set(-0.615, 0.950, -0.624);
     mirrorGlassL.rotation.y = 0.18;
+    mirrorGlassL.userData.noShadow = true;
     this.add(mirrorStalkL, mirrorHousingL, mirrorGlassL);
 
     const mirrorStalkR = new THREE.Mesh(mirrorStalkGeo, darkPlasticMat);
@@ -1181,6 +1249,7 @@ export class CockpitRig extends xb.Script {
     const mirrorGlassR = new THREE.Mesh(mirrorLensGeo, mirrorGlassMat);
     mirrorGlassR.position.set(1.055, 0.950, -0.624);
     mirrorGlassR.rotation.y = -0.18;
+    mirrorGlassR.userData.noShadow = true;
     this.add(mirrorStalkR, mirrorHousingR, mirrorGlassR);
   }
 
@@ -2224,6 +2293,9 @@ export class CockpitRig extends xb.Script {
   }
 
   private buildShifterAndHandbrake(): void {
+    const GATE_Y = 0.014;
+    const PIVOT_Y = GATE_Y - SHIFTER_PIVOT_TO_GATE_M; // -0.072m below root -> shaft hits gate center cleanly
+
     const darkSlotMat = applyInteriorAOShader(
       this.trackMat(
         new THREE.MeshStandardMaterial({
@@ -2261,112 +2333,351 @@ export class CockpitRig extends xb.Script {
       this.aoSharedUniforms,
       {strength: 0.68, directWeight: 0.24, variantKey: 'knobcap'}
     );
+    const linkageBronzeMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xc89d54,
+          roughness: 0.28,
+          metalness: 0.86,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.62, directWeight: 0.24, variantKey: 'linkage_bronze'}
+    );
+    const lockoutRedMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        emissive: 0x991b1b,
+        emissiveIntensity: 0.25,
+        roughness: 0.32,
+        metalness: 0.52,
+      })
+    );
+    this.reverseCollarMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        emissive: 0xef4444,
+        emissiveIntensity: 0,
+        roughness: 0.24,
+        metalness: 0.88,
+      })
+    );
 
-    // Elevated, slightly driver-tilted hero shifter unit cleanly below center stack switches
-    this.shifterAssemblyRoot.position.set(0.255, 0.708, -0.382);
-    this.shifterAssemblyRoot.rotation.set(0.08, 0.09, 0);
+    // Elevated & angled toward DRIVER_EYE_POS (0, 1.21, 0.30) for crystal-clear H-gate sightline
+    this.shifterAssemblyRoot.position.set(0.252, 0.728, -0.372);
+    this.shifterAssemblyRoot.rotation.set(0.24, -0.15, 0.06);
     this.add(this.shifterAssemblyRoot);
 
-    // Style A: CNC Billet Exposed H-Gate (Pagani / Ferrari SP3 / Carrera GT / GMA T.50 / Lamborghini)
-    this.shifterAssemblyRoot.add(this.gatedPlateGroup);
-
-    // Lower black linkage housing well underneath gate plate
-    const linkageWell = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.148, 0.016, 0.152)),
+    // Solid console plinth + tapered pedestal skirt grounding flush into all 3 console decks
+    const plinthHousing = new THREE.Mesh(
+      this.trackGeo(
+        new THREE.BoxGeometry(
+          SHIFTER_PLATE_WIDTH_M + 0.016,
+          0.022,
+          SHIFTER_PLATE_DEPTH_M + 0.016
+        )
+      ),
       darkSlotMat
     );
-    linkageWell.position.y = -0.002;
+    plinthHousing.position.y = 0.001;
+    this.shifterAssemblyRoot.add(plinthHousing);
+
+    const pedestalSkirt = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.088, 0.108, 0.072, 4)),
+      this.secondaryLeatherMat
+    );
+    pedestalSkirt.rotation.y = Math.PI / 4;
+    pedestalSkirt.scale.set(1.14, 1, 0.98);
+    pedestalSkirt.position.y = -0.042;
+    this.shifterAssemblyRoot.add(pedestalSkirt);
+
+    // Style A: CNC Billet 4-Column Exposed H-Gate & Mechanical Linkage (Pagani Utopia / GMA T.50 / Carrera GT / Ferrari SP3 / Lamborghini)
+    this.shifterAssemblyRoot.add(this.gatedPlateGroup);
+
+    // Sunken matte-black mechanical linkage well underneath the open gate plate
+    const linkageWell = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.156, 0.018, 0.136)),
+      darkSlotMat
+    );
+    linkageWell.position.y = 0.002;
     this.gatedPlateGroup.add(linkageWell);
 
-    // Top CNC billet gate plate with engraved 1-2-3-4-5-6/R legend
+    // Polished lateral cross-shaft rail spanning across X inside well
+    const crossShaftRail = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.0036, 0.0036, 0.122, 12)),
+      this.chromeMat
+    );
+    crossShaftRail.rotation.z = Math.PI / 2;
+    crossShaftRail.position.set(0, 0.004, -0.044);
+    this.gatedPlateGroup.add(crossShaftRail);
+
+    // Sliding lateral X carriage + fore-aft Z selector block visible inside the gate slots
+    this.linkageSlideX.position.set(0, 0.004, 0);
+    this.gatedPlateGroup.add(this.linkageSlideX);
+
+    const railRodGeo = this.trackGeo(
+      new THREE.CylinderGeometry(0.0028, 0.0028, 0.096, 10)
+    );
+    for (const rx of [-0.007, 0.007]) {
+      const railRod = new THREE.Mesh(railRodGeo, this.chromeMat);
+      railRod.rotation.x = Math.PI / 2;
+      railRod.position.set(rx, 0, 0);
+      this.linkageSlideX.add(railRod);
+    }
+    const crossCollar = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.018, 0.011, 0.014)),
+      linkageBronzeMat
+    );
+    crossCollar.position.set(0, 0, -0.044);
+    this.linkageSlideX.add(crossCollar);
+
+    this.linkageSlideZ.position.set(0, 0.001, 0);
+    this.linkageSlideX.add(this.linkageSlideZ);
+    const selectorBlock = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.016, 0.009, 0.022)),
+      linkageBronzeMat
+    );
+    const selectorBush = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.0085, 0.0085, 0.010, 14)),
+      this.chromeMat
+    );
+    selectorBush.position.y = 0.002;
+    this.linkageSlideZ.add(selectorBlock, selectorBush);
+
+    // Outer chamfered billet frame + crisp 4-column gate plate (1-3-5 / 2-4-6-R)
+    const outerFrame = new THREE.Mesh(
+      this.trackGeo(
+        new THREE.BoxGeometry(
+          SHIFTER_PLATE_WIDTH_M + 0.008,
+          0.008,
+          SHIFTER_PLATE_DEPTH_M + 0.008
+        )
+      ),
+      this.metalTrimMat
+    );
+    outerFrame.position.y = GATE_Y - 0.005;
+    this.gatedPlateGroup.add(outerFrame);
+
     const gateTopPlate = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(0.152, 0.156)),
+      this.trackGeo(
+        new THREE.PlaneGeometry(SHIFTER_PLATE_WIDTH_M, SHIFTER_PLATE_DEPTH_M)
+      ),
       gatePlateMat
     );
     gateTopPlate.rotation.x = -Math.PI / 2;
-    gateTopPlate.position.y = 0.008;
+    gateTopPlate.position.y = GATE_Y;
     this.gatedPlateGroup.add(gateTopPlate);
 
-    // Outer chamfered aluminum frame + physical 3D aluminum gate fingers separating columns
-    const outerFrame = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.158, 0.009, 0.162)),
-      this.metalTrimMat
-    );
-    outerFrame.position.y = 0.003;
-    this.gatedPlateGroup.add(outerFrame);
-
-    for (const fx of [-0.020, 0.020]) {
+    // 3 physical 3D machined chrome gate divider fingers at column midpoints (-0.028, 0.0, +0.028)
+    const fingerGeo = this.trackGeo(new THREE.BoxGeometry(0.0095, 0.0055, 0.044));
+    for (let i = 0; i < SHIFTER_COLUMNS.length - 1; i++) {
+      const fx = (SHIFTER_COLUMNS[i] + SHIFTER_COLUMNS[i + 1]) * 0.5;
       for (const fz of [-0.036, 0.036]) {
-        const finger = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(0.014, 0.006, 0.044)),
-          this.chromeMat
-        );
-        finger.position.set(fx, 0.0095, fz);
+        const finger = new THREE.Mesh(fingerGeo, this.chromeMat);
+        finger.position.set(fx, GATE_Y + 0.0022, fz);
         this.gatedPlateGroup.add(finger);
       }
     }
 
+    // Dedicated Reverse top-right CNC billet gate guard with subtle crimson warning stripe
+    const reverseBlocker = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.017, 0.0058, 0.048)),
+      this.metalTrimMat
+    );
+    reverseBlocker.position.set(SHIFTER_COLUMNS[3], GATE_Y + 0.0024, -0.032);
+    const reverseBlockerStripe = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.015, 0.0014, 0.004)),
+      lockoutRedMat
+    );
+    reverseBlockerStripe.position.set(0, 0.0032, 0.018);
+    reverseBlocker.add(reverseBlockerStripe);
+    this.gatedPlateGroup.add(reverseBlocker);
+
     // 4 machined perimeter hex/Torx bolts
     const boltGeo = this.trackGeo(new THREE.CylinderGeometry(0.004, 0.004, 0.004, 6));
-    for (const bx of [-0.066, 0.066]) {
-      for (const bz of [-0.068, 0.068]) {
+    for (const bx of [-0.072, 0.072]) {
+      for (const bz of [-0.062, 0.062]) {
         const bolt = new THREE.Mesh(boltGeo, this.chromeMat);
-        bolt.position.set(bx, 0.010, bz);
+        bolt.position.set(bx, GATE_Y + 0.0018, bz);
         this.gatedPlateGroup.add(bolt);
       }
     }
 
-    // Style B: Stitched Pleated Leather Boot + Chrome Collar (GT3 RS / Roma / Luxury)
+    // Glowing active gear gate slot ring tracking engaged position on open gate plate
+    this.activeSlotMarkerMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.92,
+      })
+    );
+    this.activeSlotMarker = new THREE.Mesh(
+      this.trackGeo(new THREE.RingGeometry(0.0085, 0.0125, 22)),
+      this.activeSlotMarkerMat
+    );
+    this.activeSlotMarker.rotation.x = -Math.PI / 2;
+    this.activeSlotMarker.position.set(0, GATE_Y + 0.0012, 0);
+    this.activeSlotMarker.userData = {noShadow: true};
+    this.activeSlotMarker.xb = {pointerEvents: 'none'};
+    this.gatedPlateGroup.add(this.activeSlotMarker);
+
+    // Style B/C: Motorsport / Luxury Collar + Forward Angled 4-Column H-Pattern Legend + Articulated Boot
     this.shifterAssemblyRoot.add(this.bootedGaiterGroup);
 
     const collar = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.146, 0.012, 0.150)),
+      this.trackGeo(
+        new THREE.BoxGeometry(
+          SHIFTER_PLATE_WIDTH_M + 0.002,
+          0.010,
+          SHIFTER_PLATE_DEPTH_M + 0.002
+        )
+      ),
       this.chromeMat
     );
-    collar.position.y = 0.004;
+    collar.position.y = GATE_Y - 0.004;
     this.bootedGaiterGroup.add(collar);
 
     const innerPad = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.132, 0.013, 0.136)),
+      this.trackGeo(new THREE.BoxGeometry(0.152, 0.011, 0.132)),
       darkSlotMat
     );
-    innerPad.position.y = 0.0045;
+    innerPad.position.y = GATE_Y - 0.0028;
     this.bootedGaiterGroup.add(innerPad);
 
-    const bootCone = new THREE.Mesh(
-      this.trackGeo(new THREE.ConeGeometry(0.056, 0.062, 16)),
+    // Lower wide stitched gaiter base cup (overlaps seamlessly with flexing pivot sleeve)
+    const lowerBootSkirt = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.036, 0.054, 0.018, 22, 1, false)),
       this.upholsteryMat
     );
-    bootCone.position.y = 0.035;
-    this.bootedGaiterGroup.add(bootCone);
+    lowerBootSkirt.position.y = GATE_Y + 0.007;
+    this.bootedGaiterGroup.add(lowerBootSkirt);
 
-    for (const sx of [-0.034, 0.034]) {
-      const pleat = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.004, 0.056, 0.006)),
-        this.stitchAccentMat
-      );
-      pleat.position.set(sx, 0.034, 0.016);
-      pleat.rotation.z = sx > 0 ? 0.42 : -0.42;
-      this.bootedGaiterGroup.add(pleat);
-    }
-
-    // Articulated Shifter Lever & 4 Authentic Knob Shapes
-    this.shifterPivot.position.set(0, 0.008, 0);
-    this.shifterAssemblyRoot.add(this.shifterPivot);
-
-    const stalk = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.0068, 0.009, 0.086, 16)),
-      this.chromeMat
+    // Floating mid-bellows pleat ring tracking 45% of gate throw so boot flexes naturally without clipping
+    this.bootMidRing.position.set(0, GATE_Y + 0.020, 0);
+    const midPleatMesh = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(0.028, 0.0085, 10, 22)),
+      this.upholsteryMat
     );
-    stalk.position.y = 0.043;
-    this.shifterPivot.add(stalk);
+    midPleatMesh.rotation.x = Math.PI / 2;
+    this.bootMidRing.add(midPleatMesh);
+    this.bootedGaiterGroup.add(this.bootMidRing);
 
-    const neckRing = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.013, 0.0095, 0.016, 18)),
+    // Forward-edge angled illuminated 4-column shift diagram bezel (Porsche GT3 / Aston / Luxury style)
+    const legendHousing = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.090, 0.011, 0.040)),
       this.metalTrimMat
     );
-    neckRing.position.y = 0.082;
+    legendHousing.position.set(0, GATE_Y + 0.0065, -0.068);
+    legendHousing.rotation.x = 0.34;
+    const legendPlate = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(0.082, 0.034)),
+      gatePlateMat
+    );
+    legendPlate.rotation.x = -Math.PI / 2;
+    legendPlate.position.y = 0.0062;
+    legendHousing.add(legendPlate);
+    this.bootedGaiterGroup.add(legendHousing);
+
+    // Driver-facing left-bevel illuminated Gear & Shift-State Readout Pod (always visible across all gear throws)
+    this.shifterBadgeCanvas = document.createElement('canvas');
+    this.shifterBadgeCanvas.width = 256;
+    this.shifterBadgeCanvas.height = 128;
+    this.shifterBadgeCtx = this.shifterBadgeCanvas.getContext('2d')!;
+    this.shifterBadgeTex = this.trackTex(
+      new THREE.CanvasTexture(this.shifterBadgeCanvas)
+    );
+    this.shifterBadgeTex.colorSpace = THREE.SRGBColorSpace;
+    this.shifterBadgeTex.anisotropy = 4;
+
+    const badgePod = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.078, 0.016, 0.040)),
+      this.metalTrimMat
+    );
+    badgePod.position.set(-0.095, GATE_Y + 0.014, 0.026);
+    badgePod.rotation.set(0.26, -0.08, 0.08);
+    const badgeFaceMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.shifterBadgeTex,
+      })
+    );
+    const badgeFace = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(0.070, 0.034)),
+      badgeFaceMat
+    );
+    badgeFace.rotation.x = -Math.PI / 2;
+    badgeFace.position.y = 0.0085;
+    badgeFace.userData = {noShadow: true};
+    badgeFace.xb = {pointerEvents: 'none'};
+    badgePod.add(badgeFace);
+    this.shifterAssemblyRoot.add(badgePod);
+
+    // Articulated Shifter Lever anchored at true mechanical ball-joint fulcrum (y = PIVOT_Y = -0.072m)
+    this.shifterPivot.position.set(0, PIVOT_Y, 0);
+    this.shifterAssemblyRoot.add(this.shifterPivot);
+
+    // Machined stalk passing cleanly through gate plane at y_local = SHIFTER_PIVOT_TO_GATE_M (0.086m)
+    const stalk = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.0062, 0.0086, 0.168, 16)),
+      this.chromeMat
+    );
+    stalk.position.y = 0.084;
+    this.shifterPivot.add(stalk);
+
+    // Articulated multi-rib pleated leather boot sleeve moving with shaft (eliminates shaft-through-boot clipping)
+    this.shifterPivot.add(this.bootedPivotSleeve);
+    const sleeveCone = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.013, 0.028, 0.048, 20)),
+      this.upholsteryMat
+    );
+    sleeveCone.position.y = 0.114;
+    const pleatRingGeo = this.trackGeo(
+      new THREE.TorusGeometry(0.020, 0.0032, 8, 20)
+    );
+    const pleatRingMid = new THREE.Mesh(pleatRingGeo, this.upholsteryMat);
+    pleatRingMid.rotation.x = Math.PI / 2;
+    pleatRingMid.position.y = 0.112;
+    const bootCuffRing = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.0138, 0.015, 0.010, 18)),
+      this.chromeMat
+    );
+    bootCuffRing.position.y = 0.138;
+    for (const sx of [-1, 1]) {
+      const stitchSeam = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.0030, 0.046, 0.0035)),
+        this.stitchAccentMat
+      );
+      stitchSeam.position.set(sx * 0.017, 0.114, 0.010);
+      stitchSeam.rotation.z = sx * 0.30;
+      this.bootedPivotSleeve.add(stitchSeam);
+    }
+    this.bootedPivotSleeve.add(sleeveCone, pleatRingMid, bootCuffRing);
+
+    const neckRing = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.013, 0.0095, 0.014, 18)),
+      this.metalTrimMat
+    );
+    neckRing.position.y = 0.158;
     this.shifterPivot.add(neckRing);
+
+    // Animated Reverse Lockout Collar under the shift knob (brushed silver at rest; lifts + glows crimson in Reverse)
+    this.reverseCollarGroup.position.set(0, 0.145, 0);
+    this.shifterPivot.add(this.reverseCollarGroup);
+    const collarSleeve = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.0138, 0.0125, 0.016, 20)),
+      this.reverseCollarMat
+    );
+    const collarFlange = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.0185, 0.0148, 0.0048, 20)),
+      this.reverseCollarMat
+    );
+    collarFlange.position.y = -0.006;
+    const collarTrimRing = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(0.0142, 0.0016, 8, 22)),
+      this.reverseCollarMat
+    );
+    collarTrimRing.rotation.x = Math.PI / 2;
+    collarTrimRing.position.y = 0.006;
+    this.reverseCollarGroup.add(collarSleeve, collarFlange, collarTrimRing);
 
     // Knob 1: Machined Sphere (Pagani / Ferrari SP3 / GMA T.50)
     const sphereG = this.knobShapeGroups.sphere;
@@ -2375,7 +2686,7 @@ export class CockpitRig extends xb.Script {
       this.trackGeo(new THREE.SphereGeometry(0.024, 24, 18)),
       this.shiftKnobMat
     );
-    sphereKnob.position.y = 0.108;
+    sphereKnob.position.y = 0.178;
     sphereKnob.scale.set(1, 1.08, 1);
     sphereG.add(sphereKnob);
 
@@ -2392,7 +2703,7 @@ export class CockpitRig extends xb.Script {
     ];
     const tearGeo = this.trackGeo(new THREE.LatheGeometry(tearPts, 24));
     const tearMesh = new THREE.Mesh(tearGeo, this.shiftKnobMat);
-    tearMesh.position.y = 0.082;
+    tearMesh.position.y = 0.152;
     tearG.add(tearMesh);
 
     // Knob 3: Fighter-Jet Pistol Selector Grip (Lamborghini / McLaren / Valkyrie)
@@ -2402,13 +2713,13 @@ export class CockpitRig extends xb.Script {
       this.trackGeo(new THREE.BoxGeometry(0.036, 0.042, 0.046)),
       this.shiftKnobMat
     );
-    pistolBody.position.y = 0.106;
+    pistolBody.position.y = 0.176;
     pistolBody.rotation.x = 0.22;
     const pistolTrigger = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.016, 0.024, 0.018)),
       this.stitchAccentMat
     );
-    pistolTrigger.position.set(0, 0.102, -0.024);
+    pistolTrigger.position.set(0, 0.172, -0.024);
     pistolG.add(pistolBody, pistolTrigger);
 
     // Knob 4: Faceted Luxury Crystal Crown (Rolls-Royce / Maybach)
@@ -2418,27 +2729,27 @@ export class CockpitRig extends xb.Script {
       this.trackGeo(new THREE.CylinderGeometry(0.020, 0.014, 0.024, 12)),
       this.chromeMat
     );
-    crystalBase.position.y = 0.090;
+    crystalBase.position.y = 0.160;
     const crystalCrown = new THREE.Mesh(
       this.trackGeo(new THREE.CylinderGeometry(0.023, 0.020, 0.028, 8)),
       this.crystalKnobMat
     );
-    crystalCrown.position.y = 0.114;
+    crystalCrown.position.y = 0.184;
     crystalG.add(crystalBase, crystalCrown);
 
-    // Crisp Engraved H-Pattern Medallion Cap on Top of Knob
+    // Crisp Engraved 4-Column H-Pattern Medallion Cap on Top of Knob
     this.shifterPivot.add(this.knobCapGroup);
     const capRing = new THREE.Mesh(
       this.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.004, 22)),
       this.chromeMat
     );
-    capRing.position.y = 0.134;
+    capRing.position.y = 0.203;
     const capFace = new THREE.Mesh(
       this.trackGeo(new THREE.CircleGeometry(0.0145, 22)),
       knobCapMat
     );
     capFace.rotation.x = -Math.PI / 2;
-    capFace.position.y = 0.1365;
+    capFace.position.y = 0.2055;
     this.knobCapGroup.add(capRing, capFace);
 
     // Mechanical Handbrake Lever beside console
@@ -2743,6 +3054,8 @@ export class CockpitRig extends xb.Script {
     const isGated = spec.shifterStyle === 'gated_billet';
     this.gatedPlateGroup.visible = isGated;
     this.bootedGaiterGroup.visible = !isGated;
+    this.bootedPivotSleeve.visible = !isGated;
+    this.activeSlotMarker.visible = isGated;
 
     // Toggle 3 console bridge architectures
     (Object.keys(this.consoleStyleGroups) as ConsoleStyle[]).forEach((k) => {
@@ -2765,7 +3078,7 @@ export class CockpitRig extends xb.Script {
       spec.knobShape === 'teardrop'
         ? 0.011
         : spec.knobShape === 'pistol'
-          ? 0.004
+          ? -0.004
           : 0;
 
     // Toggle Lamborghini red flip-up starter cover, Co-Pilot OLED, Starlight headliner & Track door pull-straps
@@ -2851,8 +3164,27 @@ export class CockpitRig extends xb.Script {
       }
     }
 
-    // 2. Animate H-pattern shifter knob via two-phase gate travel + tactile gate snap
-    this.shifterPos = stepShifterGatePosition(this.shifterPos, state.gear, dt);
+    // 2. Animate H-pattern shifter knob via exact fulcrum trigonometry, collar lift & linkage travel
+    const grindTriggered =
+      this.pendingGrindVisual ||
+      (state.lastShiftQuality === 'grind' && this.shifterMechState.grindTimerSec <= 0.02);
+    this.pendingGrindVisual = false;
+    this.shifterMechState = stepShifterMechanicalState(
+      this.shifterMechState,
+      state.gear,
+      inputs.requestedGear,
+      grindTriggered,
+      dt
+    );
+    const shifterPose = computeShifterPivotPose(
+      this.shifterMechState.pos,
+      this.shifterMechState.collarLift,
+      {
+        x: this.shifterMechState.grindOffsetX,
+        z: this.shifterMechState.grindOffsetZ,
+      }
+    );
+
     let kickRotZ = 0;
     let kickRotX = 0;
     let kickPosY = 0;
@@ -2866,13 +3198,57 @@ export class CockpitRig extends xb.Script {
     } else {
       this.shiftKickStrength = 0;
     }
-    this.shifterPivot.position.set(
-      this.shifterPos.x * 0.22,
-      0.008 - kickPosY,
-      this.shifterPos.z * 0.22
+    this.shifterPivot.position.set(0, -0.072 - kickPosY, 0);
+    this.shifterPivot.rotation.set(
+      shifterPose.rotX + kickRotX,
+      0,
+      shifterPose.rotZ + kickRotZ
     );
-    this.shifterPivot.rotation.z = -this.shifterPos.x * 5.2 + kickRotZ;
-    this.shifterPivot.rotation.x = this.shifterPos.z * 5.2 + kickRotX;
+
+    // Reverse lockout collar lifts under knob + illuminates crimson when shifting to R
+    this.reverseCollarGroup.position.y = 0.145 + shifterPose.collarYOffset;
+    this.reverseCollarMat.emissiveIntensity =
+      this.shifterMechState.collarLift * 1.4;
+
+    // Floating mid-bellows ring smoothly follows partial throw so leather boot stays seamless
+    this.bootMidRing.position.set(
+      this.shifterMechState.pos.x * 0.42,
+      0.034,
+      this.shifterMechState.pos.z * 0.42
+    );
+    this.bootMidRing.rotation.set(
+      shifterPose.rotX * 0.45,
+      0,
+      shifterPose.rotZ * 0.45
+    );
+
+    // Exposed mechanical cross-shaft & bronze selector block follow H-gate position
+    this.linkageSlideX.position.x = this.shifterMechState.pos.x;
+    this.linkageSlideZ.position.z = this.shifterMechState.pos.z;
+
+    // Active gear gate slot ring highlights current slot on open billet plate
+    const engagedSlot = SHIFTER_SLOTS[state.gear];
+    this.activeSlotMarker.position.set(
+      engagedSlot.x,
+      0.0152,
+      engagedSlot.z
+    );
+    this.activeSlotMarkerMat.color.setHex(
+      this.shifterMechState.grindTimerSec > 0
+        ? 0xef4444
+        : state.gear === -1
+          ? 0xf43f5e
+          : state.gear === 0
+            ? 0x34d399
+            : 0x38bdf8
+    );
+
+    // Redraw driver-facing console Gear Readout Pod when gear/clutch/grind changes
+    this.drawShifterBadge(
+      state.gear,
+      inputs.clutchDepressed > 0.55,
+      this.shifterMechState.grindTimerSec > 0
+    );
 
     const targetHbX = inputs.handbrake ? 0.34 : 0.02;
     this.handbrakePivot.rotation.x = THREE.MathUtils.damp(
@@ -4127,6 +4503,99 @@ export class CockpitRig extends xb.Script {
     ctx.fill();
 
     this.chronoTexture.needsUpdate = true;
+  }
+
+  private drawShifterBadge(
+    gear: Gear,
+    clutchIn: boolean,
+    isGrind: boolean
+  ): void {
+    const accent = this.activeSpec.dialAccentHex;
+    const key = `${gear}|${clutchIn ? 1 : 0}|${isGrind ? 1 : 0}|${accent}`;
+    if (key === this.lastShifterBadgeKey) return;
+    this.lastShifterBadgeKey = key;
+
+    const ctx = this.shifterBadgeCtx;
+    const W = 256;
+    const H = 128;
+
+    ctx.fillStyle = isGrind ? '#2a090d' : '#090e18';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = isGrind
+      ? '#ef4444'
+      : gear === -1
+        ? '#f43f5e'
+        : gear === 0
+          ? '#10b981'
+          : accent;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+
+    // Big bold gear numeral on left half
+    const gearColor = isGrind
+      ? '#f87171'
+      : gear === -1
+        ? '#fb7185'
+        : gear === 0
+          ? '#34d399'
+          : '#f8fafc';
+    ctx.fillStyle = gearColor;
+    ctx.font = '800 76px "Oxanium", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(GEAR_LABELS[gear], 66, 66);
+
+    // Mini 4-column H-gate diagram on right half showing active slot
+    const cols = [142, 168, 194, 220];
+    const topY = 36;
+    const midY = 58;
+    const botY = 80;
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cols[0], midY);
+    ctx.lineTo(cols[3], midY);
+    for (let i = 0; i < 3; i++) {
+      ctx.moveTo(cols[i], topY);
+      ctx.lineTo(cols[i], botY);
+    }
+    ctx.moveTo(cols[3], midY);
+    ctx.lineTo(cols[3], botY);
+    ctx.stroke();
+
+    const dotMap: Record<Gear, [number, number]> = {
+      1: [cols[0], topY],
+      2: [cols[0], botY],
+      3: [cols[1], topY],
+      4: [cols[1], botY],
+      5: [cols[2], topY],
+      6: [cols[2], botY],
+      [-1]: [cols[3], botY],
+      0: [(cols[1] + cols[2]) * 0.5, midY],
+    };
+    const [dx, dy] = dotMap[gear];
+    ctx.fillStyle = gearColor;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bottom status tag
+    ctx.fillStyle = isGrind
+      ? '#fca5a5'
+      : clutchIn
+        ? '#34d399'
+        : '#94a3b8';
+    ctx.font = '700 18px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      isGrind ? 'GRIND!' : clutchIn ? 'CLUTCH' : 'GEAR',
+      180,
+      108
+    );
+
+    this.shifterBadgeTex.needsUpdate = true;
   }
 
   dispose(): void {

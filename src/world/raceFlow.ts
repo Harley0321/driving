@@ -3,6 +3,7 @@ import type {
   CarId,
   CarPreset,
   RaceOpponentClass,
+  RaceStandingEntry,
   RaceTelemetrySnapshot,
   RaceTrackId,
 } from '../types';
@@ -17,8 +18,22 @@ export const RACE_ROAD_HALF_WIDTH_M = 6.2;
 export const RACE_LANES_X = [-3.6, 0, 3.6] as const;
 export const DEFAULT_RACE_GRID_COUNT = 8;
 
+const AI_DRIVER_NAMES = [
+  'M. Rossi',
+  'L. Moreau',
+  'K. Takahashi',
+  'S. Vance',
+  'E. Lindqvist',
+  'C. Oliveira',
+  'J. Albon',
+  'A. Berg',
+  'T. Leclerc',
+  'N. Sato',
+] as const;
+
 export interface RaceOpponentAgent {
   id: number;
+  racerName: string;
   car: CarPreset;
   /** Wrapped lap distance along loop [0 .. loopLengthM) */
   s: number;
@@ -34,11 +49,16 @@ export interface RaceOpponentAgent {
   overtakeCooldownSec: number;
   /** Small launch stagger after green light */
   launchDelaySec: number;
+  /** Elapsed race time when this opponent crossed the finish line */
+  finishTimeSec: number | null;
 }
 
 export interface RaceState {
   trackId: RaceTrackId;
   opponentClass: RaceOpponentClass;
+  playerCarId: CarId;
+  playerCarName: string;
+  playerCarCategory: CarPreset['category'];
   loopLengthM: number;
   totalLaps: number;
   countdownSec: number;
@@ -46,13 +66,20 @@ export interface RaceState {
   goBannerTimerSec: number;
   raceStarted: boolean;
   raceFinished: boolean;
+  raceElapsedSec: number;
   playerPrevWrappedS: number;
   playerProgressM: number;
   playerLap: number;
   lapTimeSec: number;
   previousLapTimeSec: number | null;
   bestLapTimeSec: number | null;
+  lapTimesSec: number[];
+  playerFinishTimeSec: number | null;
   playerPosition: number;
+  standings: RaceStandingEntry[];
+  winnerName: string | null;
+  winnerCarName: string | null;
+  winnerIsPlayer: boolean;
   opponents: RaceOpponentAgent[];
 }
 
@@ -123,16 +150,22 @@ export function selectRaceRoster(
 
 /**
  * Creates a fresh race grid state with staggered 2-wide starting slots ahead of player.
- * Player starts on pole / back-of-grid slot s=0, rivals staged ahead at +10m .. +52m.
+ * Player starts on back-of-grid slot s=0, rivals staged ahead at +10m .. +52m.
  */
 export function createRaceState(
   trackId: RaceTrackId,
   opponentClass: RaceOpponentClass,
   playerCarId: CarId,
-  count = DEFAULT_RACE_GRID_COUNT
+  count = DEFAULT_RACE_GRID_COUNT,
+  totalLapsOverride?: number
 ): RaceState {
   const track = RACE_TRACK_PRESETS[trackId];
+  const playerCar = CAR_PRESETS[playerCarId];
   const roster = selectRaceRoster(opponentClass, playerCarId, count);
+  const totalLaps =
+    totalLapsOverride && Number.isFinite(totalLapsOverride) && totalLapsOverride >= 1
+      ? Math.min(10, Math.round(totalLapsOverride))
+      : track.defaultLaps;
 
   const opponents: RaceOpponentAgent[] = roster.map((car, index) => {
     const row = Math.floor(index / 2);
@@ -156,6 +189,7 @@ export function createRaceState(
 
     return {
       id: index,
+      racerName: AI_DRIVER_NAMES[index % AI_DRIVER_NAMES.length],
       car,
       s: wrapLoopS(gridS, track.simLengthM),
       totalProgressM: gridS,
@@ -168,33 +202,125 @@ export function createRaceState(
       braking: false,
       overtakeCooldownSec: 0,
       launchDelaySec: 0.08 + (index % 4) * 0.07,
+      finishTimeSec: null,
     };
   });
 
   return {
     trackId,
     opponentClass,
+    playerCarId,
+    playerCarName: playerCar.shortName,
+    playerCarCategory: playerCar.category,
     loopLengthM: track.simLengthM,
-    totalLaps: track.defaultLaps,
+    totalLaps,
     countdownSec: 3.2,
     lightsLit: 1,
     goBannerTimerSec: 0,
     raceStarted: false,
     raceFinished: false,
+    raceElapsedSec: 0,
     playerPrevWrappedS: 0,
     playerProgressM: 0,
     playerLap: 1,
     lapTimeSec: 0,
     previousLapTimeSec: null,
     bestLapTimeSec: null,
+    lapTimesSec: [],
+    playerFinishTimeSec: null,
     playerPosition: count + 1,
+    standings: [],
+    winnerName: null,
+    winnerCarName: null,
+    winnerIsPlayer: false,
     opponents,
   };
 }
 
+function finalizeStandings(race: RaceState): void {
+  const totalDistM = race.loopLengthM * race.totalLaps;
+  const playerFinishSec =
+    race.playerFinishTimeSec ?? Math.max(0.1, race.raceElapsedSec);
+
+  interface RawStanding {
+    racerName: string;
+    carId: CarId;
+    carName: string;
+    category: CarPreset['category'];
+    isPlayer: boolean;
+    finished: boolean;
+    finishTimeSec: number;
+    totalProgressM: number;
+  }
+
+  const raw: RawStanding[] = [
+    {
+      racerName: 'You',
+      carId: race.playerCarId,
+      carName: race.playerCarName,
+      category: race.playerCarCategory,
+      isPlayer: true,
+      finished: true,
+      finishTimeSec: playerFinishSec,
+      totalProgressM: totalDistM,
+    },
+    ...race.opponents.map((ai) => {
+      const aiFinished = ai.finishTimeSec !== null;
+      const remainingM = Math.max(0, totalDistM - ai.totalProgressM);
+      const projectedSec = aiFinished
+        ? ai.finishTimeSec!
+        : playerFinishSec + remainingM / Math.max(24, ai.currentSpeedMs, ai.topSpeedMs * 0.72);
+      return {
+        racerName: ai.racerName,
+        carId: ai.car.id,
+        carName: ai.car.shortName,
+        category: ai.car.category,
+        isPlayer: false,
+        finished: aiFinished,
+        finishTimeSec: projectedSec,
+        totalProgressM: ai.totalProgressM,
+      };
+    }),
+  ];
+
+  raw.sort((a, b) => {
+    if (a.finished && b.finished) {
+      return a.finishTimeSec - b.finishTimeSec;
+    }
+    if (a.finished !== b.finished) {
+      return a.finished ? -1 : 1;
+    }
+    return b.totalProgressM - a.totalProgressM;
+  });
+
+  const leaderTimeSec = raw[0]?.finishTimeSec ?? playerFinishSec;
+  race.standings = raw.map((entry, idx) => ({
+    position: idx + 1,
+    racerName: entry.racerName,
+    carId: entry.carId,
+    carName: entry.carName,
+    category: entry.category,
+    isPlayer: entry.isPlayer,
+    finishTimeSec: Math.round(entry.finishTimeSec * 100) / 100,
+    gapSec: idx === 0 ? 0 : Math.round(Math.max(0.01, entry.finishTimeSec - leaderTimeSec) * 100) / 100,
+    totalProgressM: Math.round(entry.totalProgressM),
+  }));
+
+  const winner = race.standings[0];
+  if (winner) {
+    race.winnerName = winner.racerName;
+    race.winnerCarName = winner.carName;
+    race.winnerIsPlayer = winner.isPlayer;
+  }
+  const playerStanding = race.standings.find((s) => s.isPlayer);
+  if (playerStanding) {
+    race.playerPosition = playerStanding.position;
+  }
+}
+
 /**
  * Advances race countdown lights, AI hypercar/supercar/luxury pace & overtaking,
- * lap crossings, and live standings.
+ * lap crossings, and live/final standings.
  */
 export function stepRaceFlow(
   race: RaceState,
@@ -203,6 +329,7 @@ export function stepRaceFlow(
 ): void {
   const safeDt = Math.min(Math.max(dt, 0), 0.1);
   const L = race.loopLengthM;
+  const totalRaceDistM = L * race.totalLaps;
 
   // 1. FIA 5-light start countdown
   if (!race.raceStarted) {
@@ -217,6 +344,7 @@ export function stepRaceFlow(
     }
   } else {
     race.goBannerTimerSec = Math.max(0, race.goBannerTimerSec - safeDt);
+    race.raceElapsedSec += safeDt;
     if (!race.raceFinished) {
       race.lapTimeSec += safeDt;
     }
@@ -243,6 +371,7 @@ export function stepRaceFlow(
   if (!race.raceFinished && newLap > race.playerLap && race.playerProgressM > L * 0.85) {
     if (race.lapTimeSec > 4) {
       race.previousLapTimeSec = race.lapTimeSec;
+      race.lapTimesSec.push(Math.round(race.lapTimeSec * 100) / 100);
       if (race.bestLapTimeSec === null || race.lapTimeSec < race.bestLapTimeSec) {
         race.bestLapTimeSec = race.lapTimeSec;
       }
@@ -250,6 +379,9 @@ export function stepRaceFlow(
     race.lapTimeSec = 0;
     race.playerLap = newLap;
     if (race.playerLap > race.totalLaps) {
+      const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
+      const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
+      race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
       race.raceFinished = true;
     }
   }
@@ -368,16 +500,28 @@ export function stepRaceFlow(
     const advanceM = ai.currentSpeedMs * safeDt;
     ai.s = wrapLoopS(ai.s + advanceM, L);
     ai.totalProgressM += advanceM;
-  }
 
-  // 4. Compute live player standing (1 = first place)
-  let aheadCount = 0;
-  for (const ai of race.opponents) {
-    if (ai.totalProgressM > race.playerProgressM) {
-      aheadCount += 1;
+    if (ai.finishTimeSec === null && ai.totalProgressM >= totalRaceDistM) {
+      const overshoot = ai.totalProgressM - totalRaceDistM;
+      const backSec = advanceM > 0.01 ? (overshoot / advanceM) * safeDt : 0;
+      ai.finishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
     }
   }
-  race.playerPosition = aheadCount + 1;
+
+  // 4. Compute live or finalized standings
+  if (race.raceFinished) {
+    if (race.standings.length === 0) {
+      finalizeStandings(race);
+    }
+  } else {
+    let aheadCount = 0;
+    for (const ai of race.opponents) {
+      if (ai.totalProgressM > race.playerProgressM) {
+        aheadCount += 1;
+      }
+    }
+    race.playerPosition = aheadCount + 1;
+  }
 }
 
 export function buildRaceTelemetrySnapshot(
@@ -397,12 +541,19 @@ export function buildRaceTelemetrySnapshot(
     lapTimeSec: race.lapTimeSec,
     previousLapTimeSec: race.previousLapTimeSec,
     bestLapTimeSec: race.bestLapTimeSec,
+    totalRaceTimeSec: race.playerFinishTimeSec ?? race.raceElapsedSec,
+    lapTimesSec: [...race.lapTimesSec],
     countdownSec: race.countdownSec,
     lightsLit: race.lightsLit,
     countdownActive: !race.raceStarted,
     goBannerTimerSec: race.goBannerTimerSec,
     raceFinished: race.raceFinished,
+    winnerName: race.winnerName,
+    winnerCarName: race.winnerCarName,
+    winnerIsPlayer: race.winnerIsPlayer,
+    standings: race.standings,
     nextCornerName: sector.cornerName,
     nextCornerAdvisory: sector.advisory,
   };
 }
+

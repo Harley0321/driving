@@ -672,6 +672,49 @@ export class AudioEngine {
     osc.stop(now + 0.03);
   }
 
+  playRaceCelebrationFanfare(winnerIsPlayer: boolean): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = winnerIsPlayer
+      ? [
+          {freq: 523.25, offset: 0, dur: 0.16},
+          {freq: 659.25, offset: 0.13, dur: 0.16},
+          {freq: 783.99, offset: 0.26, dur: 0.18},
+          {freq: 1046.5, offset: 0.41, dur: 0.55},
+        ]
+      : [
+          {freq: 440.0, offset: 0, dur: 0.16},
+          {freq: 554.37, offset: 0.14, dur: 0.18},
+          {freq: 659.25, offset: 0.29, dur: 0.44},
+        ];
+
+    for (const note of notes) {
+      const t0 = now + note.offset;
+      const t1 = t0 + note.dur;
+      for (const [detune, gainMul] of [
+        [0, 0.11],
+        [7, 0.06],
+      ] as const) {
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(note.freq, t0);
+        osc.detune.setValueAtTime(detune, t0);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(3200, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(gainMul, t0 + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.0008, t1);
+        osc.connect(filter);
+        filter.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t0);
+        osc.stop(t1 + 0.02);
+      }
+    }
+  }
+
   dispose(): void {
     try {
       this.oscBankA?.stop();

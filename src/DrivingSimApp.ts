@@ -44,6 +44,7 @@ import type {
   RaceOpponentClass,
   RaceTrackId,
   ScenarioId,
+  TimeOfDayId,
   WeatherId,
 } from './types';
 import {OverlayUI} from './ui/OverlayUI';
@@ -54,6 +55,7 @@ import {
   BACKGROUND_PRESETS,
   SCENARIO_DEFAULT_BACKGROUNDS,
 } from './world/backgrounds';
+import {TIME_OF_DAY_ORDER, TIME_OF_DAY_PRESETS} from './world/sunSystem';
 import {createSkyEnvironmentMap} from './world/materials';
 import {
   DEFAULT_RACE_TRACK_ID,
@@ -83,8 +85,10 @@ export class DrivingSimApp extends xb.Script {
   private scenarioId: ScenarioId = 'tutorial';
   private raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private raceOpponentClass: RaceOpponentClass = 'mixed';
+  private raceLapsOverride: number | undefined = undefined;
   private weatherId: WeatherId = 'clear';
   private backgroundId: BackgroundId = 'alpine_day';
+  private timeOfDayId: TimeOfDayId = 'auto';
   private backgroundLockedByUser = false;
   private trafficVehicleCount = DEFAULT_TRAFFIC_COUNT;
   private hapticsIntensityPct = loadHapticIntensityPercent();
@@ -114,6 +118,7 @@ export class DrivingSimApp extends xb.Script {
   private isSoftwareGl = false;
   private alertTimerSec = 0;
   private prevStalled = false;
+  private prevRaceFinished = false;
   private prevGear: Gear = 0;
   private shiftShake = createShiftShakeState();
   private cameraInitialized = false;
@@ -128,6 +133,9 @@ export class DrivingSimApp extends xb.Script {
   private showroomTargetLook = SHOWROOM_LOOK_AT.clone();
   private showroomLookAtCurrent = SHOWROOM_LOOK_AT.clone();
   private simulatorCleared = false;
+  private softwareLoopActive = false;
+  private softwareFrameTimer: number | null = null;
+  private isDisposed = false;
 
   constructor(isSoftwareGl: boolean) {
     super();
@@ -145,10 +153,10 @@ export class DrivingSimApp extends xb.Script {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setPixelRatio(
-        this.isSoftwareGl ? 0.55 : Math.min(window.devicePixelRatio || 1, 2)
+        this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
       );
       renderer.shadowMap.enabled = !this.isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       renderer.domElement.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
         this.showToast('3D graphics context paused — restoring viewport...', 'warn');
@@ -242,7 +250,8 @@ export class DrivingSimApp extends xb.Script {
         },
       },
       maxAnisotropy,
-      !this.isSoftwareGl
+      true,
+      this.isSoftwareGl
     );
     this.add(this.world);
     this.world.attachToScene(scene);
@@ -258,6 +267,7 @@ export class DrivingSimApp extends xb.Script {
       onSelectRaceOpponentClass: (cls) => this.selectRaceOpponentClass(cls),
       onSelectWeather: (id) => this.selectWeather(id),
       onSelectBackground: (id) => this.selectBackground(id, true),
+      onSelectTimeOfDay: (id) => this.selectTimeOfDay(id),
       onResetAutoSky: () => this.resetAutoSky(),
       onTrafficDensityChange: (count) => this.setTrafficDensity(count),
       onHapticsIntensityChange: (pct) => this.setHapticsIntensity(pct),
@@ -294,10 +304,42 @@ export class DrivingSimApp extends xb.Script {
       },
     });
 
+    const params = new URLSearchParams(window.location.search);
+    const urlScenario = params.get('scenario') as ScenarioId | null;
+    if (urlScenario && SCENARIO_PRESETS[urlScenario]) {
+      this.scenarioId = urlScenario;
+    }
+    const urlTrack = params.get('track') as RaceTrackId | null;
+    if (urlTrack && RACE_TRACK_PRESETS[urlTrack]) {
+      this.raceTrackId = urlTrack;
+    }
+    const urlRaceLapsRaw = params.get('raceLaps');
+    if (urlRaceLapsRaw) {
+      const parsedLaps = Number(urlRaceLapsRaw);
+      if (Number.isFinite(parsedLaps) && parsedLaps >= 1) {
+        this.raceLapsOverride = Math.max(1, Math.min(10, Math.round(parsedLaps)));
+      }
+    }
+    if (urlScenario || urlTrack) {
+      this.backgroundId = this.getScenarioMatchedBackground(this.scenarioId);
+      this.analytics.setContext(this.scenarioId, this.weatherId, this.carId);
+    }
+    const urlTime = params.get('timeOfDay') as TimeOfDayId | null;
+    if (urlTime && TIME_OF_DAY_ORDER.includes(urlTime)) {
+      this.timeOfDayId = urlTime;
+    }
+
     this.cockpit.applyCar(this.getActiveCar());
     this.showroomStage.applyCar(this.getActiveCar());
-    this.world.setRaceConfig(this.raceTrackId, this.raceOpponentClass, this.carId);
+    this.world.setRaceConfig(
+      this.raceTrackId,
+      this.raceOpponentClass,
+      this.carId,
+      this.raceLapsOverride
+    );
+    this.world.applyScenario(this.scenarioId);
     this.world.applyBackground(this.backgroundId);
+    this.world.applyTimeOfDay(this.timeOfDayId);
     this.world.setTrafficVehicleCount(this.trafficVehicleCount);
     this.world.setShowroomMode(true);
     this.refreshEnvironmentMap();
@@ -308,6 +350,7 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setSelectedRaceOpponentClass(this.raceOpponentClass);
     this.ui.setSelectedWeather(this.weatherId);
     this.ui.setSelectedBackground(this.backgroundId);
+    this.ui.setSelectedTimeOfDay(this.timeOfDayId, this.world.getActiveAtmosphere());
     this.ui.setBackgroundLocked(this.backgroundLockedByUser);
     this.ui.setTrafficCount(this.trafficVehicleCount);
     this.ui.setHapticsIntensity(this.hapticsIntensityPct);
@@ -319,7 +362,6 @@ export class DrivingSimApp extends xb.Script {
     window.addEventListener('pointerdown', this.handleFirstGesture, {once: true});
 
     // Support ?autostart=1 for automated testing or instant launch
-    const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
       this.startSession(true);
     }
@@ -562,6 +604,7 @@ export class DrivingSimApp extends xb.Script {
     this.weatherId = id;
     this.ui.setSelectedWeather(id);
     this.world.applyWeather(id);
+    this.ui.setSelectedTimeOfDay(this.timeOfDayId, this.world.getActiveAtmosphere());
     this.refreshEnvironmentMap();
     this.analytics.setContext(this.scenarioId, this.weatherId, this.carId);
     if (this.gameState === 'playing') {
@@ -578,6 +621,7 @@ export class DrivingSimApp extends xb.Script {
     this.backgroundId = id;
     this.ui.setSelectedBackground(id);
     this.world.applyBackground(id);
+    this.ui.setSelectedTimeOfDay(this.timeOfDayId, this.world.getActiveAtmosphere());
     this.refreshEnvironmentMap();
     if (this.gameState === 'playing') {
       const preset = BACKGROUND_PRESETS[id];
@@ -585,12 +629,32 @@ export class DrivingSimApp extends xb.Script {
     }
   }
 
+  private selectTimeOfDay(id: TimeOfDayId): void {
+    if (!TIME_OF_DAY_PRESETS[id]) return;
+    this.timeOfDayId = id;
+    this.world.applyTimeOfDay(id);
+    const atm = this.world.getActiveAtmosphere();
+    this.ui.setSelectedTimeOfDay(id, atm);
+    this.refreshEnvironmentMap();
+    if (this.gameState === 'playing') {
+      const preset = TIME_OF_DAY_PRESETS[id];
+      this.showToast(
+        id === 'auto'
+          ? `Sun synced to biome (${atm.solarClockLabel} · ${atm.sunKelvin}K)`
+          : `Sun: ${preset.label} · ${atm.solarClockLabel} (${atm.sunKelvin}K)`,
+        'info'
+      );
+    }
+  }
+
   private resetAutoSky(): void {
     this.backgroundLockedByUser = false;
     this.ui.setBackgroundLocked(false);
+    this.timeOfDayId = 'auto';
+    this.world.applyTimeOfDay('auto');
     this.selectBackground(this.getScenarioMatchedBackground(this.scenarioId), false);
     if (this.gameState === 'playing') {
-      this.showToast('Sky synced to current training scenario.', 'info');
+      this.showToast('Sky & solar cycle synced to training scenario.', 'info');
     }
   }
 
@@ -608,11 +672,64 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setHapticsIntensity(next);
   }
 
+  private scheduleSoftwarePacedLoop(): void {
+    if (!this.isSoftwareGl || this.softwareLoopActive || this.isDisposed) return;
+    this.softwareLoopActive = true;
+    const renderer = xb.core?.renderer;
+    if (!(renderer instanceof THREE.WebGLRenderer)) return;
+    if (renderer.xr?.isPresenting) return;
+    renderer.setAnimationLoop(null);
+
+    const afterDraw = (cb: () => void) => {
+      if (this.isDisposed) return;
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush?.();
+      if (!sync) {
+        this.softwareFrameTimer = window.setTimeout(cb, 80);
+        return;
+      }
+      const poll = () => {
+        if (this.isDisposed) {
+          gl.deleteSync(sync);
+          return;
+        }
+        const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          this.softwareFrameTimer = window.setTimeout(poll, 5);
+        } else {
+          gl.deleteSync(sync);
+          this.softwareFrameTimer = window.setTimeout(cb, 80);
+        }
+      };
+      this.softwareFrameTimer = window.setTimeout(poll, 5);
+    };
+
+    const tick = () => {
+      if (this.isDisposed) return;
+      requestAnimationFrame((now) => {
+        if (this.isDisposed) return;
+        const coreAny = xb.core as unknown as {
+          update?: (time: number, frame?: XRFrame) => void;
+        };
+        coreAny.update?.(now);
+        afterDraw(tick);
+      });
+    };
+
+    afterDraw(tick);
+  }
+
   private refreshEnvironmentMap(): void {
+    const atm = this.world.getActiveAtmosphere();
+    this.showroomStage?.setShadowContext(
+      atm.nightFactor,
+      this.gameState === 'title',
+      atm.sunHex
+    );
     const renderer = xb.core?.renderer;
     const scene = xb.core?.scene;
     if (!(renderer instanceof THREE.WebGLRenderer) || !scene) return;
-    const atm = this.world.getActiveAtmosphere();
     const nextEnv = createSkyEnvironmentMap(
       renderer,
       scene,
@@ -646,6 +763,8 @@ export class DrivingSimApp extends xb.Script {
     this.cockpit.visible = true;
     this.showroomStage.visible = false;
     this.world.setShowroomMode(false);
+    const activeAtm = this.world.getActiveAtmosphere();
+    this.showroomStage.setShadowContext(activeAtm.nightFactor, false, activeAtm.sunHex);
     this.input.setActive(true);
     this.lockDriverCamera();
 
@@ -664,17 +783,25 @@ export class DrivingSimApp extends xb.Script {
     const car = this.getActiveCar();
     this.drivetrain = createInitialDrivetrainState(engineStartsRunning, car);
     this.prevStalled = false;
+    this.prevRaceFinished = false;
     this.prevGear = this.drivetrain.gear;
     resetShiftShake(this.shiftShake);
     this.input.resetControls();
     this.ui?.resetHudControls();
     this.tutorialProgress = createTutorialProgress();
     this.analytics.reset(this.scenarioId, this.weatherId, this.carId);
-    this.world.setRaceConfig(this.raceTrackId, this.raceOpponentClass, this.carId);
+    this.world.setRaceConfig(
+      this.raceTrackId,
+      this.raceOpponentClass,
+      this.carId,
+      this.raceLapsOverride
+    );
     this.world.applyScenario(this.scenarioId);
     this.world.applyBackground(this.backgroundId);
+    this.world.applyTimeOfDay(this.timeOfDayId);
     this.world.applyWeather(this.weatherId);
     this.refreshEnvironmentMap();
+    this.ui.setSelectedTimeOfDay(this.timeOfDayId, this.world.getActiveAtmosphere());
     this.cockpit.applyCar(car);
     this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
   }
@@ -707,6 +834,11 @@ export class DrivingSimApp extends xb.Script {
           totalCars: snap.totalRacers,
           bestLapSec: snap.bestLapTimeSec,
           lapsCompleted: snap.raceFinished ? snap.totalLaps : Math.max(0, snap.lap - 1),
+          winnerName: snap.winnerName,
+          winnerCarName: snap.winnerCarName,
+          winnerIsPlayer: snap.winnerIsPlayer,
+          totalRaceTimeSec: snap.totalRaceTimeSec,
+          standings: snap.standings,
         });
       }
     }
@@ -752,6 +884,8 @@ export class DrivingSimApp extends xb.Script {
     this.cockpit.visible = false;
     this.showroomStage.visible = true;
     this.world.setShowroomMode(true);
+    const titleAtm = this.world.getActiveAtmosphere();
+    this.showroomStage.setShadowContext(titleAtm.nightFactor, true, titleAtm.sunHex);
     this.input.setActive(false);
     this.resetSessionState();
     this.showroomSpinActive = false;
@@ -871,6 +1005,9 @@ export class DrivingSimApp extends xb.Script {
   }
 
   update(): void {
+    if (this.isSoftwareGl && !this.softwareLoopActive) {
+      window.setTimeout(() => this.scheduleSoftwarePacedLoop(), 0);
+    }
     const dt = Math.min(xb.getDeltaTime() || 0.016, 0.05);
     stepShiftShake(this.shiftShake, dt);
     this.lockDriverCamera(dt);
@@ -1005,7 +1142,11 @@ export class DrivingSimApp extends xb.Script {
     }
 
     // 5. Update analytics, continuous haptics, audio, world, cockpit & HUD
-    this.analytics.update(dt, this.drivetrain, inputs);
+    const preRaceSnap = this.world.getRaceSnapshot();
+    const activeLap = preRaceSnap
+      ? Math.max(1, Math.min(preRaceSnap.totalLaps, preRaceSnap.lap))
+      : 1;
+    this.analytics.update(dt, this.drivetrain, inputs, activeLap);
     this.haptics.updateContinuous(this.drivetrain);
     this.audio.update(
       dt,
@@ -1030,6 +1171,20 @@ export class DrivingSimApp extends xb.Script {
       inputs.turnSignal,
       this.userHonkTimer > 0
     );
+
+    const raceSnap = this.world.getRaceSnapshot();
+    if (raceSnap?.raceFinished && !this.prevRaceFinished) {
+      this.prevRaceFinished = true;
+      this.audio.unlock();
+      this.audio.playRaceCelebrationFanfare(raceSnap.winnerIsPlayer);
+      this.haptics.triggerImpulse('shift');
+      this.showToast(
+        raceSnap.winnerIsPlayer
+          ? `CHAMPION! P1 Victory at ${raceSnap.trackName}!`
+          : `CHECKERED FLAG! Winner: ${raceSnap.winnerName} (${raceSnap.winnerCarName})`,
+        raceSnap.winnerIsPlayer ? 'good' : 'info'
+      );
+    }
 
     const activeStep = getActiveTutorialStep(this.tutorialProgress);
     const activeAtm = this.world.getActiveAtmosphere();
@@ -1062,11 +1217,16 @@ export class DrivingSimApp extends xb.Script {
       car,
       this.world.getTrackMapSnapshot(),
       tutorialStepInfo,
-      this.world.getRaceSnapshot()
+      raceSnap
     );
   }
 
   dispose(): void {
+    this.isDisposed = true;
+    if (this.softwareFrameTimer !== null) {
+      window.clearTimeout(this.softwareFrameTimer);
+      this.softwareFrameTimer = null;
+    }
     window.removeEventListener('keydown', this.handleGlobalKeyDown, {
       capture: true,
     });

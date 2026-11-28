@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildAllTreeArchetypes,
+  buildBushArchetypes,
   computeTreeWindSway,
   getFoliageSeasonTint,
   getTreeSpeciesForBiome,
@@ -74,4 +75,17 @@ test('foliage season tint and wind sway respond to weather and time', () => {
   const calm = computeTreeWindSway(1.2, 0.5, 'clear');
   const storm = computeTreeWindSway(1.2, 0.5, 'rain');
   assert.ok(Math.abs(storm.rotZ) > Math.abs(calm.rotZ) * 0.5);
+});
+
+test('roadside bush archetypes build volumetric multi-lobe shrub geometries', () => {
+  const bushes = buildBushArchetypes();
+  assert.equal(bushes.length, 2);
+  for (const bush of bushes) {
+    const pos = bush.foliageGeo.getAttribute('position');
+    const uv = bush.foliageGeo.getAttribute('uv');
+    const col = bush.foliageGeo.getAttribute('color');
+    assert.ok(pos && pos.count > 120);
+    assert.ok(uv && uv.count === pos.count);
+    assert.ok(col && col.count === pos.count);
+  }
 });

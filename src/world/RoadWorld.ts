@@ -10,6 +10,7 @@ import type {
   RaceTelemetrySnapshot,
   RaceTrackId,
   ScenarioId,
+  TimeOfDayId,
   WeatherId,
 } from '../types';
 import {
@@ -17,31 +18,63 @@ import {
   computeEffectiveAtmosphere,
   computeRidgeColor,
   computeRidgeHeight,
+  type BackgroundPreset,
   type EffectiveAtmosphere,
 } from './backgrounds';
 import {
+  createArchitecturalFacadeTexture,
+  createBarkBumpTexture,
   createBarkTexture,
   createBuildingFacadeTexture,
   createCheckeredLineTexture,
   createContactShadowTexture,
   createFoliageTexture,
+  createGravelShoulderTexture,
   createHeadlightPoolTexture,
   createHighwayGantryTexture,
+  createLandmarkBannerTexture,
   createLicensePlateTexture,
   createOceanWaterTexture,
   createRaceRoadTexture,
   createRoadStopTextTexture,
   createRoadTexture,
+  createRoofGravelTexture,
+  createSidewalkTexture,
   createSkyDomeShaderMaterial,
   createStartGantryTexture,
   createStopSignTexture,
+  createStorefrontTexture,
+  createTerrainBumpTexture,
   createTerrainTexture,
+  type ArchitecturalFacadePalette,
 } from './materials';
+import {
+  BUILDING_ARCHETYPE_ORDER,
+  buildBuildingArchetype,
+  buildSkylineTowerGeometry,
+  computeSkylineLighting,
+  getBuildingArchetypeForPlot,
+  type BuildingArchetypeBundle,
+  type BuildingFacadeKind,
+} from './buildings';
+import {
+  buildGrassClumpGeometry,
+  buildWildflowerClumpGeometry,
+  computeGrassPlacements,
+  evaluateVergeGroundOffset,
+  getGrassPalette,
+  type GrassPlacement,
+} from './grass';
 import {
   DEFAULT_RACE_TRACK_ID,
   evaluateRaceTrackCurvature,
   evaluateRaceTrackElevation,
 } from './raceTracks';
+import {
+  getRaceEnvironmentSpec,
+  getRaceTreeSpecies,
+  type RaceEnvironmentSpec,
+} from './raceEnvironments';
 import {
   DEFAULT_RACE_GRID_COUNT,
   RACE_ROAD_HALF_WIDTH_M,
@@ -77,19 +110,24 @@ import {
 } from './trafficFlow';
 import {
   buildAllTreeArchetypes,
+  buildBushArchetypes,
   computeTreeWindSway,
   getFoliageSeasonTint,
   getTreeSpeciesForBiome,
+  type BushArchetype,
   type TreeArchetype,
   type TreeSpecies,
 } from './trees';
 import type {TrackMapSnapshot} from './trackMap';
+import {computeSunShadowLightConfig} from './shadowLighting';
 
 const LOOP_LENGTH_M = TRAFFIC_LOOP_LENGTH_M;
 const ROAD_HALF_WIDTH = 4.2;
 const LANE_OFFSET = 2.1;
 const NUM_RAIN_PARTICLES = 420;
 const NUM_SNOW_PARTICLES = 480;
+const NUM_CONFETTI_PARTICLES = 240;
+const NUM_SPARK_PARTICLES = 48;
 const RIDGE_SEGMENTS = 96;
 
 interface TrafficCar {
@@ -151,9 +189,11 @@ export class RoadWorld extends THREE.Group {
   private scenarioId: ScenarioId = 'tutorial';
   private weatherId: WeatherId = 'clear';
   private backgroundId: BackgroundId = 'alpine_day';
+  private timeOfDayId: TimeOfDayId = 'auto';
   private raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private raceOpponentClass: RaceOpponentClass = 'mixed';
   private playerCarId: CarId = DEFAULT_CAR_ID;
+  private raceLapsOverride: number | undefined = undefined;
   private raceState: RaceState = createRaceState(
     DEFAULT_RACE_TRACK_ID,
     'mixed',
@@ -179,6 +219,8 @@ export class RoadWorld extends THREE.Group {
   private roadTex2Lane!: THREE.CanvasTexture;
   private roadTex3Lane!: THREE.CanvasTexture;
   private roadTexRace!: THREE.CanvasTexture;
+  private raceKerbTextures = new Map<string, THREE.CanvasTexture>();
+  private raceKerbAnisotropy = 4;
   private startGantryTex!: THREE.CanvasTexture;
   private checkeredTex!: THREE.CanvasTexture;
   private grassTex!: THREE.CanvasTexture;
@@ -186,8 +228,16 @@ export class RoadWorld extends THREE.Group {
   private desertTex!: THREE.CanvasTexture;
   private coastalTex!: THREE.CanvasTexture;
   private urbanTex!: THREE.CanvasTexture;
+  private terrainBumpTex!: THREE.CanvasTexture;
+  private gravelShoulderTex!: THREE.CanvasTexture;
+  private sidewalkTex!: THREE.CanvasTexture;
+  private roofGravelTex!: THREE.CanvasTexture;
   private facadeDayTex!: THREE.CanvasTexture;
   private facadeNightTex!: THREE.CanvasTexture;
+  private facadeDayTextures!: Record<BuildingFacadeKind, THREE.CanvasTexture>;
+  private facadeNightTextures!: Record<BuildingFacadeKind, THREE.CanvasTexture>;
+  private storefrontDayTex!: THREE.CanvasTexture;
+  private storefrontNightTex!: THREE.CanvasTexture;
   private oceanTex!: THREE.CanvasTexture;
   private gantryTex!: THREE.CanvasTexture;
   private contactShadowTex!: THREE.CanvasTexture;
@@ -196,8 +246,14 @@ export class RoadWorld extends THREE.Group {
   private stopSignTex!: THREE.CanvasTexture;
   private roadStopTextTex!: THREE.CanvasTexture;
 
-  private bldgBodyMat!: THREE.MeshStandardMaterial;
-  private bldgEmissiveMat!: THREE.MeshStandardMaterial;
+  private shoulderMat!: THREE.MeshStandardMaterial;
+  private sidewalkMat!: THREE.MeshStandardMaterial;
+  private curbMat!: THREE.MeshStandardMaterial;
+  private bldgFacadeMats!: Record<BuildingFacadeKind, THREE.MeshStandardMaterial>;
+  private bldgStorefrontMat!: THREE.MeshStandardMaterial;
+  private bldgTrimMat!: THREE.MeshStandardMaterial;
+  private bldgRoofMat!: THREE.MeshStandardMaterial;
+  private bldgArchetypes!: Map<string, BuildingArchetypeBundle>;
   private lampBulbMat!: THREE.MeshStandardMaterial;
   private oceanMat!: THREE.MeshStandardMaterial;
   private headlightPoolMat!: THREE.MeshBasicMaterial;
@@ -205,15 +261,36 @@ export class RoadWorld extends THREE.Group {
   private trafficIdleBrakeEmissive = 0.28;
   private trafficActiveBrakeEmissive = 2.8;
   private barkTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
+  private barkBumpTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
   private foliageTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
+  private bushTex!: THREE.CanvasTexture;
   private barkMaterials!: Record<TreeSpecies, THREE.MeshStandardMaterial>;
   private foliageMaterials!: Record<TreeSpecies, THREE.MeshStandardMaterial>;
+  private bushMat!: THREE.MeshStandardMaterial;
   private treeShadowMat!: THREE.MeshBasicMaterial;
   private treeArchetypes!: Record<TreeSpecies, TreeArchetype[]>;
+  private bushArchetypes!: BushArchetype[];
+
+  // Instanced 3D grass & wildflowers
+  private grassInstancedMesh!: THREE.InstancedMesh;
+  private flowerInstancedMesh!: THREE.InstancedMesh;
+  private grassMat!: THREE.MeshStandardMaterial;
+  private flowerMat!: THREE.MeshStandardMaterial;
+  private grassPlacements: GrassPlacement[] = [];
+  private flowerPlacements: GrassPlacement[] = [];
 
   // Road, terrain & horizon scenery
   private roadSegments: THREE.Mesh[] = [];
   private terrainSegments: THREE.Mesh[] = [];
+  private vergeSegments: Array<{
+    group: THREE.Group;
+    leftShoulder: THREE.Mesh;
+    rightShoulder: THREE.Mesh;
+    leftBerm: THREE.Mesh;
+    rightBerm: THREE.Mesh;
+    leftSidewalk: THREE.Group;
+    rightSidewalk: THREE.Group;
+  }> = [];
   private segmentLength = 20;
   private trafficCars: TrafficCar[] = [];
   private trafficSignals: TrafficSignal[] = [];
@@ -228,6 +305,18 @@ export class RoadWorld extends THREE.Group {
     swayPhase: number;
     isDeep: boolean;
     isCityBuildingRow: boolean;
+    isPrimary: boolean;
+    ruralPos: THREE.Vector3;
+    ruralScale: number;
+    urbanPlanter?: THREE.Group;
+  }> = [];
+  private bushInstances: Array<{
+    mesh: THREE.Mesh;
+    side: number;
+    isCityBuildingRow: boolean;
+    ruralPos: THREE.Vector3;
+    urbanPos?: THREE.Vector3;
+    urbanPlanter?: THREE.Group;
   }> = [];
   private highwayGantries: THREE.Group[] = [];
   private tutorialMarkersGroup = new THREE.Group();
@@ -281,6 +370,27 @@ export class RoadWorld extends THREE.Group {
   private skylineTowerMats: THREE.MeshStandardMaterial[] = [];
   private oceanMesh!: THREE.Mesh;
 
+  // Race trackside landmarks & victory celebration
+  private raceLandmarkGroup = new THREE.Group();
+  private raceLandmarks: Array<{
+    group: THREE.Group;
+    s: number;
+    lat: number;
+    spinTarget?: THREE.Object3D;
+    spinSpeed?: number;
+  }> = [];
+  private raceLandmarkBuiltTrackId: RaceTrackId | null = null;
+  private raceLandmarkGeos: THREE.BufferGeometry[] = [];
+  private raceLandmarkMats: THREE.Material[] = [];
+  private raceLandmarkTexs: THREE.Texture[] = [];
+
+  private raceCelebrationGroup = new THREE.Group();
+  private confettiMesh!: THREE.InstancedMesh;
+  private sparkMesh!: THREE.InstancedMesh;
+  private confettiState = new Float32Array(NUM_CONFETTI_PARTICLES * 6);
+  private sparkState = new Float32Array(NUM_SPARK_PARTICLES * 5);
+  private celebrationClock = 0;
+
   // Weather particle instanced meshes
   private rainMesh!: THREE.InstancedMesh;
   private snowMesh!: THREE.InstancedMesh;
@@ -298,13 +408,21 @@ export class RoadWorld extends THREE.Group {
   private showroomMode = false;
 
   private softwareGl = false;
+  private shadowsEnabled = true;
+  private shadowMapResolution = 0;
   private disposableGeometries: THREE.BufferGeometry[] = [];
   private disposableMaterials: THREE.Material[] = [];
 
-  constructor(callbacks: WorldCallbacks, maxAnisotropy = 4, shadowsEnabled = true) {
+  constructor(
+    callbacks: WorldCallbacks,
+    maxAnisotropy = 4,
+    shadowsEnabled = true,
+    isSoftwareGl = false
+  ) {
     super();
     this.callbacks = callbacks;
-    this.softwareGl = !shadowsEnabled;
+    this.shadowsEnabled = shadowsEnabled;
+    this.softwareGl = isSoftwareGl;
     this.name = 'Driving World';
 
     this.worldPivot.rotation.order = 'YXZ';
@@ -326,6 +444,9 @@ export class RoadWorld extends THREE.Group {
     this.buildTrafficCars();
     this.initRaceSharedResources();
     this.buildWeatherParticles();
+    this.buildRaceCelebration();
+    this.raceLandmarkGroup.name = 'Race Trackside Landmarks';
+    this.worldRoot.add(this.raceLandmarkGroup);
 
     this.applyScenario('tutorial');
     this.applyEnvironmentState();
@@ -360,11 +481,15 @@ export class RoadWorld extends THREE.Group {
   setRaceConfig(
     trackId: RaceTrackId,
     opponentClass: RaceOpponentClass,
-    playerCarId: CarId = this.playerCarId
+    playerCarId: CarId = this.playerCarId,
+    totalLapsOverride?: number
   ): void {
     this.raceTrackId = trackId;
     this.raceOpponentClass = opponentClass;
     this.playerCarId = playerCarId;
+    if (totalLapsOverride !== undefined) {
+      this.raceLapsOverride = totalLapsOverride;
+    }
     if (this.scenarioId === 'race') {
       this.applyScenario('race');
     }
@@ -430,9 +555,11 @@ export class RoadWorld extends THREE.Group {
   }
 
   private initTexturesAndMaterials(maxAnisotropy: number): void {
+    this.raceKerbAnisotropy = maxAnisotropy;
     this.roadTex2Lane = createRoadTexture(2, maxAnisotropy);
     this.roadTex3Lane = createRoadTexture(3, maxAnisotropy);
     this.roadTexRace = createRaceRoadTexture(maxAnisotropy);
+    this.raceKerbTextures.set('#dc2626:#f8fafc', this.roadTexRace);
     this.startGantryTex = createStartGantryTexture(maxAnisotropy);
     this.checkeredTex = createCheckeredLineTexture();
     this.grassTex = createTerrainTexture('grass', maxAnisotropy);
@@ -440,8 +567,48 @@ export class RoadWorld extends THREE.Group {
     this.desertTex = createTerrainTexture('desert', maxAnisotropy);
     this.coastalTex = createTerrainTexture('coastal', maxAnisotropy);
     this.urbanTex = createTerrainTexture('urban', maxAnisotropy);
+    this.terrainBumpTex = createTerrainBumpTexture(maxAnisotropy);
+    this.gravelShoulderTex = createGravelShoulderTexture(maxAnisotropy);
+    this.sidewalkTex = createSidewalkTexture(maxAnisotropy);
+    this.roofGravelTex = createRoofGravelTexture(maxAnisotropy);
     this.facadeDayTex = createBuildingFacadeTexture(false, maxAnisotropy);
     this.facadeNightTex = createBuildingFacadeTexture(true, maxAnisotropy);
+    this.storefrontDayTex = createStorefrontTexture(false, maxAnisotropy);
+    this.storefrontNightTex = createStorefrontTexture(true, maxAnisotropy);
+
+    const facadePalettes: BuildingFacadeKind[] = [
+      'curtain_wall',
+      'warm_brick',
+      'limestone',
+      'charcoal_modern',
+    ];
+    this.facadeDayTextures = {} as Record<BuildingFacadeKind, THREE.CanvasTexture>;
+    this.facadeNightTextures = {} as Record<BuildingFacadeKind, THREE.CanvasTexture>;
+    this.bldgFacadeMats = {} as Record<BuildingFacadeKind, THREE.MeshStandardMaterial>;
+    for (const pal of facadePalettes) {
+      this.facadeDayTextures[pal] = createArchitecturalFacadeTexture(
+        pal as ArchitecturalFacadePalette,
+        false,
+        maxAnisotropy
+      );
+      this.facadeNightTextures[pal] = createArchitecturalFacadeTexture(
+        pal as ArchitecturalFacadePalette,
+        true,
+        maxAnisotropy
+      );
+      this.bldgFacadeMats[pal] = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.facadeDayTextures[pal],
+          emissive: new THREE.Color(pal === 'curtain_wall' ? 0xcbd5e1 : 0xffd28a),
+          emissiveMap: this.facadeNightTextures[pal],
+          emissiveIntensity: 0.0,
+          roughness: pal === 'curtain_wall' ? 0.24 : 0.72,
+          metalness: pal === 'curtain_wall' ? 0.62 : 0.08,
+        })
+      );
+    }
+
     this.oceanTex = createOceanWaterTexture(maxAnisotropy);
     this.gantryTex = createHighwayGantryTexture(maxAnisotropy);
     this.contactShadowTex = createContactShadowTexture();
@@ -462,29 +629,73 @@ export class RoadWorld extends THREE.Group {
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: this.grassTex,
-        roughness: 0.94,
+        bumpMap: this.terrainBumpTex,
+        bumpScale: 0.14,
+        roughness: 0.92,
         metalness: 0.0,
       })
     );
-    this.bldgBodyMat = this.trackMat(
+    this.shoulderMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: this.facadeDayTex,
-        roughness: 0.55,
-        metalness: 0.28,
+        map: this.gravelShoulderTex,
+        roughness: 0.94,
+        metalness: 0.02,
       })
     );
-    this.bldgEmissiveMat = this.trackMat(
+    this.sidewalkMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: this.facadeNightTex,
-        emissive: new THREE.Color(0xffd28a),
-        emissiveMap: this.facadeNightTex,
-        emissiveIntensity: 0.9,
-        roughness: 0.45,
-        metalness: 0.25,
+        map: this.sidewalkTex,
+        roughness: 0.84,
+        metalness: 0.04,
       })
     );
+    this.curbMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x7a828c,
+        roughness: 0.86,
+        metalness: 0.05,
+      })
+    );
+    this.bldgStorefrontMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: this.storefrontDayTex,
+        emissive: new THREE.Color(0xfde68a),
+        emissiveMap: this.storefrontNightTex,
+        emissiveIntensity: 0.0,
+        roughness: 0.28,
+        metalness: 0.45,
+      })
+    );
+    this.bldgTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xb9b4aa,
+        roughness: 0.72,
+        metalness: 0.14,
+      })
+    );
+    this.bldgRoofMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: this.roofGravelTex,
+        roughness: 0.94,
+        metalness: 0.04,
+      })
+    );
+    this.bldgArchetypes = new Map<string, BuildingArchetypeBundle>();
+    for (const archId of BUILDING_ARCHETYPE_ORDER) {
+      for (const variant of [0, 1]) {
+        const b = buildBuildingArchetype(archId, variant);
+        this.trackGeo(b.facadeGeo);
+        this.trackGeo(b.storefrontGeo);
+        this.trackGeo(b.trimGeo);
+        this.trackGeo(b.roofGeo);
+        this.bldgArchetypes.set(`${archId}:${variant}`, b);
+      }
+    }
+
     this.lampBulbMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xfef3c7,
@@ -513,18 +724,22 @@ export class RoadWorld extends THREE.Group {
 
     const speciesList: TreeSpecies[] = ['pine', 'broadleaf', 'palm', 'desert'];
     this.barkTextures = {} as Record<TreeSpecies, THREE.CanvasTexture>;
+    this.barkBumpTextures = {} as Record<TreeSpecies, THREE.CanvasTexture>;
     this.foliageTextures = {} as Record<TreeSpecies, THREE.CanvasTexture>;
     this.barkMaterials = {} as Record<TreeSpecies, THREE.MeshStandardMaterial>;
     this.foliageMaterials = {} as Record<TreeSpecies, THREE.MeshStandardMaterial>;
 
     for (const sp of speciesList) {
       this.barkTextures[sp] = createBarkTexture(sp, maxAnisotropy);
+      this.barkBumpTextures[sp] = createBarkBumpTexture(sp, maxAnisotropy);
       this.foliageTextures[sp] = createFoliageTexture(sp, maxAnisotropy);
 
       this.barkMaterials[sp] = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: this.barkTextures[sp],
+          bumpMap: this.barkBumpTextures[sp],
+          bumpScale: 0.08,
           vertexColors: true,
           roughness: 0.92,
           metalness: 0.0,
@@ -534,13 +749,30 @@ export class RoadWorld extends THREE.Group {
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: this.foliageTextures[sp],
-          alphaTest: 0.36,
+          alphaTest: 0.28,
           side: THREE.DoubleSide,
           vertexColors: true,
-          roughness: 0.84,
+          roughness: 0.82,
           metalness: 0.0,
         })
       );
+    }
+
+    this.bushTex = createFoliageTexture('bush', maxAnisotropy);
+    this.bushMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: this.bushTex,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+        roughness: 0.85,
+        metalness: 0.0,
+      })
+    );
+    this.bushArchetypes = buildBushArchetypes();
+    for (const b of this.bushArchetypes) {
+      this.trackGeo(b.foliageGeo);
     }
 
     this.treeShadowMat = this.trackMat(
@@ -548,7 +780,7 @@ export class RoadWorld extends THREE.Group {
         map: this.contactShadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.45,
+        opacity: 0.28,
       })
     );
 
@@ -559,6 +791,61 @@ export class RoadWorld extends THREE.Group {
         this.trackGeo(arch.foliageGeo);
       }
     }
+
+    // Instanced 3D roadside grass tufts & meadow wildflowers (160m wrapping corridor divides 480m evenly)
+    const grassCount = this.softwareGl ? 580 : 1200;
+    const flowerCount = this.softwareGl ? 100 : 260;
+    this.grassPlacements = computeGrassPlacements(grassCount, 160, 1.52, 11.0);
+    this.flowerPlacements = computeGrassPlacements(flowerCount, 160, 1.85, 10.0);
+
+    const grassGeo = this.trackGeo(buildGrassClumpGeometry());
+    this.grassMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x79a64c,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        roughness: 0.78,
+        metalness: 0.02,
+      })
+    );
+    this.grassInstancedMesh = new THREE.InstancedMesh(
+      grassGeo,
+      this.grassMat,
+      this.grassPlacements.length
+    );
+    this.grassInstancedMesh.frustumCulled = false;
+    this.grassInstancedMesh.receiveShadow = true;
+    this.grassInstancedMesh.xb = {pointerEvents: 'none'};
+
+    const grassCol = new THREE.Color();
+    for (let i = 0; i < this.grassPlacements.length; i++) {
+      const p = this.grassPlacements[i];
+      grassCol.setRGB(p.shade, p.shade * (0.96 + (i % 5) * 0.02), p.shade * 0.9);
+      this.grassInstancedMesh.setColorAt(i, grassCol);
+    }
+    if (this.grassInstancedMesh.instanceColor) {
+      this.grassInstancedMesh.instanceColor.needsUpdate = true;
+    }
+    this.worldRoot.add(this.grassInstancedMesh);
+
+    const flowerGeo = this.trackGeo(buildWildflowerClumpGeometry());
+    this.flowerMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfef9c3,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+      })
+    );
+    this.flowerInstancedMesh = new THREE.InstancedMesh(
+      flowerGeo,
+      this.flowerMat,
+      this.flowerPlacements.length
+    );
+    this.flowerInstancedMesh.frustumCulled = false;
+    this.flowerInstancedMesh.receiveShadow = true;
+    this.flowerInstancedMesh.xb = {pointerEvents: 'none'};
+    this.worldRoot.add(this.flowerInstancedMesh);
   }
 
   private initLights(shadowsEnabled: boolean): void {
@@ -566,20 +853,32 @@ export class RoadWorld extends THREE.Group {
     this.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xfff4dc, 2.75);
-    this.sunLight.position.set(24, 42, -32);
+    this.sunLight.target.position.set(0, 0, -22);
+    this.add(this.sunLight, this.sunLight.target);
+
     if (shadowsEnabled) {
-      this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(1024, 1024);
-      this.sunLight.shadow.camera.near = 2;
-      this.sunLight.shadow.camera.far = 110;
-      const d = 32;
-      this.sunLight.shadow.camera.left = -d;
-      this.sunLight.shadow.camera.right = d;
-      this.sunLight.shadow.camera.top = d;
-      this.sunLight.shadow.camera.bottom = -d;
-      this.sunLight.shadow.bias = -0.0005;
+      const cfg = computeSunShadowLightConfig({
+        backgroundId: this.backgroundId,
+        weatherId: this.weatherId,
+        nightFactor: 0,
+        isShowroomMode: this.showroomMode,
+        isSoftwareGl: this.softwareGl,
+      });
+      this.sunLight.position.set(cfg.position[0], cfg.position[1], cfg.position[2]);
+      this.sunLight.castShadow = cfg.castShadow;
+      this.sunLight.shadow.mapSize.set(cfg.mapSize, cfg.mapSize);
+      this.shadowMapResolution = cfg.mapSize;
+      this.sunLight.shadow.camera.near = cfg.near;
+      this.sunLight.shadow.camera.far = cfg.far;
+      this.sunLight.shadow.camera.left = -cfg.frustumHalfWidth;
+      this.sunLight.shadow.camera.right = cfg.frustumHalfWidth;
+      this.sunLight.shadow.camera.top = cfg.frustumHalfHeight;
+      this.sunLight.shadow.camera.bottom = -cfg.frustumHalfHeight;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+      this.sunLight.shadow.radius = cfg.shadowRadius;
+      this.sunLight.shadow.bias = cfg.bias;
+      this.sunLight.shadow.normalBias = cfg.normalBias;
     }
-    this.add(this.sunLight);
   }
 
   private buildSkyAndHorizonBackdrops(): void {
@@ -611,36 +910,38 @@ export class RoadWorld extends THREE.Group {
     this.outerRidgeMesh.xb = {pointerEvents: 'none'};
     this.horizonGroup.add(this.outerRidgeMesh, this.innerRidgeMesh);
 
-    // 3. Distant city skyline silhouette ring (illuminated towers for Night Metropolis & City)
+    // 3. Distant city skyline silhouette ring (varied stepped towers; reflective in day, lit at night)
     this.skylineGroup.name = 'Distant Skyline';
-    const towerGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+    const skylineGeos = [0, 1, 2, 3].map((v) =>
+      this.trackGeo(buildSkylineTowerGeometry(v))
+    );
     const count = 42;
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2;
       // Keep a clear corridor opening straight ahead/behind on the road axis
       if (Math.abs(Math.cos(angle)) > 0.96) continue;
       const dist = 148 + (i % 4) * 11;
-      const h = 16 + ((i * 19) % 7) * 7.5;
-      const w = 7 + (i % 3) * 3.5;
+      const h = 18 + ((i * 19) % 7) * 7.8;
+      const w = 7.5 + (i % 3) * 3.5;
 
       const mat = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          map: this.facadeNightTex,
+          map: this.facadeDayTex,
           emissive: new THREE.Color(i % 3 === 0 ? 0x93c5fd : 0xfbbf24),
           emissiveMap: this.facadeNightTex,
-          emissiveIntensity: 0.85,
-          roughness: 0.5,
-          metalness: 0.3,
+          emissiveIntensity: 0.0,
+          roughness: 0.35,
+          metalness: 0.48,
         })
       );
       this.skylineTowerMats.push(mat);
 
-      const tower = new THREE.Mesh(towerGeo, mat);
+      const tower = new THREE.Mesh(skylineGeos[i % skylineGeos.length], mat);
       tower.scale.set(w, h, w);
       tower.position.set(
         Math.sin(angle) * dist,
-        h * 0.5 - 2.5,
+        -2.5,
         -Math.cos(angle) * dist
       );
       tower.rotation.y = -angle;
@@ -683,12 +984,48 @@ export class RoadWorld extends THREE.Group {
     return geo;
   }
 
+  private getEffectiveBackgroundPreset(): {
+    bg: BackgroundPreset;
+    raceEnv: RaceEnvironmentSpec | null;
+  } {
+    const base = BACKGROUND_PRESETS[this.backgroundId];
+    if (this.scenarioId !== 'race') {
+      return {bg: base, raceEnv: null};
+    }
+    const env = getRaceEnvironmentSpec(this.raceTrackId);
+    const merged: BackgroundPreset = {
+      ...base,
+      terrainMode: env.terrainMode,
+      horizonMode: env.horizonMode,
+      zenithHex: env.zenithHex,
+      horizonHex: env.horizonHex,
+      groundHex: env.groundHex,
+      fogColorHex: env.fogColorHex,
+    };
+    return {bg: merged, raceEnv: env};
+  }
+
+  private getRaceRoadTextureForTrack(trackId: RaceTrackId): THREE.CanvasTexture {
+    const env = getRaceEnvironmentSpec(trackId);
+    const key = `${env.kerbPrimaryHex}:${env.kerbSecondaryHex}`;
+    let tex = this.raceKerbTextures.get(key);
+    if (!tex) {
+      tex = createRaceRoadTexture(
+        this.raceKerbAnisotropy,
+        env.kerbPrimaryHex,
+        env.kerbSecondaryHex
+      );
+      this.raceKerbTextures.set(key, tex);
+    }
+    return tex;
+  }
+
   private updateRidgeMesh(
     geo: THREE.BufferGeometry,
     radius: number,
     tier: 'inner' | 'outer'
   ): void {
-    const bg = BACKGROUND_PRESETS[this.backgroundId];
+    const {bg, raceEnv} = this.getEffectiveBackgroundPreset();
     const snowy = this.weatherId === 'snow';
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const col = geo.getAttribute('color') as THREE.BufferAttribute;
@@ -713,8 +1050,26 @@ export class RoadWorld extends THREE.Group {
       // Peak vertex
       pos.setXYZ(i * 2 + 1, x, h - 2.5, z);
 
-      const [br, bgC, bb] = computeRidgeColor(0.05, bg.horizonMode, snowy);
-      const [pr, pg, pb] = computeRidgeColor(h / maxH, bg.horizonMode, snowy);
+      let br: number;
+      let bgC: number;
+      let bb: number;
+      let pr: number;
+      let pg: number;
+      let pb: number;
+      if (raceEnv && !snowy) {
+        const peakT = h / maxH;
+        const [r0, g0, b0] = raceEnv.ridgeBaseRgb;
+        const [r1, g1, b1] = raceEnv.ridgePeakRgb;
+        br = r0;
+        bgC = g0;
+        bb = b0;
+        pr = r0 + (r1 - r0) * peakT;
+        pg = g0 + (g1 - g0) * peakT;
+        pb = b0 + (b1 - b0) * peakT;
+      } else {
+        [br, bgC, bb] = computeRidgeColor(0.05, bg.horizonMode, snowy);
+        [pr, pg, pb] = computeRidgeColor(h / maxH, bg.horizonMode, snowy);
+      }
       col.setXYZ(i * 2, br, bgC, bb);
       col.setXYZ(i * 2 + 1, pr, pg, pb);
     }
@@ -761,6 +1116,69 @@ export class RoadWorld extends THREE.Group {
       new THREE.PlaneGeometry(180, this.segmentLength, 1, 1)
     );
     terrainGeo.rotateX(-Math.PI / 2);
+    const terrUv = terrainGeo.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < terrUv.count; i++) {
+      terrUv.setXY(i, terrUv.getX(i) * (180 / 6.5), terrUv.getY(i) * (this.segmentLength / 6.5));
+    }
+
+    // Roadside gravel shoulder strip (1.6m wide)
+    const shoulderGeo = this.trackGeo(
+      new THREE.PlaneGeometry(1.6, this.segmentLength, 1, 1)
+    );
+    shoulderGeo.rotateX(-Math.PI / 2);
+
+    // Undulating roadside grass embankment berm (right-side profile mirrored for left)
+    const bermGeoRight = this.trackGeo(
+      new THREE.PlaneGeometry(16, this.segmentLength, 6, 1)
+    );
+    bermGeoRight.rotateX(-Math.PI / 2);
+    bermGeoRight.translate(8, 0, 0);
+    const rUv = bermGeoRight.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < rUv.count; i++) {
+      rUv.setXY(i, rUv.getX(i) * (16 / 6.5), rUv.getY(i) * (this.segmentLength / 6.5));
+    }
+    const rPos = bermGeoRight.getAttribute('position') as THREE.BufferAttribute;
+    for (let v = 0; v < rPos.count; v++) {
+      const localX = rPos.getX(v);
+      const yOff = evaluateVergeGroundOffset(
+        ROAD_HALF_WIDTH + 1.45 + localX,
+        ROAD_HALF_WIDTH,
+        false,
+        false
+      );
+      rPos.setY(v, yOff);
+    }
+    bermGeoRight.computeVertexNormals();
+
+    const bermGeoLeft = this.trackGeo(
+      new THREE.PlaneGeometry(16, this.segmentLength, 6, 1)
+    );
+    bermGeoLeft.rotateX(-Math.PI / 2);
+    bermGeoLeft.translate(-8, 0, 0);
+    const lUv = bermGeoLeft.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < lUv.count; i++) {
+      lUv.setXY(i, lUv.getX(i) * (16 / 6.5), lUv.getY(i) * (this.segmentLength / 6.5));
+    }
+    const lPos = bermGeoLeft.getAttribute('position') as THREE.BufferAttribute;
+    for (let v = 0; v < lPos.count; v++) {
+      const localX = Math.abs(lPos.getX(v));
+      const yOff = evaluateVergeGroundOffset(
+        ROAD_HALF_WIDTH + 1.45 + localX,
+        ROAD_HALF_WIDTH,
+        false,
+        false
+      );
+      lPos.setY(v, yOff);
+    }
+    bermGeoLeft.computeVertexNormals();
+
+    // Raised concrete urban sidewalk + granite curb
+    const sidewalkDeckGeo = this.trackGeo(
+      new THREE.BoxGeometry(6.4, 0.14, this.segmentLength)
+    );
+    const curbGeo = this.trackGeo(
+      new THREE.BoxGeometry(0.22, 0.16, this.segmentLength)
+    );
 
     for (let i = 0; i < count; i++) {
       const seg = new THREE.Mesh(roadGeo, this.roadMat);
@@ -774,6 +1192,70 @@ export class RoadWorld extends THREE.Group {
       terr.xb = {pointerEvents: 'none'};
       this.worldRoot.add(terr);
       this.terrainSegments.push(terr);
+
+      const vergeGroup = new THREE.Group();
+      vergeGroup.xb = {pointerEvents: 'none'};
+
+      const leftShoulder = new THREE.Mesh(shoulderGeo, this.shoulderMat);
+      leftShoulder.position.set(-(ROAD_HALF_WIDTH + 0.8), 0.012, 0);
+      leftShoulder.receiveShadow = true;
+      leftShoulder.xb = {pointerEvents: 'none'};
+
+      const rightShoulder = new THREE.Mesh(shoulderGeo, this.shoulderMat);
+      rightShoulder.position.set(ROAD_HALF_WIDTH + 0.8, 0.012, 0);
+      rightShoulder.receiveShadow = true;
+      rightShoulder.xb = {pointerEvents: 'none'};
+
+      const leftBerm = new THREE.Mesh(bermGeoLeft, this.terrainMat);
+      leftBerm.position.set(-(ROAD_HALF_WIDTH + 1.55), 0.01, 0);
+      leftBerm.receiveShadow = true;
+      leftBerm.xb = {pointerEvents: 'none'};
+
+      const rightBerm = new THREE.Mesh(bermGeoRight, this.terrainMat);
+      rightBerm.position.set(ROAD_HALF_WIDTH + 1.55, 0.01, 0);
+      rightBerm.receiveShadow = true;
+      rightBerm.xb = {pointerEvents: 'none'};
+
+      const leftSidewalk = new THREE.Group();
+      const lDeck = new THREE.Mesh(sidewalkDeckGeo, this.sidewalkMat);
+      lDeck.position.set(-(ROAD_HALF_WIDTH + 3.2), 0.07, 0);
+      lDeck.receiveShadow = true;
+      const lCurb = new THREE.Mesh(curbGeo, this.curbMat);
+      lCurb.position.set(-(ROAD_HALF_WIDTH + 0.08), 0.075, 0);
+      lCurb.castShadow = true;
+      lCurb.receiveShadow = true;
+      leftSidewalk.add(lDeck, lCurb);
+      leftSidewalk.visible = false;
+
+      const rightSidewalk = new THREE.Group();
+      const rDeck = new THREE.Mesh(sidewalkDeckGeo, this.sidewalkMat);
+      rDeck.position.set(ROAD_HALF_WIDTH + 3.2, 0.07, 0);
+      rDeck.receiveShadow = true;
+      const rCurb = new THREE.Mesh(curbGeo, this.curbMat);
+      rCurb.position.set(ROAD_HALF_WIDTH + 0.08, 0.075, 0);
+      rCurb.castShadow = true;
+      rCurb.receiveShadow = true;
+      rightSidewalk.add(rDeck, rCurb);
+      rightSidewalk.visible = false;
+
+      vergeGroup.add(
+        leftShoulder,
+        rightShoulder,
+        leftBerm,
+        rightBerm,
+        leftSidewalk,
+        rightSidewalk
+      );
+      this.worldRoot.add(vergeGroup);
+      this.vergeSegments.push({
+        group: vergeGroup,
+        leftShoulder,
+        rightShoulder,
+        leftBerm,
+        rightBerm,
+        leftSidewalk,
+        rightSidewalk,
+      });
     }
   }
 
@@ -807,6 +1289,8 @@ export class RoadWorld extends THREE.Group {
           coneMat
         );
         cone.position.set(LANE_OFFSET + side * 1.95, 0.34, -d);
+        cone.castShadow = true;
+        cone.receiveShadow = true;
         this.tutorialMarkersGroup.add(cone);
       }
 
@@ -815,6 +1299,8 @@ export class RoadWorld extends THREE.Group {
         signPostMat
       );
       pole.position.set(ROAD_HALF_WIDTH + 0.8, 1.1, -d);
+      pole.castShadow = true;
+      pole.receiveShadow = true;
       this.tutorialMarkersGroup.add(pole);
     }
   }
@@ -844,6 +1330,8 @@ export class RoadWorld extends THREE.Group {
         poleMat
       );
       post.position.set(ROAD_HALF_WIDTH + 0.7, 2.7, 0);
+      post.castShadow = true;
+      post.receiveShadow = true;
       group.add(post);
 
       const arm = new THREE.Mesh(
@@ -851,6 +1339,8 @@ export class RoadWorld extends THREE.Group {
         poleMat
       );
       arm.position.set(ROAD_HALF_WIDTH - 2.5, 5.2, 0);
+      arm.castShadow = true;
+      arm.receiveShadow = true;
       group.add(arm);
 
       const box = new THREE.Mesh(
@@ -858,6 +1348,8 @@ export class RoadWorld extends THREE.Group {
         housingMat
       );
       box.position.set(LANE_OFFSET, 4.9, 0);
+      box.castShadow = true;
+      box.receiveShadow = true;
       group.add(box);
 
       const redMat = this.trackMat(new THREE.MeshBasicMaterial({color: 0x331111}));
@@ -955,8 +1447,11 @@ export class RoadWorld extends THREE.Group {
       // Right-lane STOP sign facing incoming +s traffic (+Z normal)
       const rightPost = new THREE.Mesh(postGeo, postMat);
       rightPost.position.set(ROAD_HALF_WIDTH + 0.65, 1.5, 5.5);
+      rightPost.castShadow = true;
+      rightPost.receiveShadow = true;
       const rightPlateBack = new THREE.Mesh(backGeo, signBackMat);
       rightPlateBack.position.set(ROAD_HALF_WIDTH + 0.65, 2.55, 5.52);
+      rightPlateBack.castShadow = true;
       const rightFace = new THREE.Mesh(faceGeo, signFaceMat);
       rightFace.position.set(ROAD_HALF_WIDTH + 0.65, 2.55, 5.545);
 
@@ -968,8 +1463,11 @@ export class RoadWorld extends THREE.Group {
       // Oncoming-lane STOP sign facing -s traffic (-Z normal)
       const leftPost = new THREE.Mesh(postGeo, postMat);
       leftPost.position.set(-(ROAD_HALF_WIDTH + 0.65), 1.5, -5.5);
+      leftPost.castShadow = true;
+      leftPost.receiveShadow = true;
       const leftPlateBack = new THREE.Mesh(backGeo, signBackMat);
       leftPlateBack.position.set(-(ROAD_HALF_WIDTH + 0.65), 2.55, -5.52);
+      leftPlateBack.castShadow = true;
       const leftFace = new THREE.Mesh(faceGeo, signFaceMat);
       leftFace.rotation.y = Math.PI;
       leftFace.position.set(-(ROAD_HALF_WIDTH + 0.65), 2.55, -5.545);
@@ -1035,12 +1533,20 @@ export class RoadWorld extends THREE.Group {
 
       const leftPost = new THREE.Mesh(postGeo, steelMat);
       leftPost.position.set(-ROAD_HALF_WIDTH - 1.3, 3.1, 0);
+      leftPost.castShadow = true;
+      leftPost.receiveShadow = true;
       const rightPost = new THREE.Mesh(postGeo, steelMat);
       rightPost.position.set(ROAD_HALF_WIDTH + 1.3, 3.1, 0);
+      rightPost.castShadow = true;
+      rightPost.receiveShadow = true;
       const truss = new THREE.Mesh(trussGeo, steelMat);
       truss.position.set(0, 6.0, 0);
+      truss.castShadow = true;
+      truss.receiveShadow = true;
       const board = new THREE.Mesh(boardGeo, signMat);
       board.position.set(0, 5.4, 0.22);
+      board.castShadow = true;
+      board.receiveShadow = true;
 
       gantry.add(leftPost, rightPost, truss, board);
       this.worldRoot.add(gantry);
@@ -1078,15 +1584,25 @@ export class RoadWorld extends THREE.Group {
 
     const leftPost = new THREE.Mesh(postGeo, steelMat);
     leftPost.position.set(-RACE_ROAD_HALF_WIDTH_M - 0.9, 3.2, 0);
+    leftPost.castShadow = true;
+    leftPost.receiveShadow = true;
     const rightPost = new THREE.Mesh(postGeo, steelMat);
     rightPost.position.set(RACE_ROAD_HALF_WIDTH_M + 0.9, 3.2, 0);
+    rightPost.castShadow = true;
+    rightPost.receiveShadow = true;
     const truss = new THREE.Mesh(trussGeo, steelMat);
     truss.position.set(0, 6.1, 0);
+    truss.castShadow = true;
+    truss.receiveShadow = true;
     const board = new THREE.Mesh(boardGeo, signMat);
     board.position.set(0, 5.45, 0.26);
+    board.castShadow = true;
+    board.receiveShadow = true;
 
     const lightBar = new THREE.Mesh(podGeo, podHousingMat);
     lightBar.position.set(0, 4.1, 0.24);
+    lightBar.castShadow = true;
+    lightBar.receiveShadow = true;
 
     this.raceLightMats = [];
     for (let i = 0; i < 5; i++) {
@@ -1113,6 +1629,7 @@ export class RoadWorld extends THREE.Group {
     checkeredGeo.rotateX(-Math.PI / 2);
     this.raceCheckeredLine = new THREE.Mesh(checkeredGeo, checkeredMat);
     this.raceCheckeredLine.position.set(0, 0.04, 0);
+    this.raceCheckeredLine.receiveShadow = true;
     this.raceCheckeredLine.visible = false;
     this.worldRoot.add(this.raceCheckeredLine);
 
@@ -1180,7 +1697,7 @@ export class RoadWorld extends THREE.Group {
           map: this.contactShadowTex,
           transparent: true,
           depthWrite: false,
-          opacity: 0.62,
+          opacity: 0.44,
         })
       ),
       shadowGeo: this.trackGeo(new THREE.PlaneGeometry(1, 1)).rotateX(-Math.PI / 2),
@@ -1320,11 +1837,24 @@ export class RoadWorld extends THREE.Group {
       headlightPool.visible = this.headlightPoolMat.opacity > 0.02;
       group.add(headlightPool);
 
+      const rBodyMesh = new THREE.Mesh(cached.geoSet.bodyGeo, bodyMat);
+      rBodyMesh.castShadow = true;
+      rBodyMesh.receiveShadow = true;
+      const rGlassMesh = new THREE.Mesh(cached.geoSet.glassGeo, mats.glassMat);
+      rGlassMesh.castShadow = true;
+      rGlassMesh.receiveShadow = true;
+      const rTrimMesh = new THREE.Mesh(cached.geoSet.trimGeo, mats.trimMat);
+      rTrimMesh.castShadow = true;
+      rTrimMesh.receiveShadow = true;
+      const rChromeMesh = new THREE.Mesh(cached.geoSet.chromeGeo, mats.chromeMat);
+      rChromeMesh.castShadow = true;
+      rChromeMesh.receiveShadow = true;
+
       group.add(
-        new THREE.Mesh(cached.geoSet.bodyGeo, bodyMat),
-        new THREE.Mesh(cached.geoSet.glassGeo, mats.glassMat),
-        new THREE.Mesh(cached.geoSet.trimGeo, mats.trimMat),
-        new THREE.Mesh(cached.geoSet.chromeGeo, mats.chromeMat),
+        rBodyMesh,
+        rGlassMesh,
+        rTrimMesh,
+        rChromeMesh,
         new THREE.Mesh(cached.geoSet.headlightGeo, headMat),
         new THREE.Mesh(cached.geoSet.taillightGeo, brakeMat)
       );
@@ -1339,8 +1869,12 @@ export class RoadWorld extends THREE.Group {
           const wg = new THREE.Group();
           wg.position.set(side * trackHalf, spec.wheelRadiusM, axleZ);
           const tire = new THREE.Mesh(cached.wheelGeos.tireGeo, mats.tireMat);
+          tire.castShadow = true;
+          tire.receiveShadow = true;
           const rim = new THREE.Mesh(cached.wheelGeos.rimGeo, mats.rimMat);
           rim.position.x = side * 0.015;
+          rim.castShadow = true;
+          rim.receiveShadow = true;
           wg.add(tire, rim);
           group.add(wg);
           wheels.push(wg);
@@ -1402,15 +1936,19 @@ export class RoadWorld extends THREE.Group {
     side: number,
     isDeep: boolean,
     isCityBuildingRow: boolean,
-    shadowGeo: THREE.BufferGeometry
+    isPrimary: boolean,
+    ruralPos: THREE.Vector3,
+    shadowGeo: THREE.BufferGeometry,
+    urbanPlanter?: THREE.Group
   ): THREE.Group {
     const group = new THREE.Group();
     const species = getTreeSpeciesForBiome(this.backgroundId, index, side);
     const variant = (index + (isDeep ? 1 : 0)) % 2;
     const arch = this.treeArchetypes[species][variant];
 
+    const castTreeShadow = !isDeep || !this.softwareGl;
     const barkMesh = new THREE.Mesh(arch.barkGeo, this.barkMaterials[species]);
-    barkMesh.castShadow = !isDeep;
+    barkMesh.castShadow = castTreeShadow;
     barkMesh.receiveShadow = true;
     barkMesh.xb = {pointerEvents: 'none'};
 
@@ -1418,7 +1956,7 @@ export class RoadWorld extends THREE.Group {
       arch.foliageGeo,
       this.foliageMaterials[species]
     );
-    foliageMesh.castShadow = !isDeep;
+    foliageMesh.castShadow = castTreeShadow;
     foliageMesh.receiveShadow = true;
     foliageMesh.xb = {pointerEvents: 'none'};
 
@@ -1432,6 +1970,7 @@ export class RoadWorld extends THREE.Group {
       ? 1.15 + ((index * 17 + (side > 0 ? 5 : 2)) % 6) * 0.07
       : 0.84 + ((index * 13 + (side > 0 ? 3 : 1)) % 7) * 0.055;
     group.scale.setScalar(scaleBase);
+    group.position.copy(ruralPos);
     group.rotation.y = (index * 1.93 + side * 0.77 + (isDeep ? 2.1 : 0)) % (Math.PI * 2);
 
     this.treeInstances.push({
@@ -1443,6 +1982,10 @@ export class RoadWorld extends THREE.Group {
       swayPhase: index * 1.37 + (isDeep ? 0.9 : 0) + (side > 0 ? 2.4 : 0),
       isDeep,
       isCityBuildingRow,
+      isPrimary,
+      ruralPos: ruralPos.clone(),
+      ruralScale: scaleBase,
+      urbanPlanter,
     });
     return group;
   }
@@ -1468,19 +2011,29 @@ export class RoadWorld extends THREE.Group {
     const lampPoleMat = this.trackMat(
       new THREE.MeshStandardMaterial({color: 0x475569, metalness: 0.8, roughness: 0.3})
     );
+    const planterRimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({color: 0x767e88, roughness: 0.82, metalness: 0.06})
+    );
+    const planterSoilMat = this.trackMat(
+      new THREE.MeshStandardMaterial({color: 0x3a2d22, roughness: 0.95})
+    );
 
     const treeShadowGeo = this.trackGeo(new THREE.PlaneGeometry(3.4, 3.4));
     treeShadowGeo.rotateX(-Math.PI / 2);
+    const treePitRimGeo = this.trackGeo(new THREE.BoxGeometry(1.56, 0.14, 1.56));
+    const treePitSoilGeo = this.trackGeo(new THREE.BoxGeometry(1.32, 0.16, 1.32));
+    const shrubBoxRimGeo = this.trackGeo(new THREE.BoxGeometry(1.34, 0.24, 1.34));
+    const shrubBoxSoilGeo = this.trackGeo(new THREE.BoxGeometry(1.12, 0.26, 1.12));
     const boulderGeo = this.trackGeo(new THREE.DodecahedronGeometry(1.35, 0));
     const railBeamGeo = this.trackGeo(new THREE.BoxGeometry(0.12, 0.24, 24));
     const railPostGeo = this.trackGeo(new THREE.BoxGeometry(0.1, 0.72, 0.1));
     const reflectorGeo = this.trackGeo(new THREE.BoxGeometry(0.14, 0.14, 0.08));
-    const bldgGeo = this.trackGeo(new THREE.BoxGeometry(7.8, 13, 8.6));
     const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 5.4, 8));
     const armGeo = this.trackGeo(new THREE.BoxGeometry(1.2, 0.08, 0.08));
     const bulbGeo = this.trackGeo(new THREE.BoxGeometry(0.65, 0.12, 0.26));
 
     let treeCounter = 0;
+    let plotCounter = 0;
     for (let z = 12; z < LOOP_LENGTH_M; z += 24) {
       for (const side of [-1, 1]) {
         const prop = new THREE.Group();
@@ -1488,80 +2041,219 @@ export class RoadWorld extends THREE.Group {
         prop.position.set(xBase, 0, -z);
         prop.userData.baseZ = z;
         prop.userData.side = side;
-        const isCityBuildingRow = z % 48 === 12;
+        const isCityBuildingRow = z % 48 === 12 || (z + (side > 0 ? 24 : 0)) % 96 === 36;
         prop.userData.isCityBuilding = isCityBuildingRow;
 
-        // Roadside steel guardrail & reflective delineators
+        // Roadside steel guardrail & reflective delineators (hidden in urban sidewalk mode)
+        const railGroup = new THREE.Group();
         const railX = -side * 2.55;
         const railBeam = new THREE.Mesh(railBeamGeo, guardrailMat);
         railBeam.position.set(railX, 0.62, 0);
-        prop.add(railBeam);
+        railBeam.castShadow = true;
+        railBeam.receiveShadow = true;
+        railGroup.add(railBeam);
         for (const pz of [-6, 6]) {
           const rPost = new THREE.Mesh(railPostGeo, guardrailMat);
           rPost.position.set(railX, 0.36, pz);
+          rPost.castShadow = true;
+          rPost.receiveShadow = true;
           const refl = new THREE.Mesh(reflectorGeo, reflectorMat);
           refl.position.set(railX - side * 0.06, 0.68, pz);
-          prop.add(rPost, refl);
+          railGroup.add(rPost, refl);
         }
+        prop.userData.guardrailGroup = railGroup;
+        prop.add(railGroup);
 
         // Streetlamp (post + overhang arm + emissive bulb)
         const pole = new THREE.Mesh(poleGeo, lampPoleMat);
         pole.position.set(-side * 2.0, 2.7, 0);
+        pole.castShadow = true;
+        pole.receiveShadow = true;
         const lampArm = new THREE.Mesh(armGeo, lampPoleMat);
         lampArm.position.set(-side * 1.45, 5.36, 0);
+        lampArm.castShadow = true;
+        lampArm.receiveShadow = true;
         const bulb = new THREE.Mesh(bulbGeo, this.lampBulbMat);
         bulb.position.set(-side * 1.15, 5.28, 0);
         prop.add(pole, lampArm, bulb);
 
-        // Primary realistic roadside tree + staggered background treeline for depth
+        // Natural multi-depth tree grove + roadside shrubbery + urban sidewalk tree pits
         const treeIdx = treeCounter++;
+        const lateralJitter = ((treeIdx * 7) % 5) * 0.42;
+        const primaryZ = side > 0 ? 4.8 : 2.9;
+        const primaryRuralX = side * (1.85 + lateralJitter);
+        const primaryRuralY = evaluateVergeGroundOffset(
+          Math.abs(xBase + primaryRuralX),
+          ROAD_HALF_WIDTH,
+          false,
+          false
+        );
+
+        const treePit = new THREE.Group();
+        treePit.position.set(-side * 0.85, 0.14, primaryZ);
+        const pitRim = new THREE.Mesh(treePitRimGeo, planterRimMat);
+        pitRim.position.y = 0.04;
+        pitRim.castShadow = true;
+        pitRim.receiveShadow = true;
+        const pitSoil = new THREE.Mesh(treePitSoilGeo, planterSoilMat);
+        pitSoil.position.y = 0.045;
+        pitSoil.receiveShadow = true;
+        treePit.add(pitRim, pitSoil);
+        treePit.visible = false;
+        prop.add(treePit);
+
         const primaryTree = this.createRealisticTreeInstance(
           treeIdx,
           side,
           false,
           isCityBuildingRow,
-          treeShadowGeo
-        );
-        const lateralJitter = ((treeIdx * 7) % 5) * 0.38;
-        primaryTree.position.set(
-          side * (2.2 + lateralJitter),
-          0,
-          side > 0 ? 4.4 : 2.6
+          true,
+          new THREE.Vector3(primaryRuralX, primaryRuralY, primaryZ),
+          treeShadowGeo,
+          treePit
         );
         prop.add(primaryTree);
 
+        // Secondary grove companion tree for natural woodland clustering (non-urban)
+        if (treeIdx % 3 !== 1) {
+          const groveX = side * (4.6 + ((treeIdx * 5) % 4) * 0.9);
+          const groveY = evaluateVergeGroundOffset(
+            Math.abs(xBase + groveX),
+            ROAD_HALF_WIDTH,
+            false,
+            false
+          );
+          const groveTree = this.createRealisticTreeInstance(
+            treeIdx + 19,
+            side,
+            true,
+            true, // hide when city buildings occupy block
+            false,
+            new THREE.Vector3(groveX, groveY, side > 0 ? -1.4 : 8.2),
+            treeShadowGeo
+          );
+          prop.add(groveTree);
+        }
+
+        const deepX = side * (9.2 + ((treeIdx * 11) % 6) * 1.3);
+        const deepY = evaluateVergeGroundOffset(
+          Math.abs(xBase + deepX),
+          ROAD_HALF_WIDTH,
+          false,
+          false
+        );
         const deepTree = this.createRealisticTreeInstance(
           treeIdx + 41,
           side,
           true,
           isCityBuildingRow,
+          false,
+          new THREE.Vector3(deepX, deepY, side > 0 ? -6.2 : -4.4),
           treeShadowGeo
         );
-        deepTree.position.set(
-          side * (8.6 + ((treeIdx * 11) % 6) * 1.25),
-          0,
-          side > 0 ? -5.8 : -4.2
-        );
         prop.add(deepTree);
+
+        // Lush roadside shrubs & understory bushes (grounded on berm in rural, sidewalk planters in urban)
+        for (let b = 0; b < 2; b++) {
+          const bushArch = this.bushArchetypes[(treeIdx + b) % this.bushArchetypes.length];
+          const bushMesh = new THREE.Mesh(bushArch.foliageGeo, this.bushMat);
+          bushMesh.xb = {pointerEvents: 'none'};
+          bushMesh.castShadow = true;
+          bushMesh.receiveShadow = true;
+          const bScale = 0.72 + ((treeIdx * 3 + b * 7) % 5) * 0.13;
+          bushMesh.scale.setScalar(bScale);
+          bushMesh.rotation.y = ((treeIdx + b) * 1.7) % (Math.PI * 2);
+
+          const rx = side * (b === 0 ? 1.05 + (treeIdx % 3) * 0.35 : 4.2 + (treeIdx % 4) * 0.5);
+          const rz = b === 0 ? (side > 0 ? -4.2 : 6.8) : (side > 0 ? 8.6 : -6.2);
+          const ry = evaluateVergeGroundOffset(
+            Math.abs(xBase + rx),
+            ROAD_HALF_WIDTH,
+            false,
+            false
+          );
+          const ruralPos = new THREE.Vector3(rx, ry, rz);
+          bushMesh.position.copy(ruralPos);
+          prop.add(bushMesh);
+
+          let urbanPlanter: THREE.Group | undefined;
+          let urbanPos: THREE.Vector3 | undefined;
+          if (b === 0) {
+            const boxX = -side * 0.85;
+            urbanPlanter = new THREE.Group();
+            urbanPlanter.position.set(boxX, 0.14, rz);
+            const boxRim = new THREE.Mesh(shrubBoxRimGeo, planterRimMat);
+            boxRim.position.y = 0.12;
+            boxRim.castShadow = true;
+            boxRim.receiveShadow = true;
+            const boxSoil = new THREE.Mesh(shrubBoxSoilGeo, planterSoilMat);
+            boxSoil.position.y = 0.12;
+            boxSoil.receiveShadow = true;
+            urbanPlanter.add(boxRim, boxSoil);
+            urbanPlanter.visible = false;
+            prop.add(urbanPlanter);
+            urbanPos = new THREE.Vector3(boxX, 0.28, rz);
+          }
+
+          this.bushInstances.push({
+            mesh: bushMesh,
+            side,
+            isCityBuildingRow: b === 1 || isCityBuildingRow,
+            ruralPos,
+            urbanPos,
+            urbanPlanter,
+          });
+        }
 
         // Desert sandstone boulders (for Desert Canyon mode)
         const rock = new THREE.Mesh(boulderGeo, boulderMat);
         rock.scale.set(1.2, 0.8 + (z % 3) * 0.35, 1.4);
         rock.position.set(side * 2.6, 0.65, 5.2);
         rock.rotation.y = (z + side) * 0.6;
+        rock.castShadow = true;
+        rock.receiveShadow = true;
         rock.visible = false;
         prop.userData.boulderMesh = rock;
         prop.add(rock);
 
-        // Architectural building with procedural lit/day window facade
+        // Multi-part architectural building grounded cleanly behind the urban sidewalk
         if (isCityBuildingRow) {
+          const plotIdx = plotCounter++;
+          const archId = getBuildingArchetypeForPlot(plotIdx, side);
+          const variant = (plotIdx + (side > 0 ? 1 : 0)) % 2;
+          const bundle = this.bldgArchetypes.get(`${archId}:${variant}`)!;
+
           const bldg = new THREE.Group();
-          const hScale = 0.85 + ((z * 17 + (side > 0 ? 3 : 7)) % 10) * 0.16;
-          const body = new THREE.Mesh(bldgGeo, this.bldgBodyMat);
-          body.scale.y = hScale;
-          body.position.set(side * 7.2, (13 * hScale) / 2, 0);
-          bldg.add(body);
-          prop.userData.buildingMesh = body;
+          bldg.xb = {pointerEvents: 'none'};
+
+          const facadeMesh = new THREE.Mesh(
+            bundle.facadeGeo,
+            this.bldgFacadeMats[bundle.facadeKind]
+          );
+          const storeMesh = new THREE.Mesh(
+            bundle.storefrontGeo,
+            this.bldgStorefrontMat
+          );
+          const trimMesh = new THREE.Mesh(bundle.trimGeo, this.bldgTrimMat);
+          const roofMesh = new THREE.Mesh(bundle.roofGeo, this.bldgRoofMat);
+          facadeMesh.castShadow = true;
+          facadeMesh.receiveShadow = true;
+          storeMesh.castShadow = true;
+          storeMesh.receiveShadow = true;
+          trimMesh.castShadow = true;
+          trimMesh.receiveShadow = true;
+          roofMesh.castShadow = true;
+          roofMesh.receiveShadow = true;
+          facadeMesh.xb = {pointerEvents: 'none'};
+          storeMesh.xb = {pointerEvents: 'none'};
+          trimMesh.xb = {pointerEvents: 'none'};
+          roofMesh.xb = {pointerEvents: 'none'};
+
+          bldg.add(facadeMesh, storeMesh, trimMesh, roofMesh);
+          // Street-facing front of building archetypes is local -X:
+          // On right side (+1), keep rotY = 0 (-X points toward road); on left side (-1), rotate Math.PI.
+          bldg.rotation.y = side > 0 ? 0 : Math.PI;
+          bldg.position.set(side * (3.25 + bundle.widthX * 0.5), 0.1, 0);
           prop.userData.buildingGroup = bldg;
           prop.add(bldg);
         }
@@ -1630,7 +2322,7 @@ export class RoadWorld extends THREE.Group {
         map: this.contactShadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.62,
+        opacity: 0.44,
       })
     );
 
@@ -1797,11 +2489,17 @@ export class RoadWorld extends THREE.Group {
       group.add(headlightPool);
 
       const bodyMesh = new THREE.Mesh(geoSet.bodyGeo, bodyMat);
-      bodyMesh.castShadow = !this.softwareGl;
-      bodyMesh.receiveShadow = !this.softwareGl;
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
       const glassMesh = new THREE.Mesh(geoSet.glassGeo, glassMat);
+      glassMesh.castShadow = true;
+      glassMesh.receiveShadow = true;
       const trimMesh = new THREE.Mesh(geoSet.trimGeo, trimMat);
+      trimMesh.castShadow = true;
+      trimMesh.receiveShadow = true;
       const chromeMesh = new THREE.Mesh(geoSet.chromeGeo, chromeMat);
+      chromeMesh.castShadow = true;
+      chromeMesh.receiveShadow = true;
       const headMesh = new THREE.Mesh(geoSet.headlightGeo, headMat);
       const tailMesh = new THREE.Mesh(geoSet.taillightGeo, brakeMat);
       const leftSigMesh = new THREE.Mesh(geoSet.leftSignalGeo, leftSigMat);
@@ -1829,9 +2527,12 @@ export class RoadWorld extends THREE.Group {
           wheelSpinGroup.position.set(side * trackHalf, spec.wheelRadiusM, axleZ);
 
           const tire = new THREE.Mesh(wheelGeos.tireGeo, tireMat);
-          tire.castShadow = !this.softwareGl;
+          tire.castShadow = true;
+          tire.receiveShadow = true;
           const rim = new THREE.Mesh(wheelGeos.rimGeo, rimMat);
           rim.position.x = side * 0.015;
+          rim.castShadow = true;
+          rim.receiveShadow = true;
           wheelSpinGroup.add(tire, rim);
           group.add(wheelSpinGroup);
           wheels.push(wheelSpinGroup);
@@ -1920,13 +2621,402 @@ export class RoadWorld extends THREE.Group {
     this.weatherGroup.add(this.snowMesh);
   }
 
+  private buildRaceCelebration(): void {
+    const confettiGeo = this.trackGeo(new THREE.PlaneGeometry(0.18, 0.1));
+    const confettiMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.confettiMesh = new THREE.InstancedMesh(
+      confettiGeo,
+      confettiMat,
+      NUM_CONFETTI_PARTICLES
+    );
+    this.confettiMesh.frustumCulled = false;
+    this.confettiMesh.xb = {pointerEvents: 'none'};
+
+    const confettiColors = [0xfacc15, 0x38bdf8, 0x10b981, 0xf43f5e, 0xf97316, 0xffffff];
+    const col = new THREE.Color();
+    for (let i = 0; i < NUM_CONFETTI_PARTICLES; i++) {
+      const idx = i * 6;
+      this.confettiState[idx] = (Math.random() - 0.5) * 18; // x
+      this.confettiState[idx + 1] = 1.5 + Math.random() * 8.5; // y
+      this.confettiState[idx + 2] = -2.5 - Math.random() * 17; // z
+      this.confettiState[idx + 3] = 2.0 + Math.random() * 2.4; // fallSpeed
+      this.confettiState[idx + 4] = Math.random() * Math.PI * 2; // phase
+      this.confettiState[idx + 5] = (Math.random() - 0.5) * 1.4; // driftX
+      col.setHex(confettiColors[i % confettiColors.length]);
+      this.confettiMesh.setColorAt(i, col);
+    }
+    if (this.confettiMesh.instanceColor) {
+      this.confettiMesh.instanceColor.needsUpdate = true;
+    }
+
+    const sparkGeo = this.trackGeo(new THREE.OctahedronGeometry(0.095, 0));
+    const sparkMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.94,
+      })
+    );
+    this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, NUM_SPARK_PARTICLES);
+    this.sparkMesh.frustumCulled = false;
+    this.sparkMesh.xb = {pointerEvents: 'none'};
+
+    for (let i = 0; i < NUM_SPARK_PARTICLES; i++) {
+      const idx = i * 5;
+      const side = i % 2 === 0 ? -1 : 1;
+      this.sparkState[idx] = side * (7.2 + Math.random() * 2.4); // x
+      this.sparkState[idx + 1] = Math.random() * 5.2; // y
+      this.sparkState[idx + 2] = -7 - Math.random() * 10; // z
+      this.sparkState[idx + 3] = 4.5 + Math.random() * 4.5; // riseSpeed
+      this.sparkState[idx + 4] = Math.random() * Math.PI * 2; // phase
+    }
+
+    this.raceCelebrationGroup.name = 'Race Finish Celebration';
+    this.raceCelebrationGroup.add(this.confettiMesh, this.sparkMesh);
+    this.raceCelebrationGroup.visible = false;
+    this.weatherGroup.add(this.raceCelebrationGroup);
+  }
+
+  private clearRaceLandmarks(): void {
+    for (const item of this.raceLandmarks) {
+      item.group.removeFromParent();
+    }
+    this.raceLandmarks = [];
+    for (const g of this.raceLandmarkGeos) g.dispose();
+    for (const m of this.raceLandmarkMats) m.dispose();
+    for (const t of this.raceLandmarkTexs) t.dispose();
+    this.raceLandmarkGeos = [];
+    this.raceLandmarkMats = [];
+    this.raceLandmarkTexs = [];
+    this.raceLandmarkBuiltTrackId = null;
+  }
+
+  private trackLmGeo<T extends THREE.BufferGeometry>(g: T): T {
+    this.raceLandmarkGeos.push(g);
+    return g;
+  }
+
+  private trackLmMat<T extends THREE.Material>(m: T): T {
+    this.raceLandmarkMats.push(m);
+    return m;
+  }
+
+  private trackLmTex<T extends THREE.Texture>(t: T): T {
+    this.raceLandmarkTexs.push(t);
+    return t;
+  }
+
+  private rebuildRaceLandmarks(trackId: RaceTrackId): void {
+    if (this.raceLandmarkBuiltTrackId === trackId && this.raceLandmarks.length > 0) {
+      return;
+    }
+    this.clearRaceLandmarks();
+    this.raceLandmarkBuiltTrackId = trackId;
+    const env = getRaceEnvironmentSpec(trackId);
+
+    const concreteMat = this.trackLmMat(
+      new THREE.MeshStandardMaterial({color: 0xcbd5e1, roughness: 0.78, metalness: 0.08})
+    );
+    const steelMat = this.trackLmMat(
+      new THREE.MeshStandardMaterial({color: 0x334155, roughness: 0.4, metalness: 0.72})
+    );
+    const roofStandMat = this.trackLmMat(
+      new THREE.MeshStandardMaterial({color: 0xe2e8f0, roughness: 0.35, metalness: 0.45})
+    );
+    const seatBlueMat = this.trackLmMat(
+      new THREE.MeshStandardMaterial({color: 0x1e40af, roughness: 0.75})
+    );
+    const accentRedMat = this.trackLmMat(
+      new THREE.MeshStandardMaterial({color: 0xdc2626, roughness: 0.45, metalness: 0.25})
+    );
+    const glassTowerMat = this.trackLmMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: new THREE.Color(0x0ea5e9),
+        emissiveIntensity: 0.28,
+        roughness: 0.15,
+        metalness: 0.68,
+      })
+    );
+
+    const addGrandstand = (s: number, lat: number, headline: string, sub: string, bgHex: string, accentHex: string) => {
+      const stand = new THREE.Group();
+      const base = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(8, 3.2, 30)), concreteMat);
+      base.position.set(0, 1.6, 0);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      const tier1 = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(5.5, 1.8, 28)), seatBlueMat);
+      tier1.position.set(lat > 0 ? 1.0 : -1.0, 3.8, 0);
+      const canopy = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(9.5, 0.35, 31)), roofStandMat);
+      canopy.position.set(0, 7.6, 0);
+      canopy.rotation.z = lat > 0 ? 0.12 : -0.12;
+      canopy.castShadow = true;
+      const p1 = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(0.4, 7.6, 0.4)), steelMat);
+      p1.position.set(lat > 0 ? 3.5 : -3.5, 3.8, -13);
+      const p2 = p1.clone();
+      p2.position.z = 13;
+
+      const bannerTex = this.trackLmTex(
+        createLandmarkBannerTexture(headline, sub, bgHex, '#f8fafc', accentHex)
+      );
+      const bannerMat = this.trackLmMat(
+        new THREE.MeshStandardMaterial({map: bannerTex, roughness: 0.4})
+      );
+      const fascia = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(0.3, 1.7, 24)), bannerMat);
+      fascia.position.set(lat > 0 ? -4.1 : 4.1, 2.7, 0);
+
+      stand.add(base, tier1, canopy, p1, p2, fascia);
+      this.raceLandmarkGroup.add(stand);
+      this.raceLandmarks.push({group: stand, s, lat});
+    };
+
+    const addOverheadArchBridge = (
+      s: number,
+      headline: string,
+      sub: string,
+      bgHex: string,
+      accentHex: string,
+      tireBridge: boolean
+    ) => {
+      const bridge = new THREE.Group();
+      const postGeo = this.trackLmGeo(new THREE.BoxGeometry(1.1, 6.8, 1.4));
+      const pLeft = new THREE.Mesh(postGeo, tireBridge ? steelMat : concreteMat);
+      pLeft.position.set(-7.8, 3.4, 0);
+      pLeft.castShadow = true;
+      const pRight = new THREE.Mesh(postGeo, tireBridge ? steelMat : concreteMat);
+      pRight.position.set(7.8, 3.4, 0);
+      pRight.castShadow = true;
+
+      if (tireBridge) {
+        const archMesh = new THREE.Mesh(
+          this.trackLmGeo(new THREE.TorusGeometry(8.1, 1.25, 10, 28, Math.PI)),
+          this.trackLmMat(new THREE.MeshStandardMaterial({color: 0x1e293b, roughness: 0.65}))
+        );
+        archMesh.position.set(0, 4.6, 0);
+        archMesh.castShadow = true;
+        bridge.add(archMesh);
+      }
+
+      const deck = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(16.8, 1.7, 2.1)), steelMat);
+      deck.position.set(0, 6.5, 0);
+      deck.castShadow = true;
+
+      const bannerTex = this.trackLmTex(
+        createLandmarkBannerTexture(headline, sub, bgHex, '#f8fafc', accentHex)
+      );
+      const signMat = this.trackLmMat(
+        new THREE.MeshStandardMaterial({map: bannerTex, roughness: 0.4})
+      );
+      const sign = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(12.2, 2.3, 0.22)), signMat);
+      sign.position.set(0, 6.6, 1.18);
+
+      bridge.add(pLeft, pRight, deck, sign);
+      this.raceLandmarkGroup.add(bridge);
+      this.raceLandmarks.push({group: bridge, s, lat: 0});
+    };
+
+    // Always include signature pit/circuit grandstand near the start straight
+    addGrandstand(
+      46,
+      -14.5,
+      env.locationLabel.split(',')[0].toUpperCase(),
+      env.landmarkLabel.slice(0, 34),
+      '#0f172a',
+      env.kerbPrimaryHex
+    );
+
+    if (env.landmarkId === 'suzuka_ferris_wheel') {
+      const wheelSite = new THREE.Group();
+      const legGeo = this.trackLmGeo(new THREE.CylinderGeometry(0.45, 0.75, 22, 8));
+      const legL = new THREE.Mesh(legGeo, steelMat);
+      legL.position.set(-4.5, 10.5, 0);
+      legL.rotation.z = -0.22;
+      const legR = new THREE.Mesh(legGeo, steelMat);
+      legR.position.set(4.5, 10.5, 0);
+      legR.rotation.z = 0.22;
+
+      const wheelRotor = new THREE.Group();
+      wheelRotor.position.set(0, 20.5, 0);
+      const rimMat = this.trackLmMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xf8fafc,
+          emissive: new THREE.Color(0xf472b6),
+          emissiveIntensity: 0.5,
+          roughness: 0.3,
+        })
+      );
+      const rim = new THREE.Mesh(this.trackLmGeo(new THREE.TorusGeometry(13.5, 0.42, 8, 36)), rimMat);
+      const innerRim = new THREE.Mesh(
+        this.trackLmGeo(new THREE.TorusGeometry(9.0, 0.24, 6, 28)),
+        accentRedMat
+      );
+      wheelRotor.add(rim, innerRim);
+
+      const spokeGeo = this.trackLmGeo(new THREE.CylinderGeometry(0.11, 0.11, 27, 6));
+      const gondolaGeo = this.trackLmGeo(new THREE.BoxGeometry(1.15, 1.35, 1.15));
+      const gondolaColors = [0xef4444, 0x38bdf8, 0xfacc15, 0xec4899, 0x10b981];
+      for (let i = 0; i < 8; i++) {
+        const spoke = new THREE.Mesh(spokeGeo, steelMat);
+        spoke.rotation.z = (i / 8) * Math.PI;
+        wheelRotor.add(spoke);
+      }
+      for (let g = 0; g < 16; g++) {
+        const angle = (g / 16) * Math.PI * 2;
+        const gMat = this.trackLmMat(
+          new THREE.MeshStandardMaterial({
+            color: gondolaColors[g % gondolaColors.length],
+            roughness: 0.35,
+          })
+        );
+        const pod = new THREE.Mesh(gondolaGeo, gMat);
+        pod.position.set(Math.cos(angle) * 13.5, Math.sin(angle) * 13.5, 0);
+        wheelRotor.add(pod);
+      }
+      wheelSite.rotation.y = Math.PI * 0.36;
+      wheelSite.add(legL, legR, wheelRotor);
+      this.raceLandmarkGroup.add(wheelSite);
+      this.raceLandmarks.push({
+        group: wheelSite,
+        s: 96,
+        lat: 24,
+        spinTarget: wheelRotor,
+        spinSpeed: 0.28,
+      });
+    } else if (env.landmarkId === 'cota_observation_spire') {
+      const spire = new THREE.Group();
+      const shaft = new THREE.Mesh(
+        this.trackLmGeo(new THREE.CylinderGeometry(1.1, 2.3, 42, 12)),
+        concreteMat
+      );
+      shaft.position.y = 21;
+      shaft.castShadow = true;
+      const deck = new THREE.Mesh(
+        this.trackLmGeo(new THREE.CylinderGeometry(6.2, 4.2, 2.2, 16)),
+        glassTowerMat
+      );
+      deck.position.y = 33.5;
+      const veilMat = this.trackLmMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: new THREE.Color(0x991b1b),
+          emissiveIntensity: 0.25,
+          roughness: 0.32,
+          side: THREE.DoubleSide,
+        })
+      );
+      const spireRib = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(0.65, 45, 5.2)), veilMat);
+      spireRib.position.set(-1.1, 24.5, 0);
+      spireRib.rotation.z = -0.14;
+      const beacon = new THREE.Mesh(
+        this.trackLmGeo(new THREE.SphereGeometry(0.65, 10, 8)),
+        this.trackLmMat(new THREE.MeshBasicMaterial({color: 0xfef08a}))
+      );
+      beacon.position.set(-4.3, 46.5, 0);
+      spire.add(shaft, deck, spireRib, beacon);
+      this.raceLandmarkGroup.add(spire);
+      this.raceLandmarks.push({group: spire, s: 102, lat: 21});
+    } else if (env.landmarkId === 'lemans_dunlop_bridge') {
+      addOverheadArchBridge(88, 'LE MANS · SARTHE', 'DUNLOP CHICANE ARCH', '#0f172a', '#facc15', true);
+    } else if (env.landmarkId === 'laguna_corkscrew_crest') {
+      addOverheadArchBridge(90, 'LAGUNA SECA', 'MONTEREY CORKSCREW CREST', '#7c2d12', '#f8fafc', false);
+    } else if (env.landmarkId === 'nurburgring_eifel_castle') {
+      const castle = new THREE.Group();
+      const stoneMat = this.trackLmMat(
+        new THREE.MeshStandardMaterial({color: 0x78716c, roughness: 0.92})
+      );
+      const slateMat = this.trackLmMat(
+        new THREE.MeshStandardMaterial({color: 0x334155, roughness: 0.78})
+      );
+      const hill = new THREE.Mesh(this.trackLmGeo(new THREE.ConeGeometry(16, 11, 10)), stoneMat);
+      hill.position.y = 5.5;
+      const wall = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(12, 6, 12)), stoneMat);
+      wall.position.y = 12;
+      const keep = new THREE.Mesh(
+        this.trackLmGeo(new THREE.CylinderGeometry(2.6, 3.0, 14, 12)),
+        stoneMat
+      );
+      keep.position.set(0, 17, 0);
+      const roof = new THREE.Mesh(this.trackLmGeo(new THREE.ConeGeometry(3.2, 5.2, 12)), slateMat);
+      roof.position.set(0, 26.2, 0);
+      castle.add(hill, wall, keep, roof);
+      this.raceLandmarkGroup.add(castle);
+      this.raceLandmarks.push({group: castle, s: 105, lat: -27});
+    } else if (env.landmarkId === 'spa_ardenne_tower') {
+      const tower = new THREE.Group();
+      const core = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(5.5, 22, 6.5)), concreteMat);
+      core.position.y = 11;
+      core.castShadow = true;
+      const cab = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(7.2, 4.2, 7.8)), glassTowerMat);
+      cab.position.y = 20;
+      const bandTex = this.trackLmTex(
+        createLandmarkBannerTexture('SPA-FRANCORCHAMPS', 'EAU ROUGE · ARDENNES', '#111827', '#facc15', '#dc2626')
+      );
+      const band = new THREE.Mesh(
+        this.trackLmGeo(new THREE.BoxGeometry(5.8, 2.2, 6.8)),
+        this.trackLmMat(new THREE.MeshStandardMaterial({map: bandTex, roughness: 0.45}))
+      );
+      band.position.y = 14.5;
+      tower.add(core, cab, band);
+      this.raceLandmarkGroup.add(tower);
+      this.raceLandmarks.push({group: tower, s: 94, lat: 16.5});
+    } else if (env.landmarkId === 'bathurst_panorama_sign') {
+      const signGroup = new THREE.Group();
+      const ochreHill = new THREE.Mesh(
+        this.trackLmGeo(new THREE.ConeGeometry(18, 9.5, 9)),
+        this.trackLmMat(new THREE.MeshStandardMaterial({color: 0x8a6d43, roughness: 0.94}))
+      );
+      ochreHill.position.y = 4.5;
+      const boardTex = this.trackLmTex(
+        createLandmarkBannerTexture('MOUNT PANORAMA', 'BATHURST · NSW AUSTRALIA', '#f8fafc', '#0f172a', '#dc2626')
+      );
+      const board = new THREE.Mesh(
+        this.trackLmGeo(new THREE.BoxGeometry(22, 5.2, 0.8)),
+        this.trackLmMat(new THREE.MeshStandardMaterial({map: boardTex, roughness: 0.5}))
+      );
+      board.position.set(0, 10.5, 3);
+      board.rotation.x = -0.22;
+      signGroup.rotation.y = -0.35;
+      signGroup.add(ochreHill, board);
+      this.raceLandmarkGroup.add(signGroup);
+      this.raceLandmarks.push({group: signGroup, s: 108, lat: 24});
+    } else if (env.landmarkId === 'interlagos_sao_paulo_lake') {
+      addOverheadArchBridge(96, 'INTERLAGOS · SÃO PAULO', 'AUTÓDROMO JOSÉ CARLOS PACE', '#064e3b', '#facc15', false);
+    } else if (env.landmarkId === 'monza_royal_grandstand') {
+      addOverheadArchBridge(92, 'AUTODROMO DI MONZA', 'TEMPIO DELLA VELOCITÀ', '#14532d', '#dc2626', false);
+    } else if (env.landmarkId === 'silverstone_airfield_tower') {
+      const airfield = new THREE.Group();
+      const brickMat = this.trackLmMat(
+        new THREE.MeshStandardMaterial({color: 0xd6d3d1, roughness: 0.78})
+      );
+      const ctrl = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(6.5, 13, 6.5)), brickMat);
+      ctrl.position.set(0, 6.5, 0);
+      const cab = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(7.8, 3.2, 7.8)), glassTowerMat);
+      cab.position.set(0, 14.5, 0);
+      const hangar = new THREE.Mesh(
+        this.trackLmGeo(new THREE.CylinderGeometry(8.5, 8.5, 22, 16, 1, false, 0, Math.PI)),
+        steelMat
+      );
+      hangar.rotation.z = Math.PI * 0.5;
+      hangar.rotation.y = Math.PI * 0.5;
+      hangar.position.set(11, 0, 0);
+      airfield.add(ctrl, cab, hangar);
+      this.raceLandmarkGroup.add(airfield);
+      this.raceLandmarks.push({group: airfield, s: 98, lat: 18});
+    }
+  }
+
   applyScenario(scenarioId: ScenarioId): void {
     this.scenarioId = scenarioId;
     const preset = SCENARIO_PRESETS[scenarioId];
     const isRace = scenarioId === 'race';
 
     this.roadMat.map = isRace
-      ? this.roadTexRace
+      ? this.getRaceRoadTextureForTrack(this.raceTrackId)
       : scenarioId === 'highway'
         ? this.roadTex3Lane
         : this.roadTex2Lane;
@@ -1937,6 +3027,15 @@ export class RoadWorld extends THREE.Group {
       seg.scale.x = roadScaleX;
     }
     const activeRoadHalfWidth = isRace ? RACE_ROAD_HALF_WIDTH_M : ROAD_HALF_WIDTH;
+    for (const v of this.vergeSegments) {
+      const shiftDelta = activeRoadHalfWidth - ROAD_HALF_WIDTH;
+      v.leftShoulder.position.x = -(ROAD_HALF_WIDTH + 0.8 + shiftDelta);
+      v.rightShoulder.position.x = ROAD_HALF_WIDTH + 0.8 + shiftDelta;
+      v.leftBerm.position.x = -(ROAD_HALF_WIDTH + 1.55 + shiftDelta);
+      v.rightBerm.position.x = ROAD_HALF_WIDTH + 1.55 + shiftDelta;
+      v.leftSidewalk.position.x = -shiftDelta;
+      v.rightSidewalk.position.x = shiftDelta;
+    }
     for (const prop of this.propGroups) {
       const side = prop.userData.side as number;
       prop.position.x = side * (activeRoadHalfWidth + 3.2);
@@ -1946,6 +3045,9 @@ export class RoadWorld extends THREE.Group {
     this.raceGridGroup.visible = !this.showroomMode && isRace;
     this.raceStartGantry.visible = !this.showroomMode && isRace;
     this.raceCheckeredLine.visible = !this.showroomMode && isRace;
+    this.raceLandmarkGroup.visible = !this.showroomMode && isRace;
+    this.raceCelebrationGroup.visible = false;
+    this.celebrationClock = 0;
 
     for (const sig of this.trafficSignals) {
       sig.group.visible = !this.showroomMode && preset.hasTrafficLights;
@@ -1980,9 +3082,11 @@ export class RoadWorld extends THREE.Group {
         this.raceTrackId,
         this.raceOpponentClass,
         this.playerCarId,
-        DEFAULT_RACE_GRID_COUNT
+        DEFAULT_RACE_GRID_COUNT,
+        this.raceLapsOverride
       );
       this.rebuildRaceGrid();
+      this.rebuildRaceLandmarks(this.raceTrackId);
     }
 
     this.carS = 0;
@@ -2001,6 +3105,10 @@ export class RoadWorld extends THREE.Group {
     this.raceGridGroup.visible = !enabled && isRace;
     this.raceStartGantry.visible = !enabled && isRace;
     this.raceCheckeredLine.visible = !enabled && isRace;
+    this.raceLandmarkGroup.visible = !enabled && isRace;
+    if (enabled || !isRace || !this.raceState.raceFinished) {
+      this.raceCelebrationGroup.visible = false;
+    }
     for (const sig of this.trafficSignals) {
       sig.group.visible = !enabled && preset.hasTrafficLights;
     }
@@ -2014,6 +3122,7 @@ export class RoadWorld extends THREE.Group {
       this.trafficCars[i].group.visible =
         !enabled && !isRace && preset.hasTraffic && i < this.trafficVehicleCount;
     }
+    this.updateSunShadowConfig(this.activeAtmosphere);
   }
 
   getTrafficVehicleCount(): number {
@@ -2064,13 +3173,22 @@ export class RoadWorld extends THREE.Group {
     this.applyEnvironmentState();
   }
 
+  applyTimeOfDay(timeOfDayId: TimeOfDayId): void {
+    this.timeOfDayId = timeOfDayId;
+    this.applyEnvironmentState();
+  }
+
   private applyEnvironmentState(): void {
-    const bg = BACKGROUND_PRESETS[this.backgroundId];
+    const {bg, raceEnv} = this.getEffectiveBackgroundPreset();
     const weather = WEATHER_PRESETS[this.weatherId];
-    const atm = computeEffectiveAtmosphere(bg, weather);
+    const atm = computeEffectiveAtmosphere(bg, weather, this.timeOfDayId);
     this.activeAtmosphere = atm;
 
     // 1. Road & biome terrain texture
+    if (this.scenarioId === 'race') {
+      this.roadMat.map = this.getRaceRoadTextureForTrack(this.raceTrackId);
+      this.roadMat.needsUpdate = true;
+    }
     this.roadMat.roughness = weather.roadRoughness;
     this.roadMat.metalness = this.weatherId === 'rain' ? 0.28 : 0.06;
 
@@ -2087,14 +3205,10 @@ export class RoadWorld extends THREE.Group {
     }
     this.terrainMat.needsUpdate = true;
 
-    // 2. Lights & atmospheric fog
+    // 2. Lights, shadow projection & atmospheric fog
     this.sunLight.color.setHex(atm.sunHex);
     this.sunLight.intensity = atm.sunIntensity;
-    this.sunLight.position.set(
-      bg.sunDirection[0] * 60,
-      bg.sunDirection[1] * 60,
-      bg.sunDirection[2] * 60
-    );
+    this.updateSunShadowConfig(atm);
     this.hemiLight.color.setHex(atm.hemiSkyHex);
     this.hemiLight.groundColor.setHex(atm.hemiGroundHex);
     this.hemiLight.intensity = atm.ambientIntensity;
@@ -2107,61 +3221,115 @@ export class RoadWorld extends THREE.Group {
     this.skyShaderMat.uniforms.uCloudColor.value.setHex(atm.cloudHex);
     this.skyShaderMat.uniforms.uFogColor.value.setHex(atm.fogColorHex);
     this.skyShaderMat.uniforms.uSunDir.value
-      .set(bg.sunDirection[0], bg.sunDirection[1], bg.sunDirection[2])
+      .set(atm.sunDirection[0], atm.sunDirection[1], atm.sunDirection[2])
       .normalize();
     this.skyShaderMat.uniforms.uSunIntensity.value = atm.sunIntensity;
     this.skyShaderMat.uniforms.uCloudDensity.value = atm.cloudDensity;
     this.skyShaderMat.uniforms.uNightFactor.value = atm.nightFactor;
     this.skyShaderMat.uniforms.uFogBlend.value = atm.fogBlend;
 
-    // 4. 360-degree distant mountains / mesas / ocean / city skyline
+    // 4. 360-degree distant mountains / mesas / lake / city skyline
     this.updateRidgeMesh(this.innerRidgeGeo, 184, 'inner');
     this.updateRidgeMesh(this.outerRidgeGeo, 232, 'outer');
 
-    const showSkyline =
-      bg.horizonMode === 'skyline' || this.scenarioId === 'city';
+    const showSkyline = raceEnv
+      ? raceEnv.showSkyline
+      : bg.horizonMode === 'skyline' || this.scenarioId === 'city';
     this.skylineGroup.visible = showSkyline;
-    const skylineEmissive =
-      bg.nightFactor > 0.35
-        ? 0.95
-        : bg.id === 'golden_sunset'
-          ? 0.45
-          : 0.08;
+    const skylineLight = computeSkylineLighting(atm.nightFactor, bg.id);
     for (const mat of this.skylineTowerMats) {
-      mat.emissiveIntensity = skylineEmissive;
+      mat.map = skylineLight.litNight ? this.facadeNightTex : this.facadeDayTex;
+      mat.emissiveIntensity = skylineLight.emissiveIntensity;
+      mat.needsUpdate = true;
     }
 
-    const isCoastal = bg.horizonMode === 'coastal_ocean';
+    const isCoastal = raceEnv ? raceEnv.showLake : bg.horizonMode === 'coastal_ocean';
     this.oceanMesh.visible = isCoastal;
     this.oceanMat.color.setHex(
-      this.weatherId === 'rain' || this.weatherId === 'fog' ? 0x6b8e9b : 0xffffff
+      this.weatherId === 'rain' || this.weatherId === 'fog'
+        ? 0x6b8e9b
+        : raceEnv && raceEnv.showLake
+          ? raceEnv.lakeColorHex
+          : 0xffffff
     );
 
-    // 5. Roadside props (buildings, biome trees, boulders, streetlamp glow)
+    // 5. Roadside props (buildings, sidewalks, biome trees, bushes, boulders, streetlamp glow)
     const showBuildings =
-      this.scenarioId === 'city' || bg.horizonMode === 'skyline';
+      !raceEnv && (this.scenarioId === 'city' || bg.horizonMode === 'skyline');
     const isDesert = bg.terrainMode === 'desert';
-    const useLitFacade = bg.nightFactor > 0.25 || bg.id === 'golden_sunset';
+    const useLitFacade = atm.nightFactor > 0.16 || atm.streetlampGlow >= 0.5;
+    const facadeEmissive =
+      atm.nightFactor > 0.35 ? 0.9 : atm.streetlampGlow >= 0.5 ? 0.34 : 0.0;
     this.lampBulbMat.emissiveIntensity = 0.2 + atm.streetlampGlow * 2.2;
 
-    const foliageTint = getFoliageSeasonTint(this.backgroundId, this.weatherId);
+    for (const pal of [
+      'curtain_wall',
+      'warm_brick',
+      'limestone',
+      'charcoal_modern',
+    ] as BuildingFacadeKind[]) {
+      const mat = this.bldgFacadeMats[pal];
+      mat.map = useLitFacade ? this.facadeNightTextures[pal] : this.facadeDayTextures[pal];
+      mat.emissiveIntensity = facadeEmissive;
+      mat.needsUpdate = true;
+    }
+    this.bldgStorefrontMat.map = useLitFacade ? this.storefrontNightTex : this.storefrontDayTex;
+    this.bldgStorefrontMat.emissiveIntensity = useLitFacade ? facadeEmissive * 1.05 : 0.0;
+    this.bldgStorefrontMat.needsUpdate = true;
+
+    for (const v of this.vergeSegments) {
+      v.leftShoulder.visible = !showBuildings;
+      v.rightShoulder.visible = !showBuildings;
+      v.leftBerm.visible = !showBuildings;
+      v.rightBerm.visible = !showBuildings && !isCoastal;
+      v.leftSidewalk.visible = showBuildings;
+      v.rightSidewalk.visible = showBuildings && !isCoastal;
+    }
+
+    const grassPalette = getGrassPalette(bg.id, this.weatherId, showBuildings);
+    this.grassInstancedMesh.visible = grassPalette.visible;
+    this.flowerInstancedMesh.visible =
+      grassPalette.visible && !isDesert && this.weatherId !== 'snow';
+    this.grassMat.color.setHex(
+      raceEnv && this.weatherId !== 'snow' ? raceEnv.grassTintHex : grassPalette.bladeTint
+    );
+    this.flowerMat.color.setHex(
+      raceEnv && this.weatherId !== 'snow' ? raceEnv.flowerTintHex : grassPalette.flowerTint
+    );
+
+    const foliageTint =
+      raceEnv && this.weatherId !== 'snow'
+        ? raceEnv.foliageTintHex
+        : getFoliageSeasonTint(bg.id, this.weatherId);
     for (const sp of ['pine', 'broadleaf', 'palm', 'desert'] as TreeSpecies[]) {
       this.foliageMaterials[sp].color.setHex(foliageTint);
     }
+    this.bushMat.color.setHex(foliageTint);
 
     for (const inst of this.treeInstances) {
-      // Keep right side clear in coastal_pacific for ocean view; hide deep forest behind city buildings
       const blockedByOcean = isCoastal && inst.side > 0;
       const blockedByBuilding =
-        showBuildings && inst.isDeep && inst.isCityBuildingRow;
-      inst.group.visible = !blockedByOcean && !blockedByBuilding;
-      if (!inst.group.visible) continue;
+        showBuildings && (inst.isCityBuildingRow && !inst.isPrimary);
+      const visible = !blockedByOcean && !blockedByBuilding;
+      inst.group.visible = visible;
+      if (inst.urbanPlanter) {
+        inst.urbanPlanter.visible = visible && showBuildings && inst.isPrimary;
+      }
+      if (!visible) continue;
 
-      const species = getTreeSpeciesForBiome(
-        this.backgroundId,
-        inst.index,
-        inst.side
-      );
+      if (inst.isPrimary) {
+        if (showBuildings) {
+          inst.group.position.set(-inst.side * 0.85, 0.14, inst.ruralPos.z);
+          inst.group.scale.setScalar(inst.ruralScale * 0.72);
+        } else {
+          inst.group.position.copy(inst.ruralPos);
+          inst.group.scale.setScalar(inst.ruralScale);
+        }
+      }
+
+      const species = raceEnv
+        ? getRaceTreeSpecies(raceEnv.trackId, inst.index, inst.side)
+        : getTreeSpeciesForBiome(this.backgroundId, inst.index, inst.side);
       const variant = (inst.index + (inst.isDeep ? 1 : 0)) % 2;
       const arch = this.treeArchetypes[species][variant];
       if (inst.barkMesh.geometry !== arch.barkGeo) {
@@ -2174,22 +3342,33 @@ export class RoadWorld extends THREE.Group {
       inst.foliageMesh.material = this.foliageMaterials[species];
     }
 
+    for (const bush of this.bushInstances) {
+      const blockedByOcean = isCoastal && bush.side > 0;
+      const blockedByUrban = showBuildings && !bush.urbanPos;
+      const visible = !blockedByOcean && !blockedByUrban;
+      bush.mesh.visible = visible;
+      if (bush.urbanPlanter) {
+        bush.urbanPlanter.visible = visible && showBuildings;
+      }
+      if (visible) {
+        bush.mesh.position.copy(showBuildings && bush.urbanPos ? bush.urbanPos : bush.ruralPos);
+      }
+    }
+
     for (const prop of this.propGroups) {
       const side = prop.userData.side as number;
       const boulder = prop.userData.boulderMesh as THREE.Mesh | undefined;
       const bldg = prop.userData.buildingGroup as THREE.Group | undefined;
-      const bldgMesh = prop.userData.buildingMesh as THREE.Mesh | undefined;
+      const railGroup = prop.userData.guardrailGroup as THREE.Group | undefined;
 
+      if (railGroup) {
+        railGroup.visible = !showBuildings;
+      }
       if (boulder) {
         boulder.visible = isDesert;
       }
       if (bldg) {
         bldg.visible = showBuildings && !(isCoastal && side > 0);
-      }
-      if (bldgMesh) {
-        bldgMesh.material = useLitFacade
-          ? this.bldgEmissiveMat
-          : this.bldgBodyMat;
       }
     }
 
@@ -2197,7 +3376,7 @@ export class RoadWorld extends THREE.Group {
     const trafficLights = computeTrafficLightingLevels(
       atm.nightFactor,
       this.weatherId,
-      this.backgroundId === 'golden_sunset'
+      atm.nightFactor > 0.08 && atm.streetlampGlow > 0.45
     );
     this.trafficHeadlightBase = trafficLights.headlightEmissive;
     this.trafficIdleBrakeEmissive = trafficLights.taillightIdleEmissive;
@@ -2220,6 +3399,45 @@ export class RoadWorld extends THREE.Group {
       this.sceneRef.background = new THREE.Color(atm.horizonHex);
       this.sceneRef.fog = new THREE.FogExp2(atm.fogColorHex, atm.fogDensity);
     }
+  }
+
+  private updateSunShadowConfig(atm: EffectiveAtmosphere): void {
+    const cfg = computeSunShadowLightConfig({
+      backgroundId: this.backgroundId,
+      weatherId: this.weatherId,
+      nightFactor: atm.nightFactor,
+      sunDirection: atm.sunDirection,
+      solarElevationDeg: atm.solarElevationDeg,
+      isShowroomMode: this.showroomMode,
+      isSoftwareGl: this.softwareGl,
+    });
+
+    this.sunLight.position.set(cfg.position[0], cfg.position[1], cfg.position[2]);
+    this.sunLight.target.position.set(cfg.target[0], cfg.target[1], cfg.target[2]);
+    this.sunLight.target.updateMatrixWorld();
+
+    if (!this.shadowsEnabled) {
+      this.sunLight.castShadow = false;
+      return;
+    }
+
+    this.sunLight.castShadow = cfg.castShadow;
+    if (cfg.mapSize !== this.shadowMapResolution) {
+      this.sunLight.shadow.mapSize.set(cfg.mapSize, cfg.mapSize);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+      this.shadowMapResolution = cfg.mapSize;
+    }
+    this.sunLight.shadow.camera.near = cfg.near;
+    this.sunLight.shadow.camera.far = cfg.far;
+    this.sunLight.shadow.camera.left = -cfg.frustumHalfWidth;
+    this.sunLight.shadow.camera.right = cfg.frustumHalfWidth;
+    this.sunLight.shadow.camera.top = cfg.frustumHalfHeight;
+    this.sunLight.shadow.camera.bottom = -cfg.frustumHalfHeight;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+    this.sunLight.shadow.radius = cfg.shadowRadius;
+    this.sunLight.shadow.bias = cfg.bias;
+    this.sunLight.shadow.normalBias = cfg.normalBias;
   }
 
   updateWorld(
@@ -2290,8 +3508,10 @@ export class RoadWorld extends THREE.Group {
     this.worldPivot.rotation.set(-this.currentGradeRad, -this.carYaw, 0);
     this.worldRoot.position.set(-this.carLateral, -carY, wrappedS);
 
-    const isCoastal =
-      BACKGROUND_PRESETS[this.backgroundId].horizonMode === 'coastal_ocean';
+    const {raceEnv} = this.getEffectiveBackgroundPreset();
+    const isCoastal = raceEnv
+      ? raceEnv.showLake
+      : BACKGROUND_PRESETS[this.backgroundId].horizonMode === 'coastal_ocean';
     const terrShiftX = isCoastal ? -82 : 0;
 
     // 2. Wrap road & terrain segments cleanly around player's wrappedS
@@ -2311,21 +3531,107 @@ export class RoadWorld extends THREE.Group {
 
       const roadSeg = this.roadSegments[i];
       const terrSeg = this.terrainSegments[i];
+      const vergeSeg = this.vergeSegments[i];
 
       if (isRace) {
         const frame = this.evaluateRaceCurveFrame(relZ, wrappedS);
         roadSeg.position.set(frame.x, h + 0.02, -wrappedS + frame.z);
         roadSeg.rotation.set(g, -frame.yaw, 0, 'YXZ');
 
-        terrSeg.position.set(terrShiftX + frame.x, h, -wrappedS + frame.z);
+        terrSeg.position.set(terrShiftX + frame.x, h - 0.04, -wrappedS + frame.z);
         terrSeg.rotation.set(g, -frame.yaw, 0, 'YXZ');
+
+        vergeSeg.group.position.set(frame.x, h, -wrappedS + frame.z);
+        vergeSeg.group.rotation.set(g, -frame.yaw, 0, 'YXZ');
       } else {
         roadSeg.position.set(0, h + 0.02, -worldS);
         roadSeg.rotation.set(g, 0, 0);
 
-        terrSeg.position.set(terrShiftX, h, -worldS);
+        terrSeg.position.set(terrShiftX, h - 0.04, -worldS);
         terrSeg.rotation.set(g, 0, 0);
+
+        vergeSeg.group.position.set(0, h, -worldS);
+        vergeSeg.group.rotation.set(g, 0, 0);
       }
+    }
+
+    // Wrap 3D grass clumps & meadow wildflowers smoothly along 160m corridor verges (divides 480m evenly)
+    if (this.grassInstancedMesh.visible) {
+      const grassWindAmp = this.weatherId === 'rain' ? 0.16 : 0.07;
+      for (let i = 0; i < this.grassPlacements.length; i++) {
+        const p = this.grassPlacements[i];
+        if (isCoastal && p.side > 0) {
+          _dummy.scale.setScalar(0);
+          _dummy.updateMatrix();
+          this.grassInstancedMesh.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        const rel = (((p.relS - wrappedS + 32) % 160) + 160) % 160 - 32;
+        const worldS = wrappedS + rel;
+        const absLat = activeRoadHalfWidth + p.lateralDist;
+        const vergeY = evaluateVergeGroundOffset(absLat, activeRoadHalfWidth, false, false);
+        const h = this.roadHeightAt(worldS) + vergeY;
+        const lat = p.side * absLat;
+
+        if (isRace) {
+          const frame = this.evaluateRaceCurveFrame(rel, wrappedS);
+          _dummy.position.set(
+            frame.x + lat * Math.cos(frame.yaw),
+            h,
+            -wrappedS + frame.z + lat * Math.sin(frame.yaw)
+          );
+          _dummy.rotation.set(
+            p.pitch,
+            -frame.yaw + p.yaw,
+            Math.sin(this.skyClock * 2.1 + p.phase) * grassWindAmp
+          );
+        } else {
+          _dummy.position.set(lat, h, -worldS);
+          _dummy.rotation.set(
+            p.pitch,
+            p.yaw,
+            Math.sin(this.skyClock * 2.1 + p.phase) * grassWindAmp
+          );
+        }
+        _dummy.scale.set(p.scaleX, p.scaleY, p.scaleX);
+        _dummy.updateMatrix();
+        this.grassInstancedMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      this.grassInstancedMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    if (this.flowerInstancedMesh.visible) {
+      for (let i = 0; i < this.flowerPlacements.length; i++) {
+        const p = this.flowerPlacements[i];
+        if (isCoastal && p.side > 0) {
+          _dummy.scale.setScalar(0);
+          _dummy.updateMatrix();
+          this.flowerInstancedMesh.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        const rel = (((p.relS - wrappedS + 32) % 160) + 160) % 160 - 32;
+        const worldS = wrappedS + rel;
+        const absLat = activeRoadHalfWidth + p.lateralDist;
+        const vergeY = evaluateVergeGroundOffset(absLat, activeRoadHalfWidth, false, false);
+        const h = this.roadHeightAt(worldS) + vergeY;
+        const lat = p.side * absLat;
+
+        if (isRace) {
+          const frame = this.evaluateRaceCurveFrame(rel, wrappedS);
+          _dummy.position.set(
+            frame.x + lat * Math.cos(frame.yaw),
+            h,
+            -wrappedS + frame.z + lat * Math.sin(frame.yaw)
+          );
+        } else {
+          _dummy.position.set(lat, h, -worldS);
+        }
+        _dummy.rotation.set(0, p.yaw, Math.sin(this.skyClock * 1.9 + p.phase) * 0.08);
+        _dummy.scale.setScalar(p.scaleY);
+        _dummy.updateMatrix();
+        this.flowerInstancedMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      this.flowerInstancedMesh.instanceMatrix.needsUpdate = true;
     }
 
     // Wrap scenery props & highway gantries in same corridor window
@@ -2403,10 +3709,86 @@ export class RoadWorld extends THREE.Group {
         this.raceStartGantry.rotation.y = -gFrame.yaw;
       }
 
-      // Update 5 FIA starting gantry lights
+      // Update 5 FIA starting gantry lights (green/gold celebratory shimmer on finish)
+      const celebrateOnFinish = this.raceState.raceFinished;
       for (let i = 0; i < this.raceLightMats.length; i++) {
-        const lit = !this.raceState.raceStarted && i < this.raceState.lightsLit;
-        this.raceLightMats[i].color.setHex(lit ? 0xef4444 : 0x2b1111);
+        if (celebrateOnFinish) {
+          const shimmer = Math.floor(this.skyClock * 8 + i) % 2 === 0;
+          this.raceLightMats[i].color.setHex(shimmer ? 0xfacc15 : 0x10b981);
+        } else {
+          const lit = !this.raceState.raceStarted && i < this.raceState.lightsLit;
+          this.raceLightMats[i].color.setHex(lit ? 0xef4444 : 0x2b1111);
+        }
+      }
+
+      // Position & animate circuit-specific trackside landmarks
+      for (const lm of this.raceLandmarks) {
+        const rel = signedWrappedDelta(lm.s, wrappedS, loopLen);
+        const visible = rel >= -95 && rel <= 380;
+        lm.group.visible = visible;
+        if (!visible) continue;
+        const lFrame = this.evaluateRaceCurveFrame(rel, wrappedS);
+        const worldS = wrappedS + rel;
+        lm.group.position.set(
+          lFrame.x + lm.lat * Math.cos(lFrame.yaw),
+          this.roadHeightAt(worldS),
+          -wrappedS + lFrame.z + lm.lat * Math.sin(lFrame.yaw)
+        );
+        lm.group.rotation.y = -lFrame.yaw;
+        if (lm.spinTarget && lm.spinSpeed) {
+          lm.spinTarget.rotation.z += lm.spinSpeed * dt;
+        }
+      }
+
+      // Animate 3D checkered-flag confetti & trackside pyrotechnic sparks upon race finish
+      this.raceCelebrationGroup.visible = celebrateOnFinish;
+      if (celebrateOnFinish) {
+        this.celebrationClock += dt;
+        for (let i = 0; i < NUM_CONFETTI_PARTICLES; i++) {
+          const idx = i * 6;
+          this.confettiState[idx + 1] -= this.confettiState[idx + 3] * dt;
+          this.confettiState[idx] +=
+            (this.confettiState[idx + 5] +
+              Math.sin(this.celebrationClock * 3.1 + this.confettiState[idx + 4]) * 1.4) *
+            dt;
+          if (this.confettiState[idx + 1] < 0.1) {
+            this.confettiState[idx + 1] = 8.2 + (i % 5) * 0.4;
+            this.confettiState[idx] = ((i % 19) - 9) * 0.95;
+          }
+          _dummy.position.set(
+            this.confettiState[idx],
+            this.confettiState[idx + 1],
+            this.confettiState[idx + 2]
+          );
+          _dummy.rotation.set(
+            this.celebrationClock * 4.2 + this.confettiState[idx + 4],
+            this.celebrationClock * 3.1 + i,
+            this.celebrationClock * 2.4
+          );
+          _dummy.scale.setScalar(1);
+          _dummy.updateMatrix();
+          this.confettiMesh.setMatrixAt(i, _dummy.matrix);
+        }
+        this.confettiMesh.instanceMatrix.needsUpdate = true;
+
+        for (let i = 0; i < NUM_SPARK_PARTICLES; i++) {
+          const idx = i * 5;
+          this.sparkState[idx + 1] += this.sparkState[idx + 3] * dt;
+          if (this.sparkState[idx + 1] > 7.5) {
+            this.sparkState[idx + 1] = 0.2;
+          }
+          const pulse = 0.65 + 0.55 * Math.sin(this.celebrationClock * 9 + this.sparkState[idx + 4]);
+          _dummy.position.set(
+            this.sparkState[idx] + Math.sin(this.celebrationClock * 4 + i) * 0.35,
+            this.sparkState[idx + 1],
+            this.sparkState[idx + 2]
+          );
+          _dummy.rotation.set(this.celebrationClock * 5, i, 0);
+          _dummy.scale.setScalar(pulse);
+          _dummy.updateMatrix();
+          this.sparkMesh.setMatrixAt(i, _dummy.matrix);
+        }
+        this.sparkMesh.instanceMatrix.needsUpdate = true;
       }
 
       // Position & animate each AI race competitor
@@ -2461,6 +3843,8 @@ export class RoadWorld extends THREE.Group {
           this.callbacks.onCollision();
         }
       }
+    } else {
+      this.raceCelebrationGroup.visible = false;
     }
 
     // 3. Update Traffic Signals
@@ -2698,6 +4082,11 @@ export class RoadWorld extends THREE.Group {
   }
 
   dispose(): void {
+    this.clearRaceLandmarks();
+    for (const tex of this.raceKerbTextures.values()) {
+      if (tex !== this.roadTexRace) tex.dispose();
+    }
+    this.raceKerbTextures.clear();
     for (const entry of this.raceCars) {
       entry.headMat.dispose();
       entry.brakeMat.dispose();
@@ -2714,8 +4103,23 @@ export class RoadWorld extends THREE.Group {
     this.desertTex.dispose();
     this.coastalTex.dispose();
     this.urbanTex.dispose();
+    this.terrainBumpTex.dispose();
+    this.gravelShoulderTex.dispose();
+    this.sidewalkTex.dispose();
+    this.roofGravelTex.dispose();
     this.facadeDayTex.dispose();
     this.facadeNightTex.dispose();
+    this.storefrontDayTex.dispose();
+    this.storefrontNightTex.dispose();
+    for (const pal of [
+      'curtain_wall',
+      'warm_brick',
+      'limestone',
+      'charcoal_modern',
+    ] as BuildingFacadeKind[]) {
+      this.facadeDayTextures[pal]?.dispose();
+      this.facadeNightTextures[pal]?.dispose();
+    }
     this.oceanTex.dispose();
     this.gantryTex.dispose();
     this.contactShadowTex.dispose();
@@ -2723,8 +4127,10 @@ export class RoadWorld extends THREE.Group {
     this.headlightPoolTex.dispose();
     this.stopSignTex.dispose();
     this.roadStopTextTex.dispose();
+    this.bushTex.dispose();
     for (const sp of ['pine', 'broadleaf', 'palm', 'desert'] as TreeSpecies[]) {
       this.barkTextures[sp]?.dispose();
+      this.barkBumpTextures[sp]?.dispose();
       this.foliageTextures[sp]?.dispose();
     }
   }

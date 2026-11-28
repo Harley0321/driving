@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
 import {
+  SHIFTER_PIVOT_TO_GATE_M,
   SHIFTER_SLOTS,
+  computeShifterPivotPose,
+  createInitialShifterMechanicalState,
   getCarInteriorSpec,
   stepShifterGatePosition,
+  stepShifterMechanicalState,
 } from './cockpitSpecs';
 
 test('all 30 vehicles resolve valid interior specs with category-faithful trim and controls', () => {
@@ -122,4 +126,60 @@ test('two-phase H-gate shifter kinematics pulls through neutral before crossing 
   }
   assert.ok(Math.abs(cur.x - SHIFTER_SLOTS[3].x) < 0.002);
   assert.ok(Math.abs(cur.z - SHIFTER_SLOTS[3].z) < 0.002);
+});
+
+test('all 8 gear states map to distinct H-gate coordinates with no 6th/Reverse overlap', () => {
+  const seen = new Set<string>();
+  const gears = [-1, 0, 1, 2, 3, 4, 5, 6] as const;
+  for (const g of gears) {
+    const slot = SHIFTER_SLOTS[g];
+    const key = `${slot.x.toFixed(4)},${slot.z.toFixed(4)}`;
+    assert.ok(!seen.has(key), `Duplicate gate coordinate for gear ${g}: ${key}`);
+    seen.add(key);
+  }
+  // 6th and Reverse must sit in distinct columns
+  assert.notEqual(SHIFTER_SLOTS[6].x, SHIFTER_SLOTS[-1].x);
+});
+
+test('computeShifterPivotPose projects shaft dead-center through every gate slot and lifts reverse collar', () => {
+  for (const g of [-1, 0, 1, 2, 3, 4, 5, 6] as const) {
+    const slot = SHIFTER_SLOTS[g];
+    const pose = computeShifterPivotPose(slot, g === -1 ? 1 : 0);
+    // Small-angle exact ball-joint projection at height hGate:
+    // x = -hGate * tan(rotZ), z = hGate * tan(rotX)
+    const projX = -SHIFTER_PIVOT_TO_GATE_M * Math.tan(pose.rotZ);
+    const projZ = SHIFTER_PIVOT_TO_GATE_M * Math.tan(pose.rotX);
+    assert.ok(Math.abs(projX - slot.x) < 1e-6, `slot ${g} X mismatch`);
+    assert.ok(Math.abs(projZ - slot.z) < 1e-6, `slot ${g} Z mismatch`);
+    if (g === -1) {
+      assert.ok(pose.collarYOffset > 0.01);
+    } else {
+      assert.equal(pose.collarYOffset, 0);
+    }
+  }
+});
+
+test('stepShifterMechanicalState triggers reverse lockout collar and visible grind-bounce recoil', () => {
+  let state = createInitialShifterMechanicalState();
+  // Shift into Reverse (-1) lifts lockout collar smoothly
+  for (let i = 0; i < 20; i++) {
+    state = stepShifterMechanicalState(state, -1, -1, false, 0.02);
+  }
+  assert.ok(state.collarLift > 0.9);
+
+  // Trigger a grind when trying to force 2nd without clutch while in 1st
+  state = createInitialShifterMechanicalState();
+  for (let i = 0; i < 20; i++) {
+    state = stepShifterMechanicalState(state, 1, 1, false, 0.02);
+  }
+  state = stepShifterMechanicalState(state, 1, 2, true, 0.016);
+  state = stepShifterMechanicalState(state, 1, 2, false, 0.06);
+  assert.ok(state.grindTimerSec > 0);
+  assert.ok(Math.abs(state.grindOffsetZ) > 0.001, 'Grind should visibly bounce toward blocked gate');
+
+  for (let i = 0; i < 25; i++) {
+    state = stepShifterMechanicalState(state, 1, 1, false, 0.02);
+  }
+  assert.equal(state.grindTimerSec, 0);
+  assert.equal(state.grindOffsetZ, 0);
 });

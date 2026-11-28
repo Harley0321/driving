@@ -31,6 +31,18 @@ export interface RaceTrackPreset {
   summary: string;
 }
 
+export interface RaceStandingEntry {
+  position: number;
+  racerName: string;
+  carId: CarId;
+  carName: string;
+  category: CarPreset['category'];
+  isPlayer: boolean;
+  finishTimeSec: number;
+  gapSec: number;
+  totalProgressM: number;
+}
+
 export interface RaceTelemetrySnapshot {
   trackId: RaceTrackId;
   trackName: string;
@@ -42,11 +54,17 @@ export interface RaceTelemetrySnapshot {
   lapTimeSec: number;
   previousLapTimeSec: number | null;
   bestLapTimeSec: number | null;
+  totalRaceTimeSec: number;
+  lapTimesSec: number[];
   countdownSec: number;
   lightsLit: number;
   countdownActive: boolean;
   goBannerTimerSec: number;
   raceFinished: boolean;
+  winnerName: string | null;
+  winnerCarName: string | null;
+  winnerIsPlayer: boolean;
+  standings: RaceStandingEntry[];
   nextCornerName: string;
   nextCornerAdvisory: string;
 }
@@ -60,6 +78,26 @@ export type BackgroundId =
   | 'night_city'
   | 'desert_canyon'
   | 'misty_valley';
+
+export type TimeOfDayId =
+  | 'auto'
+  | 'dawn'
+  | 'morning'
+  | 'noon'
+  | 'golden_hour'
+  | 'dusk'
+  | 'night';
+
+export interface TimeOfDayPreset {
+  id: TimeOfDayId;
+  label: string;
+  shortLabel: string;
+  clockLabel: string;
+  elevationDeg: number;
+  azimuthDeg: number;
+  kelvin: number;
+  previewGradient: string;
+}
 
 export type TerrainMode = 'grass' | 'desert' | 'coastal' | 'urban';
 
@@ -288,6 +326,31 @@ export interface DrivingEventLog {
   detail: string;
 }
 
+export interface LapTelemetrySample {
+  /** Seconds elapsed since the start of this lap (or session) */
+  tSec: number;
+  /** 1-based lap number */
+  lap: number;
+  /** Throttle position [0 .. 1] */
+  throttle: number;
+  /** Brake pedal position [0 .. 1] */
+  brake: number;
+  /** Engaged gear (-1=R, 0=N, 1..6) */
+  gear: Gear;
+  /** Vehicle speed in km/h */
+  speedKmh: number;
+}
+
+export interface LapTelemetrySeries {
+  lap: number;
+  durationSec: number;
+  maxSpeedKmh: number;
+  avgThrottlePct: number;
+  avgBrakePct: number;
+  shiftCount: number;
+  samples: LapTelemetrySample[];
+}
+
 export interface SessionReport {
   carId: CarId;
   carName: string;
@@ -318,6 +381,12 @@ export interface SessionReport {
   raceTotalCars?: number;
   raceBestLapSec?: number | null;
   raceLapsCompleted?: number;
+  raceWinnerName?: string;
+  raceWinnerCarName?: string;
+  raceWinnerIsPlayer?: boolean;
+  raceTotalTimeSec?: number;
+  raceStandings?: RaceStandingEntry[];
+  lapTelemetry: LapTelemetrySeries[];
   coachingTips: string[];
   recentEvents: DrivingEventLog[];
 }

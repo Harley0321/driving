@@ -14,6 +14,7 @@ import {
   type TrafficCarSpec,
 } from './trafficCars';
 import type {CarId, CarPreset} from '../types';
+import {computeShowroomKeyShadowConfig} from './shadowLighting';
 
 const WINGED_CAR_IDS = new Set<CarId>([
   'koenigsegg',
@@ -442,20 +443,21 @@ export class ShowroomCarStage extends THREE.Group {
     );
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
     baseMesh.position.y = 0.045;
-    baseMesh.receiveShadow = !this.isSoftwareGl;
+    baseMesh.castShadow = true;
+    baseMesh.receiveShadow = true;
     this.turntable.add(baseMesh);
 
     const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.58, 2.58, 0.02, 56));
     const deckMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x1e293b,
-        roughness: 0.24,
-        metalness: 0.62,
+        roughness: 0.28,
+        metalness: 0.54,
       })
     );
     const deckMesh = new THREE.Mesh(deckGeo, deckMat);
     deckMesh.position.y = 0.095;
-    deckMesh.receiveShadow = !this.isSoftwareGl;
+    deckMesh.receiveShadow = true;
     this.turntable.add(deckMesh);
 
     const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(2.67, 0.022, 12, 72));
@@ -476,14 +478,14 @@ export class ShowroomCarStage extends THREE.Group {
   private buildSoftShadows(): void {
     // 1. Soft garage floor shadow underneath the entire turntable plinth
     this.plinthFloorShadowTex = createPlinthFloorShadowTexture();
-    const plinthShadowGeo = this.trackStaticGeo(new THREE.PlaneGeometry(8.2, 8.2));
+    const plinthShadowGeo = this.trackStaticGeo(new THREE.PlaneGeometry(6.8, 6.8));
     plinthShadowGeo.rotateX(-Math.PI / 2);
     const plinthShadowMat = this.trackStaticMat(
       new THREE.MeshBasicMaterial({
         map: this.plinthFloorShadowTex,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.62,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
@@ -505,7 +507,7 @@ export class ShowroomCarStage extends THREE.Group {
         map: this.carContactShadowTex,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.72,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -516,8 +518,9 @@ export class ShowroomCarStage extends THREE.Group {
 
   private buildStudioLighting(): void {
     this.studioKeyLight = new THREE.DirectionalLight(0xf8fafc, 1.45);
-    this.studioKeyLight.position.set(4.5, 5.6, 5.0);
-    this.add(this.studioKeyLight);
+    this.studioKeyLight.target.position.set(0, 0.35, 0);
+    this.add(this.studioKeyLight, this.studioKeyLight.target);
+    this.setShadowContext(0, true);
 
     this.studioRimLight = new THREE.PointLight(0x38bdf8, 3.0, 14, 1.4);
     this.studioRimLight.position.set(-3.4, 2.0, -2.4);
@@ -557,7 +560,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.overheadTarget.position.set(0, 0.35, 0);
     this.add(this.overheadTarget);
 
-    // Real Three.js SpotLight illuminating the car & casting soft shadow on turntable
+    // Overhead SpotLight provides studio fill & rim reflection (single shadow caster handled by sun / studioKeyLight)
     this.overheadSpotLight = new THREE.SpotLight(
       0xf8fafc,
       this.baseSpotIntensity,
@@ -568,14 +571,7 @@ export class ShowroomCarStage extends THREE.Group {
     );
     this.overheadSpotLight.position.copy(sourcePos);
     this.overheadSpotLight.target = this.overheadTarget;
-    this.overheadSpotLight.castShadow = !this.isSoftwareGl;
-    this.overheadSpotLight.shadow.mapSize.set(1024, 1024);
-    this.overheadSpotLight.shadow.camera.near = 1.0;
-    this.overheadSpotLight.shadow.camera.far = 6.5;
-    this.overheadSpotLight.shadow.focus = 0.88;
-    this.overheadSpotLight.shadow.bias = -0.0003;
-    this.overheadSpotLight.shadow.normalBias = 0.015;
-    this.overheadSpotLight.shadow.radius = 4;
+    this.overheadSpotLight.castShadow = false;
     this.add(this.overheadSpotLight);
 
     // Overhead studio spotlight architectural pendant housing + glowing emitter lens
@@ -896,12 +892,14 @@ export class ShowroomCarStage extends THREE.Group {
     const headMesh = new THREE.Mesh(geoSet.headlightGeo, headMat);
     const tailMesh = new THREE.Mesh(geoSet.taillightGeo, tailMat);
 
-    const enableShadows = !this.isSoftwareGl;
-    bodyMesh.castShadow = enableShadows;
-    bodyMesh.receiveShadow = enableShadows;
-    glassMesh.castShadow = enableShadows;
-    trimMesh.castShadow = enableShadows;
-    chromeMesh.castShadow = enableShadows;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    glassMesh.castShadow = true;
+    glassMesh.receiveShadow = true;
+    trimMesh.castShadow = true;
+    trimMesh.receiveShadow = true;
+    chromeMesh.castShadow = true;
+    chromeMesh.receiveShadow = true;
 
     carGroup.add(bodyMesh, glassMesh, trimMesh, chromeMesh, headMesh, tailMesh);
 
@@ -911,8 +909,11 @@ export class ShowroomCarStage extends THREE.Group {
         const wGroup = new THREE.Group();
         wGroup.position.set(side * trackHalf, spec.wheelRadiusM, axleZ);
         const tire = new THREE.Mesh(tireGeo, tireMat);
-        tire.castShadow = enableShadows;
+        tire.castShadow = true;
+        tire.receiveShadow = true;
         const rim = new THREE.Mesh(rimGeo, rimMat);
+        rim.castShadow = true;
+        rim.receiveShadow = true;
         const rotor = new THREE.Mesh(brakeGeo, rotorMat);
         rotor.position.x = -side * 0.025;
         const caliper = new THREE.Mesh(caliperGeo, caliperMat);
@@ -924,6 +925,38 @@ export class ShowroomCarStage extends THREE.Group {
     }
 
     this.carMount.add(carGroup);
+  }
+
+  setShadowContext(
+    nightFactor: number,
+    isShowroomMode: boolean,
+    solarTintHex = 0xf8fafc
+  ): void {
+    if (!this.studioKeyLight) return;
+    const cfg = computeShowroomKeyShadowConfig({
+      nightFactor,
+      isShowroomMode,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    this.studioKeyLight.position.set(cfg.position[0], cfg.position[1], cfg.position[2]);
+    this.studioKeyLight.target.position.set(cfg.target[0], cfg.target[1], cfg.target[2]);
+    this.studioKeyLight.color.setHex(0xf8fafc).lerp(
+      new THREE.Color(solarTintHex),
+      nightFactor >= 0.5 ? 0.22 : 0.42
+    );
+    this.studioKeyLight.castShadow = cfg.castShadow;
+    this.studioKeyLight.intensity = cfg.castShadow ? 2.1 : 1.35;
+    this.studioKeyLight.shadow.mapSize.set(cfg.mapSize, cfg.mapSize);
+    this.studioKeyLight.shadow.camera.left = -cfg.frustumHalfExtent;
+    this.studioKeyLight.shadow.camera.right = cfg.frustumHalfExtent;
+    this.studioKeyLight.shadow.camera.top = cfg.frustumHalfExtent;
+    this.studioKeyLight.shadow.camera.bottom = -cfg.frustumHalfExtent;
+    this.studioKeyLight.shadow.camera.near = cfg.near;
+    this.studioKeyLight.shadow.camera.far = cfg.far;
+    this.studioKeyLight.shadow.camera.updateProjectionMatrix();
+    this.studioKeyLight.shadow.radius = cfg.shadowRadius;
+    this.studioKeyLight.shadow.bias = cfg.bias;
+    this.studioKeyLight.shadow.normalBias = cfg.normalBias;
   }
 
   setHeadlightsHighBeam(enabled: boolean): void {

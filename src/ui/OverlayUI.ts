@@ -32,11 +32,13 @@ import type {
   RaceTrackId,
   ScenarioId,
   SessionReport,
+  TimeOfDayId,
   TutorialStep,
   WeatherId,
   WheelCalibration,
 } from '../types';
 import {BACKGROUND_ORDER, BACKGROUND_PRESETS} from '../world/backgrounds';
+import {TIME_OF_DAY_ORDER, TIME_OF_DAY_PRESETS} from '../world/sunSystem';
 import {
   DEFAULT_RACE_TRACK_ID,
   RACE_TRACK_ORDER,
@@ -60,6 +62,8 @@ import {
   type TrackMapZoomMode,
 } from '../world/trackMap';
 import type {ShowroomCameraPreset} from '../world/showroomCamera';
+import {getRaceEnvironmentSpec} from '../world/raceEnvironments';
+import {renderLapTelemetryCharts} from './LapTelemetryChart';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -72,6 +76,7 @@ export interface OverlayActions {
   onSelectRaceOpponentClass: (cls: RaceOpponentClass) => void;
   onSelectWeather: (id: WeatherId) => void;
   onSelectBackground: (id: BackgroundId) => void;
+  onSelectTimeOfDay: (id: TimeOfDayId) => void;
   onResetAutoSky: () => void;
   onTrafficDensityChange: (count: number) => void;
   onHapticsIntensityChange: (pct: number) => void;
@@ -112,6 +117,8 @@ export class OverlayUI {
   private titleRaceClassButtons = new Map<RaceOpponentClass, HTMLButtonElement>();
   private titleWeatherButtons = new Map<WeatherId, HTMLButtonElement>();
   private titleBackgroundButtons = new Map<BackgroundId, HTMLButtonElement>();
+  private titleTimeButtons = new Map<TimeOfDayId, HTMLButtonElement>();
+  private titleSolarReadoutEl!: HTMLElement;
   private raceConfigPanelEl!: HTMLElement;
   private configColEl!: HTMLElement;
   private garageSearchEl!: HTMLInputElement;
@@ -142,6 +149,8 @@ export class OverlayUI {
   // HUD quick-switch & settings drawer refs
   private hudScenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
   private hudWeatherButtons = new Map<WeatherId, HTMLButtonElement>();
+  private hudTimeButtons = new Map<TimeOfDayId, HTMLButtonElement>();
+  private hudSolarReadoutEl!: HTMLElement;
   private hudCarSelectEl!: HTMLSelectElement;
   private hudBgSelectEl!: HTMLSelectElement;
   private hudBgSyncBtnEl!: HTMLButtonElement;
@@ -154,6 +163,9 @@ export class OverlayUI {
   private currentRaceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private currentRaceOpponentClass: RaceOpponentClass = 'mixed';
   private currentWeatherId: WeatherId = 'clear';
+  private currentTimeOfDayId: TimeOfDayId = 'auto';
+  private currentSolarClockLabel = '09:15';
+  private currentSunKelvin = 4850;
   private hudTrafficSlider!: HTMLInputElement;
   private hudTrafficValEl!: HTMLElement;
   private titleHapticsSlider!: HTMLInputElement;
@@ -265,6 +277,15 @@ export class OverlayUI {
   private raceBestLapEl!: HTMLElement;
   private raceCornerNameEl!: HTMLElement;
   private raceCornerAdvEl!: HTMLElement;
+
+  // Race Winner Celebration overlay refs
+  private raceCelebrationEl!: HTMLElement;
+  private raceCelebrationHeroEl!: HTMLElement;
+  private raceCelebrationWinnerEl!: HTMLElement;
+  private raceCelebrationSubEl!: HTMLElement;
+  private raceCelebrationPodiumEl!: HTMLElement;
+  private celebrationDismissed = false;
+  private renderedCelebrationKey: string | null = null;
 
   // Modals
   private pauseEl!: HTMLElement;
@@ -753,7 +774,8 @@ export class OverlayUI {
         <div class="cc-track-name">${escapeHtml(t.shortName)}</div>
         <div class="cc-track-stats">${t.realLengthKm.toFixed(2)} km · ${t.cornerCount}T · ${t.elevationGainM}m↑</div>
       `;
-      tbtn.title = `${t.name} — ${t.famousCorners}`;
+      const envSpec = getRaceEnvironmentSpec(trackId);
+      tbtn.title = `${t.name} (${envSpec.locationLabel} · ${envSpec.landmarkLabel}) — ${t.famousCorners}`;
       tbtn.addEventListener('click', () => this.actions.onSelectRaceTrack(trackId));
       trackGrid.appendChild(tbtn);
       this.titleRaceTrackButtons.set(trackId, tbtn);
@@ -805,6 +827,39 @@ export class OverlayUI {
       this.titleBackgroundButtons.set(id, btn);
     });
     envSection.appendChild(bgRow);
+
+    const timeHeadRow = document.createElement('div');
+    timeHeadRow.className = 'cc-section-head';
+    const timeLabel = document.createElement('div');
+    timeLabel.className = 'cc-section-label';
+    timeLabel.textContent = 'Time of Day · Sun';
+    this.titleSolarReadoutEl = document.createElement('span');
+    this.titleSolarReadoutEl.className = 'cc-solar-badge';
+    this.titleSolarReadoutEl.setAttribute('data-ref', 'titleSolarReadout');
+    this.titleSolarReadoutEl.textContent = '09:15 · 4850K';
+    timeHeadRow.append(timeLabel, this.titleSolarReadoutEl);
+    envSection.appendChild(timeHeadRow);
+
+    const timeRow = document.createElement('div');
+    timeRow.className = 'cc-time-row';
+    timeRow.setAttribute('data-testid', 'title-time-row');
+    TIME_OF_DAY_ORDER.forEach((id) => {
+      const tod = TIME_OF_DAY_PRESETS[id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-time-btn';
+      btn.dataset.timeOfDay = id;
+      btn.title = `${tod.label}${id === 'auto' ? '' : ` (${tod.clockLabel} · ${tod.kelvin}K)`}`;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.innerHTML = `
+        <span class="cc-time-swatch" style="background:${tod.previewGradient}"></span>
+        <span class="cc-time-label">${escapeHtml(tod.shortLabel)}</span>
+      `;
+      btn.addEventListener('click', () => this.actions.onSelectTimeOfDay(id));
+      timeRow.appendChild(btn);
+      this.titleTimeButtons.set(id, btn);
+    });
+    envSection.appendChild(timeRow);
 
     const weatherLabel = document.createElement('div');
     weatherLabel.className = 'cc-section-label';
@@ -1077,6 +1132,49 @@ export class OverlayUI {
     this.raceCornerAdvEl = this.raceBannerEl.querySelector('[data-ref="raceCornerAdv"]')!;
     hud.appendChild(this.raceBannerEl);
 
+    // Race Winner & Podium Celebration Overlay (shown on checkered flag)
+    this.raceCelebrationEl = document.createElement('div');
+    this.raceCelebrationEl.className = 'cc-race-celebration';
+    this.raceCelebrationEl.setAttribute('data-testid', 'race-celebration');
+    this.raceCelebrationEl.setAttribute('role', 'region');
+    this.raceCelebrationEl.setAttribute('aria-label', 'Race finish celebration');
+    this.raceCelebrationEl.hidden = true;
+    this.raceCelebrationEl.innerHTML = `
+      <div class="cc-cel-head">
+        <span class="cc-cel-badge" data-ref="celHero">CHECKERED FLAG · FINISH</span>
+        <button type="button" class="cc-mini-btn" data-action="dismiss" aria-label="Hide celebration card">Hide</button>
+      </div>
+      <div class="cc-cel-winner-row">
+        <div class="cc-cel-trophy" aria-hidden="true">🏆</div>
+        <div>
+          <div class="cc-cel-winner" data-ref="celWinner">1st Place Winner</div>
+          <div class="cc-cel-sub" data-ref="celSub">Circuit · Total Time</div>
+        </div>
+      </div>
+      <div class="cc-cel-podium" data-ref="celPodium"></div>
+      <div class="cc-cel-actions">
+        <button type="button" class="cc-btn cc-btn-primary" data-action="report">View Race Report &amp; D3 Charts</button>
+        <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Race Again</button>
+      </div>
+    `;
+    this.raceCelebrationHeroEl = this.raceCelebrationEl.querySelector('[data-ref="celHero"]')!;
+    this.raceCelebrationWinnerEl = this.raceCelebrationEl.querySelector('[data-ref="celWinner"]')!;
+    this.raceCelebrationSubEl = this.raceCelebrationEl.querySelector('[data-ref="celSub"]')!;
+    this.raceCelebrationPodiumEl = this.raceCelebrationEl.querySelector('[data-ref="celPodium"]')!;
+    this.raceCelebrationEl
+      .querySelector('[data-action="report"]')!
+      .addEventListener('click', () => this.actions.onEndSession());
+    this.raceCelebrationEl
+      .querySelector('[data-action="restart"]')!
+      .addEventListener('click', () => this.actions.onRestart());
+    this.raceCelebrationEl
+      .querySelector('[data-action="dismiss"]')!
+      .addEventListener('click', () => {
+        this.celebrationDismissed = true;
+        this.raceCelebrationEl.hidden = true;
+      });
+    hud.appendChild(this.raceCelebrationEl);
+
     // Top-right: Utility Bar + Live World & Traffic Control Card
     const topRightWrap = document.createElement('div');
     topRightWrap.className = 'cc-hud-topright-wrap';
@@ -1249,6 +1347,37 @@ export class OverlayUI {
     this.hudBgSyncBtnEl.addEventListener('click', () => this.actions.onResetAutoSky());
     bgSelectRow.append(this.hudBgSelectEl, this.hudBgSyncBtnEl);
 
+    const timeHudBlock = document.createElement('div');
+    timeHudBlock.className = 'cc-time-hud-block';
+    const timeHudHead = document.createElement('div');
+    timeHudHead.className = 'cc-traffic-slider-head';
+    const timeHudLabel = document.createElement('span');
+    timeHudLabel.className = 'cc-traffic-label';
+    timeHudLabel.textContent = 'Time of Day · Sun';
+    this.hudSolarReadoutEl = document.createElement('span');
+    this.hudSolarReadoutEl.className = 'cc-solar-badge';
+    this.hudSolarReadoutEl.setAttribute('data-ref', 'hudSolarReadout');
+    this.hudSolarReadoutEl.textContent = '09:15 · 4850K';
+    timeHudHead.append(timeHudLabel, this.hudSolarReadoutEl);
+
+    const timeStrip = document.createElement('div');
+    timeStrip.className = 'cc-quick-group cc-quick-group-7';
+    timeStrip.setAttribute('data-testid', 'hud-time-row');
+    TIME_OF_DAY_ORDER.forEach((id) => {
+      const tod = TIME_OF_DAY_PRESETS[id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-mini-btn cc-time-mini-btn';
+      btn.dataset.timeOfDay = id;
+      btn.textContent = tod.shortLabel;
+      btn.title = `${tod.label}${id === 'auto' ? '' : ` (${tod.clockLabel} · ${tod.kelvin}K)`}`;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', () => this.actions.onSelectTimeOfDay(id));
+      timeStrip.appendChild(btn);
+      this.hudTimeButtons.set(id, btn);
+    });
+    timeHudBlock.append(timeHudHead, timeStrip);
+
     const trafficRow = document.createElement('div');
     trafficRow.className = 'cc-traffic-slider-row';
     trafficRow.innerHTML = `
@@ -1355,7 +1484,15 @@ export class OverlayUI {
     });
 
     this.hudTrafficRowEl = trafficRow;
-    quickBar.append(scenStrip, raceSettingsRow, weatherStrip, bgSelectRow, trafficRow, hapticsRow);
+    quickBar.append(
+      scenStrip,
+      raceSettingsRow,
+      weatherStrip,
+      bgSelectRow,
+      timeHudBlock,
+      trafficRow,
+      hapticsRow
+    );
 
     // Real-time Overhead Track Map (cc-map-container)
     this.hudMapContainerEl = document.createElement('div');
@@ -1745,8 +1882,17 @@ export class OverlayUI {
       highway: 'Highway',
       race: RACE_TRACK_PRESETS[this.currentRaceTrackId].shortName,
     };
-    const weatherLabel = WEATHER_PRESETS[this.currentWeatherId]?.label ?? 'Clear Day';
-    this.hudContextPillEl.textContent = `${scenarioNames[this.currentScenarioId]} · ${weatherLabel}`;
+    const weatherShortNames: Record<WeatherId, string> = {
+      clear: 'Clear',
+      rain: 'Rain',
+      snow: 'Snow',
+      fog: 'Fog',
+    };
+    const weatherLabel =
+      weatherShortNames[this.currentWeatherId] ??
+      WEATHER_PRESETS[this.currentWeatherId]?.label ??
+      'Clear';
+    this.hudContextPillEl.textContent = `${scenarioNames[this.currentScenarioId]} · ${weatherLabel} · ${this.currentSolarClockLabel}`;
   }
 
   setSelectedScenario(id: ScenarioId): void {
@@ -1837,6 +1983,42 @@ export class OverlayUI {
     }
   }
 
+  setSelectedTimeOfDay(
+    id: TimeOfDayId,
+    solarInfo?: {solarClockLabel: string; sunKelvin: number}
+  ): void {
+    this.currentTimeOfDayId = id;
+    const preset = TIME_OF_DAY_PRESETS[id] ?? TIME_OF_DAY_PRESETS.auto;
+    this.currentSolarClockLabel =
+      solarInfo?.solarClockLabel ??
+      (id === 'auto' ? this.currentSolarClockLabel : preset.clockLabel);
+    this.currentSunKelvin =
+      solarInfo?.sunKelvin ?? (id === 'auto' ? this.currentSunKelvin : preset.kelvin);
+
+    for (const [k, btn] of this.titleTimeButtons.entries()) {
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    for (const [k, btn] of this.hudTimeButtons.entries()) {
+      const active = k === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+
+    const badgeText =
+      id === 'auto'
+        ? `${this.currentSolarClockLabel} · ${this.currentSunKelvin}K · Auto`
+        : `${this.currentSolarClockLabel} · ${this.currentSunKelvin}K`;
+    if (this.titleSolarReadoutEl) {
+      this.titleSolarReadoutEl.textContent = badgeText;
+    }
+    if (this.hudSolarReadoutEl) {
+      this.hudSolarReadoutEl.textContent = badgeText;
+    }
+    this.refreshHudContextPill();
+  }
+
   setBackgroundLocked(locked: boolean): void {
     if (this.bgSyncBtnEl) {
       this.bgSyncBtnEl.hidden = !locked;
@@ -1898,6 +2080,11 @@ export class OverlayUI {
       this.lapTimerBestEl.textContent = '--:--.-';
       this.lapTimerDeltaEl.hidden = true;
       this.lapTimerDeltaEl.textContent = '';
+    }
+    this.celebrationDismissed = false;
+    this.renderedCelebrationKey = null;
+    if (this.raceCelebrationEl) {
+      this.raceCelebrationEl.hidden = true;
     }
     this.lastHudUpdateMs = 0;
   }
@@ -2207,9 +2394,71 @@ export class OverlayUI {
           : '--:--.-';
       this.raceCornerNameEl.textContent = raceTelemetry.nextCornerName;
       this.raceCornerAdvEl.textContent = raceTelemetry.nextCornerAdvisory;
+
+      if (raceTelemetry.raceFinished && !this.celebrationDismissed) {
+        const celKey = `${raceTelemetry.trackId}:${raceTelemetry.winnerName ?? ''}:${raceTelemetry.position}:${raceTelemetry.totalRaceTimeSec.toFixed(1)}`;
+        if (this.renderedCelebrationKey !== celKey) {
+          this.renderedCelebrationKey = celKey;
+          this.raceCelebrationEl.dataset.winner = raceTelemetry.winnerIsPlayer
+            ? 'player'
+            : 'ai';
+          this.raceCelebrationHeroEl.textContent = raceTelemetry.winnerIsPlayer
+            ? 'P1 VICTORY · CIRCUIT CHAMPION'
+            : `CHECKERED FLAG · YOU FINISHED P${raceTelemetry.position}`;
+          const winnerName = raceTelemetry.winnerName ?? 'Circuit Winner';
+          const winnerCar = raceTelemetry.winnerCarName ?? '';
+          this.raceCelebrationWinnerEl.textContent = `${winnerName} Wins!${winnerCar ? ` · ${winnerCar}` : ''}`;
+          const envSpec = getRaceEnvironmentSpec(raceTelemetry.trackId);
+          this.raceCelebrationSubEl.textContent = `${raceTelemetry.trackName} (${envSpec.locationLabel}) · ${formatLapTime(raceTelemetry.totalRaceTimeSec)} total`;
+
+          const topRows = raceTelemetry.standings.slice(0, 3);
+          const playerRow = raceTelemetry.standings.find((s) => s.isPlayer);
+          const displayRows =
+            playerRow && !topRows.some((s) => s.isPlayer)
+              ? [...topRows, playerRow]
+              : topRows;
+
+          this.raceCelebrationPodiumEl.innerHTML = displayRows
+            .map((entry, idx) => {
+              const medal =
+                entry.position === 1
+                  ? '1ST'
+                  : entry.position === 2
+                    ? '2ND'
+                    : entry.position === 3
+                      ? '3RD'
+                      : `P${entry.position}`;
+              const gapText =
+                entry.position === 1
+                  ? formatLapTime(entry.finishTimeSec)
+                  : `+${entry.gapSec.toFixed(2)}s`;
+              const cls = [
+                'cc-cel-row',
+                entry.position === 1 ? 'is-winner' : '',
+                entry.isPlayer ? 'is-player' : '',
+                idx === 3 ? 'is-player-split' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+              return `
+                <div class="${cls}">
+                  <span class="cc-cel-pos">${medal}</span>
+                  <span class="cc-cel-driver">${escapeHtml(entry.racerName)}</span>
+                  <span class="cc-cel-car">${escapeHtml(entry.carName)}</span>
+                  <span class="cc-cel-time">${gapText}</span>
+                </div>
+              `;
+            })
+            .join('');
+        }
+        this.raceCelebrationEl.hidden = false;
+      } else {
+        this.raceCelebrationEl.hidden = true;
+      }
     } else {
       this.tutorialBoxEl.hidden = true;
       this.raceBannerEl.hidden = true;
+      this.raceCelebrationEl.hidden = true;
     }
 
     const lapVm = buildLapTimerViewModel(
@@ -2495,15 +2744,49 @@ export class OverlayUI {
             .join('')
         : '<li>No major incidents recorded.</li>';
 
+    const standingsRows =
+      report.raceStandings && report.raceStandings.length > 0
+        ? report.raceStandings.filter((s, idx) => idx < 5 || s.isPlayer)
+        : [];
+
+    const standingsHtml =
+      standingsRows.length > 0
+        ? `
+          <div class="cc-report-standings" data-testid="report-race-standings">
+            <div class="cc-rs-title">Official Classification</div>
+            <div class="cc-rs-rows">
+              ${standingsRows
+                .map(
+                  (entry) => `
+                  <div class="cc-rs-row${entry.position === 1 ? ' is-winner' : ''}${entry.isPlayer ? ' is-player' : ''}">
+                    <span class="cc-rs-pos">P${entry.position}</span>
+                    <span class="cc-rs-driver">${escapeHtml(entry.racerName)}</span>
+                    <span class="cc-rs-car">${escapeHtml(entry.carName)}</span>
+                    <span class="cc-rs-gap">${entry.position === 1 ? formatLapTime(entry.finishTimeSec) : `+${entry.gapSec.toFixed(2)}s`}</span>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+          </div>
+        `
+        : '';
+
+    const winnerDisplay = report.raceWinnerName
+      ? `${report.raceWinnerName}${report.raceWinnerCarName ? ` · ${report.raceWinnerCarName}` : ''}`
+      : 'Race In Progress';
+
     const raceSummaryHtml =
       report.raceTrackName
         ? `
           <div class="cc-report-race-summary" data-testid="report-race-summary">
             <div class="cc-stat"><span>Circuit</span><strong>${escapeHtml(report.raceTrackName)}</strong></div>
-            <div class="cc-stat"><span>Finish Position</span><strong>P${report.racePosition ?? '-'} / ${report.raceTotalCars ?? '-'}</strong></div>
+            <div class="cc-stat"><span>Winner (P1)</span><strong>${escapeHtml(winnerDisplay)}</strong></div>
+            <div class="cc-stat"><span>Your Finish</span><strong>P${report.racePosition ?? '-'} / ${report.raceTotalCars ?? '-'}</strong></div>
             <div class="cc-stat"><span>Laps Completed</span><strong>${report.raceLapsCompleted ?? 0}</strong></div>
             <div class="cc-stat"><span>Best Lap</span><strong>${report.raceBestLapSec ? formatLapTime(report.raceBestLapSec) : '--:--.-'}</strong></div>
           </div>
+          ${standingsHtml}
         `
         : '';
 
@@ -2538,6 +2821,8 @@ export class OverlayUI {
           <div class="cc-stat"><span>Avg Fuel / Max Speed</span><strong>${report.avgFuelL100Km.toFixed(1)} L/100 · ${report.maxSpeedKmh} km/h</strong></div>
         </div>
 
+        <div class="cc-lap-charts-host" data-testid="d3-lap-charts"></div>
+
         <div class="cc-report-columns">
           <div class="cc-report-box">
             <h3>Coaching Feedback</h3>
@@ -2555,6 +2840,11 @@ export class OverlayUI {
         </div>
       </div>
     `;
+
+    const chartHost = this.reportEl.querySelector<HTMLElement>('[data-testid="d3-lap-charts"]');
+    if (chartHost) {
+      renderLapTelemetryCharts(chartHost, report.lapTelemetry ?? []);
+    }
 
     this.reportEl
       .querySelector('[data-action="again"]')!

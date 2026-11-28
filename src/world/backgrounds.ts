@@ -3,8 +3,13 @@ import type {
   BackgroundPreset,
   HorizonMode,
   ScenarioId,
+  TimeOfDayId,
   WeatherPreset,
 } from '../types';
+import {
+  computeDynamicSunState,
+  type ResolvedTimeOfDayId,
+} from './sunSystem';
 
 export const BACKGROUND_PRESETS: Record<BackgroundId, BackgroundPreset> = {
   alpine_day: {
@@ -179,6 +184,11 @@ export interface EffectiveAtmosphere {
   fogColorHex: number;
   fogDensity: number;
   fogBlend: number;
+  sunDirection: [number, number, number];
+  sunKelvin: number;
+  solarClockLabel: string;
+  solarElevationDeg: number;
+  effectiveTimeOfDayId: ResolvedTimeOfDayId;
   sunIntensity: number;
   ambientIntensity: number;
   hemiSkyHex: number;
@@ -204,12 +214,19 @@ export function lerpHexColor(a: number, b: number, t: number): number {
 }
 
 /**
- * Combines a realistic background biome/time-of-day with active weather physics/visibility.
+ * Combines a realistic background biome, dynamic solar time of day, and active weather physics/visibility.
  */
 export function computeEffectiveAtmosphere(
   bg: BackgroundPreset,
-  weather: WeatherPreset
+  weather: WeatherPreset,
+  timeOfDay: TimeOfDayId = 'auto'
 ): EffectiveAtmosphere {
+  const sunState = computeDynamicSunState({
+    timeOfDay,
+    background: bg,
+    weather,
+  });
+
   const isClear = weather.id === 'clear';
   const weatherTintWeight =
     weather.id === 'fog'
@@ -221,25 +238,25 @@ export function computeEffectiveAtmosphere(
           : 0.0;
 
   // Keep night atmosphere authentically dark even under rain/fog/snow
-  const nightPreservation = 1 - bg.nightFactor * 0.86;
+  const nightPreservation = 1 - sunState.nightFactor * 0.86;
   const tintWeight = weatherTintWeight * nightPreservation;
 
   const zenithHex = isClear
-    ? bg.zenithHex
-    : lerpHexColor(bg.zenithHex, weather.skyColorHex, tintWeight);
+    ? sunState.zenithHex
+    : lerpHexColor(sunState.zenithHex, weather.skyColorHex, tintWeight);
   const horizonHex = isClear
-    ? bg.horizonHex
-    : lerpHexColor(bg.horizonHex, weather.fogColorHex, tintWeight);
+    ? sunState.horizonHex
+    : lerpHexColor(sunState.horizonHex, weather.fogColorHex, tintWeight);
   const fogColorHex = isClear
-    ? bg.fogColorHex
+    ? sunState.fogColorHex
     : lerpHexColor(
-        bg.fogColorHex,
+        sunState.fogColorHex,
         weather.fogColorHex,
         Math.min(0.88, tintWeight + 0.14 * nightPreservation)
       );
   const hemiSkyHex = isClear
-    ? bg.hemiSkyHex
-    : lerpHexColor(bg.hemiSkyHex, weather.skyColorHex, tintWeight * 0.85);
+    ? sunState.hemiSkyHex
+    : lerpHexColor(sunState.hemiSkyHex, weather.skyColorHex, tintWeight * 0.85);
 
   const weatherSunScale =
     weather.id === 'clear'
@@ -260,8 +277,8 @@ export function computeEffectiveAtmosphere(
 
   const fogDensity =
     weather.id === 'clear'
-      ? bg.fogBaseDensity
-      : Math.max(bg.fogBaseDensity, weather.fogDensity);
+      ? sunState.fogBaseDensity
+      : Math.max(sunState.fogBaseDensity, weather.fogDensity);
 
   const fogBlend =
     weather.id === 'fog'
@@ -274,7 +291,7 @@ export function computeEffectiveAtmosphere(
 
   const cloudDensity = Math.min(
     0.96,
-    bg.cloudDensity +
+    sunState.cloudDensity +
       (weather.id === 'rain' ? 0.46 : weather.id === 'snow' ? 0.4 : weather.id === 'fog' ? 0.35 : 0)
   );
 
@@ -284,24 +301,31 @@ export function computeEffectiveAtmosphere(
   return {
     zenithHex,
     horizonHex,
-    groundHex: bg.groundHex,
-    sunHex: isClear ? bg.sunHex : lerpHexColor(bg.sunHex, weather.fogColorHex, tintWeight * 0.5),
+    groundHex: sunState.groundHex,
+    sunHex: isClear
+      ? sunState.sunHex
+      : lerpHexColor(sunState.sunHex, weather.fogColorHex, tintWeight * 0.5),
     cloudHex: isClear
-      ? bg.cloudHex
-      : lerpHexColor(bg.cloudHex, weather.fogColorHex, Math.min(0.8, tintWeight + 0.1)),
+      ? sunState.cloudHex
+      : lerpHexColor(sunState.cloudHex, weather.fogColorHex, Math.min(0.8, tintWeight + 0.1)),
     fogColorHex,
     fogDensity,
     fogBlend,
-    sunIntensity: Number((bg.sunIntensity * weatherSunScale).toFixed(3)),
-    ambientIntensity: Number((bg.ambientIntensity * weatherAmbientScale).toFixed(3)),
+    sunDirection: sunState.sunDirection,
+    sunKelvin: sunState.kelvin,
+    solarClockLabel: sunState.clockLabel,
+    solarElevationDeg: sunState.elevationDeg,
+    effectiveTimeOfDayId: sunState.effectiveTimeId,
+    sunIntensity: Number((sunState.sunIntensity * weatherSunScale).toFixed(3)),
+    ambientIntensity: Number((sunState.ambientIntensity * weatherAmbientScale).toFixed(3)),
     hemiSkyHex,
-    hemiGroundHex: bg.hemiGroundHex,
+    hemiGroundHex: sunState.hemiGroundHex,
     cloudDensity: Number(cloudDensity.toFixed(3)),
-    nightFactor: bg.nightFactor,
-    headlightIntensity: Number(Math.max(bg.headlightDemand, weatherHeadlight).toFixed(2)),
+    nightFactor: sunState.nightFactor,
+    headlightIntensity: Number(Math.max(sunState.headlightDemand, weatherHeadlight).toFixed(2)),
     streetlampGlow: Math.min(
       1,
-      Math.max(bg.streetlampGlow, weather.id === 'fog' ? 0.8 : weather.id === 'rain' ? 0.65 : 0)
+      Math.max(sunState.streetlampGlow, weather.id === 'fog' ? 0.8 : weather.id === 'rain' ? 0.65 : 0)
     ),
   };
 }

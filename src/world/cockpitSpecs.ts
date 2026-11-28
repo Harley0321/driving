@@ -19,16 +19,51 @@ export interface ShifterGateCoord {
   z: number;
 }
 
+export const SHIFTER_PLATE_WIDTH_M = 0.168;
+export const SHIFTER_PLATE_DEPTH_M = 0.148;
+export const SHIFTER_COLUMNS = [-0.042, -0.014, 0.014, 0.042] as const;
+export const SHIFTER_ROW_TOP = -0.040;
+export const SHIFTER_ROW_BOT = 0.040;
+export const SHIFTER_PIVOT_TO_GATE_M = 0.086;
+
+/**
+ * Accurate 4-column 6-speed + dedicated Reverse H-pattern gate coordinates (meters):
+ *   1   3   5
+ *   |   |   |
+ *   +---+---+---+ (Neutral crossbar)
+ *   |   |   |   |
+ *   2   4   6   R
+ */
 export const SHIFTER_SLOTS: Record<Gear, ShifterGateCoord> = {
-  [-1]: {x: 0.040, z: 0.044}, // Reverse: bottom-right
-  0: {x: 0, z: 0},
-  1: {x: -0.040, z: -0.044}, // 1st: top-left
-  2: {x: -0.040, z: 0.044}, // 2nd: bottom-left
-  3: {x: 0, z: -0.044}, // 3rd: top-center
-  4: {x: 0, z: 0.044}, // 4th: bottom-center
-  5: {x: 0.040, z: -0.044}, // 5th: top-right
-  6: {x: 0.040, z: 0.044}, // 6th: bottom-right
+  [-1]: {x: SHIFTER_COLUMNS[3], z: SHIFTER_ROW_BOT}, // Reverse: dedicated far-right 4th gate
+  0: {x: 0, z: 0}, // Neutral: center crossbar
+  1: {x: SHIFTER_COLUMNS[0], z: SHIFTER_ROW_TOP}, // 1st: top-left
+  2: {x: SHIFTER_COLUMNS[0], z: SHIFTER_ROW_BOT}, // 2nd: bottom-left
+  3: {x: SHIFTER_COLUMNS[1], z: SHIFTER_ROW_TOP}, // 3rd: top-center-left
+  4: {x: SHIFTER_COLUMNS[1], z: SHIFTER_ROW_BOT}, // 4th: bottom-center-left
+  5: {x: SHIFTER_COLUMNS[2], z: SHIFTER_ROW_TOP}, // 5th: top-center-right
+  6: {x: SHIFTER_COLUMNS[2], z: SHIFTER_ROW_BOT}, // 6th: bottom-center-right
 };
+
+export interface ShifterMechanicalState {
+  pos: ShifterGateCoord;
+  collarLift: number;
+  grindTimerSec: number;
+  grindTargetGear: Gear | null;
+  grindOffsetX: number;
+  grindOffsetZ: number;
+}
+
+export function createInitialShifterMechanicalState(): ShifterMechanicalState {
+  return {
+    pos: {...SHIFTER_SLOTS[0]},
+    collarLift: 0,
+    grindTimerSec: 0,
+    grindTargetGear: null,
+    grindOffsetX: 0,
+    grindOffsetZ: 0,
+  };
+}
 
 /**
  * Pure two-phase H-gate shifter kinematics:
@@ -41,18 +76,19 @@ export function stepShifterGatePosition(
   dt: number
 ): ShifterGateCoord {
   const target = SHIFTER_SLOTS[targetGear];
-  const step = Math.min(1, Math.max(0, dt * 18));
+  const clampedDt = Math.min(0.06, Math.max(0, dt));
+  const step = Math.min(1, clampedDt * 30);
   const dx = Math.abs(target.x - current.x);
 
   // Crossing between gate columns requires routing via neutral crossbar (z ≈ 0)
-  if (dx > 0.008 && Math.abs(current.z) > 0.012) {
+  if (dx > 0.006 && Math.abs(current.z) > 0.012) {
     return {
       x: current.x,
       z: current.z + (0 - current.z) * step,
     };
   }
   // Glide sideways along neutral crossbar first, then plunge into target gear slot
-  if (dx > 0.004) {
+  if (dx > 0.003) {
     return {
       x: current.x + (target.x - current.x) * step,
       z: current.z + (0 - current.z) * step,
@@ -61,6 +97,77 @@ export function stepShifterGatePosition(
   return {
     x: target.x,
     z: current.z + (target.z - current.z) * step,
+  };
+}
+
+export function stepShifterMechanicalState(
+  state: ShifterMechanicalState,
+  engagedGear: Gear,
+  requestedGear: Gear,
+  shiftGrindTriggered: boolean,
+  dt: number
+): ShifterMechanicalState {
+  const nextPos = stepShifterGatePosition(state.pos, engagedGear, dt);
+  const enteringReverse =
+    engagedGear === -1 || nextPos.x > SHIFTER_COLUMNS[2] + 0.008;
+  const targetCollarLift = enteringReverse ? 1 : 0;
+  const collarRate = 1 - Math.exp(-18 * Math.max(0, dt));
+  const collarLift = state.collarLift + (targetCollarLift - state.collarLift) * collarRate;
+
+  let grindTimerSec = Math.max(0, state.grindTimerSec - dt);
+  let grindTargetGear = state.grindTargetGear;
+  if (shiftGrindTriggered) {
+    grindTimerSec = 0.28;
+    grindTargetGear = requestedGear;
+  }
+
+  let grindOffsetX = 0;
+  let grindOffsetZ = 0;
+  if (grindTimerSec > 0 && grindTargetGear !== null) {
+    const progress = 1 - grindTimerSec / 0.28;
+    const envelope = Math.sin(progress * Math.PI) * Math.exp(-progress * 1.4);
+    const attemptSlot = SHIFTER_SLOTS[grindTargetGear];
+    const dirX = attemptSlot.x - nextPos.x;
+    const dirZ = attemptSlot.z - nextPos.z;
+    const chatter = 1 + 0.28 * Math.sin(progress * Math.PI * 6);
+    grindOffsetX = dirX * 0.22 * envelope * chatter;
+    grindOffsetZ = dirZ * 0.26 * envelope * chatter;
+  } else {
+    grindTargetGear = null;
+  }
+
+  return {
+    pos: nextPos,
+    collarLift,
+    grindTimerSec,
+    grindTargetGear,
+    grindOffsetX,
+    grindOffsetZ,
+  };
+}
+
+export interface ShifterPivotPose {
+  rotX: number;
+  rotZ: number;
+  collarYOffset: number;
+}
+
+/**
+ * Computes exact ball-joint pivot angles so the shifter shaft passes dead-center
+ * through the physical machined gate slot `(pos.x, pos.z)` at `hGate` above pivot.
+ */
+export function computeShifterPivotPose(
+  pos: ShifterGateCoord,
+  collarLift: number,
+  grindOffset?: ShifterGateCoord,
+  hGate = SHIFTER_PIVOT_TO_GATE_M
+): ShifterPivotPose {
+  const gx = pos.x + (grindOffset?.x ?? 0);
+  const gz = pos.z + (grindOffset?.z ?? 0);
+  return {
+    rotZ: -Math.atan2(gx, hGate),
+    rotX: Math.atan2(gz, hGate),
+    collarYOffset: Math.max(0, Math.min(1, collarLift)) * 0.013,
   };
 }
 

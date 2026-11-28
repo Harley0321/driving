@@ -83,3 +83,35 @@ test('analytics records lane obstruction horn warnings and adds coaching tip', (
   assert.ok(report.coachingTips.some((t) => t.includes('obstructed')));
 });
 
+test('analytics builds multi-lap telemetry series and attaches race winner metadata', () => {
+  const analytics = new SessionAnalytics();
+  analytics.reset('race', 'clear', 'ferrari');
+
+  const state = createInitialDrivetrainState(true);
+  state.gear = 2;
+  state.speedKmh = 92;
+  analytics.update(0.25, state, makeInputs({throttle: 0.9, requestedGear: 2}), 1);
+  state.gear = 3;
+  analytics.update(0.25, state, makeInputs({throttle: 0.2, brake: 0.75, requestedGear: 3}), 2);
+
+  analytics.setRaceSummary({
+    trackName: 'Suzuka',
+    position: 1,
+    totalCars: 9,
+    bestLapSec: 34.2,
+    lapsCompleted: 2,
+    winnerName: 'You',
+    winnerCarName: '488 Pista',
+    winnerIsPlayer: true,
+    totalRaceTimeSec: 70.4,
+  });
+
+  const report = analytics.buildReport(2400);
+  assert.equal(report.lapTelemetry.length, 2);
+  assert.equal(report.lapTelemetry[0].lap, 1);
+  assert.equal(report.lapTelemetry[1].lap, 2);
+  assert.equal(report.raceWinnerName, 'You');
+  assert.equal(report.raceWinnerIsPlayer, true);
+});
+
+

@@ -4,11 +4,13 @@ import type {
   DrivetrainState,
   DrivingEventLog,
   Gear,
+  RaceStandingEntry,
   ScenarioId,
   SessionReport,
   WeatherId,
 } from '../types';
 import {CAR_PRESETS, DEFAULT_CAR_ID, GEAR_LABELS, SCENARIO_PRESETS} from '../constants';
+import {LapTelemetryRecorder} from './lapTelemetry';
 
 export class SessionAnalytics {
   private carId: CarId = DEFAULT_CAR_ID;
@@ -40,12 +42,18 @@ export class SessionAnalytics {
   private prevStalled = false;
   private prevGear: Gear = 0;
   private events: DrivingEventLog[] = [];
+  private lapTelemetry = new LapTelemetryRecorder();
   private raceSummary: {
     trackName: string;
     position: number;
     totalCars: number;
     bestLapSec: number | null;
     lapsCompleted: number;
+    winnerName?: string | null;
+    winnerCarName?: string | null;
+    winnerIsPlayer?: boolean;
+    totalRaceTimeSec?: number;
+    standings?: RaceStandingEntry[];
   } | null = null;
 
   reset(scenarioId: ScenarioId, weatherId: WeatherId, carId: CarId = this.carId): void {
@@ -78,6 +86,7 @@ export class SessionAnalytics {
     this.prevStalled = false;
     this.prevGear = 0;
     this.events = [];
+    this.lapTelemetry.reset();
     this.raceSummary = null;
   }
 
@@ -88,6 +97,11 @@ export class SessionAnalytics {
       totalCars: number;
       bestLapSec: number | null;
       lapsCompleted: number;
+      winnerName?: string | null;
+      winnerCarName?: string | null;
+      winnerIsPlayer?: boolean;
+      totalRaceTimeSec?: number;
+      standings?: RaceStandingEntry[];
     } | null
   ): void {
     this.raceSummary = summary;
@@ -127,9 +141,18 @@ export class SessionAnalytics {
   update(
     dt: number,
     state: DrivetrainState,
-    inputs: ControlInputs
+    inputs: ControlInputs,
+    currentLap = 1
   ): void {
     this.durationSec += dt;
+    this.lapTelemetry.record(
+      dt,
+      currentLap,
+      inputs.throttle,
+      inputs.brake,
+      state.gear,
+      state.speedKmh
+    );
     this.absCooldown = Math.max(0, this.absCooldown - dt);
     this.speedingCooldown = Math.max(0, this.speedingCooldown - dt);
 
@@ -220,8 +243,6 @@ export class SessionAnalytics {
         }
       }
     }
-
-    void inputs;
   }
 
   private log(type: DrivingEventLog['type'], detail: string): void {
@@ -399,8 +420,14 @@ export class SessionAnalytics {
             raceTotalCars: this.raceSummary.totalCars,
             raceBestLapSec: this.raceSummary.bestLapSec,
             raceLapsCompleted: this.raceSummary.lapsCompleted,
+            raceWinnerName: this.raceSummary.winnerName ?? undefined,
+            raceWinnerCarName: this.raceSummary.winnerCarName ?? undefined,
+            raceWinnerIsPlayer: this.raceSummary.winnerIsPlayer,
+            raceTotalTimeSec: this.raceSummary.totalRaceTimeSec,
+            raceStandings: this.raceSummary.standings,
           }
         : {}),
+      lapTelemetry: this.lapTelemetry.buildSeries(),
       coachingTips,
       recentEvents: [...this.events],
     };
