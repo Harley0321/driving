@@ -1259,12 +1259,19 @@ xb-blocks-loading-spinner {
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(245, 158, 11, 0.16);
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  color: #fcd34d;
+  background: rgba(249, 115, 22, 0.18);
+  border: 1px solid rgba(249, 115, 22, 0.48);
+  color: #fb923c;
   white-space: nowrap;
 }
 
+.cc-lap-timer-delta[data-tone='negative'] {
+  background: rgba(249, 115, 22, 0.18);
+  border-color: rgba(249, 115, 22, 0.48);
+  color: #fb923c;
+}
+
+.cc-lap-timer-delta[data-tone='positive'],
 .cc-lap-timer-delta[data-best='1'] {
   background: rgba(16, 185, 129, 0.22);
   border-color: rgba(16, 185, 129, 0.5);

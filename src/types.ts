@@ -54,6 +54,8 @@ export interface RaceTelemetrySnapshot {
   lapTimeSec: number;
   previousLapTimeSec: number | null;
   bestLapTimeSec: number | null;
+  liveDeltaSec?: number | null;
+  lastLapDeltaSec?: number | null;
   totalRaceTimeSec: number;
   lapTimesSec: number[];
   countdownSec: number;

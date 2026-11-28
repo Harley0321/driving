@@ -17,6 +17,60 @@ import {wrapLoopS, wrappedForwardDistance} from './trafficFlow';
 export const RACE_ROAD_HALF_WIDTH_M = 6.2;
 export const RACE_LANES_X = [-3.6, 0, 3.6] as const;
 export const DEFAULT_RACE_GRID_COUNT = 8;
+const LAP_SPLIT_BUCKETS = 100;
+
+function createEmptyLapSplits(): number[] {
+  const splits = new Array<number>(LAP_SPLIT_BUCKETS + 1).fill(Number.NaN);
+  splits[0] = 0;
+  return splits;
+}
+
+function recordLapSplitProgress(
+  splits: number[],
+  lapFraction: number,
+  lapTimeSec: number
+): void {
+  const clamped = Math.min(1, Math.max(0, lapFraction));
+  const targetIdx = Math.min(
+    LAP_SPLIT_BUCKETS,
+    Math.max(0, Math.floor(clamped * LAP_SPLIT_BUCKETS))
+  );
+  if (targetIdx === 0 || !Number.isNaN(splits[targetIdx])) return;
+
+  let prevIdx = targetIdx - 1;
+  while (prevIdx > 0 && Number.isNaN(splits[prevIdx])) {
+    prevIdx -= 1;
+  }
+  const prevVal = Number.isNaN(splits[prevIdx]) ? 0 : splits[prevIdx];
+  const span = targetIdx - prevIdx;
+  for (let i = prevIdx + 1; i <= targetIdx; i++) {
+    const t = (i - prevIdx) / span;
+    splits[i] = prevVal + (lapTimeSec - prevVal) * t;
+  }
+}
+
+function finalizeLapSplits(splits: number[], totalLapTimeSec: number): number[] {
+  const result = [...splits];
+  recordLapSplitProgress(result, 1, totalLapTimeSec);
+  result[LAP_SPLIT_BUCKETS] = totalLapTimeSec;
+  for (let i = 1; i <= LAP_SPLIT_BUCKETS; i++) {
+    if (Number.isNaN(result[i])) {
+      result[i] = result[i - 1];
+    }
+  }
+  return result;
+}
+
+function interpolateLapSplits(splits: number[], lapFraction: number): number {
+  const clamped = Math.min(1, Math.max(0, lapFraction));
+  const scaled = clamped * LAP_SPLIT_BUCKETS;
+  const lowIdx = Math.min(LAP_SPLIT_BUCKETS, Math.floor(scaled));
+  const highIdx = Math.min(LAP_SPLIT_BUCKETS, lowIdx + 1);
+  const t = scaled - lowIdx;
+  const lowVal = Number.isNaN(splits[lowIdx]) ? 0 : splits[lowIdx];
+  const highVal = Number.isNaN(splits[highIdx]) ? lowVal : splits[highIdx];
+  return lowVal + (highVal - lowVal) * t;
+}
 
 const AI_DRIVER_NAMES = [
   'M. Rossi',
@@ -73,6 +127,10 @@ export interface RaceState {
   lapTimeSec: number;
   previousLapTimeSec: number | null;
   bestLapTimeSec: number | null;
+  currentLapSplits: number[];
+  bestLapSplits: number[] | null;
+  liveDeltaSec: number | null;
+  lastLapDeltaSec: number | null;
   lapTimesSec: number[];
   playerFinishTimeSec: number | null;
   playerPosition: number;
@@ -226,6 +284,10 @@ export function createRaceState(
     lapTimeSec: 0,
     previousLapTimeSec: null,
     bestLapTimeSec: null,
+    currentLapSplits: createEmptyLapSplits(),
+    bestLapSplits: null,
+    liveDeltaSec: null,
+    lastLapDeltaSec: null,
     lapTimesSec: [],
     playerFinishTimeSec: null,
     playerPosition: count + 1,
@@ -367,15 +429,25 @@ export function stepRaceFlow(
   race.playerPrevWrappedS = currS;
   race.playerProgressM += deltaS;
 
+  if (!race.raceFinished && race.raceStarted) {
+    const lapBaseM = (race.playerLap - 1) * L;
+    const lapFraction = (race.playerProgressM - lapBaseM) / L;
+    recordLapSplitProgress(race.currentLapSplits, lapFraction, race.lapTimeSec);
+  }
+
   const newLap = Math.max(1, Math.floor(race.playerProgressM / L) + 1);
   if (!race.raceFinished && newLap > race.playerLap && race.playerProgressM > L * 0.85) {
     if (race.lapTimeSec > 4) {
+      const priorBest = race.bestLapTimeSec;
       race.previousLapTimeSec = race.lapTimeSec;
       race.lapTimesSec.push(Math.round(race.lapTimeSec * 100) / 100);
-      if (race.bestLapTimeSec === null || race.lapTimeSec < race.bestLapTimeSec) {
+      race.lastLapDeltaSec = priorBest !== null ? priorBest - race.lapTimeSec : null;
+      if (priorBest === null || race.lapTimeSec < priorBest) {
         race.bestLapTimeSec = race.lapTimeSec;
+        race.bestLapSplits = finalizeLapSplits(race.currentLapSplits, race.lapTimeSec);
       }
     }
+    race.currentLapSplits = createEmptyLapSplits();
     race.lapTimeSec = 0;
     race.playerLap = newLap;
     if (race.playerLap > race.totalLaps) {
@@ -384,6 +456,15 @@ export function stepRaceFlow(
       race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
       race.raceFinished = true;
     }
+  }
+
+  if (!race.raceFinished && race.raceStarted && race.bestLapSplits !== null) {
+    const lapBaseM = (race.playerLap - 1) * L;
+    const lapFraction = (race.playerProgressM - lapBaseM) / L;
+    const expectedPbSec = interpolateLapSplits(race.bestLapSplits, lapFraction);
+    race.liveDeltaSec = expectedPbSec - race.lapTimeSec;
+  } else {
+    race.liveDeltaSec = null;
   }
 
   // 3. Step AI rivals
@@ -541,6 +622,8 @@ export function buildRaceTelemetrySnapshot(
     lapTimeSec: race.lapTimeSec,
     previousLapTimeSec: race.previousLapTimeSec,
     bestLapTimeSec: race.bestLapTimeSec,
+    liveDeltaSec: race.liveDeltaSec,
+    lastLapDeltaSec: race.lastLapDeltaSec,
     totalRaceTimeSec: race.playerFinishTimeSec ?? race.raceElapsedSec,
     lapTimesSec: [...race.lapTimesSec],
     countdownSec: race.countdownSec,

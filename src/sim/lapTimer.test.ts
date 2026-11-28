@@ -4,6 +4,7 @@ import {
   buildLapTimerViewModel,
   formatLapDelta,
   formatLapTime,
+  formatSignedLapDelta,
 } from './lapTimer';
 import type {RaceTelemetrySnapshot} from '../types';
 
@@ -49,17 +50,52 @@ test('formatLapTime formats seconds, minute rollovers, and missing values cleanl
   assert.equal(formatLapTime(125.9), '2:05.9');
 });
 
-test('formatLapDelta identifies personal best and positive slower deltas', () => {
-  assert.deepEqual(formatLapDelta(null, null), {text: '', isBest: false});
-  assert.deepEqual(formatLapDelta(32.4, 32.4), {text: 'PB', isBest: true});
-  assert.deepEqual(formatLapDelta(34.18, 32.4), {text: '+1.8s', isBest: false});
+test('formatSignedLapDelta and formatLapDelta use + (green) for faster and - (orange) for slower', () => {
+  assert.deepEqual(formatLapDelta(null, null), {
+    text: '',
+    isBest: false,
+    tone: 'none',
+  });
+  assert.deepEqual(formatLapDelta(32.4, 32.4), {
+    text: '+0.0s',
+    isBest: true,
+    tone: 'positive',
+  });
+  assert.deepEqual(formatLapDelta(31.1, 32.4), {
+    text: '+1.3s',
+    isBest: true,
+    tone: 'positive',
+  });
+  assert.deepEqual(formatLapDelta(34.18, 32.4), {
+    text: '-1.8s',
+    isBest: false,
+    tone: 'negative',
+  });
+
+  assert.deepEqual(formatSignedLapDelta(1.24), {
+    text: '+1.2s',
+    isBest: true,
+    tone: 'positive',
+  });
+  assert.deepEqual(formatSignedLapDelta(-0.04), {
+    text: '+0.0s',
+    isBest: true,
+    tone: 'positive',
+  });
+  assert.deepEqual(formatSignedLapDelta(-2.34), {
+    text: '-2.3s',
+    isBest: false,
+    tone: 'negative',
+  });
 });
 
-test('buildLapTimerViewModel hides outside circuit sessions and reflects countdown, live, and finished states', () => {
+test('buildLapTimerViewModel hides delta before PB, tracks live +/- deltas, and reports finished delta', () => {
   const hidden = buildLapTimerViewModel(null);
   assert.equal(hidden.visible, false);
   assert.equal(hidden.previousFormatted, '--:--.-');
   assert.equal(hidden.bestFormatted, '--:--.-');
+  assert.equal(hidden.deltaText, '');
+  assert.equal(hidden.deltaTone, 'none');
 
   const grid = buildLapTimerViewModel(
     makeSnapshot({countdownActive: true, lapTimeSec: 0})
@@ -70,24 +106,43 @@ test('buildLapTimerViewModel hides outside circuit sessions and reflects countdo
   assert.equal(grid.currentFormatted, '0:00.0');
   assert.equal(grid.previousFormatted, '--:--.-');
   assert.equal(grid.bestFormatted, '--:--.-');
+  assert.equal(grid.deltaText, '');
+  assert.equal(grid.deltaTone, 'none');
 
-  const lap2Live = buildLapTimerViewModel(
+  const lap2LiveFaster = buildLapTimerViewModel(
     makeSnapshot({
       lap: 2,
       lapTimeSec: 18.7,
       previousLapTimeSec: 44.2,
       bestLapTimeSec: 44.2,
+      liveDeltaSec: 1.44,
     })
   );
-  assert.equal(lap2Live.statusTone, 'live');
-  assert.equal(lap2Live.lapLabel, '2 / 3');
-  assert.equal(lap2Live.currentFormatted, '0:18.7');
-  assert.equal(lap2Live.previousFormatted, '0:44.2');
-  assert.equal(lap2Live.bestFormatted, '0:44.2');
-  assert.equal(lap2Live.deltaText, 'PB');
-  assert.equal(lap2Live.isPreviousBest, true);
+  assert.equal(lap2LiveFaster.statusTone, 'live');
+  assert.equal(lap2LiveFaster.lapLabel, '2 / 3');
+  assert.equal(lap2LiveFaster.currentFormatted, '0:18.7');
+  assert.equal(lap2LiveFaster.previousFormatted, '0:44.2');
+  assert.equal(lap2LiveFaster.bestFormatted, '0:44.2');
+  assert.equal(lap2LiveFaster.deltaText, '+1.4s');
+  assert.equal(lap2LiveFaster.deltaTone, 'positive');
+  assert.equal(lap2LiveFaster.isPreviousBest, true);
 
-  const lap3SlowerPrev = buildLapTimerViewModel(
+  const lap3LiveSlower = buildLapTimerViewModel(
+    makeSnapshot({
+      lap: 3,
+      lapTimeSec: 12.1,
+      previousLapTimeSec: 46.5,
+      bestLapTimeSec: 44.2,
+      liveDeltaSec: -0.82,
+    })
+  );
+  assert.equal(lap3LiveSlower.previousFormatted, '0:46.5');
+  assert.equal(lap3LiveSlower.bestFormatted, '0:44.2');
+  assert.equal(lap3LiveSlower.deltaText, '-0.8s');
+  assert.equal(lap3LiveSlower.deltaTone, 'negative');
+  assert.equal(lap3LiveSlower.isPreviousBest, false);
+
+  const lap3FallbackNoLive = buildLapTimerViewModel(
     makeSnapshot({
       lap: 3,
       lapTimeSec: 12.1,
@@ -95,23 +150,39 @@ test('buildLapTimerViewModel hides outside circuit sessions and reflects countdo
       bestLapTimeSec: 44.2,
     })
   );
-  assert.equal(lap3SlowerPrev.previousFormatted, '0:46.5');
-  assert.equal(lap3SlowerPrev.bestFormatted, '0:44.2');
-  assert.equal(lap3SlowerPrev.deltaText, '+2.3s');
-  assert.equal(lap3SlowerPrev.isPreviousBest, false);
+  assert.equal(lap3FallbackNoLive.deltaText, '-2.3s');
+  assert.equal(lap3FallbackNoLive.deltaTone, 'negative');
 
-  const finished = buildLapTimerViewModel(
+  const finishedFaster = buildLapTimerViewModel(
     makeSnapshot({
       lap: 3,
       lapTimeSec: 0,
       previousLapTimeSec: 41.8,
       bestLapTimeSec: 41.8,
+      lastLapDeltaSec: 2.4,
       raceFinished: true,
     })
   );
-  assert.equal(finished.statusTone, 'finished');
-  assert.equal(finished.statusLabel, 'CHECKERED');
-  assert.equal(finished.lapLabel, '3 / 3');
-  assert.equal(finished.previousFormatted, '0:41.8');
-  assert.equal(finished.bestFormatted, '0:41.8');
+  assert.equal(finishedFaster.statusTone, 'finished');
+  assert.equal(finishedFaster.statusLabel, 'CHECKERED');
+  assert.equal(finishedFaster.lapLabel, '3 / 3');
+  assert.equal(finishedFaster.previousFormatted, '0:41.8');
+  assert.equal(finishedFaster.bestFormatted, '0:41.8');
+  assert.equal(finishedFaster.deltaText, '+2.4s');
+  assert.equal(finishedFaster.deltaTone, 'positive');
+
+  const finishedSingleLap = buildLapTimerViewModel(
+    makeSnapshot({
+      lap: 1,
+      totalLaps: 1,
+      lapTimeSec: 0,
+      previousLapTimeSec: 44.2,
+      bestLapTimeSec: 44.2,
+      lastLapDeltaSec: null,
+      raceFinished: true,
+    })
+  );
+  assert.equal(finishedSingleLap.deltaText, '');
+  assert.equal(finishedSingleLap.deltaTone, 'none');
 });
+

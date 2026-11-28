@@ -1,8 +1,11 @@
 import type {RaceTelemetrySnapshot} from '../types';
 
+export type LapDeltaTone = 'none' | 'positive' | 'negative';
+
 export interface LapDeltaDisplay {
   text: string;
   isBest: boolean;
+  tone: LapDeltaTone;
 }
 
 export interface LapTimerViewModel {
@@ -15,6 +18,7 @@ export interface LapTimerViewModel {
   previousFormatted: string;
   bestFormatted: string;
   deltaText: string;
+  deltaTone: LapDeltaTone;
   isPreviousBest: boolean;
 }
 
@@ -36,34 +40,55 @@ export function formatLapTime(seconds: number | null | undefined): string {
 }
 
 /**
- * Computes a compact comparison badge between the previous completed lap and
- * the session's best lap.
+ * Formats a signed delta in seconds (`best - current`), where positive values
+ * indicate faster pace than personal best (green) and negative values indicate
+ * slower pace (orange).
+ */
+export function formatSignedLapDelta(
+  deltaSec: number | null | undefined
+): LapDeltaDisplay {
+  if (deltaSec === null || deltaSec === undefined || !Number.isFinite(deltaSec)) {
+    return {text: '', isBest: false, tone: 'none'};
+  }
+  const diffTenths = Math.round(deltaSec * 10);
+  if (diffTenths >= 0) {
+    return {
+      text: `+${(diffTenths / 10).toFixed(1)}s`,
+      isBest: true,
+      tone: 'positive',
+    };
+  }
+  return {
+    text: `-${(Math.abs(diffTenths) / 10).toFixed(1)}s`,
+    isBest: false,
+    tone: 'negative',
+  };
+}
+
+/**
+ * Computes a signed comparison badge between a lap duration and the player's
+ * personal best (`best - compared`), returning `+X.Xs` (positive/faster/green)
+ * or `-X.Xs` (negative/slower/orange).
  */
 export function formatLapDelta(
-  previousLapSec: number | null | undefined,
+  comparedLapSec: number | null | undefined,
   bestLapSec: number | null | undefined
 ): LapDeltaDisplay {
   if (
-    previousLapSec === null ||
-    previousLapSec === undefined ||
-    !Number.isFinite(previousLapSec) ||
+    comparedLapSec === null ||
+    comparedLapSec === undefined ||
+    !Number.isFinite(comparedLapSec) ||
     bestLapSec === null ||
     bestLapSec === undefined ||
     !Number.isFinite(bestLapSec)
   ) {
-    return {text: '', isBest: false};
+    return {text: '', isBest: false, tone: 'none'};
   }
 
-  const prevTenths = Math.max(0, Math.round(previousLapSec * 10));
+  const comparedTenths = Math.max(0, Math.round(comparedLapSec * 10));
   const bestTenths = Math.max(0, Math.round(bestLapSec * 10));
-  const diffTenths = prevTenths - bestTenths;
-  if (diffTenths <= 0) {
-    return {text: 'PB', isBest: true};
-  }
-  return {
-    text: `+${(diffTenths / 10).toFixed(1)}s`,
-    isBest: false,
-  };
+  const diffTenths = bestTenths - comparedTenths;
+  return formatSignedLapDelta(diffTenths / 10);
 }
 
 /**
@@ -83,14 +108,54 @@ export function buildLapTimerViewModel(
       previousFormatted: '--:--.-',
       bestFormatted: '--:--.-',
       deltaText: '',
+      deltaTone: 'none',
       isPreviousBest: false,
     };
   }
 
-  const delta = formatLapDelta(
-    raceTelemetry.previousLapTimeSec,
-    raceTelemetry.bestLapTimeSec
-  );
+  let isPreviousBest = false;
+  if (
+    raceTelemetry.previousLapTimeSec !== null &&
+    Number.isFinite(raceTelemetry.previousLapTimeSec) &&
+    raceTelemetry.bestLapTimeSec !== null &&
+    Number.isFinite(raceTelemetry.bestLapTimeSec)
+  ) {
+    isPreviousBest =
+      Math.round(raceTelemetry.previousLapTimeSec * 10) <=
+      Math.round(raceTelemetry.bestLapTimeSec * 10);
+  }
+
+  let delta: LapDeltaDisplay = {text: '', isBest: false, tone: 'none'};
+  if (
+    raceTelemetry.bestLapTimeSec !== null &&
+    Number.isFinite(raceTelemetry.bestLapTimeSec)
+  ) {
+    if (!raceTelemetry.raceFinished) {
+      if (
+        raceTelemetry.liveDeltaSec !== undefined &&
+        raceTelemetry.liveDeltaSec !== null
+      ) {
+        delta = formatSignedLapDelta(raceTelemetry.liveDeltaSec);
+      } else if (raceTelemetry.previousLapTimeSec !== null) {
+        delta = formatLapDelta(
+          raceTelemetry.previousLapTimeSec,
+          raceTelemetry.bestLapTimeSec
+        );
+      } else {
+        delta = formatLapDelta(
+          raceTelemetry.lapTimeSec,
+          raceTelemetry.bestLapTimeSec
+        );
+      }
+    } else if (raceTelemetry.lastLapDeltaSec !== undefined) {
+      delta = formatSignedLapDelta(raceTelemetry.lastLapDeltaSec);
+    } else {
+      delta = formatLapDelta(
+        raceTelemetry.previousLapTimeSec,
+        raceTelemetry.bestLapTimeSec
+      );
+    }
+  }
 
   const statusTone: LapTimerViewModel['statusTone'] = raceTelemetry.raceFinished
     ? 'finished'
@@ -118,6 +183,8 @@ export function buildLapTimerViewModel(
     previousFormatted: formatLapTime(raceTelemetry.previousLapTimeSec),
     bestFormatted: formatLapTime(raceTelemetry.bestLapTimeSec),
     deltaText: delta.text,
-    isPreviousBest: delta.isBest,
+    deltaTone: delta.tone,
+    isPreviousBest,
   };
 }
+

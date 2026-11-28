@@ -1042,7 +1042,7 @@ export class OverlayUI {
             <span class="cc-lap-timer-lap" data-ref="lapTimerLap">Lap 1 / 3</span>
           </div>
           <div class="cc-lap-timer-badges">
-            <span class="cc-lap-timer-delta" data-ref="lapTimerDelta" data-best="0" hidden></span>
+            <span class="cc-lap-timer-delta" data-ref="lapTimerDelta" data-tone="none" data-best="0" hidden></span>
             <span class="cc-lap-timer-badge" data-ref="lapTimerStatus" data-tone="ready">GRID</span>
           </div>
         </div>
@@ -2080,6 +2080,8 @@ export class OverlayUI {
       this.lapTimerBestEl.textContent = '--:--.-';
       this.lapTimerDeltaEl.hidden = true;
       this.lapTimerDeltaEl.textContent = '';
+      this.lapTimerDeltaEl.dataset.tone = 'none';
+      this.lapTimerDeltaEl.dataset.best = '0';
     }
     this.celebrationDismissed = false;
     this.renderedCelebrationKey = null;
@@ -2475,7 +2477,8 @@ export class OverlayUI {
       this.lapTimerBestEl.textContent = lapVm.bestFormatted;
       this.lapTimerDeltaEl.hidden = !lapVm.deltaText;
       this.lapTimerDeltaEl.textContent = lapVm.deltaText;
-      this.lapTimerDeltaEl.dataset.best = lapVm.isPreviousBest ? '1' : '0';
+      this.lapTimerDeltaEl.dataset.tone = lapVm.deltaTone;
+      this.lapTimerDeltaEl.dataset.best = lapVm.deltaTone === 'positive' ? '1' : '0';
     }
 
     if (trackMap) {

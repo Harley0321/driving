@@ -80,27 +80,34 @@ test('overtaking fast player improves live standing and completes laps cleanly',
   assert.equal(snapLap2.totalRacers, 5);
   assert.equal(snapLap2.previousLapTimeSec, lap1Time);
   assert.equal(snapLap2.bestLapTimeSec, lap1Time);
+  assert.equal(snapLap2.lastLapDeltaSec, null);
 
-  // Complete Lap 2 more slowly: previousLapTimeSec updates, bestLapTimeSec remains lap1Time
+  // Complete Lap 2 more slowly: liveDeltaSec turns negative (slower) mid-lap,
+  // previousLapTimeSec updates, bestLapTimeSec remains lap1Time
   while (s < 2 * L - 5) {
     s = Math.min(2 * L - 5, s + 12);
     stepRaceFlow(race, {s, lateral: 0, speedMs: 45}, 0.1);
   }
+  assert.ok((race.liveDeltaSec ?? 0) < 0);
   stepRaceFlow(race, {s: 2 * L + 8, lateral: 0, speedMs: 45}, 0.1);
   assert.equal(race.playerLap, 3);
   assert.ok((race.previousLapTimeSec ?? 0) > lap1Time);
   assert.equal(race.bestLapTimeSec, lap1Time);
+  assert.ok((race.lastLapDeltaSec ?? 0) < 0);
 
   // Complete final Lap 3 faster (~5.2s, > 4s guard and faster than Lap 1):
   while (s < 3 * L - 5) {
     s = Math.min(3 * L - 5, s + 28);
     stepRaceFlow(race, {s, lateral: 0, speedMs: 95}, 0.1);
   }
+  assert.ok((race.liveDeltaSec ?? 0) > 0);
   stepRaceFlow(race, {s: 3 * L + 8, lateral: 0, speedMs: 95}, 0.1);
   assert.equal(race.raceFinished, true);
   const lap3Time = race.previousLapTimeSec!;
   assert.ok(lap3Time < lap1Time);
   assert.equal(race.bestLapTimeSec, lap3Time);
+  assert.ok((race.lastLapDeltaSec ?? 0) > 0);
+  assert.equal(race.liveDeltaSec, null);
 
   // Coasting past finish must preserve final previous and best lap times
   stepRaceFlow(race, {s: 4 * L + 12, lateral: 0, speedMs: 40}, 0.1);
