@@ -153,7 +153,7 @@ export class DrivingSimApp extends xb.Script {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setPixelRatio(
-        this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+        this.isSoftwareGl ? 0.65 : Math.min(window.devicePixelRatio || 1, 2)
       );
       renderer.shadowMap.enabled = !this.isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -309,6 +309,10 @@ export class DrivingSimApp extends xb.Script {
     if (urlScenario && SCENARIO_PRESETS[urlScenario]) {
       this.scenarioId = urlScenario;
     }
+    const urlCar = params.get('car') as CarId | null;
+    if (urlCar && CAR_PRESETS[urlCar]) {
+      this.carId = urlCar;
+    }
     const urlTrack = params.get('track') as RaceTrackId | null;
     if (urlTrack && RACE_TRACK_PRESETS[urlTrack]) {
       this.raceTrackId = urlTrack;
@@ -320,7 +324,7 @@ export class DrivingSimApp extends xb.Script {
         this.raceLapsOverride = Math.max(1, Math.min(10, Math.round(parsedLaps)));
       }
     }
-    if (urlScenario || urlTrack) {
+    if (urlScenario || urlTrack || urlCar) {
       this.backgroundId = this.getScenarioMatchedBackground(this.scenarioId);
       this.analytics.setContext(this.scenarioId, this.weatherId, this.carId);
     }
@@ -686,7 +690,7 @@ export class DrivingSimApp extends xb.Script {
       const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush?.();
       if (!sync) {
-        this.softwareFrameTimer = window.setTimeout(cb, 80);
+        this.softwareFrameTimer = window.setTimeout(cb, 20);
         return;
       }
       const poll = () => {
@@ -699,7 +703,7 @@ export class DrivingSimApp extends xb.Script {
           this.softwareFrameTimer = window.setTimeout(poll, 5);
         } else {
           gl.deleteSync(sync);
-          this.softwareFrameTimer = window.setTimeout(cb, 80);
+          this.softwareFrameTimer = window.setTimeout(cb, 20);
         }
       };
       this.softwareFrameTimer = window.setTimeout(poll, 5);
@@ -1008,15 +1012,25 @@ export class DrivingSimApp extends xb.Script {
     if (this.isSoftwareGl && !this.softwareLoopActive) {
       window.setTimeout(() => this.scheduleSoftwarePacedLoop(), 0);
     }
-    const dt = Math.min(xb.getDeltaTime() || 0.016, 0.05);
-    stepShiftShake(this.shiftShake, dt);
-    this.lockDriverCamera(dt);
+    const rawDt = xb.getDeltaTime() || 0.016;
+    const totalDt =
+      this.isSoftwareGl && this.gameState === 'playing'
+        ? Math.min(rawDt, 1.0)
+        : Math.min(rawDt, 0.05);
+    const subSteps =
+      this.isSoftwareGl && this.gameState === 'playing'
+        ? Math.max(1, Math.ceil(totalDt / 0.05))
+        : 1;
+    const dt = totalDt / subSteps;
+
+    stepShiftShake(this.shiftShake, totalDt);
+    this.lockDriverCamera(totalDt);
     if (!this.simulatorCleared) {
       this.clearSimulatorRoom();
     }
 
     if (this.alertTimerSec > 0) {
-      this.alertTimerSec -= dt;
+      this.alertTimerSec -= totalDt;
       if (this.alertTimerSec <= 0) {
         this.ui.showAlertToast('');
       }
@@ -1052,104 +1066,139 @@ export class DrivingSimApp extends xb.Script {
       return;
     }
 
-    // 1. Sample unified input (Keyboard / Steering Wheel / WebXR)
-    const inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
-
-    // 2. Step realistic manual drivetrain physics
     const weather = WEATHER_PRESETS[this.weatherId];
-    stepDrivetrain(
-      this.drivetrain,
-      inputs,
-      weather,
-      this.world.currentGradeRad,
-      dt,
-      car
-    );
-    // Sync requestedGear back if a grind rejected engagement
-    if (inputs.requestedGear !== this.input.getRequestedGear()) {
-      this.input.setGear(inputs.requestedGear);
-    }
+    let inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
+    let raceSnap = this.world.getRaceSnapshot();
 
-    // 3. Emit RPM-scaled shift audio, haptic vibration, and subtle screen-shake on gear transitions
-    const shiftFeedback = computeShiftFeedbackProfile({
-      fromGear: this.prevGear,
-      toGear: this.drivetrain.gear,
-      rpm: this.drivetrain.rpm,
-      idleRpm: car.idleRpm,
-      redlineRpm: car.redlineRpm,
-      engineRunning: this.drivetrain.engineRunning,
-      shiftQuality: this.drivetrain.lastShiftQuality,
-    });
-    if (shiftFeedback) {
-      if (this.drivetrain.lastShiftQuality === 'grind') {
-        this.audio.playGearGrind();
-        if (this.drivetrain.lastShiftBlockReason === 'direction') {
-          this.showToast(
-            'Slow below 5 km/h before switching between forward gears and Reverse!',
-            'warn'
-          );
-        } else {
-          this.showToast(
-            'Hold Clutch [Shift/C] or click "Hold Clutch" first before shifting gear!',
-            'warn'
-          );
-        }
-      } else {
-        this.audio.playShiftClick(car, shiftFeedback.rpmIntensity);
+    for (let step = 0; step < subSteps; step++) {
+      if (step > 0) {
+        inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
       }
 
-      this.haptics.triggerShiftFeedback(shiftFeedback.haptic);
-      triggerShiftShake(this.shiftShake, shiftFeedback.shake);
-      this.cockpit.triggerShiftKick(
-        shiftFeedback.rpmIntensity,
-        this.drivetrain.lastShiftQuality
-      );
-    }
-    this.prevGear = this.drivetrain.gear;
-
-    if (this.drivetrain.stalled && !this.prevStalled) {
-      this.audio.playStall();
-      this.haptics.triggerImpulse('stall');
-      this.showToast(
-        'Engine stalled! Hold Clutch (Shift/C) or shift to N, then press Ignition [I].',
-        'warn'
-      );
-    }
-    this.prevStalled = this.drivetrain.stalled;
-
-    // 4. Advance VR Bite-Point Academy tutorial if active
-    if (this.scenarioId === 'tutorial') {
-      const outcome = updateTutorialProgress(
-        this.tutorialProgress,
+      // 2. Step realistic manual drivetrain physics
+      stepDrivetrain(
         this.drivetrain,
-        dt
+        inputs,
+        weather,
+        this.world.currentGradeRad,
+        dt,
+        car
       );
-      if (outcome.biteHoldSuccessTriggered) {
-        this.analytics.recordBiteHoldSuccess();
-        this.haptics.triggerImpulse('shift');
+      // Sync requestedGear back if a grind rejected engagement
+      if (inputs.requestedGear !== this.input.getRequestedGear()) {
+        this.input.setGear(inputs.requestedGear);
       }
-      if (outcome.justCompletedTutorial) {
-        this.showToast(
-          'Academy Complete! Great clutch bite-point mastery.',
-          'good'
-        );
-      } else if (outcome.advanced) {
-        const nextStep = getActiveTutorialStep(this.tutorialProgress);
-        if (nextStep) {
-          this.showToast(`Step ${nextStep.stepNumber}: ${nextStep.title}`, 'good');
+
+      // 3. Emit RPM-scaled shift audio, haptic vibration, and subtle screen-shake on gear transitions
+      const shiftFeedback = computeShiftFeedbackProfile({
+        fromGear: this.prevGear,
+        toGear: this.drivetrain.gear,
+        rpm: this.drivetrain.rpm,
+        idleRpm: car.idleRpm,
+        redlineRpm: car.redlineRpm,
+        engineRunning: this.drivetrain.engineRunning,
+        shiftQuality: this.drivetrain.lastShiftQuality,
+      });
+      if (shiftFeedback) {
+        if (this.drivetrain.lastShiftQuality === 'grind') {
+          this.audio.playGearGrind();
+          if (this.drivetrain.lastShiftBlockReason === 'direction') {
+            this.showToast(
+              'Slow below 5 km/h before switching between forward gears and Reverse!',
+              'warn'
+            );
+          } else {
+            this.showToast(
+              'Hold Clutch [Shift/C] or click "Hold Clutch" first before shifting gear!',
+              'warn'
+            );
+          }
+        } else {
+          this.audio.playShiftClick(car, shiftFeedback.rpmIntensity);
         }
+
+        this.haptics.triggerShiftFeedback(shiftFeedback.haptic);
+        triggerShiftShake(this.shiftShake, shiftFeedback.shake);
+        this.cockpit.triggerShiftKick(
+          shiftFeedback.rpmIntensity,
+          this.drivetrain.lastShiftQuality
+        );
+      }
+      this.prevGear = this.drivetrain.gear;
+
+      if (this.drivetrain.stalled && !this.prevStalled) {
+        this.audio.playStall();
+        this.haptics.triggerImpulse('stall');
+        this.showToast(
+          'Engine stalled! Hold Clutch (Shift/C) or shift to N, then press Ignition [I].',
+          'warn'
+        );
+      }
+      this.prevStalled = this.drivetrain.stalled;
+
+      // 4. Advance VR Bite-Point Academy tutorial if active
+      if (this.scenarioId === 'tutorial') {
+        const outcome = updateTutorialProgress(
+          this.tutorialProgress,
+          this.drivetrain,
+          dt
+        );
+        if (outcome.biteHoldSuccessTriggered) {
+          this.analytics.recordBiteHoldSuccess();
+          this.haptics.triggerImpulse('shift');
+        }
+        if (outcome.justCompletedTutorial) {
+          this.showToast(
+            'Academy Complete! Great clutch bite-point mastery.',
+            'good'
+          );
+        } else if (outcome.advanced) {
+          const nextStep = getActiveTutorialStep(this.tutorialProgress);
+          if (nextStep) {
+            this.showToast(`Step ${nextStep.stepNumber}: ${nextStep.title}`, 'good');
+          }
+        }
+      }
+
+      // 5. Update analytics & world progression
+      const preRaceSnap = this.world.getRaceSnapshot();
+      const activeLap = preRaceSnap
+        ? Math.max(1, Math.min(preRaceSnap.totalLaps, preRaceSnap.lap))
+        : 1;
+      this.analytics.update(dt, this.drivetrain, inputs, activeLap);
+
+      if (this.userHonkTimer > 0) {
+        this.userHonkTimer = Math.max(0, this.userHonkTimer - dt);
+      }
+
+      this.world.updateWorld(
+        dt,
+        this.drivetrain.speedMs,
+        inputs.steer,
+        true,
+        inputs.brake > 0.1 || inputs.handbrake,
+        inputs.turnSignal,
+        this.userHonkTimer > 0
+      );
+
+      raceSnap = this.world.getRaceSnapshot();
+      if (raceSnap?.raceFinished && !this.prevRaceFinished) {
+        this.prevRaceFinished = true;
+        this.audio.unlock();
+        this.audio.playRaceCelebrationFanfare(raceSnap.winnerIsPlayer);
+        this.haptics.triggerImpulse('shift');
+        this.showToast(
+          raceSnap.winnerIsPlayer
+            ? `CHAMPION! P1 Victory at ${raceSnap.trackName}!`
+            : `CHECKERED FLAG! Winner: ${raceSnap.winnerName} (${raceSnap.winnerCarName})`,
+          raceSnap.winnerIsPlayer ? 'good' : 'info'
+        );
       }
     }
 
-    // 5. Update analytics, continuous haptics, audio, world, cockpit & HUD
-    const preRaceSnap = this.world.getRaceSnapshot();
-    const activeLap = preRaceSnap
-      ? Math.max(1, Math.min(preRaceSnap.totalLaps, preRaceSnap.lap))
-      : 1;
-    this.analytics.update(dt, this.drivetrain, inputs, activeLap);
     this.haptics.updateContinuous(this.drivetrain);
     this.audio.update(
-      dt,
+      totalDt,
       this.drivetrain,
       inputs.throttle,
       this.weatherId,
@@ -1158,38 +1207,10 @@ export class DrivingSimApp extends xb.Script {
       car
     );
 
-    if (this.userHonkTimer > 0) {
-      this.userHonkTimer = Math.max(0, this.userHonkTimer - dt);
-    }
-
-    this.world.updateWorld(
-      dt,
-      this.drivetrain.speedMs,
-      inputs.steer,
-      true,
-      inputs.brake > 0.1 || inputs.handbrake,
-      inputs.turnSignal,
-      this.userHonkTimer > 0
-    );
-
-    const raceSnap = this.world.getRaceSnapshot();
-    if (raceSnap?.raceFinished && !this.prevRaceFinished) {
-      this.prevRaceFinished = true;
-      this.audio.unlock();
-      this.audio.playRaceCelebrationFanfare(raceSnap.winnerIsPlayer);
-      this.haptics.triggerImpulse('shift');
-      this.showToast(
-        raceSnap.winnerIsPlayer
-          ? `CHAMPION! P1 Victory at ${raceSnap.trackName}!`
-          : `CHECKERED FLAG! Winner: ${raceSnap.winnerName} (${raceSnap.winnerCarName})`,
-        raceSnap.winnerIsPlayer ? 'good' : 'info'
-      );
-    }
-
     const activeStep = getActiveTutorialStep(this.tutorialProgress);
     const activeAtm = this.world.getActiveAtmosphere();
     this.cockpit.updateCockpit(
-      dt,
+      totalDt,
       this.drivetrain,
       inputs,
       this.weatherId,

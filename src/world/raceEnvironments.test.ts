@@ -1,17 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RACE_TRACK_ORDER} from './raceTracks';
+import {BACKGROUND_PRESETS} from './backgrounds';
+import {RACE_TRACK_ORDER, RACE_TRACK_PRESETS} from './raceTracks';
 import {
   RACE_ENVIRONMENTS,
   getRaceEnvironmentSpec,
   getRaceTreeSpecies,
+  resolveRaceBackgroundPreset,
+  resolveRaceBushFoliageHex,
+  resolveRaceTreeFoliageHex,
+  shouldShowRaceStreetlamps,
 } from './raceEnvironments';
 
-test('Every race track has a distinct real-life location environment and landmark', () => {
+test('Every race track has a distinct real-life location environment and aligned biome preset', () => {
   const landmarks = new Set<string>();
   for (const trackId of RACE_TRACK_ORDER) {
     const env = RACE_ENVIRONMENTS[trackId];
+    const track = RACE_TRACK_PRESETS[trackId];
     assert.ok(env, `Missing environment spec for ${trackId}`);
+    assert.equal(
+      track.defaultBackgroundId,
+      env.backgroundId,
+      `${trackId} defaultBackgroundId should match race environment biome`
+    );
     assert.ok(env.locationLabel.length > 4);
     assert.ok(env.landmarkLabel.length > 4);
     assert.ok(env.kerbPrimaryHex.startsWith('#'));
@@ -31,4 +42,31 @@ test('Circuit-specific authentic attributes match real-life locations', () => {
   assert.equal(getRaceEnvironmentSpec('cota').landmarkId, 'cota_observation_spire');
   assert.equal(getRaceEnvironmentSpec('lemans').landmarkId, 'lemans_dunlop_bridge');
   assert.equal(getRaceTreeSpecies('spa', 0, 1), 'pine');
+});
+
+test('resolveRaceBackgroundPreset preserves authentic biome defaults and respects night override', () => {
+  const bathurst = resolveRaceBackgroundPreset(BACKGROUND_PRESETS, 'desert_canyon', 'bathurst');
+  assert.equal(bathurst.bg.id, 'desert_canyon');
+  assert.equal(bathurst.bg.zenithHex, RACE_ENVIRONMENTS.bathurst.zenithHex);
+  assert.equal(bathurst.bg.nightFactor, 0);
+
+  const nightRace = resolveRaceBackgroundPreset(BACKGROUND_PRESETS, 'night_city', 'spa');
+  assert.equal(nightRace.bg.id, 'night_city');
+  assert.ok(nightRace.bg.nightFactor >= 0.8);
+  assert.equal(nightRace.bg.zenithHex, BACKGROUND_PRESETS.night_city.zenithHex);
+});
+
+test('Suzuka keeps cherry blossoms on broadleaf trees while pines and bushes stay evergreen', () => {
+  const suzuka = getRaceEnvironmentSpec('suzuka');
+  assert.equal(resolveRaceTreeFoliageHex(suzuka, 'broadleaf', 'clear', 0xffffff), 0xffe2ec);
+  assert.equal(resolveRaceTreeFoliageHex(suzuka, 'pine', 'clear', 0xffffff), 0x356137);
+  assert.equal(resolveRaceBushFoliageHex(suzuka, 'clear', 0xffffff), 0x46733f);
+  assert.equal(resolveRaceTreeFoliageHex(suzuka, 'broadleaf', 'snow', 0xe2e8f0), 0xe2e8f0);
+});
+
+test('Rural daytime circuits hide highway streetlamps while night and fog show track lighting', () => {
+  assert.equal(shouldShowRaceStreetlamps(true, 0, 'clear'), false);
+  assert.equal(shouldShowRaceStreetlamps(true, 0.85, 'clear'), true);
+  assert.equal(shouldShowRaceStreetlamps(true, 0, 'fog'), true);
+  assert.equal(shouldShowRaceStreetlamps(false, 0, 'clear'), true);
 });

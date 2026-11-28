@@ -1,8 +1,10 @@
 import type {
   BackgroundId,
+  BackgroundPreset,
   HorizonMode,
   RaceTrackId,
   TerrainMode,
+  WeatherId,
 } from '../types';
 import type {TreeSpecies} from './trees';
 
@@ -309,3 +311,70 @@ export function getRaceTreeSpecies(
   const pool = getRaceEnvironmentSpec(trackId).treeSpeciesPool;
   return Math.abs(index + (side > 0 ? 1 : 0)) % 2 === 0 ? pool[0] : pool[1];
 }
+
+export function resolveRaceBackgroundPreset(
+  presets: Record<BackgroundId, BackgroundPreset>,
+  selectedBackgroundId: BackgroundId,
+  trackId: RaceTrackId
+): {bg: BackgroundPreset; raceEnv: RaceEnvironmentSpec} {
+  const env = getRaceEnvironmentSpec(trackId);
+  const selected = presets[selectedBackgroundId] ?? presets[env.backgroundId];
+  const biomeBase = presets[env.backgroundId] ?? selected;
+
+  // When using the circuit's matched biome or daytime defaults, preserve authentic real-life
+  // sky/sun/terrain/horizon colors from env while keeping biome lighting physics aligned.
+  const userChoseDifferentBiome = selectedBackgroundId !== env.backgroundId;
+  const base = userChoseDifferentBiome ? selected : biomeBase;
+  const keepUserNightSky = userChoseDifferentBiome && base.nightFactor >= 0.25;
+
+  const merged: BackgroundPreset = {
+    ...base,
+    terrainMode: env.terrainMode,
+    horizonMode: env.horizonMode,
+    ...(keepUserNightSky
+      ? {}
+      : {
+          zenithHex: env.zenithHex,
+          horizonHex: env.horizonHex,
+          groundHex: env.groundHex,
+          fogColorHex: env.fogColorHex,
+        }),
+  };
+  return {bg: merged, raceEnv: env};
+}
+
+export function resolveRaceTreeFoliageHex(
+  env: RaceEnvironmentSpec,
+  species: TreeSpecies,
+  weatherId: WeatherId,
+  fallbackSeasonTint: number
+): number {
+  if (weatherId === 'snow') return fallbackSeasonTint;
+  // Suzuka combines pink cherry blossom broadleaf trees with dark green Japanese cedar pines
+  if (env.trackId === 'suzuka') {
+    return species === 'broadleaf' ? 0xffe2ec : 0x356137;
+  }
+  return env.foliageTintHex;
+}
+
+export function resolveRaceBushFoliageHex(
+  env: RaceEnvironmentSpec,
+  weatherId: WeatherId,
+  fallbackSeasonTint: number
+): number {
+  if (weatherId === 'snow') return fallbackSeasonTint;
+  if (env.trackId === 'suzuka') {
+    return 0x46733f;
+  }
+  return env.foliageTintHex;
+}
+
+export function shouldShowRaceStreetlamps(
+  isRace: boolean,
+  nightFactor: number,
+  weatherId: WeatherId
+): boolean {
+  if (!isRace) return true;
+  return nightFactor > 0.25 || weatherId === 'fog';
+}
+

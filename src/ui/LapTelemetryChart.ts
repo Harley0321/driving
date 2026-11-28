@@ -3,13 +3,13 @@ import {GEAR_LABELS} from '../constants';
 import type {Gear, LapTelemetrySample, LapTelemetrySeries} from '../types';
 
 const CHART_WIDTH = 760;
-const CHART_HEIGHT = 286;
-const MARGIN = {top: 18, right: 20, bottom: 32, left: 46};
+const CHART_HEIGHT = 276;
+const MARGIN = {top: 24, right: 20, bottom: 28, left: 46};
 
 const BAND1_TOP = MARGIN.top;
-const BAND1_BOTTOM = 136;
-const BAND2_TOP = 166;
-const BAND2_BOTTOM = CHART_HEIGHT - MARGIN.bottom; // 254
+const BAND1_BOTTOM = 128;
+const BAND2_TOP = 158;
+const BAND2_BOTTOM = CHART_HEIGHT - MARGIN.bottom; // 248
 
 const GEAR_DOMAIN: readonly Gear[] = [-1, 0, 1, 2, 3, 4, 5, 6];
 
@@ -177,11 +177,11 @@ export function renderLapTelemetryCharts(
       .attr('stroke', (d) => (d === 0 ? 'rgba(148, 163, 184, 0.25)' : 'rgba(148, 163, 184, 0.11)'))
       .attr('stroke-dasharray', '3 3');
 
-    // Band labels
+    // Band labels positioned cleanly above each band box
     svg
       .append('text')
-      .attr('x', MARGIN.left + 8)
-      .attr('y', BAND1_TOP + 13)
+      .attr('x', MARGIN.left)
+      .attr('y', BAND1_TOP - 7)
       .attr('fill', '#94a3b8')
       .attr('font-size', 10)
       .attr('font-weight', 700)
@@ -189,8 +189,8 @@ export function renderLapTelemetryCharts(
 
     svg
       .append('text')
-      .attr('x', MARGIN.left + 8)
-      .attr('y', BAND2_TOP + 13)
+      .attr('x', MARGIN.left)
+      .attr('y', BAND2_TOP - 7)
       .attr('fill', '#94a3b8')
       .attr('font-size', 10)
       .attr('font-weight', 700)

@@ -4,6 +4,7 @@ import {DEFAULT_CAR_ID, SCENARIO_PRESETS, WEATHER_PRESETS} from '../constants';
 import {clamp} from '../sim/drivetrain';
 import type {
   BackgroundId,
+  BackgroundPreset,
   CarId,
   CarPreset,
   RaceOpponentClass,
@@ -18,7 +19,6 @@ import {
   computeEffectiveAtmosphere,
   computeRidgeColor,
   computeRidgeHeight,
-  type BackgroundPreset,
   type EffectiveAtmosphere,
 } from './backgrounds';
 import {
@@ -73,6 +73,10 @@ import {
 import {
   getRaceEnvironmentSpec,
   getRaceTreeSpecies,
+  resolveRaceBackgroundPreset,
+  resolveRaceBushFoliageHex,
+  resolveRaceTreeFoliageHex,
+  shouldShowRaceStreetlamps,
   type RaceEnvironmentSpec,
 } from './raceEnvironments';
 import {
@@ -263,6 +267,7 @@ export class RoadWorld extends THREE.Group {
   private barkTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
   private barkBumpTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
   private foliageTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
+  private sakuraTex!: THREE.CanvasTexture;
   private bushTex!: THREE.CanvasTexture;
   private barkMaterials!: Record<TreeSpecies, THREE.MeshStandardMaterial>;
   private foliageMaterials!: Record<TreeSpecies, THREE.MeshStandardMaterial>;
@@ -758,6 +763,7 @@ export class RoadWorld extends THREE.Group {
       );
     }
 
+    this.sakuraTex = createFoliageTexture('sakura', maxAnisotropy);
     this.bushTex = createFoliageTexture('bush', maxAnisotropy);
     this.bushMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -988,21 +994,14 @@ export class RoadWorld extends THREE.Group {
     bg: BackgroundPreset;
     raceEnv: RaceEnvironmentSpec | null;
   } {
-    const base = BACKGROUND_PRESETS[this.backgroundId];
     if (this.scenarioId !== 'race') {
-      return {bg: base, raceEnv: null};
+      return {bg: BACKGROUND_PRESETS[this.backgroundId], raceEnv: null};
     }
-    const env = getRaceEnvironmentSpec(this.raceTrackId);
-    const merged: BackgroundPreset = {
-      ...base,
-      terrainMode: env.terrainMode,
-      horizonMode: env.horizonMode,
-      zenithHex: env.zenithHex,
-      horizonHex: env.horizonHex,
-      groundHex: env.groundHex,
-      fogColorHex: env.fogColorHex,
-    };
-    return {bg: merged, raceEnv: env};
+    return resolveRaceBackgroundPreset(
+      BACKGROUND_PRESETS,
+      this.backgroundId,
+      this.raceTrackId
+    );
   }
 
   private getRaceRoadTextureForTrack(trackId: RaceTrackId): THREE.CanvasTexture {
@@ -2065,6 +2064,7 @@ export class RoadWorld extends THREE.Group {
         prop.add(railGroup);
 
         // Streetlamp (post + overhang arm + emissive bulb)
+        const lampGroup = new THREE.Group();
         const pole = new THREE.Mesh(poleGeo, lampPoleMat);
         pole.position.set(-side * 2.0, 2.7, 0);
         pole.castShadow = true;
@@ -2075,7 +2075,9 @@ export class RoadWorld extends THREE.Group {
         lampArm.receiveShadow = true;
         const bulb = new THREE.Mesh(bulbGeo, this.lampBulbMat);
         bulb.position.set(-side * 1.15, 5.28, 0);
-        prop.add(pole, lampArm, bulb);
+        lampGroup.add(pole, lampArm, bulb);
+        prop.userData.lampGroup = lampGroup;
+        prop.add(lampGroup);
 
         // Natural multi-depth tree grove + roadside shrubbery + urban sidewalk tree pits
         const treeIdx = treeCounter++;
@@ -3208,7 +3210,7 @@ export class RoadWorld extends THREE.Group {
     // 2. Lights, shadow projection & atmospheric fog
     this.sunLight.color.setHex(atm.sunHex);
     this.sunLight.intensity = atm.sunIntensity;
-    this.updateSunShadowConfig(atm);
+    this.updateSunShadowConfig(atm, bg.id);
     this.hemiLight.color.setHex(atm.hemiSkyHex);
     this.hemiLight.groundColor.setHex(atm.hemiGroundHex);
     this.hemiLight.intensity = atm.ambientIntensity;
@@ -3297,14 +3299,26 @@ export class RoadWorld extends THREE.Group {
       raceEnv && this.weatherId !== 'snow' ? raceEnv.flowerTintHex : grassPalette.flowerTint
     );
 
-    const foliageTint =
-      raceEnv && this.weatherId !== 'snow'
-        ? raceEnv.foliageTintHex
-        : getFoliageSeasonTint(bg.id, this.weatherId);
-    for (const sp of ['pine', 'broadleaf', 'palm', 'desert'] as TreeSpecies[]) {
-      this.foliageMaterials[sp].color.setHex(foliageTint);
+    const seasonFoliageTint = getFoliageSeasonTint(bg.id, this.weatherId);
+    const useSakuraTex = raceEnv?.trackId === 'suzuka' && this.weatherId !== 'snow';
+    const desiredBroadleafMap = useSakuraTex
+      ? this.sakuraTex
+      : this.foliageTextures.broadleaf;
+    if (this.foliageMaterials.broadleaf.map !== desiredBroadleafMap) {
+      this.foliageMaterials.broadleaf.map = desiredBroadleafMap;
+      this.foliageMaterials.broadleaf.needsUpdate = true;
     }
-    this.bushMat.color.setHex(foliageTint);
+    for (const sp of ['pine', 'broadleaf', 'palm', 'desert'] as TreeSpecies[]) {
+      const tint = raceEnv
+        ? resolveRaceTreeFoliageHex(raceEnv, sp, this.weatherId, seasonFoliageTint)
+        : seasonFoliageTint;
+      this.foliageMaterials[sp].color.setHex(tint);
+    }
+    this.bushMat.color.setHex(
+      raceEnv
+        ? resolveRaceBushFoliageHex(raceEnv, this.weatherId, seasonFoliageTint)
+        : seasonFoliageTint
+    );
 
     for (const inst of this.treeInstances) {
       const blockedByOcean = isCoastal && inst.side > 0;
@@ -3355,14 +3369,23 @@ export class RoadWorld extends THREE.Group {
       }
     }
 
+    const showLamps = shouldShowRaceStreetlamps(
+      Boolean(raceEnv),
+      atm.nightFactor,
+      this.weatherId
+    );
     for (const prop of this.propGroups) {
       const side = prop.userData.side as number;
       const boulder = prop.userData.boulderMesh as THREE.Mesh | undefined;
       const bldg = prop.userData.buildingGroup as THREE.Group | undefined;
       const railGroup = prop.userData.guardrailGroup as THREE.Group | undefined;
+      const lampGroup = prop.userData.lampGroup as THREE.Group | undefined;
 
       if (railGroup) {
         railGroup.visible = !showBuildings;
+      }
+      if (lampGroup) {
+        lampGroup.visible = showLamps;
       }
       if (boulder) {
         boulder.visible = isDesert;
@@ -3401,9 +3424,9 @@ export class RoadWorld extends THREE.Group {
     }
   }
 
-  private updateSunShadowConfig(atm: EffectiveAtmosphere): void {
+  private updateSunShadowConfig(atm: EffectiveAtmosphere, bgId: BackgroundId = this.backgroundId): void {
     const cfg = computeSunShadowLightConfig({
-      backgroundId: this.backgroundId,
+      backgroundId: bgId,
       weatherId: this.weatherId,
       nightFactor: atm.nightFactor,
       sunDirection: atm.sunDirection,
@@ -4127,6 +4150,7 @@ export class RoadWorld extends THREE.Group {
     this.headlightPoolTex.dispose();
     this.stopSignTex.dispose();
     this.roadStopTextTex.dispose();
+    this.sakuraTex.dispose();
     this.bushTex.dispose();
     for (const sp of ['pine', 'broadleaf', 'palm', 'desert'] as TreeSpecies[]) {
       this.barkTextures[sp]?.dispose();

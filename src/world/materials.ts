@@ -1187,7 +1187,13 @@ export function createBarkBumpTexture(
   return tex;
 }
 
-export type FoliageTextureKind = 'pine' | 'broadleaf' | 'palm' | 'desert' | 'bush';
+export type FoliageTextureKind =
+  | 'pine'
+  | 'broadleaf'
+  | 'sakura'
+  | 'palm'
+  | 'desert'
+  | 'bush';
 
 export function createFoliageTexture(
   kind: FoliageTextureKind,
@@ -1205,11 +1211,13 @@ export function createFoliageTexture(
       ? 101
       : kind === 'broadleaf'
         ? 202
-        : kind === 'palm'
-          ? 303
-          : kind === 'bush'
-            ? 505
-            : 404;
+        : kind === 'sakura'
+          ? 606
+          : kind === 'palm'
+            ? 303
+            : kind === 'bush'
+              ? 505
+              : 404;
   const rand = seededRand(seed);
 
   if (kind === 'pine') {
@@ -1312,6 +1320,55 @@ export function createFoliageTexture(
       ctx.moveTo(-len * 0.45, 0);
       ctx.lineTo(len * 0.48, 0);
       ctx.stroke();
+      ctx.restore();
+    }
+  } else if (kind === 'sakura') {
+    // Delicate dark cherry twigs behind luminous sakura blossom clusters
+    ctx.strokeStyle = '#5c4048';
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    for (const [x0, y0, x1, y1] of [
+      [256, 490, 256, 126],
+      [256, 372, 120, 224],
+      [256, 342, 392, 212],
+      [256, 236, 150, 98],
+      [256, 236, 362, 100],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    const blossomCount = 340;
+    const maxRadius = 216;
+    for (let i = 0; i < blossomCount; i++) {
+      const angle = rand() * Math.PI * 2;
+      const dist = Math.pow(rand(), 0.54) * maxRadius;
+      const cx = 256 + Math.cos(angle) * dist;
+      const cy = 248 + Math.sin(angle) * dist * 0.92;
+      const len = 24 + rand() * 20;
+      const wid = 16 + rand() * 11;
+      const rot = angle + (rand() - 0.5) * 1.3;
+
+      const shade = 1 - dist / (maxRadius * 1.4) + (rand() - 0.3) * 0.35;
+      const r = Math.max(226, Math.min(255, Math.round(234 + shade * 20)));
+      const g = Math.max(150, Math.min(232, Math.round(166 + shade * 52)));
+      const b = Math.max(182, Math.min(242, Math.round(196 + shade * 40)));
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, len * 0.52, wid * 0.54, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(255, 240, 246, 0.55)`;
+      ctx.beginPath();
+      ctx.arc(-len * 0.12, -wid * 0.1, wid * 0.22, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   } else if (kind === 'palm') {

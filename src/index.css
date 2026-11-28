@@ -1186,7 +1186,7 @@ xb-blocks-loading-spinner {
   position: fixed;
   top: 14px;
   left: 14px;
-  width: 286px;
+  width: 306px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1364,10 +1364,10 @@ xb-blocks-loading-spinner {
 
 .cc-hud-context-pill {
   font-family: var(--cc-font-mono);
-  font-size: 0.66rem;
+  font-size: 0.61rem;
   font-weight: 700;
   color: var(--cc-muted);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1376,9 +1376,9 @@ xb-blocks-loading-spinner {
 
 .cc-hud-haptics-pill {
   font-family: var(--cc-font-mono);
-  font-size: 0.63rem;
+  font-size: 0.58rem;
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 999px;
   background: rgba(56, 189, 248, 0.14);
   border: 1px solid rgba(56, 189, 248, 0.32);

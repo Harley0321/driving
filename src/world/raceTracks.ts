@@ -41,7 +41,7 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
     elevationGainM: 300,
     cornerCount: 73,
     famousCorners: 'Flugplatz · Karussell · Brünnchen · Döttinger Höhe',
-    defaultBackgroundId: 'alpine_day',
+    defaultBackgroundId: 'misty_valley',
     defaultLaps: 2,
     summary:
       'The Green Hell: relentless crests, blind apexes, steep Eifel forest climbs, and the long Döttinger Höhe full-throttle straight.',
@@ -86,7 +86,7 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
     elevationGainM: 174,
     cornerCount: 23,
     famousCorners: 'Hell Corner · The Cutting · Skyline · The Dipper · Conrod',
-    defaultBackgroundId: 'golden_sunset',
+    defaultBackgroundId: 'desert_canyon',
     defaultLaps: 3,
     summary:
       'Dramatic 174 m climb up Mountain Straight, precision wall-lined Esses over Skyline and The Dipper, then flat-out down Conrod Straight.',
