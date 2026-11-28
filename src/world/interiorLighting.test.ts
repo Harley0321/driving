@@ -25,6 +25,7 @@ test('dynamic interior lighting scales dome fill down and emissive cluster/butto
     atmosphere: dayAtm,
     weatherId: 'clear',
     ambientHex: 0x38bdf8,
+    ambientSecondaryHex: 0x93c5fd,
     dialAccentHex: '#38bdf8',
     engineRunning: true,
     timeSec: 1.0,
@@ -33,6 +34,7 @@ test('dynamic interior lighting scales dome fill down and emissive cluster/butto
     atmosphere: sunsetAtm,
     weatherId: 'clear',
     ambientHex: 0x38bdf8,
+    ambientSecondaryHex: 0x93c5fd,
     dialAccentHex: '#38bdf8',
     engineRunning: true,
     timeSec: 1.0,
@@ -41,6 +43,7 @@ test('dynamic interior lighting scales dome fill down and emissive cluster/butto
     atmosphere: nightAtm,
     weatherId: 'clear',
     ambientHex: 0x38bdf8,
+    ambientSecondaryHex: 0x93c5fd,
     dialAccentHex: '#38bdf8',
     engineRunning: true,
     timeSec: 1.0,
@@ -60,6 +63,9 @@ test('dynamic interior lighting scales dome fill down and emissive cluster/butto
   assert.ok(sunset.buttonBacklightIntensity > day.buttonBacklightIntensity);
 
   assert.ok(night.ambientStripIntensity > day.ambientStripIntensity);
+  assert.ok(night.secondaryAmbientIntensity > day.secondaryAmbientIntensity);
+  assert.equal(night.secondaryAmbientColorHex, 0x93c5fd);
+  assert.ok(night.galleryGlowIntensity > day.galleryGlowIntensity);
   assert.ok(night.cabinAmbientFillIntensity > day.cabinAmbientFillIntensity);
 
   // Golden sunset retains strong warm dash bounce from low-angle sunlight
@@ -76,6 +82,7 @@ test('standby ignition dims screens and button backlights while pulsing start bu
     atmosphere: nightAtm,
     weatherId: 'clear',
     ambientHex: 0xf59e0b,
+    ambientSecondaryHex: 0xfde68a,
     dialAccentHex: '#f59e0b',
     engineRunning: true,
     timeSec: 0,
@@ -84,6 +91,7 @@ test('standby ignition dims screens and button backlights while pulsing start bu
     atmosphere: nightAtm,
     weatherId: 'clear',
     ambientHex: 0xf59e0b,
+    ambientSecondaryHex: 0xfde68a,
     dialAccentHex: '#f59e0b',
     engineRunning: false,
     timeSec: 0,
@@ -92,6 +100,7 @@ test('standby ignition dims screens and button backlights while pulsing start bu
     atmosphere: nightAtm,
     weatherId: 'clear',
     ambientHex: 0xf59e0b,
+    ambientSecondaryHex: 0xfde68a,
     dialAccentHex: '#f59e0b',
     engineRunning: false,
     timeSec: Math.PI / (2 * 2.8),
@@ -100,6 +109,8 @@ test('standby ignition dims screens and button backlights while pulsing start bu
   assert.ok(running.clusterEmissiveIntensity > standbyA.clusterEmissiveIntensity);
   assert.ok(running.buttonBacklightIntensity > standbyA.buttonBacklightIntensity);
   assert.ok(running.ambientStripIntensity > standbyA.ambientStripIntensity);
+  assert.ok(running.secondaryAmbientIntensity > standbyA.secondaryAmbientIntensity);
+  assert.ok(running.galleryGlowIntensity > standbyA.galleryGlowIntensity);
   assert.equal(running.startButtonEmissiveHex, 0x10b981);
   assert.equal(standbyA.startButtonEmissiveHex, 0xef4444);
   assert.notEqual(standbyA.startButtonIntensity, standbyB.startButtonIntensity);

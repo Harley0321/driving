@@ -48,9 +48,23 @@ test('all 30 vehicles resolve valid interior specs with category-faithful trim a
       ),
       `${id} should have valid trimKind`
     );
+    assert.ok(
+      ['horology_bridge', 'dual_cowl', 'winged_monolith', 'royal_gallery'].includes(
+        spec.dashArchitecture
+      ),
+      `${id} should have valid dashArchitecture`
+    );
+    assert.ok(
+      Number.isFinite(spec.luxuryPipingHex) &&
+        Number.isFinite(spec.ambientSecondaryHex),
+      `${id} should have valid piping and secondary ambient hex colors`
+    );
     assert.equal(typeof spec.hasPassengerDisplay, 'boolean');
     assert.equal(typeof spec.hasStarlightRoof, 'boolean');
     assert.equal(typeof spec.hasTrackPullStraps, 'boolean');
+    assert.equal(typeof spec.hasGalleryGlass, 'boolean');
+    assert.equal(typeof spec.hasCenterSpineY, 'boolean');
+    assert.equal(typeof spec.hasRollCage, 'boolean');
   }
 });
 
@@ -59,10 +73,17 @@ test('signature automotive interiors match real-world vehicle cues', () => {
   assert.equal(pagani.trimKind, 'titanium');
   assert.equal(pagani.shifterStyle, 'gated_billet');
   assert.equal(pagani.clusterTheme, 'pagani');
+  assert.equal(pagani.dashArchitecture, 'horology_bridge');
   assert.equal(pagani.knobShape, 'sphere');
   assert.equal(pagani.ventStyle, 'turbine');
   assert.equal(pagani.seatPattern, 'quilted_diamond');
   assert.equal(pagani.hasPassengerDisplay, false);
+
+  const bugatti = getCarInteriorSpec(CAR_PRESETS.bugatti);
+  assert.equal(bugatti.clusterTheme, 'bugatti');
+  assert.equal(bugatti.trimKind, 'titanium');
+  assert.equal(bugatti.dashArchitecture, 'horology_bridge');
+  assert.equal(bugatti.hasCenterSpineY, false);
 
   const carreraGt = getCarInteriorSpec(CAR_PRESETS.carreragt);
   assert.equal(carreraGt.shifterStyle, 'gated_billet');
@@ -77,12 +98,15 @@ test('signature automotive interiors match real-world vehicle cues', () => {
   assert.equal(lambo.ventStyle, 'hex_jet');
   assert.equal(lambo.hasStarterCover, true);
   assert.equal(lambo.hasPassengerDisplay, true);
+  assert.equal(lambo.hasCenterSpineY, true);
+  assert.equal(lambo.dashArchitecture, 'winged_monolith');
   assert.equal(lambo.knobShape, 'pistol');
   assert.equal(lambo.seatPattern, 'ribbed_sport');
 
   const gt3rs = getCarInteriorSpec(CAR_PRESETS.gt3rs);
   assert.equal(gt3rs.clusterTheme, 'porsche');
   assert.equal(gt3rs.hasTrackPullStraps, true);
+  assert.equal(gt3rs.hasRollCage, true);
   assert.equal(gt3rs.hasPassengerDisplay, false);
 
   const rolls = getCarInteriorSpec(CAR_PRESETS.rolls_phantom);
@@ -90,6 +114,8 @@ test('signature automotive interiors match real-world vehicle cues', () => {
   assert.equal(rolls.wheelStyle, 'luxury_classic');
   assert.equal(rolls.shifterStyle, 'luxury_crest');
   assert.equal(rolls.consoleStyle, 'grand_tunnel');
+  assert.equal(rolls.dashArchitecture, 'royal_gallery');
+  assert.equal(rolls.hasGalleryGlass, true);
   assert.equal(rolls.knobShape, 'crystal');
   assert.equal(rolls.ventStyle, 'classic_organ');
   assert.equal(rolls.clusterTheme, 'luxury');
@@ -99,12 +125,14 @@ test('signature automotive interiors match real-world vehicle cues', () => {
 
   const ferrari = getCarInteriorSpec(CAR_PRESETS.ferrari);
   assert.equal(ferrari.clusterTheme, 'ferrari');
+  assert.equal(ferrari.dashArchitecture, 'dual_cowl');
   assert.equal(ferrari.dialFaceHex, '#eab308');
   assert.equal(ferrari.hasWheelShiftLeds, true);
   assert.equal(ferrari.shifterStyle, 'gated_billet');
   assert.equal(ferrari.seatPattern, 'quilted_diamond');
 
   const roma = getCarInteriorSpec(CAR_PRESETS.ferrari_roma);
+  assert.equal(roma.dashArchitecture, 'dual_cowl');
   assert.equal(roma.hasPassengerDisplay, true);
 });
 

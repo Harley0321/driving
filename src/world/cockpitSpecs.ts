@@ -8,11 +8,22 @@ export type InteriorTrimKind =
   | 'aluminum';
 export type SteeringWheelStyle = 'hyper_flat' | 'sport_round' | 'luxury_classic';
 export type ShifterStyle = 'gated_billet' | 'booted_sport' | 'luxury_crest';
-export type ClusterTheme = 'pagani' | 'ferrari' | 'porsche' | 'hyper' | 'luxury';
+export type ClusterTheme =
+  | 'pagani'
+  | 'bugatti'
+  | 'ferrari'
+  | 'porsche'
+  | 'hyper'
+  | 'luxury';
 export type ConsoleStyle = 'sculpted_bridge' | 'raised_magnesium' | 'grand_tunnel';
 export type KnobShape = 'sphere' | 'teardrop' | 'pistol' | 'crystal';
 export type VentStyle = 'turbine' | 'hex_jet' | 'classic_organ';
 export type SeatPatternStyle = 'quilted_diamond' | 'ribbed_sport';
+export type DashArchitecture =
+  | 'horology_bridge'
+  | 'dual_cowl'
+  | 'winged_monolith'
+  | 'royal_gallery';
 
 export interface ShifterGateCoord {
   x: number;
@@ -182,18 +193,24 @@ export interface CarInteriorSpec {
   ventStyle: VentStyle;
   /** Seat insert leather quilting & stitching pattern */
   seatPattern: SeatPatternStyle;
+  /** Sculptural dashboard layout language */
+  dashArchitecture: DashArchitecture;
   /** Primary upper dash / seat bolster leather or Alcantara hex */
   upholsteryHex: number;
   /** Secondary lower dash / console / door insert leather hex */
   secondaryLeatherHex: number;
   /** Contrast stitching & 12-o'clock wheel band hex */
   stitchHex: number;
+  /** Contrasting bespoke seat & armrest piping welt hex */
+  luxuryPipingHex: number;
   /** Metal bezel / spoke finish hex */
   metalHex: number;
   /** Shift knob material finish hex */
   knobHex: number;
-  /** Subtle ambient cabin footwell/door strip LED color */
+  /** Primary ambient cabin light-blade LED color */
   ambientHex: number;
+  /** Secondary upper cove / indirect accent LED color */
+  ambientSecondaryHex: number;
   /** Tachometer dial accent / background tint */
   dialFaceHex: string;
   dialAccentHex: string;
@@ -203,8 +220,14 @@ export interface CarInteriorSpec {
   hasWheelShiftLeds: boolean;
   /** Iconic Lamborghini flip-up red missile-switch starter cover */
   hasStarterCover: boolean;
-  /** Flush Co-Pilot passenger OLED telemetry display in right dash fascia (Revuelto / Roma / Panamera / GT) */
+  /** Flush Co-Pilot passenger OLED telemetry display in right dash fascia */
   hasPassengerDisplay: boolean;
+  /** Bespoke Rolls-Royce illuminated glass "Gallery" fascia on passenger dash */
+  hasGalleryGlass: boolean;
+  /** Sculpted Lamborghini Y-shaped center console spine */
+  hasCenterSpineY: boolean;
+  /** Track-focused rear titanium/carbon roll-cage crossbar visible behind seats */
+  hasRollCage: boolean;
   /** Bespoke fiber-optic Starlight Headliner roof canopy (Rolls-Royce / Maybach) */
   hasStarlightRoof: boolean;
   /** Lightweight woven motorsport door pull-straps (GT3 RS / STO / Valkyrie / T.50) */
@@ -246,6 +269,12 @@ const TRACK_PULL_STRAP_IDS = new Set<CarId>([
   'amg_gt_black',
   'mclaren',
 ]);
+const ROLL_CAGE_IDS = new Set<CarId>([
+  'gt3rs',
+  'huracan_sto',
+  'amg_gt_black',
+  'valkyrie',
+]);
 const PASSENGER_DISPLAY_IDS = new Set<CarId>([
   'lamborghini',
   'ferrari_roma',
@@ -258,6 +287,7 @@ const PASSENGER_DISPLAY_IDS = new Set<CarId>([
   'lexus_lc500',
   'koenigsegg',
 ]);
+const GALLERY_GLASS_IDS = new Set<CarId>(['rolls_phantom', 'rolls_ghost']);
 const STARLIGHT_ROOF_IDS = new Set<CarId>([
   'rolls_phantom',
   'rolls_ghost',
@@ -274,8 +304,10 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
   const accentNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
   const safeAccentNum = Number.isFinite(accentNum) ? accentNum : 0x38bdf8;
   const hasPassengerDisplay = PASSENGER_DISPLAY_IDS.has(car.id);
+  const hasGalleryGlass = GALLERY_GLASS_IDS.has(car.id);
   const hasStarlightRoof = STARLIGHT_ROOF_IDS.has(car.id);
   const hasTrackPullStraps = TRACK_PULL_STRAP_IDS.has(car.id);
+  const hasRollCage = ROLL_CAGE_IDS.has(car.id);
   const isForgedCarbon = FORGED_CARBON_IDS.has(car.id);
 
   // Pagani Utopia: bespoke tan Cuoio leather, brushed titanium & exposed bronze/silver gated linkage
@@ -289,18 +321,58 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       knobShape: 'sphere',
       ventStyle: 'turbine',
       seatPattern: 'quilted_diamond',
+      dashArchitecture: 'horology_bridge',
       upholsteryHex: 0x1a1e26,
       secondaryLeatherHex: 0x6b442a,
       stitchHex: 0xd4a373,
+      luxuryPipingHex: 0xe6c39c,
       metalHex: 0xcbd5e1,
       knobHex: 0xd1d5db,
       ambientHex: 0x38bdf8,
+      ambientSecondaryHex: 0xd4a373,
       dialFaceHex: '#10151f',
       dialAccentHex: '#e2e8f0',
       cabinLabel: 'PAGANI MODENA · ATELIER',
       hasWheelShiftLeds: false,
       hasStarterCover: false,
       hasPassengerDisplay: false,
+      hasGalleryGlass: false,
+      hasCenterSpineY: false,
+      hasRollCage: false,
+      hasStarlightRoof: false,
+      hasTrackPullStraps: false,
+    };
+  }
+
+  // Bugatti Tourbillon (2026): fixed-hub Swiss horology cluster, sapphire-titanium finish & machined aluminum bridge
+  if (car.id === 'bugatti') {
+    return {
+      trimKind: 'titanium',
+      wheelStyle: 'hyper_flat',
+      shifterStyle: 'booted_sport',
+      clusterTheme: 'bugatti',
+      consoleStyle: 'sculpted_bridge',
+      knobShape: 'crystal',
+      ventStyle: 'turbine',
+      seatPattern: 'quilted_diamond',
+      dashArchitecture: 'horology_bridge',
+      upholsteryHex: 0x121926,
+      secondaryLeatherHex: 0x1d3557,
+      stitchHex: 0x60a5fa,
+      luxuryPipingHex: 0xdbeafe,
+      metalHex: 0xe2e8f0,
+      knobHex: 0xcbd5e1,
+      ambientHex: 0x3b82f6,
+      ambientSecondaryHex: 0xf5d08a,
+      dialFaceHex: '#0a1120',
+      dialAccentHex: '#60a5fa',
+      cabinLabel: 'BUGATTI · TOURBILLON MOLSHEIM',
+      hasWheelShiftLeds: true,
+      hasStarterCover: false,
+      hasPassengerDisplay: false,
+      hasGalleryGlass: false,
+      hasCenterSpineY: false,
+      hasRollCage: false,
       hasStarlightRoof: false,
       hasTrackPullStraps: false,
     };
@@ -317,18 +389,24 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       knobShape: 'sphere',
       ventStyle: 'turbine',
       seatPattern: 'ribbed_sport',
+      dashArchitecture: 'horology_bridge',
       upholsteryHex: 0x17191e,
       secondaryLeatherHex: 0x262a33,
       stitchHex: 0x93c5fd,
+      luxuryPipingHex: 0xbfdbfe,
       metalHex: 0xd4d4d8,
       knobHex: 0xe4e4e7,
       ambientHex: 0x60a5fa,
+      ambientSecondaryHex: 0xf59e0b,
       dialFaceHex: '#0b0f17',
       dialAccentHex: '#93c5fd',
       cabinLabel: 'GMA T.50 · COSWORTH V12',
       hasWheelShiftLeds: true,
       hasStarterCover: false,
       hasPassengerDisplay: false,
+      hasGalleryGlass: false,
+      hasCenterSpineY: false,
+      hasRollCage: false,
       hasStarlightRoof: false,
       hasTrackPullStraps: true,
     };
@@ -345,24 +423,30 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       knobShape: 'teardrop',
       ventStyle: 'turbine',
       seatPattern: 'ribbed_sport',
+      dashArchitecture: 'winged_monolith',
       upholsteryHex: 0x191b20,
       secondaryLeatherHex: 0x2e2a27,
       stitchHex: 0xd97706,
+      luxuryPipingHex: 0xfbbf24,
       metalHex: 0xc7cdd6,
       knobHex: 0xc28e5c, // Iconic laminated beechwood knob
       ambientHex: 0xf59e0b,
+      ambientSecondaryHex: 0xfef3c7,
       dialFaceHex: '#111318',
       dialAccentHex: '#f59e0b',
       cabinLabel: 'PORSCHE · CARRERA GT',
       hasWheelShiftLeds: false,
       hasStarterCover: false,
       hasPassengerDisplay: false,
+      hasGalleryGlass: false,
+      hasCenterSpineY: false,
+      hasRollCage: false,
       hasStarlightRoof: false,
       hasTrackPullStraps: false,
     };
   }
 
-  // Lamborghini Revuelto & Huracan STO: forged carbon, hexagonal jet vents, red flip-up starter cover & fighter pistol grip
+  // Lamborghini Revuelto & Huracan STO: forged carbon, Y-spine console, hex jet vents, red flip-up starter cover & pistol grip
   if (LAMBO_IDS.has(car.id)) {
     return {
       trimKind: 'forged_carbon',
@@ -373,24 +457,30 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       knobShape: 'pistol',
       ventStyle: 'hex_jet',
       seatPattern: 'ribbed_sport',
+      dashArchitecture: 'winged_monolith',
       upholsteryHex: 0x14161b,
       secondaryLeatherHex: 0x1f222a,
       stitchHex: safeAccentNum,
+      luxuryPipingHex: safeAccentNum,
       metalHex: 0x9ca3af,
       knobHex: 0x1f242c,
       ambientHex: safeAccentNum,
+      ambientSecondaryHex: 0xef4444,
       dialFaceHex: '#090c14',
       dialAccentHex: car.accentHex,
       cabinLabel: `LAMBORGHINI · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: true,
       hasStarterCover: true,
       hasPassengerDisplay,
+      hasGalleryGlass: false,
+      hasCenterSpineY: true,
+      hasRollCage,
       hasStarlightRoof: false,
       hasTrackPullStraps,
     };
   }
 
-  // Ferrari family: Rosso / Cuoio / Nero Alcantara, Giallo Modena yellow tach, LED shift wheel
+  // Ferrari family: Dual-cockpit cowl arch, Rosso / Cuoio / Nero Alcantara, Giallo Modena yellow tach, LED shift wheel
   if (FERRARI_IDS.has(car.id)) {
     const isRoma = car.id === 'ferrari_roma';
     const isGated = car.id === 'ferrari';
@@ -403,18 +493,24 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       knobShape: isGated ? 'sphere' : 'teardrop',
       ventStyle: 'turbine',
       seatPattern: 'quilted_diamond',
+      dashArchitecture: 'dual_cowl',
       upholsteryHex: isRoma ? 0x241a18 : 0x17181c,
       secondaryLeatherHex: isRoma ? 0x6d3b26 : 0x5c231c,
       stitchHex: isRoma ? 0xfca5a5 : 0xfacc15,
+      luxuryPipingHex: isRoma ? 0xf3d5c0 : 0xfacc15,
       metalHex: 0xb8c0cc,
       knobHex: isRoma ? 0x1f242c : 0xd1d5db,
       ambientHex: 0xef4444,
+      ambientSecondaryHex: 0xfacc15,
       dialFaceHex: '#eab308',
       dialAccentHex: '#facc15',
       cabinLabel: `FERRARI · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: true,
       hasStarterCover: false,
       hasPassengerDisplay,
+      hasGalleryGlass: false,
+      hasCenterSpineY: false,
+      hasRollCage: false,
       hasStarlightRoof: false,
       hasTrackPullStraps: false,
     };
@@ -437,18 +533,24 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       knobShape: isPanamera ? 'pistol' : 'teardrop',
       ventStyle: 'turbine',
       seatPattern: isPanamera ? 'quilted_diamond' : 'ribbed_sport',
+      dashArchitecture: isPanamera ? 'royal_gallery' : 'winged_monolith',
       upholsteryHex: 0x181a1f,
       secondaryLeatherHex: isPanamera ? 0x2a2422 : 0x22252b,
       stitchHex: safeAccentNum,
+      luxuryPipingHex: safeAccentNum,
       metalHex: 0xbac4d1,
       knobHex: 0x1d2128,
       ambientHex: safeAccentNum,
+      ambientSecondaryHex: 0xe2e8f0,
       dialFaceHex: '#0f141d',
       dialAccentHex: car.accentHex,
       cabinLabel: `PORSCHE · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: !isPanamera,
       hasStarterCover: false,
       hasPassengerDisplay,
+      hasGalleryGlass: false,
+      hasCenterSpineY: false,
+      hasRollCage,
       hasStarlightRoof: false,
       hasTrackPullStraps,
     };
@@ -471,6 +573,7 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
       knobShape: isRolls || car.id === 'maybach_s680' ? 'crystal' : 'teardrop',
       ventStyle: isRolls || isBentley ? 'classic_organ' : 'turbine',
       seatPattern: 'quilted_diamond',
+      dashArchitecture: 'royal_gallery',
       upholsteryHex: isRolls && !isBlackBadge ? 0x1e222b : 0x171a20,
       secondaryLeatherHex:
         isRolls && !isBlackBadge
@@ -479,49 +582,63 @@ export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
             ? 0x1d342d
             : car.id === 'bentley_flying_spur'
               ? 0x3b2a20
-              : 0x282b33,
+              : car.id === 'bentley_continental'
+                ? 0x26352e
+                : 0x282b33,
       stitchHex: safeAccentNum,
+      luxuryPipingHex: isRolls ? 0xf3e5d0 : isBentley ? 0xe6c39c : safeAccentNum,
       metalHex: isBlackBadge ? 0x94a3b8 : 0xdce2ea,
       knobHex: isWood ? 0x4b2e1b : 0x232730,
       ambientHex: safeAccentNum,
+      ambientSecondaryHex: isRolls || isBentley ? 0xf6d38b : 0xe2e8f0,
       dialFaceHex: '#101622',
       dialAccentHex: car.accentHex,
       cabinLabel: car.name.toUpperCase(),
       hasWheelShiftLeds: false,
       hasStarterCover: false,
       hasPassengerDisplay,
+      hasGalleryGlass,
+      hasCenterSpineY: false,
+      hasRollCage: false,
       hasStarlightRoof,
       hasTrackPullStraps: false,
     };
   }
 
-  // Hypercars & Track Supercars (Koenigsegg, Bugatti, McLaren, Valkyrie, Venom F5, etc.)
-  const isBugatti = car.id === 'bugatti';
+  // Hypercars & Track Supercars (Koenigsegg, McLaren, Valkyrie, Venom F5, Corvette Z06, Ford GT, LFA, AMG GT, MC20)
   const isGated = GATED_MANUAL_IDS.has(car.id);
   const isPistolGrip =
     car.id === 'mclaren' || car.id === 'p1' || car.id === 'valkyrie';
+  const isDualCowl = car.id === 'corvette_z06';
   return {
-    trimKind: isBugatti ? 'titanium' : isForgedCarbon ? 'forged_carbon' : 'carbon',
+    trimKind: isForgedCarbon ? 'forged_carbon' : 'carbon',
     wheelStyle: 'hyper_flat',
     shifterStyle: isGated ? 'gated_billet' : 'booted_sport',
-    clusterTheme: isBugatti ? 'pagani' : 'hyper',
+    clusterTheme: 'hyper',
     consoleStyle: 'sculpted_bridge',
     knobShape: isGated ? 'sphere' : isPistolGrip ? 'pistol' : 'teardrop',
     ventStyle: 'turbine',
-    seatPattern: isBugatti ? 'quilted_diamond' : 'ribbed_sport',
-    upholsteryHex: isBugatti ? 0x141a26 : 0x15171c,
-    secondaryLeatherHex: isBugatti ? 0x1e3554 : 0x22262e,
+    seatPattern: 'ribbed_sport',
+    dashArchitecture: isDualCowl ? 'dual_cowl' : 'winged_monolith',
+    upholsteryHex: 0x15171c,
+    secondaryLeatherHex: 0x22262e,
     stitchHex: safeAccentNum,
-    metalHex: isBugatti ? 0xdbeafe : 0xaeb7c4,
+    luxuryPipingHex: safeAccentNum,
+    metalHex: 0xaeb7c4,
     knobHex: isGated ? 0xd1d5db : 0x1b1f26,
     ambientHex: safeAccentNum,
+    ambientSecondaryHex: 0xf8fafc,
     dialFaceHex: '#0b1019',
     dialAccentHex: car.accentHex,
     cabinLabel: car.name.toUpperCase(),
     hasWheelShiftLeds: true,
     hasStarterCover: false,
     hasPassengerDisplay,
+    hasGalleryGlass: false,
+    hasCenterSpineY: false,
+    hasRollCage,
     hasStarlightRoof: false,
     hasTrackPullStraps,
   };
 }
+

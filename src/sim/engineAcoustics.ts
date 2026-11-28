@@ -1,4 +1,4 @@
-import type {CarId, CarPreset} from '../types';
+import type {CarId, CarPreset, Gear} from '../types';
 
 export type CrankArchitecture =
   | 'flat_plane'
@@ -49,6 +49,12 @@ export interface EngineAcousticParams {
   turboAirGain: number;
   hybridWhineGain: number;
   hybridWhineHz: number;
+  transmissionWhineHz: number;
+  transmissionWhineGain: number;
+  engineLoad: number;
+  overrunLoad: number;
+  freeRevFactor: number;
+  luggingDepth: number;
   cabinIsolation: number;
   limiterGate: number;
   masterEngineGain: number;
@@ -1651,21 +1657,147 @@ export function getCarAcousticSpec(carId: CarId): CarAcousticSpec {
   return CAR_ACOUSTIC_SPECS[carId];
 }
 
+export interface LiveAcousticTechInput {
+  driveMode?: 'comfort' | 'sport' | 'track';
+  boostBar?: number;
+  hybridPowerKw?: number;
+  gear?: Gear;
+  clutchEngagement?: number;
+  wheelTorqueNm?: number;
+  roadGradeRad?: number;
+  speedKmh?: number;
+  isLugging?: boolean;
+  revMatchBlipActive?: boolean;
+  shiftDipAmount?: number;
+}
+
+export interface EngineLoadProfile {
+  /** Normalized positive combustion/driveline load [0..1] */
+  engineLoad: number;
+  /** Closed-throttle engine braking load while coupled in gear [0..1] */
+  overrunLoad: number;
+  /** 1 when revving uncoupled (Neutral or clutch pressed), 0 when locked in gear */
+  freeRevFactor: number;
+  /** Low-RPM tall-gear strain intensity [0..1] */
+  luggingDepth: number;
+  /** Mechanical coupling factor between flywheel and wheels [0..1] */
+  gearCoupling: number;
+}
+
+const STRAIGHT_CUT_WHINE_CARS = new Set<CarId>([
+  'gt3rs',
+  'valkyrie',
+  'gma_t50',
+  'huracan_sto',
+  'corvette_z06',
+  'amg_gt_black',
+  'ford_gt',
+]);
+
+/**
+ * Derives mechanical engine load, closed-throttle overrun braking, uncoupled free-rev
+ * behavior, and low-RPM lugging depth from live drivetrain telemetry.
+ */
+export function computeEngineLoad(
+  car: CarPreset,
+  rpm: number,
+  throttle: number,
+  liveTech?: LiveAcousticTechInput
+): EngineLoadProfile {
+  const t = clamp01(throttle);
+  const hasDrivetrainContext =
+    liveTech?.gear !== undefined || liveTech?.clutchEngagement !== undefined;
+
+  if (!hasDrivetrainContext) {
+    // Backwards-compatible neutral/synthetic baseline when called with 4 args
+    return {
+      engineLoad: t,
+      overrunLoad: 0,
+      freeRevFactor: 0,
+      luggingDepth: 0,
+      gearCoupling: 1,
+    };
+  }
+
+  const gear = liveTech?.gear ?? 0;
+  const clutchEngagement = clamp01(liveTech?.clutchEngagement ?? 1);
+  const gearCoupling =
+    gear === 0 ? 0 : clamp01((clutchEngagement - 0.14) / 0.72);
+  const freeRevFactor = 1 - gearCoupling;
+
+  const torqueDemand =
+    liveTech?.wheelTorqueNm !== undefined && gear !== 0
+      ? clamp01(
+          Math.max(0, liveTech.wheelTorqueNm) /
+            Math.max(450, car.peakTorqueNm * Math.abs(car.gearRatios[gear]) * 1.15)
+        )
+      : t * gearCoupling;
+  const gradeDemand =
+    liveTech?.roadGradeRad !== undefined
+      ? clamp01(Math.max(0, liveTech.roadGradeRad) / 0.14) * gearCoupling
+      : 0;
+  const tallGearStrain =
+    gear >= 4 && rpm < car.optimalRpmLow * 1.1 && t > 0.25 ? 0.14 * gearCoupling : 0;
+  const luggingDepth =
+    liveTech?.isLugging && gear !== 0
+      ? clamp01(0.45 + t * 0.55) * gearCoupling
+      : 0;
+
+  const coupledLoad = clamp01(
+    t * 0.56 + torqueDemand * 0.28 + gradeDemand * 0.22 + tallGearStrain + luggingDepth * 0.18
+  );
+  const freeRevLoad = t * 0.34;
+  const engineLoad = clamp01(
+    freeRevLoad * freeRevFactor + coupledLoad * gearCoupling
+  );
+
+  // Overrun engine braking: closed throttle while coupled in gear above idle
+  const rpmAboveCoast = Math.max(0, rpm - car.idleRpm * 1.45);
+  const coastSpan = Math.max(600, car.redlineRpm * 0.65);
+  const throttleClosed = clamp01(1 - t / 0.11);
+  const overrunLoad =
+    gear !== 0 && gearCoupling > 0.25
+      ? clamp01((rpmAboveCoast / coastSpan) * throttleClosed * gearCoupling)
+      : 0;
+
+  return {
+    engineLoad,
+    overrunLoad,
+    freeRevFactor,
+    luggingDepth,
+    gearCoupling,
+  };
+}
+
 /**
  * Computes physically accurate firing-order frequencies, crankshaft lope
  * asymmetry (cross-plane vs flat-plane vs odd-fire), dual-stage exhaust formants,
  * active exhaust valves, intake roar, twin-turbo boost/air rush, hybrid e-axle/gear whine,
- * and rev-limiter cut.
+ * drivetrain load, transmission mesh whine, overrun braking, and rev-limiter cut.
  */
 export function computeEngineAcoustics(
   car: CarPreset,
   rpm: number,
   throttle: number,
-  clockSec: number
+  clockSec: number,
+  liveTech?: LiveAcousticTechInput
 ): EngineAcousticParams {
   const spec = CAR_ACOUSTIC_SPECS[car.id];
   const t = clamp01(throttle);
   const rpmNorm = clamp01(rpm / car.maxRpm);
+  const loadProfile = computeEngineLoad(car, rpm, t, liveTech);
+  const {engineLoad, overrunLoad, freeRevFactor, luggingDepth, gearCoupling} =
+    loadProfile;
+  const hasContext =
+    liveTech?.gear !== undefined || liveTech?.clutchEngagement !== undefined;
+  const loadDelta = hasContext ? engineLoad - t : 0;
+
+  const valveBias =
+    liveTech?.driveMode === 'track'
+      ? 0.28
+      : liveTech?.driveMode === 'comfort'
+        ? -0.2
+        : 0;
 
   // True 4-stroke combustion firing frequency: (RPM / 60) * (cylinders / 2)
   const firingHz = Math.max(30, (rpm / 60) * (spec.cylinders / 2));
@@ -1675,40 +1807,149 @@ export function computeEngineAcoustics(
   const limiterPulse = Math.sin(clockSec * Math.PI * 2 * 14);
   const limiterGate = atLimiter ? (limiterPulse > 0 ? 1.0 : 0.22) : 1.0;
 
-  // Active valvetronic exhaust bypass: opens smoothly above valveOpenRpmFrac or high throttle
+  // Active valvetronic exhaust bypass: opens smoothly above valveOpenRpmFrac or high load (+ Drive Mode bias)
+  const effectiveValveThresh = clamp01(spec.valveOpenRpmFrac - valveBias * 0.45);
   const valveRpmOpen = clamp01(
-    (rpmNorm - spec.valveOpenRpmFrac) / Math.max(0.15, 0.72 - spec.valveOpenRpmFrac)
+    (rpmNorm - effectiveValveThresh) / Math.max(0.15, 0.72 - effectiveValveThresh)
   );
-  const valveOpenFactor = clamp01(Math.max(valveRpmOpen, t * 0.85));
+  const valveDemand = hasContext ? Math.max(t * 0.65, engineLoad * 0.92) : t * 0.85;
+  const valveOpenFactor = clamp01(
+    Math.max(valveRpmOpen, valveDemand, overrunLoad * 0.35) + valveBias * 0.45
+  );
 
-  // Cross-plane / odd-fire lope: strongest at idle/midrange, smooths slightly near redline
+  // Cross-plane / odd-fire lope: strongest at idle/midrange, intensifies under lugging strain & overrun
   const lopeHz = Math.max(8, firingHz * spec.lopeOrderRatio);
-  const lopeTaper = spec.crankType === 'v16_cross' ? 1 - rpmNorm * 0.48 : 1 - rpmNorm * 0.25;
-  const lopeDepth = spec.lopeDepth * lopeTaper;
+  const lopeTaper =
+    spec.crankType === 'v16_cross' ? 1 - rpmNorm * 0.48 : 1 - rpmNorm * 0.25;
+  const lopeDepth =
+    spec.lopeDepth * lopeTaper + luggingDepth * 0.18 + overrunLoad * 0.04;
 
-  // Turbocharger boost spool responds to exhaust gas flow (RPM * throttle load)
+  // Turbocharger boost spool responds to live drivetrain boost pressure & engine load
   let turboSpoolLevel = 0;
   let turboWhistleHz = 0;
   let turboAirGain = 0;
   if (spec.isTurbocharged) {
-    const boostDemand = clamp01((rpmNorm - 0.18) / 0.65) * (0.25 + 0.75 * t);
-    turboSpoolLevel = boostDemand;
-    turboWhistleHz = spec.turboWhistleMin + boostDemand * spec.turboWhistleSpan;
-    turboAirGain = spec.turboAirBase * boostDemand * (0.4 + 0.6 * t);
+    const loadSpoolScale = hasContext
+      ? 0.24 + 0.76 * engineLoad - freeRevFactor * 0.24
+      : 0.25 + 0.75 * t;
+    const fallbackDemand =
+      clamp01((rpmNorm - 0.18) / 0.65) * Math.max(0.08, loadSpoolScale);
+    const boostDemand =
+      liveTech?.boostBar !== undefined && liveTech.boostBar > 0
+        ? clamp01(Math.max(fallbackDemand * 0.35, liveTech.boostBar / 1.8))
+        : fallbackDemand;
+    turboSpoolLevel = clamp01(boostDemand);
+    turboWhistleHz = spec.turboWhistleMin + turboSpoolLevel * spec.turboWhistleSpan;
+    turboAirGain =
+      spec.turboAirBase * turboSpoolLevel * (0.35 + 0.65 * Math.max(t, engineLoad));
   }
 
-  // Hybrid e-Axle / Straight-Cut Racing Gearbox Whine
+  // Hybrid e-Axle / Straight-Cut Racing Gearbox Whine (tracks electric deploy AND regen)
   let hybridWhineGain = 0;
   let hybridWhineHz = 0;
   if (spec.hybridWhineBase > 0) {
-    const loadMix = 0.35 + 0.65 * Math.max(t, rpmNorm * 0.7);
+    const hybridActiveBoost =
+      liveTech?.hybridPowerKw !== undefined
+        ? clamp01(Math.abs(liveTech.hybridPowerKw) / 140)
+        : 0;
+    const loadMix =
+      0.35 +
+      0.65 * Math.max(t, engineLoad, overrunLoad * 0.7, rpmNorm * 0.7, hybridActiveBoost);
     hybridWhineGain = spec.hybridWhineBase * (0.25 + 0.75 * rpmNorm) * loadMix;
-    hybridWhineHz = spec.hybridWhineMinHz + rpmNorm * spec.hybridWhineSpanHz;
+    hybridWhineHz =
+      spec.hybridWhineMinHz +
+      (rpmNorm * 0.85 + hybridActiveBoost * 0.15) * spec.hybridWhineSpanHz;
+  }
+
+  // Transmission gear-mesh whine: tracks road speed, gear ratio, reverse straight-cut whine, and load
+  let transmissionWhineHz = 0;
+  let transmissionWhineGain = 0;
+  const gear = liveTech?.gear;
+  const speedKmh = Math.max(0, liveTech?.speedKmh ?? 0);
+  if (gear !== undefined && gear !== 0 && gearCoupling > 0.12 && speedKmh > 1.5) {
+    const gearRatioAbs = Math.abs(car.gearRatios[gear] || 1);
+    const isReverse = gear === -1;
+    const isTrackGearbox = STRAIGHT_CUT_WHINE_CARS.has(car.id);
+    const baseGain = isReverse
+      ? 0.022
+      : isTrackGearbox
+        ? 0.015
+        : car.category === 'Luxury'
+          ? 0.0022
+          : 0.0065;
+    const speedFactor = clamp01(speedKmh / (isReverse ? 42 : 240));
+    const meshIntensity = 0.25 + 0.75 * Math.max(engineLoad, overrunLoad * 0.85);
+    transmissionWhineHz = Math.min(
+      4600,
+      Math.max(
+        240,
+        240 + speedKmh * (isReverse ? 15.5 : 4.1 + gearRatioAbs * 1.65)
+      )
+    );
+    transmissionWhineGain =
+      baseGain *
+      Math.pow(speedFactor, 0.72) *
+      gearCoupling *
+      meshIntensity *
+      (1 - spec.cabinIsolation * 0.55);
   }
 
   // Cabin acoustic isolation gently trims raw cockpit harshness & master volume on luxury flagships
   const isolationPresence = 1 - spec.cabinIsolation * 0.42;
   const cutoffValveBoost = 1 + valveOpenFactor * 0.24;
+  const shiftDipScale = 1 - clamp01(liveTech?.shiftDipAmount ?? 0) * 0.62;
+  const revBlipBoost = liveTech?.revMatchBlipActive ? 0.036 : 0;
+
+  // Combustion pressure & mechanical load tone shaping
+  const subGain = Math.max(
+    0.05,
+    spec.subBase +
+      (1 - rpmNorm) * 0.08 +
+      (hasContext ? engineLoad * 0.075 - freeRevFactor * 0.035 + luggingDepth * 0.04 : 0)
+  );
+  const harmonicGain =
+    spec.harmonicBase +
+    rpmNorm * spec.harmonicSpan +
+    t * 0.09 +
+    (hasContext ? engineLoad * 0.04 + overrunLoad * 0.035 : 0);
+  const overtoneGain =
+    (spec.overtoneBase +
+      Math.pow(rpmNorm, 1.2) * spec.overtoneSpan +
+      t * 0.11 +
+      freeRevFactor * 0.03) *
+    (0.75 + 0.25 * valveOpenFactor);
+  const order4Gain =
+    (spec.order4Base + Math.pow(rpmNorm, 1.45) * spec.order4Span) *
+    (0.4 + 0.6 * Math.max(t, engineLoad * 0.85));
+
+  const exhaustDrive =
+    spec.exhaustDrive *
+    (0.85 + 0.15 * valveOpenFactor) *
+    (hasContext ? 0.92 + engineLoad * 0.22 - freeRevFactor * 0.08 + overrunLoad * 0.06 : 1);
+
+  const loadCutoffMod = hasContext
+    ? loadDelta * 480 + freeRevFactor * 240 - overrunLoad * 280
+    : 0;
+  const filterCutoffHz = Math.max(
+    180,
+    (spec.cutoffMin +
+      Math.pow(rpmNorm, 1.15) * spec.cutoffSpan +
+      t * 1350 +
+      loadCutoffMod) *
+      cutoffValveBoost
+  );
+
+  const exhaustPeakGainDb =
+    spec.peakGainDb *
+    (0.72 + 0.28 * valveOpenFactor + (hasContext ? engineLoad * 0.12 : 0));
+
+  const baseMasterGain =
+    0.088 +
+    rpmNorm * 0.148 +
+    t * 0.112 +
+    (hasContext
+      ? engineLoad * 0.036 + overrunLoad * 0.042 - freeRevFactor * 0.014 + revBlipBoost
+      : 0);
 
   return {
     cylinders: spec.cylinders,
@@ -1723,38 +1964,45 @@ export function computeEngineAcoustics(
     order4Ratio: spec.order4Ratio,
     bankAGain: 0.34,
     bankBGain: 0.31,
-    subGain: spec.subBase + (1 - rpmNorm) * 0.08,
-    harmonicGain: spec.harmonicBase + rpmNorm * spec.harmonicSpan + t * 0.09,
-    overtoneGain:
-      (spec.overtoneBase + Math.pow(rpmNorm, 1.2) * spec.overtoneSpan + t * 0.11) *
-      (0.75 + 0.25 * valveOpenFactor),
-    order4Gain:
-      (spec.order4Base + Math.pow(rpmNorm, 1.45) * spec.order4Span) * (0.4 + 0.6 * t),
+    subGain,
+    harmonicGain,
+    overtoneGain,
+    order4Gain,
     lopeHz,
     lopeDepth,
-    exhaustDrive: spec.exhaustDrive * (0.85 + 0.15 * valveOpenFactor),
-    filterCutoffHz:
-      (spec.cutoffMin + Math.pow(rpmNorm, 1.15) * spec.cutoffSpan + t * 1350) *
-      cutoffValveBoost,
+    exhaustDrive,
+    filterCutoffHz,
     filterQ: spec.filterQ,
     exhaustPeakHz: spec.peakBase + rpmNorm * spec.peakSpan,
     exhaustPeakQ: spec.peakQ,
-    exhaustPeakGainDb: spec.peakGainDb * (0.72 + 0.28 * valveOpenFactor),
+    exhaustPeakGainDb,
     secondaryPeakHz: spec.secondaryPeakBase + rpmNorm * spec.secondaryPeakSpan,
     secondaryPeakQ: spec.secondaryPeakQ,
     secondaryPeakGainDb: spec.secondaryPeakGainDb * (0.7 + 0.3 * valveOpenFactor),
     valveOpenFactor,
-    intakeGain: spec.intakeBase * (0.18 + t * 0.82) * (0.35 + rpmNorm * 0.65),
-    intakeCutoffHz: spec.intakeCutoffBase + rpmNorm * 1550 + t * 650,
+    intakeGain:
+      spec.intakeBase *
+      (0.18 + Math.max(t, engineLoad * 0.9) * 0.82) *
+      (0.35 + rpmNorm * 0.65) *
+      (1 + freeRevFactor * 0.12),
+    intakeCutoffHz:
+      spec.intakeCutoffBase +
+      rpmNorm * 1550 +
+      Math.max(t, engineLoad * 0.85) * 650,
     turboSpoolLevel,
     turboWhistleHz,
     turboAirGain,
     hybridWhineGain,
     hybridWhineHz,
+    transmissionWhineHz,
+    transmissionWhineGain,
+    engineLoad,
+    overrunLoad,
+    freeRevFactor,
+    luggingDepth,
     cabinIsolation: spec.cabinIsolation,
     limiterGate,
-    masterEngineGain:
-      (0.088 + rpmNorm * 0.148 + t * 0.112) * isolationPresence * limiterGate,
+    masterEngineGain: baseMasterGain * isolationPresence * limiterGate * shiftDipScale,
     crankBaseHz: spec.crankBaseHz,
     crankPulses: spec.crankPulses,
     overrunPopPitchHz: spec.overrunPopPitchHz,

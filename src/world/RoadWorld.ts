@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {DEFAULT_CAR_ID, SCENARIO_PRESETS, WEATHER_PRESETS} from '../constants';
 import {clamp} from '../sim/drivetrain';
+import {computeRoadSteerKinematics} from '../sim/speedSteering';
+import {getVehicleTechProfile} from '../sim/vehicleTech';
 import type {
   BackgroundId,
   BackgroundPreset,
   CarId,
   CarPreset,
+  DriveModeId,
   RaceOpponentClass,
   RaceTelemetrySnapshot,
   RaceTrackId,
@@ -197,6 +200,8 @@ export class RoadWorld extends THREE.Group {
   private raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private raceOpponentClass: RaceOpponentClass = 'mixed';
   private playerCarId: CarId = DEFAULT_CAR_ID;
+  private activeDriveMode: DriveModeId = getVehicleTechProfile(DEFAULT_CAR_ID).defaultDriveMode;
+  private speedSensitiveSteeringEnabled = true;
   private raceLapsOverride: number | undefined = undefined;
   private raceState: RaceState = createRaceState(
     DEFAULT_RACE_TRACK_ID,
@@ -3099,6 +3104,15 @@ export class RoadWorld extends THREE.Group {
     this.applyEnvironmentState();
   }
 
+  setVehicleTechState(carId: CarId, driveMode: DriveModeId): void {
+    this.playerCarId = carId;
+    this.activeDriveMode = driveMode;
+  }
+
+  setSpeedSensitiveSteering(enabled: boolean): void {
+    this.speedSensitiveSteeringEnabled = enabled;
+  }
+
   setShowroomMode(enabled: boolean): void {
     this.showroomMode = enabled;
     const preset = SCENARIO_PRESETS[this.scenarioId];
@@ -3498,16 +3512,22 @@ export class RoadWorld extends THREE.Group {
 
     // 1. Advance player vehicle kinematics along road / curved circuit
     if (playing && Math.abs(speedMs) > 0.001) {
-      const maxSteerAngle = clamp(
-        0.52 / (1 + Math.abs(speedMs) * 0.065),
-        0.075,
-        0.52
+      const absSpeed = Math.abs(speedMs);
+      const steerKinematics = computeRoadSteerKinematics({
+        steer,
+        speedMs,
+        carId: this.playerCarId,
+        driveMode: this.activeDriveMode,
+        isRace,
+        speedSensitiveEnabled: this.speedSensitiveSteeringEnabled,
+      });
+      this.carYaw = clamp(
+        this.carYaw + steerKinematics.yawRateRadSec * dt,
+        -0.78,
+        0.78
       );
-      const steerAngle = -steer * maxSteerAngle;
-      const yawRate = (speedMs / 2.65) * Math.tan(steerAngle);
-      this.carYaw = clamp(this.carYaw + yawRate * dt, -0.78, 0.78);
-      if (Math.abs(steer) < 0.03 && Math.abs(speedMs) > 1.5 && !isRace) {
-        this.carYaw *= Math.exp(-0.4 * dt);
+      if (Math.abs(steer) < 0.03 && absSpeed > 1.5 && !isRace) {
+        this.carYaw *= Math.exp(-steerKinematics.stabilityDampRate * dt);
       }
 
       const forwardDs = Math.cos(this.carYaw) * speedMs * dt;

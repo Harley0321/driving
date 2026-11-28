@@ -1681,15 +1681,17 @@ export function createBurlWalnutTexture(maxAnisotropy = 4): THREE.CanvasTexture 
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#3f2213';
+  // Rich bookmatched open-pore burl walnut base
+  ctx.fillStyle = '#3b1e0f';
   ctx.fillRect(0, 0, size, size);
 
   for (let y = 0; y < size; y += 2) {
-    const wave = Math.sin(y * 0.08) * 14 + Math.cos(y * 0.03) * 8;
-    const tone = Math.sin(y * 0.14 + wave * 0.08);
-    const r = Math.max(24, Math.min(110, Math.round(66 + tone * 26)));
-    const g = Math.max(12, Math.min(62, Math.round(35 + tone * 15)));
-    const b = Math.max(8, Math.min(38, Math.round(19 + tone * 9)));
+    const wave = Math.sin(y * 0.085) * 16 + Math.cos(y * 0.032) * 9;
+    const tone = Math.sin(y * 0.145 + wave * 0.085);
+    const amber = Math.max(0, Math.cos(y * 0.065 - 0.5)) * 18;
+    const r = Math.max(24, Math.min(132, Math.round(74 + tone * 30 + amber)));
+    const g = Math.max(12, Math.min(76, Math.round(39 + tone * 17 + amber * 0.55)));
+    const b = Math.max(7, Math.min(42, Math.round(19 + tone * 9 + amber * 0.2)));
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fillRect(0, y, size, 2);
   }
@@ -1699,16 +1701,25 @@ export function createBurlWalnutTexture(maxAnisotropy = 4): THREE.CanvasTexture 
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 56; i++) {
     const cx = rand() * size;
     const cy = rand() * size;
-    const rx = 10 + rand() * 26;
-    const ry = 4 + rand() * 10;
-    ctx.strokeStyle = 'rgba(20, 9, 4, 0.35)';
-    ctx.lineWidth = 1.5;
+    const rx = 10 + rand() * 28;
+    const ry = 4 + rand() * 11;
+    ctx.strokeStyle =
+      i % 3 === 0 ? 'rgba(218, 160, 96, 0.22)' : 'rgba(22, 9, 4, 0.42)';
+    ctx.lineWidth = i % 3 === 0 ? 1.2 : 1.6;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  // Subtle satin yacht-marquetry silver/maple pinstripe bands near upper & lower veneer borders
+  for (const py of [14, size - 16]) {
+    ctx.fillStyle = 'rgba(232, 204, 162, 0.42)';
+    ctx.fillRect(0, py, size, 2);
+    ctx.fillStyle = 'rgba(18, 8, 4, 0.55)';
+    ctx.fillRect(0, py + 2, size, 1);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1716,6 +1727,126 @@ export function createBurlWalnutTexture(maxAnisotropy = 4): THREE.CanvasTexture 
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+/**
+ * Swiss haute horology Côtes de Genève & engine-turned perlage guilloché metal texture
+ * for Pagani Utopia, Bugatti Tourbillon, and GMA T.50 machined titanium bridges.
+ */
+export function createGuillocheMetalTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Uniform satin titanium base so U/V tile repeats have zero blocky edge seams
+  ctx.fillStyle = '#aeb9c7';
+  ctx.fillRect(0, 0, size, size);
+
+  // Seamless periodic Côtes de Genève vertical brushed ribbons (16px period divides 256 cleanly)
+  const bandW = 16;
+  for (let x = 0; x < size; x += bandW) {
+    const grad = ctx.createLinearGradient(x, 0, x + bandW, 0);
+    grad.addColorStop(0, 'rgba(255,255,255,0.14)');
+    grad.addColorStop(0.48, 'rgba(226,232,240,0.03)');
+    grad.addColorStop(0.52, 'rgba(30,41,59,0.10)');
+    grad.addColorStop(1, 'rgba(255,255,255,0.14)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, 0, bandW, size);
+  }
+
+  // Subtle horizontal fine satin hairlines (periodic across tile boundary)
+  for (let y = 0; y < size; y += 2) {
+    const alpha = ((y * 13) % 7) * 0.008 + 0.015;
+    ctx.fillStyle = y % 4 === 0 ? `rgba(255,255,255,${alpha})` : `rgba(15,23,42,${alpha})`;
+    ctx.fillRect(0, y, size, 1);
+  }
+
+  // Ultra-fine watchmaker perlage arcs wrapped cleanly on 32px periodic grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 0.85;
+  for (let y = 0; y <= size; y += 32) {
+    const off = ((y / 32) | 0) % 2 === 0 ? 0 : 16;
+    for (let x = off - 32; x <= size + 32; x += 32) {
+      ctx.beginPath();
+      ctx.arc(x, y, 13.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+/**
+ * Illuminated bespoke Rolls-Royce Crystal Gallery ribbon-wave artwork texture.
+ */
+export function createCrystalGalleryTexture(
+  accentHex = '#38bdf8',
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const w = 512;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#070b14');
+  bg.addColorStop(0.5, '#0f172a');
+  bg.addColorStop(1, '#090e18');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Sculptural flowing golden-champagne & ice-silver silk ribbons behind glass
+  for (let layer = 0; layer < 9; layer++) {
+    const t = layer / 8;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 6) {
+      const u = x / w;
+      const wave =
+        Math.sin(u * Math.PI * 3.2 + layer * 0.42) * (20 + Math.sin(u * Math.PI) * 14) +
+        Math.cos(u * Math.PI * 5.0 - layer * 0.3) * 7;
+      const y = h * 0.52 + (t - 0.5) * 30 + wave * 0.55;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    const strokeGrad = ctx.createLinearGradient(0, 0, w, 0);
+    strokeGrad.addColorStop(0, 'rgba(245, 208, 138, 0.14)');
+    strokeGrad.addColorStop(0.38, '#f5d08a');
+    strokeGrad.addColorStop(0.68, accentHex);
+    strokeGrad.addColorStop(1, 'rgba(226, 232, 240, 0.18)');
+    ctx.strokeStyle = strokeGrad;
+    ctx.lineWidth = 2.6 - Math.abs(t - 0.5) * 1.4;
+    ctx.stroke();
+  }
+
+  // Subtle starlight dust specks inside gallery showcase
+  let seed = 883;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 48; i++) {
+    ctx.fillStyle = `rgba(248, 250, 252, ${0.18 + rand() * 0.45})`;
+    ctx.beginPath();
+    ctx.arc(rand() * w, rand() * h, 0.7 + rand() * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = Math.min(8, maxAnisotropy);
   return tex;
 }
@@ -2608,4 +2739,78 @@ export function createForgedCarbonTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Generates pure DataTexture PBR maps simulating genuine automotive Alcantara micro-suede
+ * with directional velvet pile nap, high matte roughness (0.86-0.97), and crisp micro-relief.
+ * Safe for headless Node unit tests without HTMLCanvasElement.
+ */
+export function createAlcantaraPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
+  const size = 256;
+  const heights = new Float32Array(size * size);
+  const colorData = new Uint8Array(size * size * 4);
+  const roughData = new Uint8Array(size * size * 4);
 
+  let s = 202611;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = y * size + x;
+      const n1 = rand();
+      const brushSweep =
+        0.06 * Math.sin(u * Math.PI * 2 * 6 + Math.cos(v * Math.PI * 2 * 4)) +
+        0.04 * Math.cos(v * Math.PI * 2 * 10 - u * Math.PI * 2 * 3);
+      const fiber = 0.5 + (n1 - 0.5) * 0.28 + brushSweep;
+      const h = clamp01(fiber);
+      heights[idx] = h;
+
+      const albedoLum = clamp01(0.84 + (h - 0.5) * 0.14);
+      const rough = clamp01(0.86 + (1.0 - h) * 0.11);
+
+      const c = Math.round(albedoLum * 255);
+      const rVal = Math.round(rough * 255);
+      const pIdx = idx * 4;
+      colorData[pIdx] = c;
+      colorData[pIdx + 1] = c;
+      colorData[pIdx + 2] = Math.min(255, c + 3);
+      colorData[pIdx + 3] = 255;
+
+      roughData[pIdx] = rVal;
+      roughData[pIdx + 1] = rVal;
+      roughData[pIdx + 2] = rVal;
+      roughData[pIdx + 3] = 255;
+    }
+  }
+
+  const colorMap = new THREE.DataTexture(colorData, size, size, THREE.RGBAFormat);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.magFilter = THREE.LinearFilter;
+  colorMap.minFilter = THREE.LinearMipmapLinearFilter;
+  colorMap.generateMipmaps = true;
+  colorMap.anisotropy = Math.min(8, maxAnisotropy);
+  colorMap.repeat.set(5, 5);
+  colorMap.needsUpdate = true;
+
+  const roughMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughMap.colorSpace = THREE.NoColorSpace;
+  roughMap.wrapS = THREE.RepeatWrapping;
+  roughMap.wrapT = THREE.RepeatWrapping;
+  roughMap.magFilter = THREE.LinearFilter;
+  roughMap.minFilter = THREE.LinearMipmapLinearFilter;
+  roughMap.generateMipmaps = true;
+  roughMap.anisotropy = Math.min(8, maxAnisotropy);
+  roughMap.repeat.set(5, 5);
+  roughMap.needsUpdate = true;
+
+  const normalMap = buildNormalMapFromHeightfield(heights, size, 2.2, maxAnisotropy);
+  normalMap.repeat.set(5, 5);
+
+  return {colorMap, normalMap, roughnessMap: roughMap};
+}

@@ -1205,7 +1205,7 @@ export const CAR_PRESETS: Record<CarId, CarPreset> = {
       [7400, 360],
     ],
     maxClutchCapacityNm: 1420,
-    aeroDragCoeff: 0.29,
+    aeroDragCoeff: 0.35,
     downforceCoeff: 0.22,
     tireGripCoeff: 1.18,
     brakeForceN: 23500,
@@ -1754,4 +1754,7 @@ export const DEFAULT_WHEEL_CALIBRATION: WheelCalibration = {
   shiftDownButton: 4,
   ignitionButton: 9,
   handbrakeButton: 1,
+  speedSensitiveSteering: true,
+  steeringAssistStrength: 1.0,
+  controllerInputMode: 'auto',
 };

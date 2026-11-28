@@ -5,6 +5,7 @@ export interface InteriorLightingInput {
   atmosphere: EffectiveAtmosphere;
   weatherId: WeatherId;
   ambientHex: number;
+  ambientSecondaryHex?: number;
   dialAccentHex: number | string;
   engineRunning: boolean;
   timeSec: number;
@@ -33,6 +34,11 @@ export interface InteriorLightingState {
   buttonBacklightIntensity: number;
   /** Door trim, dash under-strip, console & footwell ambient LED strip intensity. */
   ambientStripIntensity: number;
+  /** Secondary upper cove / door sill ambient blade color & intensity (two-zone harmony). */
+  secondaryAmbientColorHex: number;
+  secondaryAmbientIntensity: number;
+  /** Bespoke Rolls-Royce / luxury Crystal Gallery fascia backlight intensity. */
+  galleryGlowIntensity: number;
   /** Start/Stop button base albedo, emissive color & intensity. */
   startButtonColorHex: number;
   startButtonEmissiveHex: number;
@@ -59,14 +65,22 @@ function parseHexColor(hex: number | string, fallback = 0x38bdf8): number {
 
 /**
  * Pure dynamic interior lighting solver that adapts cabin fill lights,
- * ambient LED strips, instrument cluster luminescence, and tactile switchgear
- * backlighting to time of day, sky/sun atmosphere, weather, and ignition state.
+ * two-zone ambient LED blades, gallery illumination, instrument cluster
+ * luminescence, and tactile switchgear backlighting to time of day,
+ * sky/sun atmosphere, weather, and ignition state.
  */
 export function computeDynamicInteriorLighting(
   input: InteriorLightingInput
 ): InteriorLightingState {
-  const {atmosphere, weatherId, ambientHex, dialAccentHex, engineRunning, timeSec} =
-    input;
+  const {
+    atmosphere,
+    weatherId,
+    ambientHex,
+    ambientSecondaryHex,
+    dialAccentHex,
+    engineRunning,
+    timeSec,
+  } = input;
 
   const night = clamp(atmosphere.nightFactor, 0, 1);
   const sunNorm = clamp(atmosphere.sunIntensity / 2.8, 0, 1);
@@ -171,10 +185,26 @@ export function computeDynamicInteriorLighting(
     (engineRunning ? runningButtonGlow : 0.06 + darknessFactor * 0.28).toFixed(3)
   );
 
-  // 6. Ambient Door / Dash / Console / Footwell LED Strips
+  // 6. Two-Zone Ambient Door / Dash / Console / Footwell LED Blades & Crystal Gallery Fascia
   const runningStripGlow = 0.30 + darknessFactor * 1.02;
   const ambientStripIntensity = Number(
     (engineRunning ? runningStripGlow : 0.12 + darknessFactor * 0.24).toFixed(3)
+  );
+  const secondaryAmbientColorHex =
+    ambientSecondaryHex !== undefined && Number.isFinite(ambientSecondaryHex)
+      ? ambientSecondaryHex & 0xffffff
+      : lerpHexColor(ambientHex, 0xf8fafc, 0.35);
+  const secondaryAmbientIntensity = Number(
+    (engineRunning
+      ? 0.22 + darknessFactor * 0.72
+      : 0.08 + darknessFactor * 0.18
+    ).toFixed(3)
+  );
+  const galleryGlowIntensity = Number(
+    (engineRunning
+      ? 0.42 + darknessFactor * 0.48
+      : 0.24 + darknessFactor * 0.22
+    ).toFixed(3)
   );
 
   // 7. Start/Stop Ignition Button (gentle heartbeat pulse in standby; crisp emerald when running)
@@ -202,6 +232,9 @@ export function computeDynamicInteriorLighting(
     buttonBacklightColorHex,
     buttonBacklightIntensity,
     ambientStripIntensity,
+    secondaryAmbientColorHex,
+    secondaryAmbientIntensity,
+    galleryGlowIntensity,
     startButtonColorHex,
     startButtonEmissiveHex,
     startButtonIntensity,

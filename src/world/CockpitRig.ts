@@ -6,6 +6,7 @@ import {
   TUTORIAL_STEPS,
   WEATHER_PRESETS,
 } from '../constants';
+import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from '../sim/vehicleTech';
 import type {
   CarPreset,
   ControlInputs,
@@ -38,10 +39,13 @@ import {
   type VentStyle,
 } from './cockpitSpecs';
 import {
+  createAlcantaraPBRMaps,
   createBrushedMetalTexture,
   createBurlWalnutTexture,
   createCarbonWeaveTexture,
+  createCrystalGalleryTexture,
   createForgedCarbonTexture,
+  createGuillocheMetalTexture,
   createKnurledMetalTexture,
   createLeatherBumpTexture,
   createPerforatedLeatherTexture,
@@ -121,6 +125,10 @@ export class CockpitRig extends xb.Script {
   private handbrakePivot = new THREE.Group();
   private trackPullStrapGroups: THREE.Group[] = [];
   private passengerDisplayGroup = new THREE.Group();
+  private galleryGlassGroup = new THREE.Group();
+  private dualCowlArchGroup = new THREE.Group();
+  private centerSpineYGroup = new THREE.Group();
+  private rollCageGroup = new THREE.Group();
   private starlightGroup = new THREE.Group();
   private starlightLedMat!: THREE.MeshBasicMaterial;
 
@@ -138,6 +146,7 @@ export class CockpitRig extends xb.Script {
   private seatInsertMat!: THREE.MeshPhysicalMaterial;
   private alcantaraMat!: THREE.MeshStandardMaterial;
   private stitchAccentMat!: THREE.MeshStandardMaterial;
+  private pipingMat!: THREE.MeshStandardMaterial;
   private trimInlayMat!: THREE.MeshPhysicalMaterial;
   private metalTrimMat!: THREE.MeshStandardMaterial;
   private chromeMat!: THREE.MeshStandardMaterial;
@@ -145,6 +154,8 @@ export class CockpitRig extends xb.Script {
   private shiftKnobMat!: THREE.MeshPhysicalMaterial;
   private crystalKnobMat!: THREE.MeshPhysicalMaterial;
   private ambientLedMat!: THREE.MeshStandardMaterial;
+  private ambientSecondaryLedMat!: THREE.MeshStandardMaterial;
+  private galleryArtMat!: THREE.MeshStandardMaterial;
   private dashButtonBacklightMat!: THREE.MeshStandardMaterial;
   private steeringButtonBacklightMat!: THREE.MeshStandardMaterial;
   private startBtnGlowMat!: THREE.MeshStandardMaterial;
@@ -158,10 +169,13 @@ export class CockpitRig extends xb.Script {
   private carbonTex!: THREE.CanvasTexture;
   private forgedCarbonTex!: THREE.CanvasTexture;
   private brushedMetalTex!: THREE.CanvasTexture;
+  private guillocheTex!: THREE.CanvasTexture;
+  private galleryArtTex!: THREE.CanvasTexture;
   private walnutTex!: THREE.CanvasTexture;
   private leatherTex!: THREE.CanvasTexture;
   private leatherBumpTex!: THREE.CanvasTexture;
   private perforatedLeatherTex!: THREE.CanvasTexture;
+  private alcantaraPbr!: SeatPBRTextureSet;
   private seatBolsterPbr!: SeatPBRTextureSet;
   private smoothNappaPbr!: SeatPBRTextureSet;
   private seatQuiltedPbr!: SeatPBRTextureSet;
@@ -301,6 +315,7 @@ export class CockpitRig extends xb.Script {
       this.infoScreenMat,
       this.passengerScreenMat,
       this.phudScreenMat,
+      this.galleryArtMat,
     ]);
 
     this.traverse((obj) => {
@@ -333,12 +348,19 @@ export class CockpitRig extends xb.Script {
     this.carbonTex = this.trackTex(createCarbonWeaveTexture(4));
     this.forgedCarbonTex = this.trackTex(createForgedCarbonTexture());
     this.brushedMetalTex = this.trackTex(createBrushedMetalTexture(4));
+    this.guillocheTex = this.trackTex(createGuillocheMetalTexture(4));
+    this.galleryArtTex = this.trackTex(createCrystalGalleryTexture('#93c5fd', 4));
     this.walnutTex = this.trackTex(createBurlWalnutTexture(4));
     this.leatherTex = this.trackTex(createPerforatedLeatherTexture(false, 4));
     this.leatherBumpTex = this.trackTex(createLeatherBumpTexture(4));
     this.perforatedLeatherTex = this.trackTex(
       createPerforatedLeatherTexture(true, 4)
     );
+    this.alcantaraPbr = createAlcantaraPBRMaps(4);
+    this.trackTex(this.alcantaraPbr.colorMap);
+    this.trackTex(this.alcantaraPbr.normalMap);
+    this.trackTex(this.alcantaraPbr.roughnessMap);
+
     this.seatBolsterPbr = createSeatLeatherPBRMaps('bolster', 4);
     this.trackTex(this.seatBolsterPbr.colorMap);
     this.trackTex(this.seatBolsterPbr.normalMap);
@@ -446,11 +468,12 @@ export class CockpitRig extends xb.Script {
       this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0x161920,
-          map: this.perforatedLeatherTex,
-          bumpMap: this.leatherBumpTex,
-          bumpScale: 0.003,
-          roughness: 0.9,
-          metalness: 0.03,
+          map: this.alcantaraPbr.colorMap,
+          normalMap: this.alcantaraPbr.normalMap,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          roughnessMap: this.alcantaraPbr.roughnessMap,
+          roughness: 0.92,
+          metalness: 0.02,
         })
       ),
       this.aoSharedUniforms,
@@ -467,6 +490,18 @@ export class CockpitRig extends xb.Script {
       ),
       this.aoSharedUniforms,
       {strength: 0.78, directWeight: 0.34, variantKey: 'stitch'}
+    );
+
+    this.pipingMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xe6c39c,
+          roughness: 0.48,
+          metalness: 0.06,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.72, directWeight: 0.30, variantKey: 'piping'}
     );
 
     this.trimInlayMat = applyInteriorAOShader(
@@ -570,6 +605,27 @@ export class CockpitRig extends xb.Script {
         emissive: 0x38bdf8,
         emissiveIntensity: 0.42,
         roughness: 0.3,
+      })
+    );
+
+    this.ambientSecondaryLedMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf5d08a,
+        emissive: 0xf5d08a,
+        emissiveIntensity: 0.32,
+        roughness: 0.28,
+      })
+    );
+
+    this.galleryArtMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x000000,
+        map: this.galleryArtTex,
+        emissive: 0xffffff,
+        emissiveMap: this.galleryArtTex,
+        emissiveIntensity: 0.52,
+        roughness: 0.35,
+        metalness: 0.05,
       })
     );
 
@@ -732,27 +788,76 @@ export class CockpitRig extends xb.Script {
     browStitch.position.set(0.22, 0.870, -0.548);
     this.add(browStitch);
 
-    // Carbon / Walnut / Titanium dashboard inlay fascia strip (passenger + left side, proud of upper dash face)
+    // Secondary soft upper-dash ambient cove hairline tucked directly beneath brow stitch
+    const upperDashCoveLed = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(1.26, 0.0024, 0.004)),
+      this.ambientSecondaryLedMat
+    );
+    upperDashCoveLed.position.set(0.22, 0.863, -0.548);
+    upperDashCoveLed.xb = {pointerEvents: 'none'};
+    this.add(upperDashCoveLed);
+
+    // Chamfered Carbon / Walnut / Guilloche Titanium dashboard inlay fascia strips
+    const makeBeveledFasciaGeo = (w: number, h: number, d: number) => {
+      const s = new THREE.Shape();
+      const hw = w * 0.5;
+      const hh = h * 0.5;
+      const r = Math.min(0.012, hh * 0.35);
+      s.moveTo(-hw + r, -hh);
+      s.lineTo(hw - r, -hh);
+      s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+      s.lineTo(hw, hh - r);
+      s.quadraticCurveTo(hw, hh, hw - r, hh);
+      s.lineTo(-hw + r, hh);
+      s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+      s.lineTo(-hw, -hh + r);
+      s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+      const geo = this.trackGeo(
+        new THREE.ExtrudeGeometry(s, {
+          depth: d,
+          bevelEnabled: true,
+          bevelThickness: 0.004,
+          bevelSize: 0.004,
+          bevelSegments: 2,
+        })
+      );
+      geo.translate(0, 0, -d * 0.5);
+      return geo;
+    };
+
     const dashInlayRight = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.38, 0.068, 0.022)),
+      makeBeveledFasciaGeo(0.38, 0.064, 0.016),
       this.trimInlayMat
     );
     dashInlayRight.position.set(0.73, 0.798, -0.506);
     this.add(dashInlayRight);
 
     const dashInlayLeft = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.22, 0.068, 0.022)),
+      makeBeveledFasciaGeo(0.22, 0.064, 0.016),
       this.trimInlayMat
     );
     dashInlayLeft.position.set(-0.36, 0.798, -0.506);
     this.add(dashInlayLeft);
 
-    // Subtle ambient LED light strip tucked under the dash inlay + footwell & console edge strips
+    // Satin chrome accent fillets framing the passenger dash fascia
+    const passengerFilletTop = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.384, 0.0032, 0.004)),
+      this.chromeMat
+    );
+    passengerFilletTop.position.set(0.73, 0.833, -0.495);
+    const passengerFilletBot = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.384, 0.0032, 0.004)),
+      this.chromeMat
+    );
+    passengerFilletBot.position.set(0.73, 0.763, -0.495);
+    this.add(passengerFilletTop, passengerFilletBot);
+
+    // Subtle ambient LED light strip tucked cleanly inside the dash fascia end-caps
     const ambientStrip = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(1.38, 0.004, 0.008)),
+      this.trackGeo(new THREE.BoxGeometry(1.28, 0.0038, 0.008)),
       this.ambientLedMat
     );
-    ambientStrip.position.set(0.22, 0.758, -0.495);
+    ambientStrip.position.set(0.22, 0.758, -0.496);
     this.add(ambientStrip);
 
     const footwellStripGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.004, 0.010));
@@ -771,13 +876,46 @@ export class CockpitRig extends xb.Script {
       this.add(consoleEdgeLed);
     }
 
+    // Rolls-Royce Crystal "Gallery" glass art showcase across passenger fascia
+    this.galleryGlassGroup.position.set(0.675, 0.798, -0.492);
+    this.galleryGlassGroup.rotation.y = 0.03;
+    const galleryFrame = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.312, 0.062, 0.014)),
+      this.chromeMat
+    );
+    const galleryRecess = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(0.298, 0.052)),
+      this.galleryArtMat
+    );
+    galleryRecess.position.z = 0.0078;
+    galleryRecess.userData.noShadow = true;
+    const galleryGlassCover = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(0.302, 0.055)),
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xf8fafc,
+          transparent: true,
+          opacity: 0.14,
+          roughness: 0.04,
+          metalness: 0.18,
+          clearcoat: 1.0,
+          depthWrite: false,
+        })
+      )
+    );
+    galleryGlassCover.position.z = 0.011;
+    galleryGlassCover.xb = {pointerEvents: 'none'};
+    this.galleryGlassGroup.add(galleryFrame, galleryRecess, galleryGlassCover);
+    this.galleryGlassGroup.visible = false;
+    this.add(this.galleryGlassGroup);
+
     // Clean symmetric extruded leather instrument binnacle hood framing the cluster snugly
     const binnacleArchShape = new THREE.Shape();
     const archSteps = 32;
-    const outerRx = 0.214;
-    const outerRy = 0.104;
-    const innerRx = 0.194;
-    const innerRy = 0.088;
+    const outerRx = 0.208;
+    const outerRy = 0.098;
+    const innerRx = 0.195;
+    const innerRy = 0.087;
     for (let i = 0; i <= archSteps; i++) {
       const a = Math.PI - (i / archSteps) * Math.PI;
       const x = Math.cos(a) * outerRx;
@@ -796,18 +934,40 @@ export class CockpitRig extends xb.Script {
 
     const binnacleGeo = this.trackGeo(
       new THREE.ExtrudeGeometry(binnacleArchShape, {
-        depth: 0.135,
+        depth: 0.118,
         bevelEnabled: true,
-        bevelThickness: 0.01,
-        bevelSize: 0.01,
+        bevelThickness: 0.008,
+        bevelSize: 0.008,
         bevelSegments: 3,
       })
     );
     const binnacleMesh = new THREE.Mesh(binnacleGeo, this.upholsteryMat);
-    binnacleMesh.position.set(0, 0.896, -0.62);
+    binnacleMesh.position.set(0, 0.896, -0.632);
     binnacleMesh.rotation.x = -0.06;
     binnacleMesh.xb = {pointerEvents: 'none'};
     this.add(binnacleMesh);
+
+    // Dual-Cowl Symmetric Passenger Brow + Swept Console Edge Bolster (Ferrari / Corvette Z06)
+    const passengerCowl = new THREE.Mesh(binnacleGeo, this.upholsteryMat);
+    passengerCowl.position.set(0.665, 0.896, -0.635);
+    passengerCowl.rotation.x = -0.05;
+    passengerCowl.scale.set(0.76, 0.72, 0.84);
+    passengerCowl.xb = {pointerEvents: 'none'};
+    const dividerBridge = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.028, 0.036, 0.26)),
+      this.secondaryLeatherMat
+    );
+    dividerBridge.position.set(0.415, 0.708, -0.34);
+    dividerBridge.rotation.x = 0.08;
+    const dividerPiping = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.005, 0.006, 0.25)),
+      this.pipingMat
+    );
+    dividerPiping.position.set(0.415, 0.728, -0.34);
+    dividerPiping.rotation.x = 0.08;
+    this.dualCowlArchGroup.add(passengerCowl, dividerBridge, dividerPiping);
+    this.dualCowlArchGroup.visible = false;
+    this.add(this.dualCowlArchGroup);
 
     // 3. Four signature automotive air vents (Turbine / Hexagonal Jet / Classic Luxury Organ-Stop)
     const ventPositions: Array<[number, number, number, number]> = [
@@ -998,20 +1158,70 @@ export class CockpitRig extends xb.Script {
       this.add(pad, kStitch);
     }
 
-    // Center leather-padded armrest behind tunnel
-    const armrest = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.24, 0.085, 0.34)),
-      this.upholsteryMat
+    // Sculpted Lamborghini Y-Spine Structural Console Arch (Revuelto / Huracan STO)
+    for (const side of [-1, 1]) {
+      const yArm = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.024, 0.020, 0.30)),
+        this.trimInlayMat
+      );
+      yArm.position.set(0.27 + side * 0.105, 0.718, -0.39);
+      yArm.rotation.y = -side * 0.24;
+      yArm.rotation.x = 0.20;
+
+      const yGlow = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.0035, 0.003, 0.28)),
+        this.ambientSecondaryLedMat
+      );
+      yGlow.position.set(0.27 + side * 0.095, 0.728, -0.39);
+      yGlow.rotation.y = -side * 0.24;
+      yGlow.rotation.x = 0.20;
+      this.centerSpineYGroup.add(yArm, yGlow);
+    }
+    const yTail = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.036, 0.016, 0.26)),
+      this.metalTrimMat
     );
+    yTail.position.set(0.27, 0.706, -0.15);
+    this.centerSpineYGroup.add(yTail);
+    this.centerSpineYGroup.visible = false;
+    this.add(this.centerSpineYGroup);
+
+    // Center leather-padded butterfly armrest behind tunnel with contrast piping
+    const armrestShape = new THREE.Shape();
+    armrestShape.moveTo(-0.115, -0.036);
+    armrestShape.lineTo(0.115, -0.036);
+    armrestShape.quadraticCurveTo(0.125, 0.028, 0.092, 0.042);
+    armrestShape.lineTo(-0.092, 0.042);
+    armrestShape.quadraticCurveTo(-0.125, 0.028, -0.115, -0.036);
+    const armrestGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(armrestShape, {
+        depth: 0.33,
+        bevelEnabled: true,
+        bevelThickness: 0.010,
+        bevelSize: 0.008,
+        bevelSegments: 2,
+      })
+    );
+    armrestGeo.translate(0, 0, -0.165);
+    const armrest = new THREE.Mesh(armrestGeo, this.upholsteryMat);
     armrest.position.set(0.28, 0.715, 0.14);
     this.add(armrest);
 
-    const armrestStitch = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.21, 0.005, 0.30)),
-      this.stitchAccentMat
+    // Butterfly split-lid seam & dual piping seams on center armrest
+    const armrestCenterSeam = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.004, 0.006, 0.31)),
+      this.pipingMat
     );
-    armrestStitch.position.set(0.28, 0.758, 0.14);
-    this.add(armrestStitch);
+    armrestCenterSeam.position.set(0.28, 0.765, 0.14);
+    this.add(armrestCenterSeam);
+    for (const side of [-1, 1]) {
+      const sidePiping = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.004, 0.005, 0.31)),
+        this.stitchAccentMat
+      );
+      sidePiping.position.set(0.28 + side * 0.092, 0.762, 0.14);
+      this.add(sidePiping);
+    }
 
     // 5. Sculpted low-profile car hood with twin fender ridges & widened shoulder corners
     const hoodShape = new THREE.Shape();
@@ -1057,8 +1267,25 @@ export class CockpitRig extends xb.Script {
     cowlPanel.position.set(0.22, 0.855, -0.86);
     this.add(cowlPanel);
 
-    // 6. Slim Alcantara-trimmed A-pillars, roof header & twin sun visors
-    const pillarGeo = this.trackGeo(new THREE.BoxGeometry(0.056, 0.94, 0.072));
+    // 6. Contoured Alcantara-trimmed A-pillars + A-pillar tweeter pods, roof header & twin sun visors
+    const pillarShape = new THREE.Shape();
+    pillarShape.moveTo(-0.026, -0.032);
+    pillarShape.lineTo(0.026, -0.032);
+    pillarShape.quadraticCurveTo(0.030, 0.025, 0.018, 0.034);
+    pillarShape.lineTo(-0.018, 0.034);
+    pillarShape.quadraticCurveTo(-0.030, 0.025, -0.026, -0.032);
+    const pillarGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(pillarShape, {
+        depth: 0.94,
+        bevelEnabled: true,
+        bevelThickness: 0.006,
+        bevelSize: 0.005,
+        bevelSegments: 2,
+      })
+    );
+    pillarGeo.translate(0, 0, -0.47);
+    pillarGeo.rotateX(Math.PI / 2);
+
     const leftPillar = new THREE.Mesh(pillarGeo, this.alcantaraMat);
     leftPillar.position.set(-0.485, 1.31, -0.66);
     leftPillar.rotation.x = 0.58;
@@ -1071,12 +1298,73 @@ export class CockpitRig extends xb.Script {
     rightPillar.rotation.z = 0.15;
     this.add(rightPillar);
 
+    // Bang & Olufsen / Burmester A-pillar acoustic tweeter pods
+    const tweeterMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: this.speakerTex,
+        roughness: 0.34,
+        metalness: 0.74,
+      })
+    );
+    const tweeterPodGeo = this.trackGeo(new THREE.CylinderGeometry(0.017, 0.019, 0.012, 18));
+    const tweeterRingGeo = this.trackGeo(new THREE.TorusGeometry(0.018, 0.0022, 8, 20));
+    for (const side of [-1, 1]) {
+      const tx = side === -1 ? -0.456 : 0.896;
+      const tPod = new THREE.Mesh(tweeterPodGeo, tweeterMat);
+      tPod.position.set(tx, 1.005, -0.715);
+      tPod.rotation.z = side * Math.PI * 0.42;
+      tPod.rotation.y = -side * 0.25;
+      const tRing = new THREE.Mesh(tweeterRingGeo, this.chromeMat);
+      tRing.position.set(tx - side * 0.005, 1.005, -0.713);
+      tRing.rotation.y = side > 0 ? -Math.PI * 0.45 : Math.PI * 0.45;
+      this.add(tPod, tRing);
+    }
+
     const roofHeader = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(1.38, 0.068, 0.30)),
+      this.trackGeo(new THREE.BoxGeometry(1.38, 0.068, 0.42)),
       headlinerMat
     );
-    roofHeader.position.set(0.22, 1.66, -0.40);
+    roofHeader.position.set(0.22, 1.66, -0.34);
     this.add(roofHeader);
+
+    // Rear Cabin Acoustic Bulkhead & Parcel Shelf (eliminates rear void exposure in VR / wide FOV)
+    const rearShelf = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(1.42, 0.06, 0.48)),
+      this.alcantaraMat
+    );
+    rearShelf.position.set(0.22, 0.84, 0.74);
+    rearShelf.xb = {pointerEvents: 'none'};
+    const rearBulkhead = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(1.46, 0.90, 0.06)),
+      this.alcantaraMat
+    );
+    rearBulkhead.position.set(0.22, 0.48, 0.76);
+    rearBulkhead.xb = {pointerEvents: 'none'};
+    this.add(rearShelf, rearBulkhead);
+
+    // Lightweight Titanium / Carbon Rear Roll-Cage (GT3 RS / Huracan STO / AMG GT Black / Valkyrie)
+    const cageHoop = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(0.46, 0.020, 12, 32, Math.PI)),
+      this.metalTrimMat
+    );
+    cageHoop.position.set(0.22, 0.96, 0.56);
+    cageHoop.scale.set(1.18, 0.92, 1);
+    const cageCross = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.017, 0.017, 0.98, 12)),
+      this.metalTrimMat
+    );
+    cageCross.rotation.z = Math.PI / 2;
+    cageCross.position.set(0.22, 0.96, 0.56);
+    const cageDiag = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.86, 12)),
+      this.trimInlayMat
+    );
+    cageDiag.rotation.z = 1.12;
+    cageDiag.position.set(0.22, 1.13, 0.56);
+    this.rollCageGroup.add(cageHoop, cageCross, cageDiag);
+    this.rollCageGroup.visible = false;
+    this.add(this.rollCageGroup);
 
     // Sun visors tucked flush against upper header
     const visorGeo = this.trackGeo(new THREE.BoxGeometry(0.42, 0.022, 0.13));
@@ -1088,35 +1376,47 @@ export class CockpitRig extends xb.Script {
     visorR.rotation.x = 0.18;
     this.add(visorL, visorR);
 
-    // Overhead dome console bezel + subtle ambient light blade + Starlight headliner pinpoints
+    // Overhead dome console bezel + dual crystal reading lamps + secondary ambient halo
     const overheadConsole = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.18, 0.028, 0.14)),
+      this.trackGeo(new THREE.BoxGeometry(0.20, 0.028, 0.15)),
       darkPlasticMat
     );
     overheadConsole.position.set(0.22, 1.615, -0.42);
     const domeLightBlade = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.11, 0.004, 0.012)),
-      this.dashButtonBacklightMat
+      this.trackGeo(new THREE.BoxGeometry(0.12, 0.004, 0.012)),
+      this.ambientSecondaryLedMat
     );
     domeLightBlade.position.set(0.22, 1.599, -0.39);
     this.add(overheadConsole, domeLightBlade);
+    for (const lx of [0.16, 0.28]) {
+      const readLens = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.005, 14)),
+        this.dashButtonBacklightMat
+      );
+      readLens.position.set(lx, 1.600, -0.425);
+      this.add(readLens);
+    }
 
-    // Bespoke fiber-optic Starlight Headliner (Rolls-Royce / Maybach)
+    // Bespoke fiber-optic Starlight Headliner (64 varied stars across Rolls-Royce / Maybach roof canopy)
     this.starlightLedMat = this.trackMat(
       new THREE.MeshBasicMaterial({
-        color: 0xe2e8f0,
+        color: 0xf1f5f9,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.82,
       })
     );
-    const starGeo = this.trackGeo(new THREE.SphereGeometry(0.0022, 6, 4));
-    for (let s = 0; s < 36; s++) {
-      const fx = ((s * 37) % 100) / 100;
-      const fz = ((s * 61 + 17) % 100) / 100;
-      const sx = -0.34 + fx * 1.12;
-      const sz = -0.52 + fz * 0.24;
-      if (Math.abs(sx - 0.22) < 0.12 && sz > -0.49 && sz < -0.34) continue;
-      const star = new THREE.Mesh(starGeo, this.starlightLedMat);
+    const starSmallGeo = this.trackGeo(new THREE.SphereGeometry(0.0020, 6, 4));
+    const starBrightGeo = this.trackGeo(new THREE.SphereGeometry(0.0031, 6, 4));
+    for (let s = 0; s < 64; s++) {
+      const fx = ((s * 37 + 13) % 100) / 100;
+      const fz = ((s * 61 + 19) % 100) / 100;
+      const sx = -0.36 + fx * 1.16;
+      const sz = -0.52 + fz * 0.34;
+      if (Math.abs(sx - 0.22) < 0.13 && sz > -0.49 && sz < -0.34) continue;
+      const star = new THREE.Mesh(
+        s % 5 === 0 ? starBrightGeo : starSmallGeo,
+        this.starlightLedMat
+      );
       star.position.set(sx, 1.623, sz);
       this.starlightGroup.add(star);
     }
@@ -1280,17 +1580,22 @@ export class CockpitRig extends xb.Script {
       doorPanel.xb = {pointerEvents: 'none'};
       this.add(doorPanel);
 
-      // Padded upper window sill
+      // Padded upper window sill + secondary upper cove ambient blade
       const sill = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.088, 0.058, 1.08)),
+        this.trackGeo(new THREE.BoxGeometry(0.092, 0.058, 1.08)),
         this.upholsteryMat
       );
       sill.position.set(doorX + insetSign * 0.015, 0.885, -0.27);
-      this.add(sill);
+      const sillCoveLed = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.0045, 0.0032, 0.86)),
+        this.ambientSecondaryLedMat
+      );
+      sillCoveLed.position.set(doorX + insetSign * 0.056, 0.854, -0.25);
+      this.add(sill, sillCoveLed);
 
       // Door inlay trim strip
       const doorTrim = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.02, 0.052, 0.80)),
+        this.trackGeo(new THREE.BoxGeometry(0.022, 0.052, 0.82)),
         this.trimInlayMat
       );
       doorTrim.position.set(doorX + insetSign * 0.036, 0.79, -0.22);
@@ -1301,16 +1606,22 @@ export class CockpitRig extends xb.Script {
         this.trackGeo(new THREE.BoxGeometry(0.006, 0.0045, 0.78)),
         this.ambientLedMat
       );
-      doorLed.position.set(doorX + insetSign * 0.045, 0.76, -0.22);
+      doorLed.position.set(doorX + insetSign * 0.047, 0.76, -0.22);
       this.add(doorLed);
 
-      // Stitched leather door armrest + floating angled grab bridge + window switches
+      // Sculpted padded leather door armrest with contrasting luxury piping welt + floating grab bridge
       const doorArmrest = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.08, 0.054, 0.44)),
+        this.trackGeo(new THREE.BoxGeometry(0.082, 0.052, 0.44)),
         this.secondaryLeatherMat
       );
       doorArmrest.position.set(doorX + insetSign * 0.048, 0.635, -0.14);
-      this.add(doorArmrest);
+      const doorArmrestPiping = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.0034, 0.0034, 0.43, 8)),
+        this.pipingMat
+      );
+      doorArmrestPiping.rotation.x = Math.PI / 2;
+      doorArmrestPiping.position.set(doorX + insetSign * 0.086, 0.660, -0.14);
+      this.add(doorArmrest, doorArmrestPiping);
 
       const grabBridge = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.036, 0.028, 0.21)),
@@ -1449,7 +1760,7 @@ export class CockpitRig extends xb.Script {
       thighRoll.xb = {pointerEvents: 'none'};
       this.add(thighRoll);
 
-      const frontWelt = new THREE.Mesh(frontPipingGeo, this.stitchAccentMat);
+      const frontWelt = new THREE.Mesh(frontPipingGeo, this.pipingMat);
       frontWelt.rotation.z = Math.PI / 2;
       frontWelt.position.set(seatX, 0.278, -0.096);
       frontWelt.xb = {pointerEvents: 'none'};
@@ -1463,7 +1774,7 @@ export class CockpitRig extends xb.Script {
         thighBolster.xb = {pointerEvents: 'none'};
         this.add(thighBolster);
 
-        const thighWelt = new THREE.Mesh(thighPipingGeo, this.stitchAccentMat);
+        const thighWelt = new THREE.Mesh(thighPipingGeo, this.pipingMat);
         thighWelt.rotation.x = Math.PI / 2 + 0.08;
         thighWelt.position.set(seatX + side * 0.156, 0.292, 0.105);
         thighWelt.xb = {pointerEvents: 'none'};
@@ -1480,7 +1791,7 @@ export class CockpitRig extends xb.Script {
         shoulderBolster.xb = {pointerEvents: 'none'};
         this.add(shoulderBolster);
 
-        const backWelt = new THREE.Mesh(backPipingGeo, this.stitchAccentMat);
+        const backWelt = new THREE.Mesh(backPipingGeo, this.pipingMat);
         backWelt.position.set(seatX + side * 0.152, 0.575, 0.415);
         backWelt.rotation.x = -0.14;
         backWelt.rotation.z = -side * 0.06;
@@ -1493,6 +1804,16 @@ export class CockpitRig extends xb.Script {
       seatBackFrame.rotation.x = -0.14;
       seatBackFrame.xb = {pointerEvents: 'none'};
       this.add(seatBackFrame);
+
+      // Rear sculpted carbon/veneered seat shell backplate
+      const seatBackShell = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.36, 0.56, 0.018)),
+        this.trimInlayMat
+      );
+      seatBackShell.position.set(seatX, 0.565, 0.514);
+      seatBackShell.rotation.x = -0.14;
+      seatBackShell.xb = {pointerEvents: 'none'};
+      this.add(seatBackShell);
 
       const seatBackInsert = new THREE.Mesh(seatBackInsertGeo, this.seatInsertMat);
       seatBackInsert.position.set(seatX, 0.565, 0.442);
@@ -1511,6 +1832,16 @@ export class CockpitRig extends xb.Script {
       headrestPad.rotation.x = -0.10;
       headrestPad.xb = {pointerEvents: 'none'};
       this.add(headrestPad);
+
+      // Machined metallic headrest marque crest medallion
+      const headrestCrest = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.036, 0.022, 0.005)),
+        this.chromeMat
+      );
+      headrestCrest.position.set(seatX, 0.962, 0.339);
+      headrestCrest.rotation.x = -0.10;
+      headrestCrest.xb = {pointerEvents: 'none'};
+      this.add(headrestCrest);
 
       const harnessBezel = new THREE.Mesh(harnessTrimGeo, this.metalTrimMat);
       harnessBezel.position.set(seatX, 0.842, 0.376);
@@ -2089,20 +2420,33 @@ export class CockpitRig extends xb.Script {
     centerStackGroup.rotation.x = -0.18;
     this.add(centerStackGroup);
 
-    // Sculpted leather & brushed-metal center stack housing (compact vertical height so shifter sits clear below)
-    const centerStack = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.258, 0.215, 0.16)),
-      this.upholsteryMat
+    // Sculpted chamfered leather & brushed-metal center stack housing (compact vertical height so shifter sits clear below)
+    const stackHousingShape = new THREE.Shape();
+    stackHousingShape.moveTo(-0.124, -0.102);
+    stackHousingShape.lineTo(0.124, -0.102);
+    stackHousingShape.quadraticCurveTo(0.132, 0.0, 0.124, 0.102);
+    stackHousingShape.lineTo(-0.124, 0.102);
+    stackHousingShape.quadraticCurveTo(-0.132, 0.0, -0.124, -0.102);
+    const centerStackGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(stackHousingShape, {
+        depth: 0.155,
+        bevelEnabled: true,
+        bevelThickness: 0.008,
+        bevelSize: 0.007,
+        bevelSegments: 2,
+      })
     );
-    centerStack.position.set(0, -0.004, -0.08);
+    centerStackGeo.translate(0, 0, -0.155);
+    const centerStack = new THREE.Mesh(centerStackGeo, this.upholsteryMat);
+    centerStack.position.set(0, -0.004, 0);
     centerStackGroup.add(centerStack);
 
-    // Carbon/walnut/titanium faceplate surrounding screen & switches
+    // Carbon/walnut/guilloche titanium faceplate surrounding screen & switches
     const stackPlate = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.242, 0.20, 0.012)),
+      this.trackGeo(new THREE.BoxGeometry(0.240, 0.198, 0.012)),
       this.trimInlayMat
     );
-    stackPlate.position.set(0, -0.004, 0.002);
+    stackPlate.position.set(0, -0.004, 0.003);
     centerStackGroup.add(stackPlate);
 
     const infoBezel = new THREE.Mesh(
@@ -3009,13 +3353,17 @@ export class CockpitRig extends xb.Script {
     this.seatInsertMat.needsUpdate = true;
 
     this.stitchAccentMat.color.setHex(spec.stitchHex);
+    this.pipingMat.color.setHex(spec.luxuryPipingHex);
     this.metalTrimMat.color.setHex(spec.metalHex);
     this.shiftKnobMat.color.setHex(spec.knobHex);
     this.ambientLedMat.color.setHex(spec.ambientHex);
     this.ambientLedMat.emissive.setHex(spec.ambientHex);
+    this.ambientSecondaryLedMat.color.setHex(spec.ambientSecondaryHex);
+    this.ambientSecondaryLedMat.emissive.setHex(spec.ambientSecondaryHex);
     this.cabinAmbientFillLight.color.setHex(spec.ambientHex);
     this.dashButtonBacklightMat.emissive.set(spec.dialAccentHex);
     this.steeringButtonBacklightMat.emissive.set(spec.dialAccentHex);
+    this.galleryArtMat.emissive.setHex(spec.ambientSecondaryHex);
 
     // Swap inlay texture based on car's authentic interior material
     if (spec.trimKind === 'walnut') {
@@ -3030,12 +3378,18 @@ export class CockpitRig extends xb.Script {
       this.trimInlayMat.roughness = 0.28;
       this.trimInlayMat.metalness = 0.28;
       this.trimInlayMat.clearcoat = 0.78;
-    } else if (spec.trimKind === 'titanium' || spec.trimKind === 'aluminum') {
+    } else if (spec.trimKind === 'titanium') {
+      this.trimInlayMat.map = this.guillocheTex;
+      this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.84);
+      this.trimInlayMat.roughness = 0.28;
+      this.trimInlayMat.metalness = 0.78;
+      this.trimInlayMat.clearcoat = 0.45;
+    } else if (spec.trimKind === 'aluminum') {
       this.trimInlayMat.map = this.brushedMetalTex;
-      this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.68);
-      this.trimInlayMat.roughness = 0.42;
-      this.trimInlayMat.metalness = 0.64;
-      this.trimInlayMat.clearcoat = 0.18;
+      this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.72);
+      this.trimInlayMat.roughness = 0.36;
+      this.trimInlayMat.metalness = 0.68;
+      this.trimInlayMat.clearcoat = 0.24;
     } else {
       this.trimInlayMat.map = this.carbonTex;
       this.trimInlayMat.color.setHex(0xffffff);
@@ -3081,9 +3435,13 @@ export class CockpitRig extends xb.Script {
           ? -0.004
           : 0;
 
-    // Toggle Lamborghini red flip-up starter cover, Co-Pilot OLED, Starlight headliner & Track door pull-straps
+    // Toggle car-specific cabin architecture & luxury appointments
     this.starterCoverPivot.visible = spec.hasStarterCover;
     this.passengerDisplayGroup.visible = spec.hasPassengerDisplay;
+    this.galleryGlassGroup.visible = spec.hasGalleryGlass;
+    this.dualCowlArchGroup.visible = spec.dashArchitecture === 'dual_cowl';
+    this.centerSpineYGroup.visible = spec.hasCenterSpineY;
+    this.rollCageGroup.visible = spec.hasRollCage;
     this.starlightGroup.visible = spec.hasStarlightRoof;
     for (const strap of this.trackPullStrapGroups) {
       strap.visible = spec.hasTrackPullStraps;
@@ -3278,6 +3636,7 @@ export class CockpitRig extends xb.Script {
       atmosphere: activeAtm,
       weatherId,
       ambientHex: this.activeSpec.ambientHex,
+      ambientSecondaryHex: this.activeSpec.ambientSecondaryHex,
       dialAccentHex: this.activeSpec.dialAccentHex,
       engineRunning: state.engineRunning,
       timeSec: this.signalBlinkTime,
@@ -3396,6 +3755,27 @@ export class CockpitRig extends xb.Script {
       this.ambientLedMat.emissiveIntensity,
       functionalCue.stripIntensity,
       9.5,
+      dt
+    );
+
+    this.targetColorTmp.setHex(
+      functionalCue.mode === 'stall_grind' || functionalCue.mode === 'shift_alert'
+        ? functionalCue.stripColorHex
+        : cabinLighting.secondaryAmbientColorHex
+    );
+    this.ambientSecondaryLedMat.color.lerp(this.targetColorTmp, lightBlend);
+    this.ambientSecondaryLedMat.emissive.lerp(this.targetColorTmp, lightBlend);
+    this.ambientSecondaryLedMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.ambientSecondaryLedMat.emissiveIntensity,
+      cabinLighting.secondaryAmbientIntensity,
+      9.5,
+      dt
+    );
+
+    this.galleryArtMat.emissiveIntensity = THREE.MathUtils.damp(
+      this.galleryArtMat.emissiveIntensity,
+      this.activeSpec.hasGalleryGlass ? cabinLighting.galleryGlowIntensity : 0,
+      8.5,
       dt
     );
 
@@ -3556,14 +3936,21 @@ export class CockpitRig extends xb.Script {
     const isFerrari = theme === 'ferrari';
     const isLuxury = theme === 'luxury';
     const isHorology = theme === 'pagani';
+    const isBugatti = theme === 'bugatti';
     const isPorsche = theme === 'porsche';
     const isHyper = theme === 'hyper';
 
-    ctx.fillStyle = isHorology ? '#080b12' : '#060910';
+    ctx.fillStyle = isBugatti ? '#050914' : isHorology ? '#080b12' : '#060910';
     ctx.fillRect(0, 0, W, H);
 
     // Subtle perimeter bezel frame
-    ctx.strokeStyle = isHorology ? '#3e4858' : isLuxury ? '#475569' : '#253042';
+    ctx.strokeStyle = isBugatti
+      ? '#475569'
+      : isHorology
+        ? '#3e4858'
+        : isLuxury
+          ? '#475569'
+          : '#253042';
     ctx.lineWidth = 4;
     ctx.strokeRect(4, 4, W - 8, H - 8);
 
@@ -3577,13 +3964,34 @@ export class CockpitRig extends xb.Script {
     const blinkOn = Math.floor(this.signalBlinkTime * 2.4) % 2 === 0;
     const gradePct = (Math.tan(state.roadGradeRad) * 100).toFixed(1);
 
+    const tech = getVehicleTechProfile(car.id);
+    const modePreset = DRIVE_MODE_PRESETS[state.driveMode];
+
     const drawTellTales = (centerX: number, y: number) => {
+      const tcsActive = !state.tcsEnabled || state.tcsIntervening || state.tractionSlip;
+      const revOrBrakeActive = state.revMatchBlipActive || state.brakeTempC > 650 || state.isLugging;
       const lamps: Array<{label: string; active: boolean; color: string}> = [
         {label: 'STALL', active: state.stalled, color: '#ef4444'},
         {label: 'PARK', active: inputs.handbrake, color: '#f59e0b'},
         {label: 'ABS', active: state.absActive, color: '#fbbf24'},
-        {label: 'TCS', active: state.tractionSlip, color: '#f97316'},
-        {label: 'TEMP', active: state.isLugging, color: '#f59e0b'},
+        {
+          label: !state.tcsEnabled ? 'TCS OFF' : 'TCS',
+          active: tcsActive,
+          color: !state.tcsEnabled ? '#94a3b8' : '#f97316',
+        },
+        {
+          label: state.revMatchBlipActive
+            ? 'REV▲'
+            : state.brakeTempC > 650
+              ? 'BRK°C'
+              : 'TEMP',
+          active: revOrBrakeActive,
+          color: state.revMatchBlipActive
+            ? '#38bdf8'
+            : state.brakeTempC > 650
+              ? '#ef4444'
+              : '#f59e0b',
+        },
       ];
       let lx = centerX - 156;
       for (const lamp of lamps) {
@@ -3594,7 +4002,7 @@ export class CockpitRig extends xb.Script {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = lamp.active ? '#070a10' : '#475569';
-        ctx.font = 'bold 12px sans-serif';
+        ctx.font = 'bold 11px sans-serif';
         ctx.fillText(lamp.label, lx + 28, y + 11);
         lx += 64;
       }
@@ -3765,17 +4173,242 @@ export class CockpitRig extends xb.Script {
       ctx.lineWidth = 10;
       ctx.stroke();
 
-      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'center';
+      ctx.fillStyle =
+        state.driveMode === 'track'
+          ? '#f59e0b'
+          : state.driveMode === 'comfort'
+            ? '#34d399'
+            : '#38bdf8';
       ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('CHRONO TELEMETRY', rcx, rcy - 44);
+      ctx.fillText(`${modePreset.shortLabel} · ${tech.layout}`, rcx, rcy - 52);
+
+      const chronoPrimary =
+        tech.maxBoostBar > 0
+          ? `+${state.boostBar.toFixed(2)} BAR`
+          : tech.hybridPeakKw > 0
+            ? `SOC ${Math.round(state.batterySocPct)}%`
+            : `OIL ${state.engineRunning ? '94°C' : '24°C'}`;
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 20px monospace';
-      ctx.fillText(`OIL ${state.engineRunning ? '94°C' : '24°C'}`, rcx, rcy - 10);
-      ctx.fillStyle = '#34d399';
-      ctx.fillText(`${state.fuelRateL100Km.toFixed(1)} L/100`, rcx, rcy + 18);
+      ctx.fillText(chronoPrimary, rcx, rcy - 18);
+
+      const chronoSecondary =
+        state.activeAeroMode === 'AIRBRAKE'
+          ? 'AIRBRAKE'
+          : state.activeAeroMode === 'DRS'
+            ? 'DRS OPEN'
+            : state.activeAeroMode === 'GROUND_FAN'
+              ? `FAN ${Math.round(state.downforceKg)}kg`
+              : `${state.fuelRateL100Km.toFixed(1)} L/100`;
+      ctx.fillStyle =
+        state.activeAeroMode === 'AIRBRAKE'
+          ? '#ef4444'
+          : state.activeAeroMode === 'DRS'
+            ? '#38bdf8'
+            : '#34d399';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText(chronoSecondary, rcx, rcy + 14);
+
+      ctx.fillStyle = state.brakeTempC > 650 ? '#f87171' : '#94a3b8';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`BRK ${Math.round(state.brakeTempC)}°C · ${gradePct}%`, rcx, rcy + 46);
+
+      const sheenGrad = ctx.createLinearGradient(0, 0, 0, 74);
+      sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+      sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sheenGrad;
+      ctx.fillRect(6, 6, W - 12, 74);
+
+      this.dashTexture.needsUpdate = true;
+      return;
+    }
+
+    if (isBugatti) {
+      // --- BUGATTI TOURBILLON SWISS SAPPHIRE-TITANIUM SKELETONIZED WATCHMAKER CLUSTER ---
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(10, 10, W - 20, H - 20);
+
+      // Brushed titanium horizontal center bridge joining the three watch bezels
+      const bridgeGrad = ctx.createLinearGradient(0, 118, 0, 254);
+      bridgeGrad.addColorStop(0, '#1e293b');
+      bridgeGrad.addColorStop(0.5, '#0f172a');
+      bridgeGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = bridgeGrad;
+      ctx.beginPath();
+      ctx.roundRect(74, 128, W - 148, 116, 20);
+      ctx.fill();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const lcx = 210;
+      const lcy = 186;
+      const lr = 136;
+      const startAngle = Math.PI * 0.78;
+      const endAngle = Math.PI * 2.22;
+      const sweep = endAngle - startAngle;
+
+      // Left Watchmaker Tachometer Bezel (sapphire + titanium skeleton gears)
+      ctx.beginPath();
+      ctx.arc(lcx, lcy, lr + 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#070c18';
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      const rotA = this.signalBlinkTime * (0.4 + rpmRatio * 2.5);
+      this.drawHorologyGear(ctx, lcx - 32, lcy - 16, 48, 14, rotA, 'rgba(96, 165, 250, 0.38)', '#64748b', '#38bdf8');
+      this.drawHorologyGear(ctx, lcx + 36, lcy + 18, 40, 12, -rotA * 1.2, 'rgba(148, 163, 184, 0.35)', '#475569', '#f59e0b');
+
+      ctx.beginPath();
+      ctx.arc(lcx, lcy, lr - 8, startAngle, endAngle);
+      ctx.strokeStyle = '#17253d';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      const redStart = startAngle + (car.redlineRpm / maxRpm) * sweep;
+      ctx.beginPath();
+      ctx.arc(lcx, lcy, lr - 8, redStart, endAngle);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      const maxK = Math.ceil(maxRpm / 1000);
+      const redK = Math.floor(car.redlineRpm / 1000);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let k = 0; k <= maxK; k++) {
+        const a = startAngle + ((k * 1000) / maxRpm) * sweep;
+        ctx.beginPath();
+        ctx.moveTo(lcx + Math.cos(a) * (lr - 22), lcy + Math.sin(a) * (lr - 22));
+        ctx.lineTo(lcx + Math.cos(a) * (lr + 2), lcy + Math.sin(a) * (lr + 2));
+        ctx.strokeStyle = k >= redK ? '#ef4444' : '#93c5fd';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = k >= redK ? '#fca5a5' : '#f1f5f9';
+        ctx.font = 'bold 20px Georgia, serif';
+        ctx.fillText(String(k), lcx + Math.cos(a) * (lr - 38), lcy + Math.sin(a) * (lr - 38));
+      }
+
+      const needleAngle = startAngle + (rpmClamped / maxRpm) * sweep;
+      ctx.beginPath();
+      ctx.moveTo(lcx - Math.cos(needleAngle) * 24, lcy - Math.sin(needleAngle) * 24);
+      ctx.lineTo(lcx + Math.cos(needleAngle) * (lr - 16), lcy + Math.sin(needleAngle) * (lr - 16));
+      ctx.strokeStyle = state.rpm > car.redlineRpm - 300 ? '#ef4444' : '#60a5fa';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(lcx, lcy, 12, 0, Math.PI * 2);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fill();
+
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('TOURBILLON · RPM', lcx, lcy + 48);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 21px monospace';
+      ctx.fillText(String(Math.round(state.rpm)), lcx, lcy + 75);
+
+      // Center Horology Bridge: Speed, Gear & Tell-Tales
+      const midX = 512;
+      drawTurnSignals(midX, 42, 124);
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = 'bold 13px Georgia, serif';
+      ctx.fillText(car.shortName.toUpperCase(), midX, 34);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 78px Georgia, serif';
+      ctx.fillText(String(Math.round(state.speedKmh)), midX, 118);
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('KM/H', midX, 164);
+
+      ctx.fillStyle = '#070c18';
+      ctx.strokeStyle = state.lastShiftQuality === 'grind' ? '#ef4444' : '#60a5fa';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(midX - 54, 188, 108, 76, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = state.gear === -1 ? '#f59e0b' : '#60a5fa';
+      ctx.font = 'bold 50px monospace';
+      ctx.fillText(
+        GEAR_LABELS[state.gear],
+        midX - (state.shiftSuggestion === 'ok' ? 0 : 12),
+        228
+      );
+      if (state.shiftSuggestion !== 'ok') {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(
+          `${state.shiftSuggestion === 'up' ? '▲' : '▼'}${GEAR_LABELS[state.recommendedGear]}`,
+          midX + 30,
+          228
+        );
+      }
       ctx.fillStyle = '#94a3b8';
       ctx.font = 'bold 14px monospace';
-      ctx.fillText(`GRADE ${gradePct}%`, rcx, rcy + 48);
+      ctx.fillText(`ODO ${(state.distanceM / 1000).toFixed(2)} KM · ${gradePct}%`, midX, 294);
+      drawTellTales(midX, 320);
+
+      // Right Watchmaker Escape Cage & Power/Aero Sub-dial
+      const rcx = 814;
+      const rcy = 186;
+      const rr = 136;
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr + 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#070c18';
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      const cageRot = this.signalBlinkTime * (1.5 + rpmRatio * 3.2);
+      this.drawHorologyGear(ctx, rcx, rcy - 18, 58, 16, cageRot, 'rgba(96, 165, 250, 0.34)', '#94a3b8', '#38bdf8');
+      this.drawHorologyGear(ctx, rcx, rcy - 18, 32, 10, -cageRot * 1.9, 'rgba(226, 232, 240, 0.45)', '#64748b', '#ef4444');
+
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr - 10, Math.PI * 0.8, Math.PI * 2.2);
+      ctx.strokeStyle = '#17253d';
+      ctx.lineWidth = 12;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rr - 10, Math.PI * 0.8, Math.PI * 0.8 + torqueRatio * Math.PI * 1.4);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 12;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`${modePreset.shortLabel} · ${tech.layout}`, rcx, rcy - 70);
+      const hpOut = Math.round(car.powerHp * Math.max(0.08, torqueRatio));
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 28px Georgia, serif';
+      ctx.fillText(`${hpOut} HP`, rcx, rcy - 22);
+      ctx.fillStyle = state.activeAeroMode === 'AIRBRAKE' ? '#f87171' : '#60a5fa';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(
+        tech.maxBoostBar > 0
+          ? `+${state.boostBar.toFixed(2)} BAR · ${state.activeAeroMode}`
+          : `${state.activeAeroMode} · ${Math.round(state.downforceKg)}kg`,
+        rcx,
+        rcy + 24
+      );
+      ctx.fillStyle = state.brakeTempC > 650 ? '#f87171' : '#34d399';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`BRK ${Math.round(state.brakeTempC)}°C · ${state.fuelRateL100Km.toFixed(1)}L`, rcx, rcy + 58);
+
+      const sheenGrad = ctx.createLinearGradient(0, 0, 0, 74);
+      sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+      sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sheenGrad;
+      ctx.fillRect(6, 6, W - 12, 74);
 
       this.dashTexture.needsUpdate = true;
       return;
@@ -4080,33 +4713,68 @@ export class CockpitRig extends xb.Script {
     }
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle =
+      state.driveMode === 'track'
+        ? '#f59e0b'
+        : state.driveMode === 'comfort'
+          ? '#34d399'
+          : '#38bdf8';
     ctx.font = 'bold 12px sans-serif';
     ctx.fillText(
-      isLuxury ? 'POWER RESERVE' : isHorology ? 'TOURBILLON TORQUE' : isHyper ? 'AERO / TORQUE' : 'TORQUE / BITE',
+      `${modePreset.shortLabel} · ${tech.layout}${tech.rearWheelSteerDeg > 0 ? ' · RWS' : ''}`,
       rcx,
       rcy - 72
     );
+
+    const rightDialHero =
+      tech.maxBoostBar > 0
+        ? `+${state.boostBar.toFixed(2)}b`
+        : tech.hybridPeakKw > 0
+          ? `${Math.round(state.batterySocPct)}%`
+          : `${Math.round((1 - torqueRatio * 0.65) * 100)}%`;
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 34px monospace';
-    ctx.fillText(`${Math.round((1 - torqueRatio * 0.65) * 100)}%`, rcx, rcy - 22);
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText(rightDialHero, rcx, rcy - 24);
 
     ctx.textAlign = 'left';
     ctx.font = 'bold 13px monospace';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('OIL', rcx - 76, rcy + 34);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(state.engineRunning ? '92°C' : '24°C', rcx - 38, rcy + 34);
+    ctx.fillText(tech.hybridPeakKw > 0 ? 'e-MGU' : 'AERO', rcx - 76, rcy + 30);
+    ctx.fillStyle =
+      tech.hybridPeakKw > 0
+        ? state.hybridPowerKw < -2
+          ? '#34d399'
+          : '#38bdf8'
+        : state.activeAeroMode === 'AIRBRAKE'
+          ? '#ef4444'
+          : '#e2e8f0';
+    ctx.fillText(
+      tech.hybridPeakKw > 0
+        ? state.hybridPowerKw < -2
+          ? `REGEN ${Math.round(Math.abs(state.hybridPowerKw))}kW`
+          : `+${Math.round(state.hybridPowerKw)}kW`
+        : state.activeAeroMode === 'GROUND_FAN'
+          ? `FAN ${Math.round(state.downforceKg)}kg`
+          : state.activeAeroMode,
+      rcx - 28,
+      rcy + 30
+    );
 
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('FUEL', rcx - 76, rcy + 58);
-    ctx.fillStyle = '#34d399';
-    ctx.fillText(`${state.fuelRateL100Km.toFixed(1)} L`, rcx - 34, rcy + 58);
+    ctx.fillText('BRK', rcx - 76, rcy + 56);
+    ctx.fillStyle = state.brakeTempC > 650 ? '#f87171' : '#34d399';
+    ctx.fillText(`${Math.round(state.brakeTempC)}°C`, rcx - 34, rcy + 56);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('SYNC', rcx - 76, rcy + 82);
-    ctx.fillStyle = spec.dialAccentHex;
-    ctx.fillText(`${Math.round(Math.abs(state.targetSyncRpm))}`, rcx - 34, rcy + 82);
+    ctx.fillText('FUEL', rcx - 76, rcy + 82);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(`${state.fuelRateL100Km.toFixed(1)} L`, rcx - 34, rcy + 82);
+
+    const sheenGrad = ctx.createLinearGradient(0, 0, 0, 74);
+    sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+    sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = sheenGrad;
+    ctx.fillRect(6, 6, W - 12, 74);
 
     this.dashTexture.needsUpdate = true;
   }
@@ -4137,14 +4805,54 @@ export class CockpitRig extends xb.Script {
     ctx.fillStyle = inputs.turnSignal === 'left' && blinkOn ? '#22c55e' : 'rgba(148, 163, 184, 0.25)';
     ctx.fillText('◀', 36, 62);
 
-    const modeLabel = car.category === 'Hypercar' ? 'TRACK' : car.category === 'Supercar' ? 'SPORT+' : 'COMFORT';
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    const tech = getVehicleTechProfile(car.id);
+    const modeLabel = DRIVE_MODE_PRESETS[state.driveMode].shortLabel;
+    const modeColor =
+      state.driveMode === 'track'
+        ? '#f59e0b'
+        : state.driveMode === 'comfort'
+          ? '#34d399'
+          : accent;
+    ctx.fillStyle =
+      state.driveMode === 'track'
+        ? 'rgba(245, 158, 11, 0.2)'
+        : state.driveMode === 'comfort'
+          ? 'rgba(16, 185, 129, 0.18)'
+          : 'rgba(56, 189, 248, 0.18)';
     ctx.beginPath();
-    ctx.roundRect(82, 24, 118, 30, 8);
+    ctx.roundRect(82, 24, 114, 30, 8);
     ctx.fill();
-    ctx.fillStyle = accent;
+    ctx.fillStyle = modeColor;
     ctx.font = 'bold 16px monospace';
-    ctx.fillText(modeLabel, 96, 40);
+    ctx.fillText(modeLabel, 94, 40);
+
+    // Compact live Powertrain / Aero status badge beside drive mode
+    const phudTechText =
+      state.activeAeroMode === 'AIRBRAKE'
+        ? 'AIRBRAKE'
+        : state.activeAeroMode === 'DRS'
+          ? 'DRS OPEN'
+          : tech.maxBoostBar > 0
+            ? `+${state.boostBar.toFixed(1)} BAR`
+            : tech.hybridPeakKw > 0
+              ? state.hybridPowerKw < -2
+                ? 'HYB REGEN'
+                : `SOC ${Math.round(state.batterySocPct)}%`
+              : state.activeAeroMode === 'GROUND_FAN'
+                ? 'FAN ON'
+                : tech.layout;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(202, 24, 108, 30, 8);
+    ctx.fill();
+    ctx.fillStyle =
+      state.activeAeroMode === 'AIRBRAKE'
+        ? '#f87171'
+        : state.activeAeroMode === 'DRS'
+          ? '#38bdf8'
+          : '#e2e8f0';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(phudTechText, 212, 40);
 
     // Clutch bite-point arc bar
     const biteRatio = Math.max(0, Math.min(1, state.biteHapticStrength));
@@ -4296,11 +5004,16 @@ export class CockpitRig extends xb.Script {
     ctx.font = 'bold 30px monospace';
     ctx.fillText(GEAR_LABELS[state.gear], 154, 48);
 
+    const tech = getVehicleTechProfile(car.id);
     // Right: Performance load bar & car telemetry
     ctx.textAlign = 'left';
     ctx.fillStyle = '#cbd5e1';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(car.shortName.toUpperCase(), 196, 30);
+    ctx.fillText(
+      `${car.shortName.toUpperCase()} · ${DRIVE_MODE_PRESETS[state.driveMode].shortLabel}`,
+      196,
+      30
+    );
 
     const powerLoad = Math.min(1, Math.max(0.05, inputs.throttle * 0.7 + (state.rpm / Math.max(1000, car.maxRpm)) * 0.3));
     ctx.fillStyle = '#1e293b';
@@ -4308,9 +5021,21 @@ export class CockpitRig extends xb.Script {
     ctx.fillStyle = spec.dialAccentHex;
     ctx.fillRect(196, 46, powerLoad * 168, 12);
 
+    const rightSub =
+      tech.maxBoostBar > 0
+        ? `+${state.boostBar.toFixed(1)}b`
+        : tech.hybridPeakKw > 0
+          ? `${Math.round(state.batterySocPct)}% SoC`
+          : `${car.powerHp} HP`;
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 11px monospace';
-    ctx.fillText(`${Math.round(state.rpm)} RPM · ${car.powerHp} HP`, 196, 74);
+    ctx.fillText(`${Math.round(state.rpm)} RPM · ${rightSub}`, 196, 74);
+
+    const pSheen = ctx.createLinearGradient(0, 0, 0, 28);
+    pSheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+    pSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = pSheen;
+    ctx.fillRect(0, 0, W, 28);
 
     this.passengerTexture.needsUpdate = true;
   }
@@ -4326,6 +5051,9 @@ export class CockpitRig extends xb.Script {
     const H = 300;
     const spec = this.activeSpec;
 
+    const tech = getVehicleTechProfile(car.id);
+    const modeLabel = DRIVE_MODE_PRESETS[state.driveMode].shortLabel;
+
     ctx.fillStyle = '#070b13';
     ctx.fillRect(0, 0, W, H);
 
@@ -4335,12 +5063,17 @@ export class CockpitRig extends xb.Script {
     ctx.fillStyle = spec.dialAccentHex;
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(spec.cabinLabel, 18, 28);
+    ctx.fillText(`${spec.cabinLabel} · ${tech.layout}`, 18, 28);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle =
+      state.driveMode === 'track'
+        ? '#f59e0b'
+        : state.driveMode === 'comfort'
+          ? '#34d399'
+          : '#38bdf8';
     ctx.font = 'bold 13px monospace';
-    ctx.fillText(`${weatherId.toUpperCase()} · SDV OS`, W - 18, 28);
+    ctx.fillText(`${modeLabel} · ${weatherId.toUpperCase()}`, W - 18, 28);
 
     // Left Card: Mini Navigation + ADAS Lane Corridor (rounded 2026 card UI)
     ctx.fillStyle = '#0d1524';
@@ -4426,11 +5159,27 @@ export class CockpitRig extends xb.Script {
       '#22c55e'
     );
     drawMiniBar(
-      `BRAKE ${Math.round(inputs.brake * 100)}%`,
+      `BRAKE ${Math.round(inputs.brake * 100)}% · ${Math.round(state.brakeTempC)}°C`,
       inputs.brake,
-      184,
-      '#ef4444'
+      176,
+      state.brakeTempC > 650 ? '#f97316' : '#ef4444'
     );
+
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillStyle =
+      state.activeAeroMode === 'AIRBRAKE'
+        ? '#f87171'
+        : state.activeAeroMode === 'DRS'
+          ? '#38bdf8'
+          : '#34d399';
+    const infoTechLine =
+      tech.maxBoostBar > 0
+        ? `BOOST +${state.boostBar.toFixed(2)}b · AERO ${state.activeAeroMode}`
+        : tech.hybridPeakKw > 0
+          ? `e-MGU ${state.hybridPowerKw >= 0 ? '+' : ''}${Math.round(state.hybridPowerKw)}kW · SOC ${Math.round(state.batterySocPct)}%`
+          : `AERO ${state.activeAeroMode} · ${Math.round(state.downforceKg)}kg DF`;
+    ctx.fillText(infoTechLine, 278, 217);
 
     // Bottom Climate & Ambient Status Bar
     ctx.fillStyle = '#0f172a';
@@ -4438,8 +5187,8 @@ export class CockpitRig extends xb.Script {
     ctx.roundRect(16, 240, 480, 44, 10);
     ctx.fill();
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText('20.5°C', 32, 268);
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(state.tcsEnabled ? 'TCS ON' : 'TCS OFF', 30, 268);
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 13px sans-serif';
     ctx.textAlign = 'center';
@@ -4449,9 +5198,15 @@ export class CockpitRig extends xb.Script {
       267
     );
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText('21.0°C', W - 32, 268);
+    ctx.fillStyle = state.autoRevMatchEnabled ? '#38bdf8' : '#64748b';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(state.autoRevMatchEnabled ? 'REV ON' : 'REV OFF', W - 30, 268);
+
+    const infoSheen = ctx.createLinearGradient(0, 0, 0, 62);
+    infoSheen.addColorStop(0, 'rgba(255, 255, 255, 0.07)');
+    infoSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = infoSheen;
+    ctx.fillRect(0, 0, W, 62);
 
     this.infoTexture.needsUpdate = true;
   }

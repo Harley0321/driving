@@ -1,6 +1,12 @@
 import * as xb from 'xrblocks';
 import {DEFAULT_WHEEL_CALIBRATION} from '../constants';
 import {clamp, clamp01} from '../sim/drivetrain';
+import {
+  detectHardwareSteerSource,
+  shapeAnalogSteering,
+  stepKeyboardSteering,
+  type SteeringInputSource,
+} from '../sim/speedSteering';
 import type {ControlInputs, Gear, WheelCalibration} from '../types';
 
 const CALIBRATION_STORAGE_KEY = 'clutchcraft_xr_wheel_calibration_v1';
@@ -20,6 +26,9 @@ const DRIVING_KEY_CODES = new Set([
   'KeyX',
   'KeyV',
   'KeyH',
+  'KeyM',
+  'KeyT',
+  'KeyG',
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',
@@ -52,6 +61,10 @@ export class InputManager {
 
   // Keyboard smooth analog accumulators
   private kbSteer = 0;
+  private hwSteer = 0;
+  private touchSmoothedSteer = 0;
+  private lastSteerAuthorityPct = 100;
+  private lastSteerSource: SteeringInputSource = 'keyboard';
   private kbThrottle = 0;
   private kbBrake = 0;
   private kbClutch = 0;
@@ -73,6 +86,9 @@ export class InputManager {
   // One-shot callbacks
   public onIgnitionToggle?: () => void;
   public onHorn?: () => void;
+  public onCycleDriveMode?: () => void;
+  public onToggleTcs?: () => void;
+  public onToggleAutoRevMatch?: () => void;
 
   private active = false;
 
@@ -98,6 +114,9 @@ export class InputManager {
 
   resetControls(): void {
     this.kbSteer = 0;
+    this.hwSteer = 0;
+    this.touchSmoothedSteer = 0;
+    this.lastSteerAuthorityPct = 100;
     this.kbThrottle = 0;
     this.kbBrake = 0;
     this.kbClutch = 0;
@@ -110,6 +129,13 @@ export class InputManager {
     this.touchThrottle = null;
     this.touchBrake = null;
     this.touchClutch = null;
+  }
+
+  getSteerAuthorityInfo(): {authorityPct: number; source: SteeringInputSource} {
+    return {
+      authorityPct: this.lastSteerAuthorityPct,
+      source: this.lastSteerSource,
+    };
   }
 
   setGear(gear: Gear): void {
@@ -189,9 +215,19 @@ export class InputManager {
   }
 
   saveCalibration(next: WheelCalibration): void {
-    this.calibration = {...next};
+    this.calibration = {
+      ...DEFAULT_WHEEL_CALIBRATION,
+      ...next,
+      steerDeadzone: clamp(Number(next.steerDeadzone) || 0, 0, 0.4),
+      steeringAssistStrength: clamp(Number(next.steeringAssistStrength) || 1.0, 0.25, 1.5),
+      speedSensitiveSteering: Boolean(next.speedSensitiveSteering),
+      controllerInputMode:
+        next.controllerInputMode === 'gamepad' || next.controllerInputMode === 'wheel'
+          ? next.controllerInputMode
+          : 'auto',
+    };
     try {
-      localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(this.calibration));
     } catch {
       // ignore storage quota errors
     }
@@ -206,7 +242,22 @@ export class InputManager {
     try {
       const raw = localStorage.getItem(CALIBRATION_STORAGE_KEY);
       if (raw) {
-        return {...DEFAULT_WHEEL_CALIBRATION, ...JSON.parse(raw)};
+        const merged = {...DEFAULT_WHEEL_CALIBRATION, ...JSON.parse(raw)};
+        return {
+          ...merged,
+          steerDeadzone: clamp(Number(merged.steerDeadzone) || 0.04, 0, 0.4),
+          steeringAssistStrength: clamp(
+            Number(merged.steeringAssistStrength) || 1.0,
+            0.25,
+            1.5
+          ),
+          speedSensitiveSteering: merged.speedSensitiveSteering !== false,
+          controllerInputMode:
+            merged.controllerInputMode === 'gamepad' ||
+            merged.controllerInputMode === 'wheel'
+              ? merged.controllerInputMode
+              : 'auto',
+        };
       }
     } catch {
       // ignore
@@ -308,6 +359,15 @@ export class InputManager {
       case 'KeyH':
         this.onHorn?.();
         break;
+      case 'KeyM':
+        this.onCycleDriveMode?.();
+        break;
+      case 'KeyT':
+        this.onToggleTcs?.();
+        break;
+      case 'KeyG':
+        this.onToggleAutoRevMatch?.();
+        break;
       case 'KeyU':
         this.precisionClutchHold = null;
         break;
@@ -351,30 +411,27 @@ export class InputManager {
   };
 
   sample(dt: number, speedKmh: number, topSpeedKmh = 380): ControlInputs {
-    // 1. Keyboard analog smoothing
+    const speedAssistEnabled = this.calibration.speedSensitiveSteering;
+    const assistStrength = this.calibration.steeringAssistStrength;
+
+    // 1. Keyboard analog smoothing with speed-sensitive sensitivity & counter-steer recovery
     const steerLeft =
       this.downKeys.has('KeyA') || this.downKeys.has('ArrowLeft');
     const steerRight =
       this.downKeys.has('KeyD') || this.downKeys.has('ArrowRight');
-    const rawSteerDir = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
-    // Speed-sensitive steering limit for smooth lane control up to 480+ km/h
-    const maxKeyboardSteer = clamp(
-      1 - speedKmh / Math.max(380, topSpeedKmh),
-      0.14,
-      1.0
-    );
-    if (rawSteerDir !== 0) {
-      this.kbSteer = clamp(
-        this.kbSteer + rawSteerDir * dt * 2.4,
-        -maxKeyboardSteer,
-        maxKeyboardSteer
-      );
-    } else {
-      // Self-centering caster return
-      const returnRate = (2.6 + speedKmh * 0.04) * dt;
-      if (Math.abs(this.kbSteer) <= returnRate) this.kbSteer = 0;
-      else this.kbSteer -= Math.sign(this.kbSteer) * returnRate;
-    }
+    const rawSteerDir = ((steerRight ? 1 : 0) - (steerLeft ? 1 : 0)) as -1 | 0 | 1;
+    const kbResult = stepKeyboardSteering({
+      currentSteer: this.kbSteer,
+      rawSteerDir,
+      dt,
+      speedKmh,
+      topSpeedKmh,
+      enabled: speedAssistEnabled,
+      assistStrength,
+    });
+    this.kbSteer = kbResult.steer;
+    let activeAuthorityPct = Math.round(kbResult.profile.maxSteerScale * 100);
+    let activeSource: SteeringInputSource = 'keyboard';
 
     const throttleHeld =
       this.downKeys.has('KeyW') || this.downKeys.has('ArrowUp');
@@ -415,11 +472,29 @@ export class InputManager {
     let brake = this.kbBrake;
     let clutchDepressed = this.kbClutch;
 
-    // 2. Steering Wheel / Gamepad hardware polling
+    // 2. Steering Wheel / Gamepad hardware polling with speed-sensitive center precision & lock scaling
     if (this.calibration.enabled) {
       const wheelResult = this.pollHardwareWheel();
       if (wheelResult) {
-        if (Math.abs(wheelResult.steer) > 0.01) steer = wheelResult.steer;
+        const shaped = shapeAnalogSteering({
+          rawAxis: wheelResult.steerRaw,
+          deadzone: this.calibration.steerDeadzone,
+          previousSteer: this.hwSteer,
+          dt,
+          speedKmh,
+          topSpeedKmh,
+          source: wheelResult.source,
+          enabled: speedAssistEnabled,
+          assistStrength,
+        });
+        this.hwSteer = shaped.steer;
+        if (Math.abs(wheelResult.steerRaw) > this.calibration.steerDeadzone || Math.abs(this.hwSteer) > 0.005) {
+          if (rawSteerDir === 0) {
+            steer = this.hwSteer;
+            activeAuthorityPct = Math.round(shaped.profile.maxSteerScale * 100);
+            activeSource = wheelResult.source;
+          }
+        }
         if (wheelResult.throttle > 0.02) throttle = wheelResult.throttle;
         if (wheelResult.brake > 0.02) brake = wheelResult.brake;
         if (wheelResult.clutch > 0.02) clutchDepressed = wheelResult.clutch;
@@ -436,12 +511,41 @@ export class InputManager {
       if (xrResult.brake > 0.02) brake = Math.max(brake, xrResult.brake);
     }
     if (this.xrWheelSteerOverride !== null) {
-      steer = this.xrWheelSteerOverride;
+      const xrShaped = shapeAnalogSteering({
+        rawAxis: this.xrWheelSteerOverride,
+        deadzone: 0.01,
+        previousSteer: this.xrWheelSteerOverride,
+        dt,
+        speedKmh,
+        topSpeedKmh,
+        source: 'xr',
+        enabled: speedAssistEnabled,
+        assistStrength,
+      });
+      steer = xrShaped.steer;
+      activeAuthorityPct = Math.round(xrShaped.profile.maxSteerScale * 100);
+      activeSource = 'xr';
     }
 
     // 4. Multi-touch driver cockpit pedals & wheel
     if (this.touchSteer !== null) {
-      steer = clamp(this.touchSteer * maxKeyboardSteer, -1, 1);
+      const touchShaped = shapeAnalogSteering({
+        rawAxis: this.touchSteer,
+        deadzone: 0.01,
+        previousSteer: this.touchSmoothedSteer,
+        dt,
+        speedKmh,
+        topSpeedKmh,
+        source: 'touch',
+        enabled: speedAssistEnabled,
+        assistStrength,
+      });
+      this.touchSmoothedSteer = touchShaped.steer;
+      steer = touchShaped.steer;
+      activeAuthorityPct = Math.round(touchShaped.profile.maxSteerScale * 100);
+      activeSource = 'touch';
+    } else {
+      this.touchSmoothedSteer = steer;
     }
     if (this.touchThrottle !== null) {
       throttle = Math.max(throttle, this.touchThrottle);
@@ -452,6 +556,9 @@ export class InputManager {
     if (this.touchClutch !== null) {
       clutchDepressed = Math.max(clutchDepressed, this.touchClutch);
     }
+
+    this.lastSteerAuthorityPct = activeAuthorityPct;
+    this.lastSteerSource = activeSource;
 
     return {
       steer,
@@ -465,7 +572,8 @@ export class InputManager {
   }
 
   private pollHardwareWheel(): {
-    steer: number;
+    steerRaw: number;
+    source: 'controller' | 'wheel';
     throttle: number;
     brake: number;
     clutch: number;
@@ -485,8 +593,12 @@ export class InputManager {
     if (!chosen) return null;
 
     const cal = this.calibration;
-    let steer = chosen.axes[cal.steerAxis] ?? 0;
-    if (Math.abs(steer) < cal.steerDeadzone) steer = 0;
+    const rawSteer = clamp(chosen.axes[cal.steerAxis] ?? 0, -1, 1);
+    const source = detectHardwareSteerSource(
+      chosen.id,
+      chosen.mapping,
+      cal.controllerInputMode
+    );
 
     const normalizePedal = (axisIdx: number, inverted: boolean): number => {
       if (axisIdx < 0 || axisIdx >= chosen!.axes.length) return 0;
@@ -520,7 +632,7 @@ export class InputManager {
     if (justPressed(cal.handbrakeButton)) this.toggleHandbrake();
 
     this.prevGamepadButtons = chosen.buttons.map((b) => Boolean(b.pressed));
-    return {steer: clamp(steer, -1, 1), throttle, brake, clutch};
+    return {steerRaw: rawSteer, source, throttle, brake, clutch};
   }
 
   private pollXrControllers(): {

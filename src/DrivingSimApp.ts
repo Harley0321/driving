@@ -31,6 +31,11 @@ import {
   getTutorialStepProgressInfo,
   updateTutorialProgress,
 } from './sim/tutorial';
+import {
+  DRIVE_MODE_PRESETS,
+  getNextDriveMode,
+  getVehicleTechProfile,
+} from './sim/vehicleTech';
 import {AudioEngine} from './systems/AudioEngine';
 import {HapticsManager} from './systems/HapticsManager';
 import {InputManager} from './systems/InputManager';
@@ -38,6 +43,7 @@ import type {
   BackgroundId,
   CarId,
   CarPreset,
+  DriveModeId,
   DrivetrainState,
   GameState,
   Gear,
@@ -92,6 +98,9 @@ export class DrivingSimApp extends xb.Script {
   private backgroundLockedByUser = false;
   private trafficVehicleCount = DEFAULT_TRAFFIC_COUNT;
   private hapticsIntensityPct = loadHapticIntensityPercent();
+  private driveMode: DriveModeId = getVehicleTechProfile(DEFAULT_CAR_ID).defaultDriveMode;
+  private tcsEnabled = true;
+  private autoRevMatchEnabled = false;
 
   private drivetrain: DrivetrainState = createInitialDrivetrainState(
     false,
@@ -185,6 +194,9 @@ export class DrivingSimApp extends xb.Script {
       this.audio.playHorn();
       this.userHonkTimer = 0.65;
     };
+    this.input.onCycleDriveMode = () => this.cycleDriveMode();
+    this.input.onToggleTcs = () => this.toggleTcs();
+    this.input.onToggleAutoRevMatch = () => this.toggleAutoRevMatch();
 
     this.cockpit = new CockpitRig({
       onIgnitionClick: () => this.handleIgnition(),
@@ -307,6 +319,9 @@ export class DrivingSimApp extends xb.Script {
         this.resetSessionState();
         this.showToast('Tutorial Academy reset to Step 1.', 'info');
       },
+      onCycleDriveMode: () => this.cycleDriveMode(),
+      onToggleTcs: () => this.toggleTcs(),
+      onToggleAutoRevMatch: () => this.toggleAutoRevMatch(),
     });
 
     const params = new URLSearchParams(window.location.search);
@@ -317,6 +332,7 @@ export class DrivingSimApp extends xb.Script {
     const urlCar = params.get('car') as CarId | null;
     if (urlCar && CAR_PRESETS[urlCar]) {
       this.carId = urlCar;
+      this.driveMode = getVehicleTechProfile(urlCar).defaultDriveMode;
     }
     const urlTrack = params.get('track') as RaceTrackId | null;
     if (urlTrack && RACE_TRACK_PRESETS[urlTrack]) {
@@ -340,6 +356,7 @@ export class DrivingSimApp extends xb.Script {
 
     this.cockpit.applyCar(this.getActiveCar());
     this.showroomStage.applyCar(this.getActiveCar());
+    this.world.setVehicleTechState(this.carId, this.driveMode);
     this.world.setRaceConfig(
       this.raceTrackId,
       this.raceOpponentClass,
@@ -508,6 +525,8 @@ export class DrivingSimApp extends xb.Script {
     const car = CAR_PRESETS[id];
     if (!car) return;
     this.carId = id;
+    this.driveMode = getVehicleTechProfile(id).defaultDriveMode;
+    this.world.setVehicleTechState(id, this.driveMode);
     this.ui.setSelectedCar(id);
     this.cockpit.applyCar(car);
     this.showroomStage.applyCar(car);
@@ -526,18 +545,23 @@ export class DrivingSimApp extends xb.Script {
       const keepRunning =
         this.scenarioId !== 'tutorial' || this.tutorialProgress.stepIndex >= 1;
       this.drivetrain = createInitialDrivetrainState(keepRunning, car);
+      this.drivetrain.driveMode = this.driveMode;
+      this.drivetrain.tcsEnabled = this.tcsEnabled;
+      this.drivetrain.autoRevMatchEnabled = this.autoRevMatchEnabled;
       this.drivetrain.distanceM = prevDistanceM;
       this.prevStalled = false;
       this.prevGear = this.drivetrain.gear;
       resetShiftShake(this.shiftShake);
       this.input.resetControls();
       this.ui.resetHudControls();
+      this.ui.syncVehicleTechControls(this.drivetrain, car);
       if (Math.abs(this.world.currentGradeRad) > 0.025) {
         this.input.setHandbrake(true);
       }
       if (this.gameState === 'playing') {
+        const tech = getVehicleTechProfile(id);
         this.showToast(
-          `Switched to ${car.name} (${car.powerHp} hp · ${car.topSpeedKmh} km/h).`,
+          `Switched to ${car.name} (${tech.layout} · ${DRIVE_MODE_PRESETS[this.driveMode].shortLabel} · ${car.powerHp} hp).`,
           'good'
         );
       }
@@ -548,6 +572,50 @@ export class DrivingSimApp extends xb.Script {
     const idx = CAR_ORDER.indexOf(this.carId);
     const next = CAR_ORDER[(idx + 1) % CAR_ORDER.length];
     this.selectCar(next);
+  }
+
+  private cycleDriveMode(): void {
+    if (this.gameState !== 'playing') return;
+    this.driveMode = getNextDriveMode(this.driveMode);
+    this.drivetrain.driveMode = this.driveMode;
+    const car = this.getActiveCar();
+    this.world.setVehicleTechState(car.id, this.driveMode);
+    this.ui.syncVehicleTechControls(this.drivetrain, car);
+    this.haptics.triggerImpulse('shift');
+    const modeLabel = DRIVE_MODE_PRESETS[this.driveMode].label;
+    const desc =
+      this.driveMode === 'track'
+        ? 'Sharp throttle, active aero bias, relaxed TCS slip.'
+        : this.driveMode === 'comfort'
+          ? 'Smooth throttle map, peak hybrid regen & stability.'
+          : 'Balanced boost, aero & steering response.';
+    this.showToast(`Drive Mode: ${modeLabel} — ${desc}`, 'info');
+  }
+
+  private toggleTcs(): void {
+    if (this.gameState !== 'playing') return;
+    this.tcsEnabled = !this.tcsEnabled;
+    this.drivetrain.tcsEnabled = this.tcsEnabled;
+    this.ui.syncVehicleTechControls(this.drivetrain, this.getActiveCar());
+    this.showToast(
+      this.tcsEnabled
+        ? 'Traction Control (TCS) Enabled — wheelspin modulated.'
+        : 'Traction Control (TCS) OFF — raw wheel torque!',
+      this.tcsEnabled ? 'good' : 'warn'
+    );
+  }
+
+  private toggleAutoRevMatch(): void {
+    if (this.gameState !== 'playing') return;
+    this.autoRevMatchEnabled = !this.autoRevMatchEnabled;
+    this.drivetrain.autoRevMatchEnabled = this.autoRevMatchEnabled;
+    this.ui.syncVehicleTechControls(this.drivetrain, this.getActiveCar());
+    this.showToast(
+      this.autoRevMatchEnabled
+        ? 'Auto Rev-Match ON — throttle automatically blips on downshifts.'
+        : 'Auto Rev-Match OFF — manual heel-and-toe control.',
+      'info'
+    );
   }
 
   private getScenarioMatchedBackground(id: ScenarioId): BackgroundId {
@@ -814,15 +882,21 @@ export class DrivingSimApp extends xb.Script {
   private resetSessionState(): void {
     const engineStartsRunning = false;
     const car = this.getActiveCar();
+    this.driveMode = getVehicleTechProfile(car.id).defaultDriveMode;
     this.drivetrain = createInitialDrivetrainState(engineStartsRunning, car);
+    this.drivetrain.driveMode = this.driveMode;
+    this.drivetrain.tcsEnabled = this.tcsEnabled;
+    this.drivetrain.autoRevMatchEnabled = this.autoRevMatchEnabled;
     this.prevStalled = false;
     this.prevRaceFinished = false;
     this.prevGear = this.drivetrain.gear;
     resetShiftShake(this.shiftShake);
     this.input.resetControls();
     this.ui?.resetHudControls();
+    this.ui?.syncVehicleTechControls(this.drivetrain, car);
     this.tutorialProgress = createTutorialProgress();
     this.analytics.reset(this.scenarioId, this.weatherId, this.carId);
+    this.world.setVehicleTechState(car.id, this.driveMode);
     this.world.setRaceConfig(
       this.raceTrackId,
       this.raceOpponentClass,
@@ -1145,7 +1219,12 @@ export class DrivingSimApp extends xb.Script {
         weather,
         this.world.currentGradeRad,
         dt,
-        car
+        car,
+        {
+          driveMode: this.driveMode,
+          tcsEnabled: this.tcsEnabled,
+          autoRevMatchEnabled: this.autoRevMatchEnabled,
+        }
       );
       // Sync requestedGear back if a grind rejected engagement
       if (inputs.requestedGear !== this.input.getRequestedGear()) {
@@ -1177,7 +1256,15 @@ export class DrivingSimApp extends xb.Script {
             );
           }
         } else {
-          this.audio.playShiftClick(car, shiftFeedback.rpmIntensity);
+          this.audio.playGearChange(car, {
+            fromGear: this.prevGear,
+            toGear: this.drivetrain.gear,
+            rpm: this.drivetrain.rpm,
+            throttle: inputs.throttle,
+            shiftQuality: this.drivetrain.lastShiftQuality,
+            revMatchBlipActive: this.drivetrain.revMatchBlipActive,
+            speedKmh: this.drivetrain.speedKmh,
+          });
         }
 
         this.haptics.triggerShiftFeedback(shiftFeedback.haptic);

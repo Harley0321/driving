@@ -673,6 +673,32 @@ xb-blocks-loading-spinner {
   color: var(--cc-text);
 }
 
+.cc-spot-tech-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.cc-tech-pill {
+  font-family: var(--cc-font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 3px 7px;
+  border-radius: 6px;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--cc-border);
+  white-space: nowrap;
+}
+
+.cc-tech-pill.is-awd {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.42);
+  background: rgba(16, 185, 129, 0.12);
+}
+
 .cc-config-section {
   display: flex;
   flex-direction: column;
@@ -1885,6 +1911,130 @@ xb-blocks-loading-spinner {
 
 .cc-assist-status[data-tone='warn'] {
   color: var(--cc-amber);
+}
+
+.cc-tech-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.cc-tech-btn {
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--cc-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--cc-muted);
+  font-family: var(--cc-font-mono);
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    color 140ms var(--cc-ease),
+    background-color 140ms var(--cc-ease),
+    border-color 140ms var(--cc-ease);
+}
+
+.cc-tech-btn:hover {
+  color: var(--cc-text);
+  border-color: var(--cc-border-strong);
+}
+
+.cc-tech-btn[data-mode='comfort'] {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.cc-tech-btn[data-mode='sport'] {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.cc-tech-btn[data-mode='track'] {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.cc-tech-btn.is-active {
+  color: var(--cc-text);
+  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.cc-tech-btn.is-intervening {
+  color: #fb923c;
+  border-color: rgba(249, 115, 22, 0.65);
+  background: rgba(249, 115, 22, 0.18);
+}
+
+.cc-tech-btn.is-blipping {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(16, 185, 129, 0.2);
+}
+
+.cc-tech-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.cc-tech-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--cc-border);
+  min-width: 0;
+}
+
+.cc-tech-cell span {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--cc-muted);
+}
+
+.cc-tech-cell strong {
+  font-family: var(--cc-font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--cc-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-tech-cell strong[data-mode='DRS'] {
+  color: #38bdf8;
+}
+
+.cc-tech-cell strong[data-mode='AIRBRAKE'] {
+  color: #f87171;
+}
+
+.cc-tech-cell strong[data-mode='GROUND_FAN'],
+.cc-tech-cell strong[data-mode='ACTIVE'] {
+  color: #34d399;
+}
+
+.cc-tech-cell strong[data-hot='warm'] {
+  color: #fbbf24;
+}
+
+.cc-tech-cell strong[data-hot='fade'] {
+  color: #f87171;
 }
 
 /* Top-Center Tutorial Banner */
@@ -4363,6 +4513,8 @@ body[data-state='gameover'] .cc-report-modal {
 .cc-hud[data-focus='minimal'] .cc-rpm-row,
 .cc-hud[data-focus='minimal'] .cc-tire-grid,
 .cc-hud[data-focus='minimal'] .cc-tire-row,
+.cc-hud[data-focus='minimal'] .cc-tech-controls,
+.cc-hud[data-focus='minimal'] .cc-tech-strip,
 .cc-hud[data-focus='minimal'] .cc-meta-row,
 .cc-hud[data-focus='minimal'] .cc-quick-switchers,
 .cc-hud[data-focus='minimal'] .cc-hud-bottom,

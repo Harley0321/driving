@@ -22,6 +22,7 @@ import {
   classifyTireCondition,
   classifyTireTemperature,
 } from '../sim/tireWear';
+import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from '../sim/vehicleTech';
 import type {ConnectedGamepadInfo} from '../systems/InputManager';
 import type {
   BackgroundId,
@@ -115,6 +116,9 @@ export interface OverlayActions {
   getCalibration: () => WheelCalibration;
   listGamepads: () => ConnectedGamepadInfo[];
   onResetTutorialStep: () => void;
+  onCycleDriveMode: () => void;
+  onToggleTcs: () => void;
+  onToggleAutoRevMatch: () => void;
 }
 
 export class OverlayUI {
@@ -158,6 +162,7 @@ export class OverlayUI {
   private spotTorqueEl!: HTMLElement;
   private spotZeroToHundredEl!: HTMLElement;
   private spotTopSpeedEl!: HTMLElement;
+  private spotTechRowEl!: HTMLElement;
 
   // HUD quick-switch & settings drawer refs
   private hudScenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
@@ -255,6 +260,13 @@ export class OverlayUI {
   private hudSignalRightBtn!: HTMLButtonElement;
   private hudMuteBtn!: HTMLButtonElement;
   private hudAlertBannerEl!: HTMLElement;
+  private hudDriveModeBtn!: HTMLButtonElement;
+  private hudTcsBtn!: HTMLButtonElement;
+  private hudRevMatchBtn!: HTMLButtonElement;
+  private hudTechPowerLabelEl!: HTMLElement;
+  private hudTechPowerValEl!: HTMLElement;
+  private hudTechAeroValEl!: HTMLElement;
+  private hudTechBrakeValEl!: HTMLElement;
 
   // Overhead track minimap refs
   private hudMapContainerEl!: HTMLElement;
@@ -731,6 +743,7 @@ export class OverlayUI {
         <div class="cc-spot-stat"><span>0–100</span><strong data-ref="spotZero">2.8 s</strong></div>
         <div class="cc-spot-stat"><span>Top Speed</span><strong data-ref="spotTop">375 km/h</strong></div>
       </div>
+      <div class="cc-spot-tech-row" data-ref="spotTechRow" data-testid="spot-tech-row"></div>
     `;
     this.spotPreviewEl = spotlight.querySelector('[data-ref="spotPreview"]')!;
     this.spotAccentEl = spotlight.querySelector('[data-ref="spotAccent"]')!;
@@ -741,6 +754,7 @@ export class OverlayUI {
     this.spotTorqueEl = spotlight.querySelector('[data-ref="spotTorque"]')!;
     this.spotZeroToHundredEl = spotlight.querySelector('[data-ref="spotZero"]')!;
     this.spotTopSpeedEl = spotlight.querySelector('[data-ref="spotTop"]')!;
+    this.spotTechRowEl = spotlight.querySelector('[data-ref="spotTechRow"]')!;
     stageCol.append(stageViewport, spotlight);
 
     // RIGHT COLUMN: SCENARIO + ATMOSPHERE + WEATHER + ACTIONS
@@ -953,7 +967,7 @@ export class OverlayUI {
     const hintLine = document.createElement('p');
     hintLine.className = 'cc-controls-hint';
     hintLine.innerHTML =
-      '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code>/<code>Scroll</code> Bite · <code>U</code> Up · <code>1–6/E/R/V</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>Z/X</code> Signal · <code>H</code> Horn';
+      '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code>/<code>Scroll</code> Bite · <code>1–6/E/R/V</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>M</code> Mode · <code>T</code> TCS · <code>G</code> Rev';
 
     const titleHapticsRow = document.createElement('div');
     titleHapticsRow.className = 'cc-title-haptics-row';
@@ -1140,6 +1154,16 @@ export class OverlayUI {
               <span class="cc-tire-temp-status" data-ref="tireTempStatus">COLD</span>
             </div>
           </div>
+        </div>
+        <div class="cc-tech-controls" data-testid="hud-tech-controls">
+          <button type="button" class="cc-tech-btn" data-ref="driveModeBtn" data-mode="sport" title="Cycle Drive Mode (M)">[M] SPORT</button>
+          <button type="button" class="cc-tech-btn is-active" data-ref="tcsBtn" aria-pressed="true" title="Toggle Traction Control (T)">[T] TCS ON</button>
+          <button type="button" class="cc-tech-btn" data-ref="revMatchBtn" aria-pressed="false" title="Toggle Auto Rev-Match Downshift Blip (G)">[G] REV OFF</button>
+        </div>
+        <div class="cc-tech-strip" data-testid="hud-tech-strip">
+          <div class="cc-tech-cell"><span data-ref="techPowerLabel">BOOST</span><strong data-ref="techPowerVal">+0.00 b</strong></div>
+          <div class="cc-tech-cell"><span>AERO</span><strong data-ref="techAeroVal">STOWED</strong></div>
+          <div class="cc-tech-cell"><span>BRAKES</span><strong data-ref="techBrakeVal">28°C</strong></div>
         </div>
         <div class="cc-meta-row">
           <span>Dist <strong data-ref="dist">0.00 km</strong></span>
@@ -1880,6 +1904,26 @@ export class OverlayUI {
     this.hudHandbrakeBtn = hud.querySelector('[data-ref="parkBtn"]')!;
     this.hudSignalLeftBtn = hud.querySelector('[data-ref="sigLeftBtn"]')!;
     this.hudSignalRightBtn = hud.querySelector('[data-ref="sigRightBtn"]')!;
+    this.hudDriveModeBtn = hud.querySelector('[data-ref="driveModeBtn"]')!;
+    this.hudTcsBtn = hud.querySelector('[data-ref="tcsBtn"]')!;
+    this.hudRevMatchBtn = hud.querySelector('[data-ref="revMatchBtn"]')!;
+    this.hudTechPowerLabelEl = hud.querySelector('[data-ref="techPowerLabel"]')!;
+    this.hudTechPowerValEl = hud.querySelector('[data-ref="techPowerVal"]')!;
+    this.hudTechAeroValEl = hud.querySelector('[data-ref="techAeroVal"]')!;
+    this.hudTechBrakeValEl = hud.querySelector('[data-ref="techBrakeVal"]')!;
+
+    this.hudDriveModeBtn.addEventListener('click', () => {
+      this.actions.onCycleDriveMode();
+      this.hudDriveModeBtn.blur();
+    });
+    this.hudTcsBtn.addEventListener('click', () => {
+      this.actions.onToggleTcs();
+      this.hudTcsBtn.blur();
+    });
+    this.hudRevMatchBtn.addEventListener('click', () => {
+      this.actions.onToggleAutoRevMatch();
+      this.hudRevMatchBtn.blur();
+    });
 
     this.hudHoldClutchBtn.addEventListener('click', () => {
       this.clutchHoldActive = !this.clutchHoldActive;
@@ -2033,6 +2077,24 @@ export class OverlayUI {
       this.spotTorqueEl.textContent = `${car.peakTorqueNm} Nm`;
       this.spotZeroToHundredEl.textContent = `${car.zeroToHundredSec} s`;
       this.spotTopSpeedEl.textContent = `${car.topSpeedKmh} km/h`;
+      if (this.spotTechRowEl) {
+        const tech = getVehicleTechProfile(car.id);
+        const powertrainMeta =
+          tech.maxBoostBar > 0 && tech.hybridPeakKw > 0
+            ? `${tech.maxBoostBar.toFixed(1)} bar + ${tech.hybridPeakKw} kW`
+            : tech.maxBoostBar > 0
+              ? `Twin-Turbo ${tech.maxBoostBar.toFixed(1)} bar`
+              : tech.hybridPeakKw > 0
+                ? `Hybrid +${tech.hybridPeakKw} kW`
+                : 'Naturally Aspirated';
+        this.spotTechRowEl.innerHTML = `
+          <span class="cc-tech-pill ${tech.layout === 'AWD' ? 'is-awd' : ''}">${tech.layout}</span>
+          <span class="cc-tech-pill">${escapeHtml(powertrainMeta)}</span>
+          <span class="cc-tech-pill">${escapeHtml(tech.aeroLabel)}</span>
+          <span class="cc-tech-pill">${escapeHtml(tech.brakeLabel)}</span>
+          <span class="cc-tech-pill">${escapeHtml(tech.chassisBadge)}</span>
+        `;
+      }
     }
     if (this.hudMapPlayerChevronEl && this.hudMapPlayerHaloEl) {
       this.hudMapPlayerChevronEl.style.fill = car.accentHex;
@@ -2371,6 +2433,83 @@ export class OverlayUI {
     this.hudMuteBtn.textContent = muted ? 'Audio Off' : 'Audio On';
   }
 
+  syncVehicleTechControls(
+    state: DrivetrainState,
+    car: CarPreset = DEFAULT_CAR
+  ): void {
+    const tech = getVehicleTechProfile(car.id);
+    if (this.hudDriveModeBtn) {
+      const modeLabel = DRIVE_MODE_PRESETS[state.driveMode].shortLabel;
+      this.hudDriveModeBtn.textContent = `[M] ${modeLabel}`;
+      this.hudDriveModeBtn.dataset.mode = state.driveMode;
+    }
+    if (this.hudTcsBtn) {
+      this.hudTcsBtn.textContent = state.tcsEnabled ? '[T] TCS ON' : '[T] TCS OFF';
+      this.hudTcsBtn.classList.toggle('is-active', state.tcsEnabled);
+      this.hudTcsBtn.classList.toggle('is-intervening', state.tcsIntervening);
+      this.hudTcsBtn.setAttribute('aria-pressed', state.tcsEnabled ? 'true' : 'false');
+    }
+    if (this.hudRevMatchBtn) {
+      this.hudRevMatchBtn.textContent = state.autoRevMatchEnabled
+        ? '[G] REV ON'
+        : '[G] REV OFF';
+      this.hudRevMatchBtn.classList.toggle('is-active', state.autoRevMatchEnabled);
+      this.hudRevMatchBtn.classList.toggle('is-blipping', state.revMatchBlipActive);
+      this.hudRevMatchBtn.setAttribute(
+        'aria-pressed',
+        state.autoRevMatchEnabled ? 'true' : 'false'
+      );
+    }
+
+    if (this.hudTechPowerLabelEl && this.hudTechPowerValEl) {
+      if (tech.hybridPeakKw > 0 && tech.maxBoostBar > 0) {
+        this.hudTechPowerLabelEl.textContent = 'TT+HYB';
+        this.hudTechPowerValEl.textContent = `+${state.boostBar.toFixed(1)}b · ${Math.round(state.batterySocPct)}%`;
+      } else if (tech.maxBoostBar > 0) {
+        this.hudTechPowerLabelEl.textContent = 'BOOST';
+        this.hudTechPowerValEl.textContent = `+${state.boostBar.toFixed(2)} b`;
+      } else if (tech.hybridPeakKw > 0) {
+        this.hudTechPowerLabelEl.textContent =
+          state.hybridPowerKw < -2 ? 'REGEN' : 'e-MOTOR';
+        this.hudTechPowerValEl.textContent =
+          state.hybridPowerKw < -2
+            ? `${Math.round(Math.abs(state.hybridPowerKw))}kW · ${Math.round(state.batterySocPct)}%`
+            : `+${Math.round(state.hybridPowerKw)}kW · ${Math.round(state.batterySocPct)}%`;
+      } else {
+        this.hudTechPowerLabelEl.textContent = 'CHASSIS';
+        this.hudTechPowerValEl.textContent =
+          tech.rearWheelSteerDeg > 0 ? `${tech.layout}·RWS` : `${tech.layout} NA`;
+      }
+    }
+
+    if (this.hudTechAeroValEl) {
+      const dfText =
+        state.downforceKg >= 20 ? ` ${Math.round(state.downforceKg)}kg` : '';
+      const shortAero =
+        state.activeAeroMode === 'AIRBRAKE'
+          ? 'AIRBRK'
+          : state.activeAeroMode === 'GROUND_FAN'
+            ? `FAN${dfText}`
+            : state.activeAeroMode === 'DRS'
+              ? 'DRS OPEN'
+              : state.activeAeroMode === 'ACTIVE'
+                ? `ACTV${dfText}`
+                : 'STOWED';
+      this.hudTechAeroValEl.textContent = shortAero;
+      this.hudTechAeroValEl.dataset.mode = state.activeAeroMode;
+    }
+
+    if (this.hudTechBrakeValEl) {
+      this.hudTechBrakeValEl.textContent = `${Math.round(state.brakeTempC)}°C`;
+      this.hudTechBrakeValEl.dataset.hot =
+        state.brakeTempC > tech.brakeFadeTempC
+          ? 'fade'
+          : state.brakeTempC > 550
+            ? 'warm'
+            : 'cool';
+    }
+  }
+
   showAlertToast(message: string, tone: 'info' | 'warn' | 'good' = 'info'): void {
     this.hudAlertBannerEl.textContent = message;
     this.hudAlertBannerEl.dataset.tone = tone;
@@ -2460,12 +2599,19 @@ export class OverlayUI {
     );
     this.hudDistEl.textContent = `${(state.distanceM / 1000).toFixed(2)} km`;
     this.hudScoreEl.textContent = String(liveOverallScore);
+    this.syncVehicleTechControls(state, car);
 
     if (state.absActive) {
       this.hudAssistEl.textContent = 'ABS';
       this.hudAssistEl.dataset.tone = 'warn';
+    } else if (state.revMatchBlipActive) {
+      this.hudAssistEl.textContent = 'REV BLIP';
+      this.hudAssistEl.dataset.tone = 'good';
+    } else if (state.tcsIntervening) {
+      this.hudAssistEl.textContent = 'TCS CUT';
+      this.hudAssistEl.dataset.tone = 'warn';
     } else if (state.tractionSlip) {
-      this.hudAssistEl.textContent = 'TCS SLIP';
+      this.hudAssistEl.textContent = 'TRACTION SLIP';
       this.hudAssistEl.dataset.tone = 'warn';
     } else if (state.inBiteZone) {
       this.hudAssistEl.textContent = 'BITE ZONE';

@@ -193,6 +193,15 @@ export interface CarPreset {
 
 export type GameState = 'title' | 'playing' | 'paused' | 'gameover';
 
+export type DriveModeId = 'comfort' | 'sport' | 'track';
+
+export type ActiveAeroMode =
+  | 'STOWED'
+  | 'ACTIVE'
+  | 'DRS'
+  | 'AIRBRAKE'
+  | 'GROUND_FAN';
+
 export interface ControlInputs {
   /** Steering angle normalized [-1 (left) .. +1 (right)] */
   steer: number;
@@ -255,6 +264,30 @@ export interface DrivetrainState {
   tireConditionPct: number;
   /** Tire carcass/surface temperature in degrees Celsius */
   tireTempC: number;
+  /** Active chassis & powertrain calibration mode */
+  driveMode: DriveModeId;
+  /** Traction Control System enabled state */
+  tcsEnabled: boolean;
+  /** Auto Rev-Match downshift throttle blip enabled state */
+  autoRevMatchEnabled: boolean;
+  /** Instantaneous turbocharger boost pressure in Bar (0 for NA) */
+  boostBar: number;
+  /** Net electric motor deploy (+kW) or regenerative charge (-kW) */
+  hybridPowerKw: number;
+  /** Hybrid high-voltage battery State of Charge [0..100] */
+  batterySocPct: number;
+  /** Active aerodynamics operating state */
+  activeAeroMode: ActiveAeroMode;
+  /** Deployed rear wing / active flap fraction [0..1] */
+  aeroWingDeploy: number;
+  /** Instantaneous aerodynamic downforce load in kg-force */
+  downforceKg: number;
+  /** Estimated brake rotor temperature in degrees Celsius */
+  brakeTempC: number;
+  /** True when TCS is actively trimming wheelspin torque */
+  tcsIntervening: boolean;
+  /** True during an active auto rev-match downshift blip */
+  revMatchBlipActive: boolean;
 }
 
 export interface WeatherPreset {
@@ -415,4 +448,10 @@ export interface WheelCalibration {
   shiftDownButton: number;
   ignitionButton: number;
   handbrakeButton: number;
+  /** Enables progressive high-speed steering sensitivity reduction for keyboard & controller */
+  speedSensitiveSteering: boolean;
+  /** High-speed damping / curve strength multiplier [0.25 .. 1.5] (1.0 = 100% Realistic) */
+  steeringAssistStrength: number;
+  /** Input shaping mode: auto-detect racing wheel vs gamepad thumbstick, or force one */
+  controllerInputMode: 'auto' | 'gamepad' | 'wheel';
 }

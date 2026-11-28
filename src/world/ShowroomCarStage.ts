@@ -25,6 +25,7 @@ const WINGED_CAR_IDS = new Set<CarId>([
   'ford_gt',
   'venom_f5',
   'p1',
+  'mclaren',
   'corvette_z06',
 ]);
 
@@ -105,7 +106,7 @@ const CAR_DIMENSION_OVERRIDES: Partial<
   porsche918: {lengthM: 4.64, widthM: 1.95, heightM: 1.17, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
   venom_f5: {lengthM: 4.67, widthM: 1.98, heightM: 1.13, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
   ferrari: {lengthM: 4.69, widthM: 2.05, heightM: 1.14, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
-  mclaren: {lengthM: 4.57, widthM: 1.94, heightM: 1.19, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  mclaren: {lengthM: 4.57, widthM: 1.94, heightM: 1.19, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
   gt3rs: {lengthM: 4.57, widthM: 1.92, heightM: 1.30, cabinShiftZ: -0.02, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
   carreragt: {lengthM: 4.61, widthM: 1.94, heightM: 1.17, cabinShiftZ: -0.12, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
   lfa: {lengthM: 4.52, widthM: 1.91, heightM: 1.22, cabinShiftZ: 0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},

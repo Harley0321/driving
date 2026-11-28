@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   buildNormalMapFromHeightfield,
+  createAlcantaraPBRMaps,
   createSeatLeatherPBRMaps,
   type SeatStitchStyle,
 } from './materials';
@@ -105,4 +106,35 @@ test('createSeatLeatherPBRMaps produces valid linear normal/roughness maps and s
     maps.normalMap.dispose();
     maps.roughnessMap.dispose();
   }
+});
+
+test('createAlcantaraPBRMaps produces plush micro-suede maps with high roughness and forward-facing normals', () => {
+  const maps = createAlcantaraPBRMaps(4);
+  assert.equal(maps.colorMap.colorSpace, THREE.SRGBColorSpace);
+  assert.equal(maps.normalMap.colorSpace, THREE.NoColorSpace);
+  assert.equal(maps.roughnessMap.colorSpace, THREE.NoColorSpace);
+  const size = maps.normalMap.image.width;
+  assert.equal(size, 256);
+  assert.equal(maps.normalMap.image.height, 256);
+
+  const nData = maps.normalMap.image.data as Uint8Array;
+  const rData = maps.roughnessMap.image.data as Uint8Array;
+  let minZ = 255;
+  let minRough = 255;
+  let maxRough = 0;
+
+  for (let i = 0; i < size * size; i++) {
+    const p = i * 4;
+    if (nData[p + 2] < minZ) minZ = nData[p + 2];
+    if (rData[p] < minRough) minRough = rData[p];
+    if (rData[p] > maxRough) maxRough = rData[p];
+  }
+
+  assert.ok(minZ > 128, `Alcantara normal Z should stay front-facing, got ${minZ}`);
+  assert.ok(minRough >= 195, `Alcantara roughness should stay velvety matte (>=195), got ${minRough}`);
+  assert.ok(maxRough <= 255 && maxRough - minRough >= 10);
+
+  maps.colorMap.dispose();
+  maps.normalMap.dispose();
+  maps.roughnessMap.dispose();
 });

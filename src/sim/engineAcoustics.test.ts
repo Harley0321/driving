@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
-import {computeEngineAcoustics} from './engineAcoustics';
+import {computeEngineAcoustics, computeEngineLoad} from './engineAcoustics';
 
 test('4-stroke firing frequencies match cylinder count at 6000 RPM across all engine layouts', () => {
   // Firing Hz = (6000 / 60) * (cylinders / 2) = 50 * cylinders
@@ -132,4 +132,83 @@ test('rev limiter gate modulates gain near redline under throttle', () => {
   const highHalf = computeEngineAcoustics(car, car.redlineRpm, 1.0, 0.015);
   const lowHalf = computeEngineAcoustics(car, car.redlineRpm, 1.0, 0.055);
   assert.ok(highHalf.limiterGate > lowHalf.limiterGate);
+});
+
+test('engine load differentiates free-revving in neutral from coupled uphill/torque acceleration and lugging', () => {
+  const car = CAR_PRESETS.porsche_panamera;
+  const freeRev = computeEngineAcoustics(car, 4200, 0.75, 1.0, {
+    gear: 0,
+    clutchEngagement: 1,
+    speedKmh: 0,
+  });
+  const loadedPull = computeEngineAcoustics(car, 4200, 0.75, 1.0, {
+    gear: 3,
+    clutchEngagement: 1,
+    wheelTorqueNm: 1400,
+    roadGradeRad: 0.08,
+    speedKmh: 112,
+  });
+
+  assert.equal(freeRev.freeRevFactor, 1);
+  assert.equal(loadedPull.freeRevFactor, 0);
+  assert.ok(loadedPull.engineLoad > freeRev.engineLoad + 0.35);
+  assert.ok(loadedPull.exhaustDrive > freeRev.exhaustDrive);
+  assert.ok(loadedPull.subGain > freeRev.subGain);
+  assert.ok(loadedPull.masterEngineGain > freeRev.masterEngineGain);
+  assert.ok(loadedPull.turboSpoolLevel > freeRev.turboSpoolLevel);
+
+  const lugging = computeEngineLoad(CAR_PRESETS.bmw_m8, 1250, 0.85, {
+    gear: 5,
+    clutchEngagement: 1,
+    wheelTorqueNm: 900,
+    isLugging: true,
+  });
+  assert.ok(lugging.luggingDepth > 0.75);
+  assert.ok(lugging.engineLoad > 0.75);
+});
+
+test('closed-throttle engine braking produces overrun load while transmission gear whine scales with gear and speed', () => {
+  const gt3 = CAR_PRESETS.gt3rs;
+  const neutralCoast = computeEngineAcoustics(gt3, 5600, 0.0, 1.0, {
+    gear: 0,
+    clutchEngagement: 1,
+    speedKmh: 120,
+  });
+  const gearCoast = computeEngineAcoustics(gt3, 5600, 0.0, 1.0, {
+    gear: 3,
+    clutchEngagement: 1,
+    speedKmh: 120,
+  });
+  const reverse = computeEngineAcoustics(gt3, 3200, 0.35, 1.0, {
+    gear: -1,
+    clutchEngagement: 1,
+    speedKmh: 24,
+  });
+
+  assert.equal(neutralCoast.overrunLoad, 0);
+  assert.equal(neutralCoast.transmissionWhineGain, 0);
+  assert.ok(gearCoast.overrunLoad > 0.6);
+  assert.ok(gearCoast.masterEngineGain > neutralCoast.masterEngineGain);
+  assert.ok(gearCoast.transmissionWhineGain > 0.004);
+  assert.ok(gearCoast.transmissionWhineHz > 700);
+  assert.ok(reverse.transmissionWhineGain > 0.005);
+  assert.ok(reverse.transmissionWhineHz > 500);
+});
+
+test('upshift torque-cut envelope attenuates master engine gain during gear changes', () => {
+  const ferrari = CAR_PRESETS.ferrari;
+  const fullPull = computeEngineAcoustics(ferrari, 8200, 1.0, 1.0, {
+    gear: 2,
+    clutchEngagement: 1,
+    speedKmh: 135,
+    shiftDipAmount: 0,
+  });
+  const midShiftDip = computeEngineAcoustics(ferrari, 8200, 1.0, 1.0, {
+    gear: 3,
+    clutchEngagement: 1,
+    speedKmh: 135,
+    shiftDipAmount: 0.8,
+  });
+
+  assert.ok(midShiftDip.masterEngineGain < fullPull.masterEngineGain * 0.65);
 });
