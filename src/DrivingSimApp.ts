@@ -293,6 +293,11 @@ export class DrivingSimApp extends xb.Script {
       onShiftDown: () => this.input.shiftDown(),
       onSetGear: (g: Gear) => this.input.setGear(g),
       onPrecisionClutchInput: (val) => this.input.setPrecisionClutch(val),
+      onTouchSteer: (steer) => this.input.setTouchSteer(steer),
+      onTouchThrottle: (val) => this.input.setTouchThrottle(val),
+      onTouchBrake: (val) => this.input.setTouchBrake(val),
+      onTouchClutch: (val) => this.input.setTouchClutch(val),
+      onShifterGrind: (reason) => this.handleShifterGrind(reason),
       onOpenCalibration: () => this.ui.openCalibrationModal(),
       onSaveCalibration: (cal) => this.input.saveCalibration(cal),
       onResetCalibration: () => this.input.resetCalibration(),
@@ -360,6 +365,16 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setHapticsIntensity(this.hapticsIntensityPct);
     this.applyShowroomView('hero');
     this.ui.setShowroomBeams(this.showroomStage.isHeadlightsHighBeam());
+    const urlTouch = params.get('touch');
+    if (urlTouch === '1') {
+      this.ui.setTouchCockpitMode(true);
+    } else if (urlTouch === '0') {
+      this.ui.setTouchCockpitMode(false);
+    }
+    const urlHud = params.get('hud');
+    if (params.get('cleanHud') === '1' || urlHud === 'clean' || urlHud === 'minimal') {
+      this.ui.setMinimalHud(true);
+    }
     this.checkVrSupport();
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, {capture: true});
@@ -368,6 +383,20 @@ export class DrivingSimApp extends xb.Script {
     // Support ?autostart=1 for automated testing or instant launch
     if (params.get('autostart') === '1') {
       this.startSession(true);
+      const urlTireRaw = params.get('tireCondition');
+      if (urlTireRaw !== null) {
+        const parsedTire = Number(urlTireRaw);
+        if (Number.isFinite(parsedTire)) {
+          this.drivetrain.tireConditionPct = Math.max(0, Math.min(100, parsedTire));
+        }
+      }
+      const urlTireTempRaw = params.get('tireTemp');
+      if (urlTireTempRaw !== null) {
+        const parsedTemp = Number(urlTireTempRaw);
+        if (Number.isFinite(parsedTemp)) {
+          this.drivetrain.tireTempC = Math.max(0, Math.min(150, parsedTemp));
+        }
+      }
     }
   }
 
@@ -921,6 +950,40 @@ export class DrivingSimApp extends xb.Script {
       this.showToast('Hold Clutch (Shift/C) or select Neutral [0] to crank!', 'warn');
     } else if (res.reason === 'turned_off') {
       this.showToast('Ignition switched off.', 'info');
+    }
+  }
+
+  private handleShifterGrind(reason: 'clutch' | 'direction'): void {
+    if (this.gameState !== 'playing') return;
+    this.audio.unlock();
+    this.audio.playGearGrind();
+    const car = this.getActiveCar();
+    const grindProfile = computeShiftFeedbackProfile({
+      fromGear: this.drivetrain.gear,
+      toGear: this.drivetrain.gear,
+      rpm: this.drivetrain.rpm,
+      idleRpm: car.idleRpm,
+      redlineRpm: car.redlineRpm,
+      engineRunning: this.drivetrain.engineRunning,
+      shiftQuality: 'grind',
+    });
+    if (grindProfile) {
+      this.haptics.triggerShiftFeedback(grindProfile.haptic);
+      triggerShiftShake(this.shiftShake, grindProfile.shake);
+      this.cockpit.triggerShiftKick(grindProfile.rpmIntensity, 'grind');
+    } else {
+      this.haptics.triggerImpulse('stall');
+    }
+    if (reason === 'direction') {
+      this.showToast(
+        'Slow below 5 km/h before switching between forward gears and Reverse!',
+        'warn'
+      );
+    } else {
+      this.showToast(
+        'Hold the Clutch pedal down before pushing the shifter into gear!',
+        'warn'
+      );
     }
   }
 

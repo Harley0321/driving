@@ -259,6 +259,10 @@ xb-blocks-loading-spinner {
   cursor: default;
 }
 
+.cc-stage-toolbar[hidden] {
+  display: none !important;
+}
+
 .cc-stage-pill {
   appearance: none;
   border: 1px solid transparent;
@@ -1635,6 +1639,222 @@ xb-blocks-loading-spinner {
   background: var(--cc-red);
 }
 
+.cc-tire-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.cc-tire-row {
+  --tire-color: var(--cc-emerald);
+  --tire-badge-bg: rgba(16, 185, 129, 0.14);
+  --tire-badge-border: rgba(16, 185, 129, 0.34);
+  min-width: 0;
+}
+
+.cc-tire-row[data-tone='warn'] {
+  --tire-color: var(--cc-amber);
+  --tire-badge-bg: rgba(245, 158, 11, 0.16);
+  --tire-badge-border: rgba(245, 158, 11, 0.38);
+}
+
+.cc-tire-row[data-tone='worn'] {
+  --tire-color: #f97316;
+  --tire-badge-bg: rgba(249, 115, 22, 0.18);
+  --tire-badge-border: rgba(249, 115, 22, 0.44);
+}
+
+.cc-tire-row[data-tone='critical'] {
+  --tire-color: var(--cc-red);
+  --tire-badge-bg: rgba(239, 68, 68, 0.2);
+  --tire-badge-border: rgba(239, 68, 68, 0.52);
+}
+
+.cc-tire-temp-cell {
+  --temp-color: var(--cc-accent);
+  --temp-badge-bg: rgba(56, 189, 248, 0.14);
+  --temp-badge-border: rgba(56, 189, 248, 0.34);
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--cc-border);
+}
+
+.cc-tire-temp-cell[data-tone='optimal'] {
+  --temp-color: var(--cc-emerald);
+  --temp-badge-bg: rgba(16, 185, 129, 0.14);
+  --temp-badge-border: rgba(16, 185, 129, 0.34);
+}
+
+.cc-tire-temp-cell[data-tone='hot'] {
+  --temp-color: var(--cc-amber);
+  --temp-badge-bg: rgba(245, 158, 11, 0.16);
+  --temp-badge-border: rgba(245, 158, 11, 0.38);
+}
+
+.cc-tire-temp-cell[data-tone='overheat'] {
+  --temp-color: var(--cc-red);
+  --temp-badge-bg: rgba(239, 68, 68, 0.2);
+  --temp-badge-border: rgba(239, 68, 68, 0.52);
+}
+
+.cc-tire-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-family: var(--cc-font-mono);
+  font-size: 0.67rem;
+}
+
+.cc-tire-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cc-muted);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.cc-tire-icon {
+  color: var(--tire-color);
+  flex-shrink: 0;
+  transition: color 180ms var(--cc-ease);
+}
+
+.cc-tire-temp-icon {
+  color: var(--temp-color);
+  flex-shrink: 0;
+  transition: color 180ms var(--cc-ease);
+}
+
+.cc-tire-pct {
+  color: var(--tire-color);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  transition: color 180ms var(--cc-ease);
+}
+
+.cc-tire-temp-val {
+  color: var(--temp-color);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  transition: color 180ms var(--cc-ease);
+}
+
+.cc-tire-track,
+.cc-tire-temp-track {
+  position: relative;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cc-tire-temp-optimal-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 33.3%;
+  width: 33.4%;
+  background: rgba(16, 185, 129, 0.28);
+}
+
+.cc-tire-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--tire-color);
+  transition:
+    width 120ms linear,
+    background-color 220ms var(--cc-ease);
+}
+
+.cc-tire-temp-fill {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  width: 14%;
+  border-radius: 999px;
+  background: var(--temp-color);
+  transition:
+    width 120ms linear,
+    background-color 220ms var(--cc-ease);
+}
+
+.cc-tire-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  font-family: var(--cc-font-mono);
+}
+
+.cc-tire-sub-label {
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--cc-muted);
+  white-space: nowrap;
+}
+
+.cc-tire-status {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: var(--tire-color);
+  background: var(--tire-badge-bg);
+  border: 1px solid var(--tire-badge-border);
+  white-space: nowrap;
+  transition:
+    color 180ms var(--cc-ease),
+    background-color 180ms var(--cc-ease),
+    border-color 180ms var(--cc-ease);
+}
+
+.cc-tire-temp-status {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: var(--temp-color);
+  background: var(--temp-badge-bg);
+  border: 1px solid var(--temp-badge-border);
+  white-space: nowrap;
+  transition:
+    color 180ms var(--cc-ease),
+    background-color 180ms var(--cc-ease),
+    border-color 180ms var(--cc-ease);
+}
+
+.cc-tire-row[data-tone='critical'] .cc-tire-status,
+.cc-tire-row[data-tone='critical'] .cc-tire-icon,
+.cc-tire-temp-cell[data-tone='overheat'] .cc-tire-temp-status,
+.cc-tire-temp-cell[data-tone='overheat'] .cc-tire-temp-icon {
+  animation: ccTireCriticalPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes ccTireCriticalPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
 .cc-meta-row {
   display: flex;
   justify-content: space-between;
@@ -2695,52 +2915,140 @@ xb-blocks-loading-spinner {
 
 .cc-hgate-row {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
 }
 
-.cc-hgate {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+.cc-hgate-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: rgba(11, 17, 29, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  padding: 6px 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 26px rgba(0, 0, 0, 0.45);
+  user-select: none;
+}
+
+.cc-hgate-box-dock {
   flex: 1;
+  min-width: 210px;
 }
 
-.cc-gate-btn {
-  font-family: var(--cc-font-display);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
-  border: 1px solid var(--cc-border);
-  border-radius: 6px;
-  padding: 4px 0;
-  font-size: 0.76rem;
+.cc-hgate-box-touch {
+  width: 232px;
+  padding: 7px 9px;
+}
+
+.cc-hgate-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-hgate-box-title {
+  font-size: 0.65rem;
   font-weight: 700;
-  cursor: pointer;
-  text-align: center;
-  transition: background-color 120ms var(--cc-ease), border-color 120ms var(--cc-ease);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cc-muted);
 }
 
-.cc-gate-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+.cc-hgate-box-status {
+  font-family: var(--cc-font-mono);
+  font-size: 0.63rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
 }
 
-.cc-gate-btn.is-current {
-  background: rgba(56, 189, 248, 0.24);
-  border-color: var(--cc-accent);
-  color: var(--cc-accent);
+.cc-hgate-box-status[data-tone='ready'] {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
 }
 
-.cc-gate-btn.is-suggested {
-  border-color: var(--cc-amber);
-  color: var(--cc-amber);
-  background: rgba(245, 158, 11, 0.15);
+.cc-hgate-box-status[data-tone='gear'] {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
 }
 
-.cc-gate-rev.is-current {
-  background: rgba(245, 158, 11, 0.26);
-  border-color: var(--cc-amber);
+.cc-hgate-box-status[data-tone='rev'] {
+  background: rgba(245, 158, 11, 0.22);
   color: #fde68a;
+}
+
+.cc-hgate-box-status[data-tone='suggest'] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+.cc-hgate-box-status[data-tone='warn'] {
+  background: rgba(239, 68, 68, 0.26);
+  color: #fca5a5;
+}
+
+.cc-hgate-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+.cc-hgate-svg:active {
+  cursor: grabbing;
+}
+
+.cc-hgate-box-dock .cc-hgate-svg {
+  max-height: 118px;
+}
+
+.cc-hgate-box-touch .cc-hgate-svg {
+  height: 146px;
+}
+
+.cc-hgate-slot-ring {
+  fill: rgba(15, 23, 42, 0.86);
+  stroke: rgba(148, 163, 184, 0.34);
+  stroke-width: 1.5;
+  transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.cc-hgate-slot-label {
+  fill: #cbd5e1;
+  font-family: var(--cc-font-display);
+  font-size: 12px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.cc-hgate-slot.is-rev .cc-hgate-slot-label {
+  fill: #fbbf24;
+}
+
+.cc-hgate-slot.is-current .cc-hgate-slot-ring {
+  fill: rgba(16, 185, 129, 0.28);
+  stroke: var(--cc-emerald);
+  stroke-width: 2.2;
+}
+
+.cc-hgate-slot.is-current.is-rev .cc-hgate-slot-ring {
+  fill: rgba(245, 158, 11, 0.28);
+  stroke: var(--cc-amber);
+}
+
+.cc-hgate-slot.is-suggested .cc-hgate-slot-ring {
+  fill: rgba(245, 158, 11, 0.18);
+  stroke: var(--cc-amber);
+  stroke-width: 2;
+}
+
+.cc-hgate-knob {
+  pointer-events: none;
 }
 
 .cc-clutch-hold-btn {
@@ -2927,6 +3235,265 @@ xb-blocks-loading-spinner {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
+}
+
+/* Split-Thumb Mobile & Tablet Driver Cockpit */
+.cc-touch-cockpit {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 22;
+}
+
+.cc-touch-cockpit[hidden] {
+  display: none !important;
+}
+
+.cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
+  bottom: 226px;
+}
+
+.cc-touch-zone {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+  background: rgba(9, 14, 24, 0.88);
+  border: 1px solid var(--cc-border);
+  border-radius: 16px;
+  padding: 10px 11px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.52);
+}
+
+.cc-touch-right {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.cc-touch-quick-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cc-touch-right-main {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.cc-touch-pedal-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* Interactive Touch Steering Wheel */
+.cc-twheel-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+}
+
+.cc-twheel-angle {
+  font-family: var(--cc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--cc-accent);
+  min-width: 52px;
+  text-align: center;
+}
+
+.cc-twheel-svg {
+  width: 118px;
+  height: 118px;
+  touch-action: none;
+  cursor: grab;
+  transition: filter 120ms ease;
+}
+
+.cc-twheel-wrap.is-grabbed .cc-twheel-svg {
+  cursor: grabbing;
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.35));
+}
+
+.cc-twheel-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--cc-muted);
+}
+
+/* Interactive Analog Vertical Touch Pedals */
+.cc-tpedal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 62px;
+  user-select: none;
+}
+
+.cc-tpedal-pct {
+  font-family: var(--cc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--cc-text);
+}
+
+.cc-tpedal-track {
+  position: relative;
+  width: 100%;
+  height: 122px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+.cc-tpedal-clutch .cc-tpedal-track {
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.cc-tpedal-brake .cc-tpedal-track {
+  border-color: rgba(239, 68, 68, 0.42);
+}
+
+.cc-tpedal-throttle .cc-tpedal-track {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.cc-tpedal-bite-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 28%;
+  height: 40%;
+  background: rgba(16, 185, 129, 0.18);
+  border-top: 1px dashed rgba(16, 185, 129, 0.6);
+  border-bottom: 1px dashed rgba(16, 185, 129, 0.6);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cc-tpedal-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cc-tpedal-clutch .cc-tpedal-fill {
+  background: rgba(56, 189, 248, 0.25);
+}
+
+.cc-tpedal-clutch[data-state='bite'] .cc-tpedal-fill,
+.cc-tpedal-clutch[data-state='full'] .cc-tpedal-fill {
+  background: rgba(16, 185, 129, 0.28);
+}
+
+.cc-tpedal-brake .cc-tpedal-fill {
+  background: rgba(239, 68, 68, 0.28);
+}
+
+.cc-tpedal-throttle .cc-tpedal-fill {
+  background: rgba(16, 185, 129, 0.28);
+}
+
+.cc-tpedal-pad {
+  position: relative;
+  z-index: 2;
+  margin: 6px auto 0;
+  width: 84%;
+  height: 54px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  border: 1.5px solid #64748b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #f8fafc;
+  font-family: var(--cc-font-display);
+  font-size: 0.64rem;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.cc-tpedal-pad small {
+  font-family: var(--cc-font-mono);
+  font-size: 0.5rem;
+  font-weight: 700;
+  color: var(--cc-muted);
+  letter-spacing: 0.05em;
+}
+
+.cc-tpedal-clutch[data-state='full'] .cc-tpedal-pad {
+  border-color: var(--cc-emerald);
+  background: linear-gradient(180deg, #065f46 0%, #064e3b 100%);
+}
+
+.cc-tpedal-clutch[data-state='bite'] .cc-tpedal-pad {
+  border-color: var(--cc-accent);
+  background: linear-gradient(180deg, #075985 0%, #0c4a6e 100%);
+}
+
+.cc-tpedal-brake[data-state='active'] .cc-tpedal-pad {
+  border-color: var(--cc-red);
+  background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%);
+}
+
+.cc-tpedal-throttle[data-state='active'] .cc-tpedal-pad {
+  border-color: var(--cc-emerald);
+  background: linear-gradient(180deg, #065f46 0%, #064e3b 100%);
+}
+
+.cc-tpedal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.cc-tpedal-label {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--cc-muted);
+}
+
+.cc-tpedal-lock {
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--cc-border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--cc-text);
+  font-family: var(--cc-font-mono);
+  font-size: 0.54rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cc-tpedal-lock.is-active {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: var(--cc-emerald);
+  color: #6ee7b7;
 }
 
 /* ==========================================================================
@@ -3514,12 +4081,22 @@ body[data-state='gameover'] .cc-report-modal {
   .cc-quick-switchers {
     display: none;
   }
-  .cc-map-container {
+  .cc-hud-topleft {
     width: 224px;
+  }
+  .cc-hud-topright-wrap {
+    max-width: calc(100vw - 252px);
+  }
+  .cc-hud-topright {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .cc-map-container {
+    width: 214px;
     padding: 6px 8px;
   }
   .cc-track-svg {
-    height: 90px;
+    height: 86px;
   }
   .cc-hud-bottom {
     grid-template-columns: 1fr;
@@ -3530,6 +4107,241 @@ body[data-state='gameover'] .cc-report-modal {
     border-top: 1px solid var(--cc-border);
     border-bottom: 1px solid var(--cc-border);
     padding: 8px 0;
+  }
+  .cc-touch-cockpit {
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    gap: 6px;
+  }
+  .cc-touch-zone {
+    padding: 7px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+  .cc-twheel-svg {
+    width: 88px;
+    height: 88px;
+  }
+  .cc-tpedal {
+    width: 48px;
+  }
+  .cc-tpedal-track {
+    height: 98px;
+  }
+  .cc-tpedal-pad {
+    height: 42px;
+    font-size: 0.54rem;
+  }
+  .cc-hgate-box-touch {
+    width: 176px;
+    padding: 5px 6px;
+  }
+  .cc-hgate-box-touch .cc-hgate-svg {
+    height: 114px;
+  }
+}
+
+@media (max-width: 600px) {
+  .cc-util-desktop-only {
+    display: none;
+  }
+  .cc-hud-topleft {
+    top: 8px;
+    left: 8px;
+    width: 162px;
+  }
+  .cc-telemetry-card {
+    padding: 8px 10px;
+    border-radius: 12px;
+  }
+  .cc-car-select-row {
+    margin-bottom: 5px;
+  }
+  .cc-car-select {
+    padding: 3px 6px;
+    font-size: 0.68rem;
+  }
+  .cc-speed-gear-row {
+    margin-bottom: 5px;
+  }
+  .cc-speed-val,
+  .cc-gear-val {
+    font-size: 1.55rem;
+  }
+  .cc-tire-grid {
+    gap: 5px;
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+  .cc-tire-temp-cell {
+    padding-left: 5px;
+  }
+  .cc-tire-sub-label {
+    display: none;
+  }
+  .cc-tire-sub {
+    justify-content: flex-end;
+  }
+  .cc-meta-row {
+    font-size: 0.61rem;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .cc-hud-topright-wrap {
+    top: 8px;
+    right: 8px;
+    max-width: calc(100vw - 180px);
+    gap: 5px;
+  }
+  .cc-hud-topright {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .cc-util-btn {
+    padding: 4px 6.5px;
+    font-size: 0.65rem;
+    border-radius: 7px;
+  }
+  .cc-map-container {
+    width: 186px;
+    padding: 5px 7px;
+  }
+  .cc-track-svg {
+    height: 70px;
+  }
+  .cc-touch-zone {
+    padding: 6px 7px;
+    gap: 6px;
+  }
+  .cc-twheel-svg {
+    width: 74px;
+    height: 74px;
+  }
+  .cc-tpedal {
+    width: 42px;
+  }
+  .cc-tpedal-track {
+    height: 78px;
+  }
+  .cc-tpedal-pad {
+    height: 34px;
+    font-size: 0.5rem;
+  }
+  .cc-touch-right-main {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .cc-hgate-box-touch {
+    width: 156px;
+    padding: 4px 5px;
+  }
+  .cc-hgate-box-touch .cc-hgate-svg {
+    height: 90px;
+  }
+  .cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
+    bottom: auto;
+    top: 266px;
+    max-width: calc(100vw - 24px);
+    padding: 5px 10px;
+    font-size: 0.72rem;
+  }
+  .cc-hud[data-focus='minimal'][data-touch-cockpit='1'] .cc-alert-toast {
+    top: 66px;
+  }
+}
+
+@media (max-height: 500px) {
+  .cc-hud-topleft {
+    top: 6px;
+    left: 8px;
+    width: 214px;
+  }
+  .cc-telemetry-card {
+    padding: 6px 9px;
+  }
+  .cc-hud[data-touch-cockpit='1'] .cc-car-select-row,
+  .cc-hud[data-touch-cockpit='1'] .cc-meta-row {
+    display: none;
+  }
+  .cc-speed-gear-row {
+    margin-bottom: 4px;
+  }
+  .cc-speed-val,
+  .cc-gear-val {
+    font-size: 1.55rem;
+  }
+  .cc-tire-grid {
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+  .cc-hud-topright-wrap {
+    top: 6px;
+    right: 8px;
+    max-width: calc(100vw - 236px);
+    gap: 4px;
+  }
+  .cc-hud-topright {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .cc-util-btn {
+    padding: 4px 7px;
+    font-size: 0.66rem;
+  }
+  .cc-map-container {
+    width: 176px;
+    padding: 4px 7px;
+  }
+  .cc-track-svg {
+    height: 50px;
+  }
+  .cc-touch-cockpit {
+    bottom: 6px;
+    left: 8px;
+    right: 8px;
+  }
+  .cc-touch-zone {
+    padding: 5px 7px;
+    gap: 6px;
+  }
+  .cc-touch-right-main {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+  .cc-twheel-svg {
+    width: 78px;
+    height: 78px;
+  }
+  .cc-tpedal {
+    width: 48px;
+  }
+  .cc-tpedal-track {
+    height: 82px;
+  }
+  .cc-tpedal-pad {
+    height: 36px;
+    font-size: 0.54rem;
+  }
+  .cc-hgate-box-touch {
+    width: 176px;
+    padding: 4px 6px;
+  }
+  .cc-hgate-box-touch .cc-hgate-svg {
+    height: 98px;
+  }
+  .cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
+    bottom: auto;
+    top: 42px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(350px, 46vw);
+    padding: 4px 10px;
+    font-size: 0.7rem;
   }
 }
 
@@ -3549,20 +4361,49 @@ body[data-state='gameover'] .cc-report-modal {
 .cc-hud[data-focus='minimal'] .cc-map-container,
 .cc-hud[data-focus='minimal'] .cc-car-select-row,
 .cc-hud[data-focus='minimal'] .cc-rpm-row,
-.cc-hud[data-focus='minimal'] .cc-meta-row {
+.cc-hud[data-focus='minimal'] .cc-tire-grid,
+.cc-hud[data-focus='minimal'] .cc-tire-row,
+.cc-hud[data-focus='minimal'] .cc-meta-row,
+.cc-hud[data-focus='minimal'] .cc-quick-switchers,
+.cc-hud[data-focus='minimal'] .cc-hud-bottom,
+.cc-hud[data-focus='minimal'] .cc-util-secondary {
   display: none !important;
 }
 
 .cc-hud[data-focus='minimal'] .cc-hud-topleft {
-  width: 210px;
+  width: 196px;
 }
 
 .cc-hud[data-focus='minimal'] .cc-telemetry-card {
-  padding: 9px 12px;
-  background: rgba(9, 14, 24, 0.86);
+  padding: 8px 11px;
+  background: rgba(9, 14, 24, 0.72);
 }
 
 .cc-hud[data-focus='minimal'] .cc-speed-gear-row {
   margin-bottom: 0;
+}
+
+.cc-hud[data-focus='minimal'] .cc-touch-zone {
+  background: rgba(9, 14, 24, 0.64);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+}
+
+@media (max-width: 600px) {
+  .cc-hud[data-focus='minimal'] .cc-hud-topleft {
+    width: 148px;
+  }
+  .cc-hud[data-focus='minimal'] .cc-hud-topright-wrap {
+    max-width: calc(100vw - 166px);
+  }
+}
+
+@media (max-height: 500px) {
+  .cc-hud[data-focus='minimal'] .cc-hud-topleft {
+    width: 168px;
+  }
+  .cc-hud[data-focus='minimal'] .cc-hud-topright-wrap {
+    max-width: calc(100vw - 190px);
+  }
 }
 

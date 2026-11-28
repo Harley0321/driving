@@ -64,6 +64,12 @@ export class InputManager {
   // XR interactive overrides (steering wheel grab / triggers)
   private xrWheelSteerOverride: number | null = null;
 
+  // Multi-touch mobile/tablet driver cockpit overrides
+  private touchSteer: number | null = null;
+  private touchThrottle: number | null = null;
+  private touchBrake: number | null = null;
+  private touchClutch: number | null = null;
+
   // One-shot callbacks
   public onIgnitionToggle?: () => void;
   public onHorn?: () => void;
@@ -100,6 +106,10 @@ export class InputManager {
     this.requestedGear = 0;
     this.turnSignal = 'none';
     this.xrWheelSteerOverride = null;
+    this.touchSteer = null;
+    this.touchThrottle = null;
+    this.touchBrake = null;
+    this.touchClutch = null;
   }
 
   setGear(gear: Gear): void {
@@ -142,6 +152,32 @@ export class InputManager {
 
   setXrWheelSteer(steer: number | null): void {
     this.xrWheelSteerOverride = steer === null ? null : clamp(steer, -1, 1);
+  }
+
+  setTouchSteer(steer: number | null): void {
+    this.touchSteer = steer === null ? null : clamp(steer, -1, 1);
+  }
+
+  setTouchThrottle(val: number | null): void {
+    this.touchThrottle = val === null ? null : clamp01(val);
+  }
+
+  setTouchBrake(val: number | null): void {
+    this.touchBrake = val === null ? null : clamp01(val);
+  }
+
+  setTouchClutch(val: number | null): void {
+    if (val === null) {
+      if (this.touchClutch !== null) {
+        // Hand off current pedal depth to keyboard release spring so lifting finger
+        // feathers smoothly through the bite zone instead of stalling instantaneously.
+        this.kbClutch = Math.max(this.kbClutch, this.touchClutch);
+      }
+      this.touchClutch = null;
+      return;
+    }
+    this.precisionClutchHold = null;
+    this.touchClutch = clamp01(val);
   }
 
   toggleTurnSignal(side: 'left' | 'right'): void {
@@ -401,6 +437,20 @@ export class InputManager {
     }
     if (this.xrWheelSteerOverride !== null) {
       steer = this.xrWheelSteerOverride;
+    }
+
+    // 4. Multi-touch driver cockpit pedals & wheel
+    if (this.touchSteer !== null) {
+      steer = clamp(this.touchSteer * maxKeyboardSteer, -1, 1);
+    }
+    if (this.touchThrottle !== null) {
+      throttle = Math.max(throttle, this.touchThrottle);
+    }
+    if (this.touchBrake !== null) {
+      brake = Math.max(brake, this.touchBrake);
+    }
+    if (this.touchClutch !== null) {
+      clutchDepressed = Math.max(clutchDepressed, this.touchClutch);
     }
 
     return {

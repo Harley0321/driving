@@ -146,10 +146,13 @@ export type CarId =
 export type EngineSoundProfile =
   | 'v12_pagani'
   | 'v12_scream'
+  | 'v12_hybrid'
   | 'v12_luxury'
   | 'v10_scream'
   | 'v8_flat'
+  | 'v8_cross'
   | 'v8_na'
+  | 'v8_hybrid'
   | 'v8_luxury_na'
   | 'v6_tt'
   | 'v16_exotic'
@@ -248,6 +251,10 @@ export interface DrivetrainState {
   distanceM: number;
   /** Lugging warning when RPM too low under throttle load */
   isLugging: boolean;
+  /** Remaining tire tread/condition percentage [0..100] */
+  tireConditionPct: number;
+  /** Tire carcass/surface temperature in degrees Celsius */
+  tireTempC: number;
 }
 
 export interface WeatherPreset {

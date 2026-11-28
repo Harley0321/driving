@@ -18,6 +18,10 @@ import {
   formatHapticIntensityLabel,
 } from '../sim/hapticsConfig';
 import {buildLapTimerViewModel, formatLapTime} from '../sim/lapTimer';
+import {
+  classifyTireCondition,
+  classifyTireTemperature,
+} from '../sim/tireWear';
 import type {ConnectedGamepadInfo} from '../systems/InputManager';
 import type {
   BackgroundId,
@@ -63,7 +67,9 @@ import {
 } from '../world/trackMap';
 import type {ShowroomCameraPreset} from '../world/showroomCamera';
 import {getRaceEnvironmentSpec} from '../world/raceEnvironments';
+import type {HGateContext} from '../sim/hGateShifter';
 import {renderLapTelemetryCharts} from './LapTelemetryChart';
+import {HGateShifterWidget, TouchDriverCockpit} from './TouchCockpit';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -98,6 +104,11 @@ export interface OverlayActions {
   onShiftDown: () => void;
   onSetGear: (gear: Gear) => void;
   onPrecisionClutchInput: (clutchDepressed: number | null) => void;
+  onTouchSteer: (steer: number | null) => void;
+  onTouchThrottle: (val: number | null) => void;
+  onTouchBrake: (val: number | null) => void;
+  onTouchClutch: (val: number | null) => void;
+  onShifterGrind: (reason: 'clutch' | 'direction') => void;
   onOpenCalibration: () => void;
   onSaveCalibration: (cal: WheelCalibration) => void;
   onResetCalibration: () => WheelCalibration;
@@ -133,6 +144,8 @@ export class OverlayUI {
   private showroomBeamsBtn!: HTMLButtonElement;
   private stageHintEl!: HTMLElement;
   private hudFocusBtn!: HTMLButtonElement;
+  private pauseFocusBtn!: HTMLButtonElement;
+  private pauseTouchBtn!: HTMLButtonElement;
   private hudMinimalFocus = false;
 
   // Selected vehicle spotlight refs
@@ -181,6 +194,19 @@ export class OverlayUI {
   private hudBottomDockEl!: HTMLElement;
   private hudControlsToggleBtn!: HTMLButtonElement;
   private controlsDockOpen = false;
+  private hudTouchToggleBtn!: HTMLButtonElement;
+  private touchCockpitMode = false;
+  private touchDriverCockpit!: TouchDriverCockpit;
+  private dockHGateShifter!: HGateShifterWidget;
+  private latestShifterContext: HGateContext = {
+    clutchDepressed: 0,
+    engineRunning: false,
+    rpm: 0,
+    speedMs: 0,
+    car: DEFAULT_CAR,
+    nowMs: 0,
+  };
+  private instantClutchDepressed: number | null = null;
   private vrButtonTitle!: HTMLButtonElement;
   private vrButtonHud!: HTMLButtonElement;
 
@@ -196,6 +222,16 @@ export class OverlayUI {
   private hudRpmFillEl!: HTMLElement;
   private hudFuelEl!: HTMLElement;
   private hudGradeEl!: HTMLElement;
+  private hudTireRowEl!: HTMLElement;
+  private hudTireStatusEl!: HTMLElement;
+  private hudTirePctEl!: HTMLElement;
+  private hudTireTrackEl!: HTMLElement;
+  private hudTireFillEl!: HTMLElement;
+  private hudTireTempCellEl!: HTMLElement;
+  private hudTireTempStatusEl!: HTMLElement;
+  private hudTireTempValEl!: HTMLElement;
+  private hudTireTempTrackEl!: HTMLElement;
+  private hudTireTempFillEl!: HTMLElement;
   private hudDistEl!: HTMLElement;
   private hudScoreEl!: HTMLElement;
   private hudAssistEl!: HTMLElement;
@@ -203,7 +239,6 @@ export class OverlayUI {
   private hudStep1El!: HTMLElement;
   private hudStep2El!: HTMLElement;
   private hudStep3El!: HTMLElement;
-  private hudGateButtons = new Map<Gear, HTMLButtonElement>();
   private hudHoldClutchBtn!: HTMLButtonElement;
   private clutchHoldActive = false;
   private hudClutchSlider!: HTMLInputElement;
@@ -301,9 +336,31 @@ export class OverlayUI {
     this.root = container;
     this.actions = actions;
     this.activeCalibrationDraft = actions.getCalibration();
+    this.touchCockpitMode = OverlayUI.detectTouchDevice();
     this.buildDom();
+    this.setTouchCockpitMode(this.touchCockpitMode);
     this.setGameState('title');
   }
+
+  private static detectTouchDevice(): boolean {
+    if (typeof window === 'undefined') return false;
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
+    const touchPoints = (navigator.maxTouchPoints ?? 0) > 0;
+    return coarse || (touchPoints && window.innerWidth <= 1366);
+  }
+
+  private getShifterContext = (): HGateContext => {
+    const base = this.latestShifterContext;
+    const clutch =
+      this.instantClutchDepressed !== null
+        ? Math.max(base.clutchDepressed, this.instantClutchDepressed)
+        : base.clutchDepressed;
+    return {
+      ...base,
+      clutchDepressed: clutch,
+      nowMs: performance.now(),
+    };
+  };
 
   private buildDom(): void {
     this.root.innerHTML = '';
@@ -561,6 +618,8 @@ export class OverlayUI {
 
     const stageToolbar = document.createElement('div');
     stageToolbar.className = 'cc-stage-toolbar';
+    stageToolbar.hidden = true;
+    stageToolbar.setAttribute('aria-hidden', 'true');
     stageToolbar.setAttribute('role', 'toolbar');
     stageToolbar.setAttribute('aria-label', 'Showroom inspection camera & lighting');
     stageToolbar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
@@ -967,6 +1026,7 @@ export class OverlayUI {
     const hud = document.createElement('div');
     hud.className = 'cc-hud';
     hud.dataset.controlsOpen = '0';
+    hud.dataset.touchCockpit = this.touchCockpitMode ? '1' : '0';
     hud.dataset.focus = 'full';
     this.hudEl = hud;
 
@@ -1020,6 +1080,65 @@ export class OverlayUI {
             <div class="cc-rpm-eco-band" data-ref="rpmEco"></div>
             <div class="cc-rpm-red-band" data-ref="rpmRed"></div>
             <div class="cc-rpm-fill" data-ref="rpmFill"></div>
+          </div>
+        </div>
+        <div class="cc-tire-grid">
+          <div class="cc-tire-row" data-ref="tireRow" data-tone="good" data-testid="tire-condition">
+            <div class="cc-tire-head">
+              <span class="cc-tire-title">
+                <svg class="cc-tire-icon" viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="2.4" />
+                  <circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M10 2.5v2.6M10 14.9v2.6M2.5 10h2.6M14.9 10h2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+                <span>TIRES</span>
+              </span>
+              <strong class="cc-tire-pct" data-ref="tirePct">100%</strong>
+            </div>
+            <div
+              class="cc-tire-track"
+              role="progressbar"
+              aria-label="Tire condition"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="100"
+              data-ref="tireTrack"
+            >
+              <div class="cc-tire-fill" data-ref="tireFill" style="width: 100%"></div>
+            </div>
+            <div class="cc-tire-sub">
+              <span class="cc-tire-sub-label">TREAD</span>
+              <span class="cc-tire-status" data-ref="tireStatus">OPTIMAL</span>
+            </div>
+          </div>
+          <div class="cc-tire-temp-cell" data-ref="tireTempCell" data-tone="cold" data-testid="tire-temperature">
+            <div class="cc-tire-head">
+              <span class="cc-tire-title">
+                <svg class="cc-tire-temp-icon" viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
+                  <path d="M10 2.5a2.2 2.2 0 0 0-2.2 2.2v6.6a3.7 3.7 0 1 0 4.4 0V4.7A2.2 2.2 0 0 0 10 2.5Z" fill="none" stroke="currentColor" stroke-width="1.7" />
+                  <circle cx="10" cy="14.2" r="1.8" fill="currentColor" />
+                  <path d="M10 8.5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+                <span>TEMP</span>
+              </span>
+              <strong class="cc-tire-temp-val" data-ref="tireTempVal">32°C</strong>
+            </div>
+            <div
+              class="cc-tire-temp-track"
+              role="progressbar"
+              aria-label="Tire temperature"
+              aria-valuemin="15"
+              aria-valuemax="135"
+              aria-valuenow="32"
+              data-ref="tireTempTrack"
+            >
+              <div class="cc-tire-temp-optimal-band" title="Optimal grip window: 55°C–95°C"></div>
+              <div class="cc-tire-temp-fill" data-ref="tireTempFill" style="width: 14.2%"></div>
+            </div>
+            <div class="cc-tire-sub">
+              <span class="cc-tire-sub-label">55–95°C</span>
+              <span class="cc-tire-temp-status" data-ref="tireTempStatus">COLD</span>
+            </div>
           </div>
         </div>
         <div class="cc-meta-row">
@@ -1184,13 +1303,13 @@ export class OverlayUI {
 
     this.hudMuteBtn = document.createElement('button');
     this.hudMuteBtn.type = 'button';
-    this.hudMuteBtn.className = 'cc-util-btn';
+    this.hudMuteBtn.className = 'cc-util-btn cc-util-secondary';
     this.hudMuteBtn.textContent = 'Audio On';
     this.hudMuteBtn.addEventListener('click', () => this.actions.onMuteToggle());
 
     const hudCalBtn = document.createElement('button');
     hudCalBtn.type = 'button';
-    hudCalBtn.className = 'cc-util-btn';
+    hudCalBtn.className = 'cc-util-btn cc-util-secondary cc-util-desktop-only';
     hudCalBtn.textContent = 'Wheel';
     hudCalBtn.addEventListener('click', () => this.actions.onOpenCalibration());
 
@@ -1203,7 +1322,7 @@ export class OverlayUI {
 
     this.hudWorldToggleBtn = document.createElement('button');
     this.hudWorldToggleBtn.type = 'button';
-    this.hudWorldToggleBtn.className = 'cc-util-btn';
+    this.hudWorldToggleBtn.className = 'cc-util-btn cc-util-secondary';
     this.hudWorldToggleBtn.textContent = 'Settings';
     this.hudWorldToggleBtn.setAttribute('aria-expanded', 'false');
     this.hudWorldToggleBtn.addEventListener('click', () => {
@@ -1218,7 +1337,7 @@ export class OverlayUI {
 
     this.hudControlsToggleBtn = document.createElement('button');
     this.hudControlsToggleBtn.type = 'button';
-    this.hudControlsToggleBtn.className = 'cc-util-btn';
+    this.hudControlsToggleBtn.className = 'cc-util-btn cc-util-secondary';
     this.hudControlsToggleBtn.textContent = 'Controls';
     this.hudControlsToggleBtn.title = 'Toggle on-screen manual gearbox & pedal telemetry';
     this.hudControlsToggleBtn.setAttribute('aria-expanded', 'false');
@@ -1254,12 +1373,20 @@ export class OverlayUI {
     this.hudFocusBtn.title = 'Minimize HUD overlays to showcase the 3D cockpit & windshield PHUD';
     this.hudFocusBtn.setAttribute('aria-pressed', 'false');
     this.hudFocusBtn.addEventListener('click', () => {
-      this.hudMinimalFocus = !this.hudMinimalFocus;
-      this.hudEl.dataset.focus = this.hudMinimalFocus ? 'minimal' : 'full';
-      this.hudFocusBtn.classList.toggle('is-active', this.hudMinimalFocus);
-      this.hudFocusBtn.textContent = this.hudMinimalFocus ? 'Full HUD' : 'Clean HUD';
-      this.hudFocusBtn.setAttribute('aria-pressed', this.hudMinimalFocus ? 'true' : 'false');
+      this.setMinimalHud(!this.hudMinimalFocus);
       this.hudFocusBtn.blur();
+    });
+
+    this.hudTouchToggleBtn = document.createElement('button');
+    this.hudTouchToggleBtn.type = 'button';
+    this.hudTouchToggleBtn.className = 'cc-util-btn';
+    this.hudTouchToggleBtn.textContent = 'Touch';
+    this.hudTouchToggleBtn.dataset.testid = 'hud-touch-toggle-btn';
+    this.hudTouchToggleBtn.title = 'Toggle mobile/tablet split-thumb driver cockpit & H-gate shifter';
+    this.hudTouchToggleBtn.setAttribute('aria-pressed', this.touchCockpitMode ? 'true' : 'false');
+    this.hudTouchToggleBtn.addEventListener('click', () => {
+      this.setTouchCockpitMode(!this.touchCockpitMode);
+      this.hudTouchToggleBtn.blur();
     });
 
     topRight.append(
@@ -1267,6 +1394,7 @@ export class OverlayUI {
       hudCalBtn,
       this.vrButtonHud,
       this.hudFocusBtn,
+      this.hudTouchToggleBtn,
       this.hudControlsToggleBtn,
       this.hudWorldToggleBtn,
       pauseBtn,
@@ -1614,17 +1742,7 @@ export class OverlayUI {
           <div class="cc-step-pill" data-ref="step2"><strong>2</strong> Gate <kbd>1–6</kbd></div>
           <div class="cc-step-pill" data-ref="step3"><strong>3</strong> Bite + <kbd>W</kbd></div>
         </div>
-        <div class="cc-hgate-row">
-          <div class="cc-hgate" role="group" aria-label="Manual H-pattern gear shifter">
-            <button type="button" class="cc-gate-btn" data-gear="1" title="1st Gear (1)">1</button>
-            <button type="button" class="cc-gate-btn" data-gear="3" title="3rd Gear (3)">3</button>
-            <button type="button" class="cc-gate-btn" data-gear="5" title="5th Gear (5)">5</button>
-            <button type="button" class="cc-gate-btn cc-gate-neutral" data-gear="0" title="Neutral (0)">N</button>
-            <button type="button" class="cc-gate-btn" data-gear="2" title="2nd Gear (2)">2</button>
-            <button type="button" class="cc-gate-btn" data-gear="4" title="4th Gear (4)">4</button>
-            <button type="button" class="cc-gate-btn" data-gear="6" title="6th Gear (6)">6</button>
-            <button type="button" class="cc-gate-btn cc-gate-rev" data-gear="-1" title="Reverse (V)">R</button>
-          </div>
+        <div class="cc-hgate-row" data-ref="dockHGateRow">
           <button type="button" class="cc-mini-btn cc-clutch-hold-btn" data-ref="holdClutchBtn">Hold Clutch</button>
         </div>
       </div>
@@ -1683,6 +1801,37 @@ export class OverlayUI {
       </div>
     `;
     hud.appendChild(bottomDock);
+
+    this.dockHGateShifter = new HGateShifterWidget(
+      {
+        getContext: this.getShifterContext,
+        onGearChange: (g) => this.actions.onSetGear(g),
+        onGrind: (reason) => this.actions.onShifterGrind(reason),
+        isHapticsEnabled: () => this.currentHapticsIntensityPct > 0,
+      },
+      'dock'
+    );
+    const dockHGateRow = bottomDock.querySelector('[data-ref="dockHGateRow"]')!;
+    dockHGateRow.insertBefore(this.dockHGateShifter.element, dockHGateRow.firstChild);
+
+    this.touchDriverCockpit = new TouchDriverCockpit({
+      getShifterContext: this.getShifterContext,
+      onGearChange: (g) => this.actions.onSetGear(g),
+      onGrind: (reason) => this.actions.onShifterGrind(reason),
+      onTouchSteer: (steer) => this.actions.onTouchSteer(steer),
+      onTouchClutch: (val) => {
+        this.instantClutchDepressed = val;
+        this.actions.onTouchClutch(val);
+      },
+      onTouchBrake: (val) => this.actions.onTouchBrake(val),
+      onTouchThrottle: (val) => this.actions.onTouchThrottle(val),
+      onIgnition: () => this.actions.onIgnition(),
+      onHandbrakeToggle: () => this.actions.onHandbrakeToggle(),
+      onHorn: () => this.actions.onHorn(),
+      isHapticsEnabled: () => this.currentHapticsIntensityPct > 0,
+    });
+    hud.appendChild(this.touchDriverCockpit.element);
+
     this.root.appendChild(hud);
 
     // Wire HUD element references
@@ -1701,6 +1850,16 @@ export class OverlayUI {
     this.hudRpmFillEl = hud.querySelector('[data-ref="rpmFill"]')!;
     this.hudFuelEl = hud.querySelector('[data-ref="fuel"]')!;
     this.hudGradeEl = hud.querySelector('[data-ref="grade"]')!;
+    this.hudTireRowEl = hud.querySelector('[data-ref="tireRow"]')!;
+    this.hudTireStatusEl = hud.querySelector('[data-ref="tireStatus"]')!;
+    this.hudTirePctEl = hud.querySelector('[data-ref="tirePct"]')!;
+    this.hudTireTrackEl = hud.querySelector('[data-ref="tireTrack"]')!;
+    this.hudTireFillEl = hud.querySelector('[data-ref="tireFill"]')!;
+    this.hudTireTempCellEl = hud.querySelector('[data-ref="tireTempCell"]')!;
+    this.hudTireTempStatusEl = hud.querySelector('[data-ref="tireTempStatus"]')!;
+    this.hudTireTempValEl = hud.querySelector('[data-ref="tireTempVal"]')!;
+    this.hudTireTempTrackEl = hud.querySelector('[data-ref="tireTempTrack"]')!;
+    this.hudTireTempFillEl = hud.querySelector('[data-ref="tireTempFill"]')!;
     this.hudDistEl = hud.querySelector('[data-ref="dist"]')!;
     this.hudScoreEl = hud.querySelector('[data-ref="score"]')!;
     this.hudAssistEl = hud.querySelector('[data-ref="assistStatus"]')!;
@@ -1722,26 +1881,25 @@ export class OverlayUI {
     this.hudSignalLeftBtn = hud.querySelector('[data-ref="sigLeftBtn"]')!;
     this.hudSignalRightBtn = hud.querySelector('[data-ref="sigRightBtn"]')!;
 
-    hud.querySelectorAll<HTMLButtonElement>('.cc-gate-btn').forEach((btn) => {
-      const gearVal = Number(btn.dataset.gear) as Gear;
-      this.hudGateButtons.set(gearVal, btn);
-      btn.addEventListener('click', () => this.actions.onSetGear(gearVal));
-    });
-
     this.hudHoldClutchBtn.addEventListener('click', () => {
       this.clutchHoldActive = !this.clutchHoldActive;
-      this.actions.onPrecisionClutchInput(this.clutchHoldActive ? 1.0 : null);
+      const val = this.clutchHoldActive ? 1.0 : null;
+      this.instantClutchDepressed = val;
+      this.actions.onPrecisionClutchInput(val);
     });
 
     this.hudClutchSlider.addEventListener('input', () => {
       const val = Number(this.hudClutchSlider.value) / 100;
       this.clutchHoldActive = val >= 0.95;
-      this.actions.onPrecisionClutchInput(val <= 0.01 ? null : val);
+      const clamped = val <= 0.01 ? null : val;
+      this.instantClutchDepressed = clamped;
+      this.actions.onPrecisionClutchInput(clamped);
     });
     hud
       .querySelector('[data-ref="releaseClutchBtn"]')!
       .addEventListener('click', () => {
         this.clutchHoldActive = false;
+        this.instantClutchDepressed = null;
         this.hudClutchSlider.value = '0';
         this.actions.onPrecisionClutchInput(null);
       });
@@ -1786,9 +1944,11 @@ export class OverlayUI {
     this.pauseEl.innerHTML = `
       <div class="cc-modal-card">
         <h2>Simulation Paused</h2>
-        <p class="cc-modal-sub">Adjust hardware mapping, review your current run, or return to the showroom.</p>
+        <p class="cc-modal-sub">Adjust HUD layout, touch controls, or hardware mapping, or review your current run.</p>
         <div class="cc-modal-actions">
           <button type="button" class="cc-btn cc-btn-primary" data-action="resume">Resume Driving</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="focus" data-testid="pause-focus-btn" aria-pressed="false">HUD Layout: Full (Switch to Clean HUD)</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="touch" data-testid="pause-touch-btn" aria-pressed="false">Touch Cockpit: Off</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="cal">Wheel &amp; Pedals Setup</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Restart Scenario</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="end">Finish &amp; View Analytics</button>
@@ -1796,9 +1956,17 @@ export class OverlayUI {
         </div>
       </div>
     `;
+    this.pauseFocusBtn = this.pauseEl.querySelector('[data-action="focus"]')!;
+    this.pauseTouchBtn = this.pauseEl.querySelector('[data-action="touch"]')!;
     this.pauseEl
       .querySelector('[data-action="resume"]')!
       .addEventListener('click', () => this.actions.onResume());
+    this.pauseFocusBtn.addEventListener('click', () => {
+      this.setMinimalHud(!this.hudMinimalFocus);
+    });
+    this.pauseTouchBtn.addEventListener('click', () => {
+      this.setTouchCockpitMode(!this.touchCockpitMode);
+    });
     this.pauseEl
       .querySelector('[data-action="cal"]')!
       .addEventListener('click', () => this.actions.onOpenCalibration());
@@ -2054,8 +2222,68 @@ export class OverlayUI {
     this.showroomBeamsBtn.textContent = enabled ? 'Beams: High' : 'Beams: DRL';
   }
 
+  setMinimalHud(minimal: boolean): void {
+    this.hudMinimalFocus = minimal;
+    if (this.hudEl) {
+      this.hudEl.dataset.focus = minimal ? 'minimal' : 'full';
+    }
+    if (minimal) {
+      this.worldDrawerOpen = false;
+      if (this.hudWorldDrawerEl) {
+        this.hudWorldDrawerEl.hidden = true;
+      }
+      if (this.hudWorldToggleBtn) {
+        this.hudWorldToggleBtn.classList.remove('is-active');
+        this.hudWorldToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+      this.controlsDockOpen = false;
+      if (this.hudBottomDockEl) {
+        this.hudBottomDockEl.hidden = true;
+      }
+      if (this.hudEl) {
+        this.hudEl.dataset.controlsOpen = '0';
+      }
+      if (this.hudControlsToggleBtn) {
+        this.hudControlsToggleBtn.classList.remove('is-active');
+        this.hudControlsToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+    if (this.hudFocusBtn) {
+      this.hudFocusBtn.classList.toggle('is-active', minimal);
+      this.hudFocusBtn.textContent = minimal ? 'Full HUD' : 'Clean HUD';
+      this.hudFocusBtn.setAttribute('aria-pressed', minimal ? 'true' : 'false');
+    }
+    if (this.pauseFocusBtn) {
+      this.pauseFocusBtn.classList.toggle('is-active', minimal);
+      this.pauseFocusBtn.setAttribute('aria-pressed', minimal ? 'true' : 'false');
+      this.pauseFocusBtn.textContent = minimal
+        ? 'HUD Layout: Clean HUD (Switch to Full)'
+        : 'HUD Layout: Full (Switch to Clean HUD)';
+    }
+  }
+
+  setTouchCockpitMode(enabled: boolean): void {
+    this.touchCockpitMode = enabled;
+    if (this.hudEl) {
+      this.hudEl.dataset.touchCockpit = enabled ? '1' : '0';
+    }
+    if (this.hudTouchToggleBtn) {
+      this.hudTouchToggleBtn.classList.toggle('is-active', enabled);
+      this.hudTouchToggleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    if (this.pauseTouchBtn) {
+      this.pauseTouchBtn.classList.toggle('is-active', enabled);
+      this.pauseTouchBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+      this.pauseTouchBtn.textContent = enabled
+        ? 'Touch Cockpit: On'
+        : 'Touch Cockpit: Off';
+    }
+    this.touchDriverCockpit?.setVisible(enabled);
+  }
+
   resetHudControls(): void {
     this.clutchHoldActive = false;
+    this.instantClutchDepressed = null;
     if (this.hudClutchSlider) {
       this.hudClutchSlider.value = '0';
     }
@@ -2063,6 +2291,8 @@ export class OverlayUI {
       this.hudHoldClutchBtn.classList.remove('is-active');
       this.hudHoldClutchBtn.textContent = 'Hold Clutch';
     }
+    this.dockHGateShifter?.reset(0);
+    this.touchDriverCockpit?.reset();
     resetGearIndicatorAlertTracker(this.gearAlertTracker);
     if (this.hudGearEl) {
       this.hudGearEl.dataset.gearAlert = 'none';
@@ -2212,6 +2442,22 @@ export class OverlayUI {
     this.hudFuelEl.textContent = `${state.fuelRateL100Km.toFixed(1)} L/100`;
     const gradePct = (Math.tan(state.roadGradeRad) * 100).toFixed(1);
     this.hudGradeEl.textContent = `${gradePct}% grade`;
+    const tireSummary = classifyTireCondition(state.tireConditionPct);
+    this.hudTireRowEl.dataset.tone = tireSummary.tone;
+    this.hudTireStatusEl.textContent = tireSummary.statusLabel;
+    this.hudTirePctEl.textContent = `${tireSummary.pctRounded}%`;
+    this.hudTireFillEl.style.width = `${tireSummary.pct.toFixed(1)}%`;
+    this.hudTireTrackEl.setAttribute('aria-valuenow', String(tireSummary.pctRounded));
+
+    const tireTempSummary = classifyTireTemperature(state.tireTempC);
+    this.hudTireTempCellEl.dataset.tone = tireTempSummary.tone;
+    this.hudTireTempStatusEl.textContent = tireTempSummary.statusLabel;
+    this.hudTireTempValEl.textContent = `${tireTempSummary.tempRounded}°C`;
+    this.hudTireTempFillEl.style.width = `${tireTempSummary.barPct.toFixed(1)}%`;
+    this.hudTireTempTrackEl.setAttribute(
+      'aria-valuenow',
+      String(tireTempSummary.tempRounded)
+    );
     this.hudDistEl.textContent = `${(state.distanceM / 1000).toFixed(2)} km`;
     this.hudScoreEl.textContent = String(liveOverallScore);
 
@@ -2259,6 +2505,15 @@ export class OverlayUI {
       this.hudShiftStatusEl.dataset.phase = 'idle';
     }
 
+    this.latestShifterContext = {
+      clutchDepressed: inputs.clutchDepressed,
+      engineRunning: state.engineRunning,
+      rpm: state.rpm,
+      speedMs: state.speedMs,
+      car,
+      nowMs: now,
+    };
+
     const suggestedGear =
       state.engineRunning && state.gear === 0 && state.speedKmh < 3
         ? 1
@@ -2266,13 +2521,8 @@ export class OverlayUI {
           ? state.recommendedGear
           : null;
 
-    for (const [gearVal, btn] of this.hudGateButtons.entries()) {
-      btn.classList.toggle('is-current', gearVal === state.gear);
-      btn.classList.toggle(
-        'is-suggested',
-        suggestedGear !== null && gearVal === suggestedGear && gearVal !== state.gear
-      );
-    }
+    this.dockHGateShifter.syncState(0.04, state.gear, suggestedGear, clutchReady);
+    this.touchDriverCockpit.update(0.04, state, inputs, suggestedGear);
 
     if (inputs.clutchDepressed < 0.05 && this.clutchHoldActive) {
       this.clutchHoldActive = false;
@@ -2978,6 +3228,8 @@ export class OverlayUI {
 
   dispose(): void {
     this.stopCalPolling();
+    this.dockHGateShifter?.dispose();
+    this.touchDriverCockpit?.dispose();
   }
 }
 

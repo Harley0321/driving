@@ -1,0 +1,892 @@
+import {GEAR_LABELS} from '../constants';
+import {
+  H_GATE_NEUTRAL_HALF_Y,
+  type HGateContext,
+  type HGateShifterState,
+  type SynchroBlockReason,
+  createHGateShifterState,
+  moveHGateToward,
+  releaseHGateKnob,
+  stepHGateSpring,
+} from '../sim/hGateShifter';
+import type {ControlInputs, DrivetrainState, Gear} from '../types';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// SVG coordinate geometry for machined H-gate plate (260x176)
+const GATE_W = 260;
+const GATE_H = 176;
+const GATE_CX = 130;
+const GATE_CY = 88;
+const GATE_SCALE_X = 116; // -0.75 -> 43, -0.25 -> 101, +0.25 -> 159, +0.75 -> 217
+const GATE_SCALE_Y = 58; // -0.82 -> 40.4, 0 -> 88, +0.82 -> 135.6
+
+function normToSvgX(normX: number): number {
+  return GATE_CX + normX * GATE_SCALE_X;
+}
+
+function normToSvgY(normY: number): number {
+  return GATE_CY + normY * GATE_SCALE_Y;
+}
+
+export interface HGateShifterWidgetCallbacks {
+  getContext: () => HGateContext;
+  onGearChange: (gear: Gear) => void;
+  onGrind: (reason: 'clutch' | 'direction') => void;
+  isHapticsEnabled: () => boolean;
+}
+
+export class HGateShifterWidget {
+  readonly element: HTMLElement;
+  private svg: SVGSVGElement;
+  private stalkLine: SVGLineElement;
+  private knobGroup: SVGGElement;
+  private knobRing: SVGCircleElement;
+  private knobGearText: SVGTextElement;
+  private statusBadge: HTMLElement;
+  private slotGroups = new Map<Gear, SVGGElement>();
+  private state: HGateShifterState;
+  private callbacks: HGateShifterWidgetCallbacks;
+  private rafId: number | null = null;
+  private lastRafMs = 0;
+  private cachedSuggestedGear: Gear | null = null;
+  private cachedClutchReady = false;
+  private cachedDrivetrainGear: Gear = 0;
+
+  constructor(callbacks: HGateShifterWidgetCallbacks, variant: 'dock' | 'touch' = 'touch') {
+    this.callbacks = callbacks;
+    this.state = createHGateShifterState(0);
+
+    this.element = document.createElement('div');
+    this.element.className =
+      variant === 'touch' ? 'cc-hgate-box cc-hgate-box-touch' : 'cc-hgate-box cc-hgate-box-dock';
+    this.element.dataset.testid = variant === 'touch' ? 'touch-hgate-shifter' : 'dock-hgate-shifter';
+
+    const head = document.createElement('div');
+    head.className = 'cc-hgate-box-head';
+    head.innerHTML = `<span class="cc-hgate-box-title">H-Gate Shifter</span>`;
+    this.statusBadge = document.createElement('span');
+    this.statusBadge.className = 'cc-hgate-box-status';
+    this.statusBadge.dataset.tone = 'neutral';
+    this.statusBadge.textContent = 'NEUTRAL';
+    head.appendChild(this.statusBadge);
+
+    this.svg = document.createElementNS(SVG_NS, 'svg');
+    this.svg.setAttribute('viewBox', `0 0 ${GATE_W} ${GATE_H}`);
+    this.svg.setAttribute('class', 'cc-hgate-svg');
+    this.svg.setAttribute('role', 'slider');
+    this.svg.setAttribute('aria-label', 'Interactive H-pattern manual gear shifter');
+    this.svg.dataset.testid = variant === 'touch' ? 'touch-hgate-svg' : 'dock-hgate-svg';
+
+    const colXs = [-0.75, -0.25, 0.25, 0.75].map(normToSvgX);
+    const topY = normToSvgY(-0.82);
+    const botY = normToSvgY(0.82);
+    const midY = GATE_CY;
+
+    this.svg.innerHTML = `
+      <defs>
+        <linearGradient id="ccPlateGrad_${variant}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1e293b"/>
+          <stop offset="50%" stop-color="#0f172a"/>
+          <stop offset="100%" stop-color="#090e1a"/>
+        </linearGradient>
+        <radialGradient id="ccKnobGrad_${variant}" cx="36%" cy="30%" r="68%">
+          <stop offset="0%" stop-color="#64748b"/>
+          <stop offset="45%" stop-color="#1e293b"/>
+          <stop offset="100%" stop-color="#020617"/>
+        </radialGradient>
+      </defs>
+      <rect x="4" y="4" width="${GATE_W - 8}" height="${GATE_H - 8}" rx="16"
+        fill="url(#ccPlateGrad_${variant})" stroke="rgba(148,163,184,0.32)" stroke-width="1.5"/>
+      <circle cx="17" cy="17" r="3" fill="#475569"/>
+      <circle cx="${GATE_W - 17}" cy="17" r="3" fill="#475569"/>
+      <circle cx="17" cy="${GATE_H - 17}" r="3" fill="#475569"/>
+      <circle cx="${GATE_W - 17}" cy="${GATE_H - 17}" r="3" fill="#475569"/>
+
+      <!-- Machined gate rail cutouts -->
+      <g stroke="#020617" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <line x1="${colXs[0]}" y1="${topY}" x2="${colXs[0]}" y2="${botY}"/>
+        <line x1="${colXs[1]}" y1="${topY}" x2="${colXs[1]}" y2="${botY}"/>
+        <line x1="${colXs[2]}" y1="${topY}" x2="${colXs[2]}" y2="${botY}"/>
+        <line x1="${colXs[3]}" y1="${midY}" x2="${colXs[3]}" y2="${botY}"/>
+        <line x1="${colXs[0]}" y1="${midY}" x2="${colXs[3]}" y2="${midY}"/>
+      </g>
+      <!-- Inner bevel highlight along H-gate channels -->
+      <g stroke="rgba(148,163,184,0.16)" stroke-width="2" stroke-linecap="round" fill="none">
+        <line x1="${colXs[0]}" y1="${topY}" x2="${colXs[0]}" y2="${botY}"/>
+        <line x1="${colXs[1]}" y1="${topY}" x2="${colXs[1]}" y2="${botY}"/>
+        <line x1="${colXs[2]}" y1="${topY}" x2="${colXs[2]}" y2="${botY}"/>
+        <line x1="${colXs[3]}" y1="${midY}" x2="${colXs[3]}" y2="${botY}"/>
+        <line x1="${colXs[0]}" y1="${midY}" x2="${colXs[3]}" y2="${midY}"/>
+      </g>
+
+      <!-- Reverse Lockout Block above R slot -->
+      <rect x="${colXs[3] - 11}" y="${topY - 8}" width="22" height="36" rx="6"
+        fill="rgba(239,68,68,0.14)" stroke="rgba(239,68,68,0.45)" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <text x="${colXs[3]}" y="${topY + 13}" text-anchor="middle" fill="#fca5a5"
+        font-size="8" font-weight="700" font-family="JetBrains Mono, monospace">LOCK</text>
+
+      <!-- Neutral gate center marker -->
+      <text x="${colXs[1]}" y="${midY + 3}" text-anchor="middle" fill="rgba(148,163,184,0.42)"
+        font-size="9" font-weight="700" font-family="Oxanium, sans-serif">N</text>
+    `;
+
+    const slotDefs: Array<{gear: Gear; label: string; x: number; y: number; isRev?: boolean}> = [
+      {gear: 1, label: '1', x: colXs[0], y: topY},
+      {gear: 2, label: '2', x: colXs[0], y: botY},
+      {gear: 3, label: '3', x: colXs[1], y: topY},
+      {gear: 4, label: '4', x: colXs[1], y: botY},
+      {gear: 5, label: '5', x: colXs[2], y: topY},
+      {gear: 6, label: '6', x: colXs[2], y: botY},
+      {gear: -1, label: 'R', x: colXs[3], y: botY, isRev: true},
+    ];
+
+    for (const slot of slotDefs) {
+      const g = document.createElementNS(SVG_NS, 'g');
+      g.setAttribute('class', `cc-hgate-slot ${slot.isRev ? 'is-rev' : ''}`);
+      g.setAttribute('data-gear', String(slot.gear));
+
+      const ring = document.createElementNS(SVG_NS, 'circle');
+      ring.setAttribute('cx', String(slot.x));
+      ring.setAttribute('cy', String(slot.y));
+      ring.setAttribute('r', '14');
+      ring.setAttribute('class', 'cc-hgate-slot-ring');
+
+      const txt = document.createElementNS(SVG_NS, 'text');
+      txt.setAttribute('x', String(slot.x));
+      txt.setAttribute('y', String(slot.y + 4));
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('class', 'cc-hgate-slot-label');
+      txt.textContent = slot.label;
+
+      g.append(ring, txt);
+      this.svg.appendChild(g);
+      this.slotGroups.set(slot.gear, g);
+    }
+
+    // Boot / base pivot grommet
+    const bootGrommet = document.createElementNS(SVG_NS, 'circle');
+    bootGrommet.setAttribute('cx', String(colXs[1]));
+    bootGrommet.setAttribute('cy', String(midY));
+    bootGrommet.setAttribute('r', '9');
+    bootGrommet.setAttribute('fill', '#020617');
+    bootGrommet.setAttribute('stroke', 'rgba(148,163,184,0.28)');
+    bootGrommet.setAttribute('stroke-width', '1.5');
+    this.svg.appendChild(bootGrommet);
+
+    // Steel shifter stalk
+    this.stalkLine = document.createElementNS(SVG_NS, 'line');
+    this.stalkLine.setAttribute('x1', String(colXs[1]));
+    this.stalkLine.setAttribute('y1', String(midY));
+    this.stalkLine.setAttribute('x2', String(normToSvgX(this.state.x)));
+    this.stalkLine.setAttribute('y2', String(normToSvgY(this.state.y)));
+    this.stalkLine.setAttribute('stroke', '#94a3b8');
+    this.stalkLine.setAttribute('stroke-width', '7');
+    this.stalkLine.setAttribute('stroke-linecap', 'round');
+    this.svg.appendChild(this.stalkLine);
+
+    // Weighted spherical shift knob
+    this.knobGroup = document.createElementNS(SVG_NS, 'g');
+    this.knobGroup.setAttribute('class', 'cc-hgate-knob');
+    this.knobGroup.dataset.testid =
+      variant === 'touch' ? 'touch-hgate-knob' : 'dock-hgate-knob';
+
+    const shadow = document.createElementNS(SVG_NS, 'circle');
+    shadow.setAttribute('cx', '0');
+    shadow.setAttribute('cy', '4');
+    shadow.setAttribute('r', '18');
+    shadow.setAttribute('fill', 'rgba(0,0,0,0.55)');
+
+    const ball = document.createElementNS(SVG_NS, 'circle');
+    ball.setAttribute('cx', '0');
+    ball.setAttribute('cy', '0');
+    ball.setAttribute('r', '18');
+    ball.setAttribute('fill', `url(#ccKnobGrad_${variant})`);
+
+    this.knobRing = document.createElementNS(SVG_NS, 'circle');
+    this.knobRing.setAttribute('cx', '0');
+    this.knobRing.setAttribute('cy', '0');
+    this.knobRing.setAttribute('r', '16.5');
+    this.knobRing.setAttribute('fill', 'none');
+    this.knobRing.setAttribute('stroke', '#38bdf8');
+    this.knobRing.setAttribute('stroke-width', '2');
+
+    this.knobGearText = document.createElementNS(SVG_NS, 'text');
+    this.knobGearText.setAttribute('x', '0');
+    this.knobGearText.setAttribute('y', '4.5');
+    this.knobGearText.setAttribute('text-anchor', 'middle');
+    this.knobGearText.setAttribute('fill', '#f8fafc');
+    this.knobGearText.setAttribute('font-size', '13');
+    this.knobGearText.setAttribute('font-weight', '800');
+    this.knobGearText.setAttribute('font-family', 'Oxanium, sans-serif');
+    this.knobGearText.textContent = 'N';
+
+    this.knobGroup.append(shadow, ball, this.knobRing, this.knobGearText);
+    this.svg.appendChild(this.knobGroup);
+
+    this.element.append(head, this.svg);
+
+    this.svg.addEventListener('pointerdown', this.handlePointerDown);
+    this.svg.addEventListener('pointermove', this.handlePointerMove);
+    this.svg.addEventListener('pointerup', this.handlePointerUp);
+    this.svg.addEventListener('pointercancel', this.handlePointerUp);
+
+    this.renderKnobTransform();
+  }
+
+  private mapClientToNorm(clientX: number, clientY: number): {x: number; y: number} {
+    const rect = this.svg.getBoundingClientRect();
+    const svgX = ((clientX - rect.left) / Math.max(1, rect.width)) * GATE_W;
+    const svgY = ((clientY - rect.top) / Math.max(1, rect.height)) * GATE_H;
+    return {
+      x: (svgX - GATE_CX) / GATE_SCALE_X,
+      y: (svgY - GATE_CY) / GATE_SCALE_Y,
+    };
+  }
+
+  private vibrate(pattern: number | number[]): void {
+    if (!this.callbacks.isHapticsEnabled()) return;
+    try {
+      navigator.vibrate?.(pattern);
+    } catch {
+      // ignore unsupported environments
+    }
+  }
+
+  private handlePointerDown = (ev: PointerEvent): void => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    try {
+      this.svg.setPointerCapture(ev.pointerId);
+    } catch {
+      // ignore synthetic events without active pointerId
+    }
+    this.state.dragging = true;
+    this.state.activePointerId = ev.pointerId;
+    this.applyDragAt(ev.clientX, ev.clientY);
+    this.ensureAnimationLoop();
+  };
+
+  private handlePointerMove = (ev: PointerEvent): void => {
+    if (!this.state.dragging) return;
+    if (this.state.activePointerId !== null && ev.pointerId !== this.state.activePointerId) {
+      return;
+    }
+    ev.preventDefault();
+    this.applyDragAt(ev.clientX, ev.clientY);
+  };
+
+  private handlePointerUp = (ev: PointerEvent): void => {
+    if (!this.state.dragging) return;
+    if (this.state.activePointerId !== null && ev.pointerId !== this.state.activePointerId) {
+      return;
+    }
+    ev.preventDefault();
+    try {
+      if (this.svg.hasPointerCapture(ev.pointerId)) {
+        this.svg.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    const disengageGear = releaseHGateKnob(this.state);
+    if (disengageGear !== null) {
+      this.vibrate(8);
+      this.callbacks.onGearChange(disengageGear);
+    }
+    this.renderKnobTransform();
+    this.ensureAnimationLoop();
+  };
+
+  private applyDragAt(clientX: number, clientY: number): void {
+    const target = this.mapClientToNorm(clientX, clientY);
+    const ctx = this.callbacks.getContext();
+    const res = moveHGateToward(this.state, target.x, target.y, ctx);
+
+    if (res.gearChange !== null) {
+      this.vibrate(res.gearChange === 0 ? 8 : 16);
+      this.callbacks.onGearChange(res.gearChange);
+    } else if (res.crossedNeutral) {
+      this.vibrate(6);
+    }
+
+    if (res.grindReason !== 'none') {
+      this.vibrate([24, 16, 30]);
+      this.callbacks.onGrind(res.grindReason);
+    }
+
+    this.renderKnobTransform();
+  }
+
+  private ensureAnimationLoop(): void {
+    if (this.rafId !== null) return;
+    this.lastRafMs = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastRafMs) / 1000));
+      this.lastRafMs = now;
+      stepHGateSpring(this.state, dt, this.cachedDrivetrainGear);
+      this.renderKnobTransform();
+
+      const slot = this.getTargetRest(this.cachedDrivetrainGear);
+      const dist = Math.hypot(this.state.x - slot.x, this.state.y - slot.y);
+      if (this.state.dragging || dist > 0.008) {
+        this.rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      this.rafId = null;
+    };
+    this.rafId = window.requestAnimationFrame(tick);
+  }
+
+  private getTargetRest(gear: Gear): {x: number; y: number} {
+    switch (gear) {
+      case 1:
+        return {x: -0.75, y: -0.82};
+      case 2:
+        return {x: -0.75, y: 0.82};
+      case 3:
+        return {x: -0.25, y: -0.82};
+      case 4:
+        return {x: -0.25, y: 0.82};
+      case 5:
+        return {x: 0.25, y: -0.82};
+      case 6:
+        return {x: 0.25, y: 0.82};
+      case -1:
+        return {x: 0.75, y: 0.82};
+      default:
+        return {x: -0.25, y: 0};
+    }
+  }
+
+  syncState(
+    dt: number,
+    drivetrainGear: Gear,
+    suggestedGear: Gear | null,
+    clutchReady: boolean
+  ): void {
+    this.cachedDrivetrainGear = drivetrainGear;
+    this.cachedSuggestedGear = suggestedGear;
+    this.cachedClutchReady = clutchReady;
+
+    if (!this.state.dragging && this.rafId === null) {
+      stepHGateSpring(this.state, dt, drivetrainGear);
+    }
+
+    for (const [gearVal, g] of this.slotGroups.entries()) {
+      g.classList.toggle('is-current', gearVal === drivetrainGear);
+      g.classList.toggle(
+        'is-suggested',
+        suggestedGear !== null && gearVal === suggestedGear && gearVal !== drivetrainGear
+      );
+    }
+
+    this.renderKnobTransform();
+  }
+
+  private renderKnobTransform(): void {
+    const rattleX =
+      this.state.synchroBlockedReason !== 'none'
+        ? Math.sin(this.state.rattlePhase) * 4.5
+        : 0;
+    const rattleY =
+      this.state.synchroBlockedReason !== 'none'
+        ? Math.cos(this.state.rattlePhase * 1.3) * 2.2
+        : 0;
+
+    const px = normToSvgX(this.state.x) + rattleX;
+    const py = normToSvgY(this.state.y) + rattleY;
+
+    this.stalkLine.setAttribute('x2', px.toFixed(1));
+    this.stalkLine.setAttribute('y2', py.toFixed(1));
+    this.knobGroup.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)})`);
+
+    const gearDisplay =
+      this.state.engagedGear !== 0
+        ? GEAR_LABELS[this.state.engagedGear]
+        : Math.abs(this.state.y) <= H_GATE_NEUTRAL_HALF_Y
+          ? 'N'
+          : '·';
+    this.knobGearText.textContent = gearDisplay;
+
+    const ringColor =
+      this.state.synchroBlockedReason !== 'none'
+        ? '#ef4444'
+        : this.state.engagedGear === -1
+          ? '#f59e0b'
+          : this.state.engagedGear !== 0
+            ? '#10b981'
+            : this.cachedClutchReady
+              ? '#38bdf8'
+              : '#94a3b8';
+    this.knobRing.setAttribute('stroke', ringColor);
+
+    if (this.state.synchroBlockedReason === 'clutch') {
+      this.statusBadge.textContent = 'HOLD CLUTCH!';
+      this.statusBadge.dataset.tone = 'warn';
+    } else if (this.state.synchroBlockedReason === 'direction') {
+      this.statusBadge.textContent = 'REV LOCKOUT';
+      this.statusBadge.dataset.tone = 'warn';
+    } else if (this.state.engagedGear !== 0) {
+      this.statusBadge.textContent = `IN GEAR ${GEAR_LABELS[this.state.engagedGear]}`;
+      this.statusBadge.dataset.tone = this.state.engagedGear === -1 ? 'rev' : 'gear';
+    } else if (this.cachedClutchReady) {
+      this.statusBadge.textContent = 'CLUTCH READY';
+      this.statusBadge.dataset.tone = 'ready';
+    } else if (this.cachedSuggestedGear !== null) {
+      this.statusBadge.textContent = `SHIFT → ${GEAR_LABELS[this.cachedSuggestedGear]}`;
+      this.statusBadge.dataset.tone = 'suggest';
+    } else {
+      this.statusBadge.textContent = 'NEUTRAL';
+      this.statusBadge.dataset.tone = 'neutral';
+    }
+  }
+
+  reset(gear: Gear = 0): void {
+    this.state = createHGateShifterState(gear);
+    this.cachedDrivetrainGear = gear;
+    this.renderKnobTransform();
+  }
+
+  dispose(): void {
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.svg.removeEventListener('pointerdown', this.handlePointerDown);
+    this.svg.removeEventListener('pointermove', this.handlePointerMove);
+    this.svg.removeEventListener('pointerup', this.handlePointerUp);
+    this.svg.removeEventListener('pointercancel', this.handlePointerUp);
+  }
+}
+
+export interface TouchPedalOptions {
+  kind: 'clutch' | 'brake' | 'throttle';
+  label: string;
+  showBiteZone?: boolean;
+  onChange: (value: number | null) => void;
+}
+
+export class TouchPedalControl {
+  readonly element: HTMLElement;
+  private trackEl: HTMLElement;
+  private fillEl: HTMLElement;
+  private padEl: HTMLElement;
+  private pctEl: HTMLElement;
+  private activePointerId: number | null = null;
+  private locked = false;
+  private lockBtn: HTMLButtonElement | null = null;
+  private kind: 'clutch' | 'brake' | 'throttle';
+  private onChange: (value: number | null) => void;
+
+  constructor(opts: TouchPedalOptions) {
+    this.kind = opts.kind;
+    this.onChange = opts.onChange;
+
+    this.element = document.createElement('div');
+    this.element.className = `cc-tpedal cc-tpedal-${opts.kind}`;
+    this.element.dataset.testid = `touch-pedal-${opts.kind}`;
+
+    this.pctEl = document.createElement('span');
+    this.pctEl.className = 'cc-tpedal-pct';
+    this.pctEl.textContent = '0%';
+
+    this.trackEl = document.createElement('div');
+    this.trackEl.className = 'cc-tpedal-track';
+    this.trackEl.setAttribute('role', 'slider');
+    this.trackEl.setAttribute('aria-label', `${opts.label} pedal`);
+    this.trackEl.setAttribute('aria-valuemin', '0');
+    this.trackEl.setAttribute('aria-valuemax', '100');
+    this.trackEl.setAttribute('aria-valuenow', '0');
+
+    if (opts.showBiteZone) {
+      const biteBand = document.createElement('div');
+      biteBand.className = 'cc-tpedal-bite-band';
+      biteBand.title = 'Clutch Bite Zone (28%–68%)';
+      this.trackEl.appendChild(biteBand);
+    }
+
+    this.fillEl = document.createElement('div');
+    this.fillEl.className = 'cc-tpedal-fill';
+
+    this.padEl = document.createElement('div');
+    this.padEl.className = 'cc-tpedal-pad';
+    this.padEl.innerHTML = `<span>${opts.label}</span><small>SLIDE</small>`;
+
+    this.trackEl.append(this.fillEl, this.padEl);
+
+    const footer = document.createElement('div');
+    footer.className = 'cc-tpedal-foot';
+    const lbl = document.createElement('span');
+    lbl.className = 'cc-tpedal-label';
+    lbl.textContent = opts.label;
+    footer.appendChild(lbl);
+
+    if (opts.kind === 'clutch') {
+      this.lockBtn = document.createElement('button');
+      this.lockBtn.type = 'button';
+      this.lockBtn.className = 'cc-tpedal-lock';
+      this.lockBtn.dataset.testid = 'touch-clutch-lock';
+      this.lockBtn.textContent = 'LOCK';
+      this.lockBtn.title = 'Latch clutch at floor for one-handed shifting';
+      this.lockBtn.addEventListener('click', () => {
+        this.locked = !this.locked;
+        this.lockBtn?.classList.toggle('is-active', this.locked);
+        this.onChange(this.locked ? 1.0 : null);
+      });
+      footer.appendChild(this.lockBtn);
+    }
+
+    this.element.append(this.pctEl, this.trackEl, footer);
+
+    this.trackEl.addEventListener('pointerdown', this.handlePointerDown);
+    this.trackEl.addEventListener('pointermove', this.handlePointerMove);
+    this.trackEl.addEventListener('pointerup', this.handlePointerUp);
+    this.trackEl.addEventListener('pointercancel', this.handlePointerUp);
+  }
+
+  private computeValueFromY(clientY: number): number {
+    const rect = this.trackEl.getBoundingClientRect();
+    const padPx = 14;
+    const usable = Math.max(24, rect.height - padPx * 2);
+    const norm = (clientY - (rect.top + padPx)) / usable;
+    // Allow natural depression down to 100% cleanly; touching top band lightly engages
+    return Math.max(0.06, Math.min(1, norm));
+  }
+
+  private handlePointerDown = (ev: PointerEvent): void => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    this.activePointerId = ev.pointerId;
+    try {
+      this.trackEl.setPointerCapture(ev.pointerId);
+    } catch {
+      // ignore
+    }
+    this.locked = false;
+    this.lockBtn?.classList.remove('is-active');
+    const val = this.computeValueFromY(ev.clientY);
+    this.onChange(val);
+    this.updateVisual(val);
+  };
+
+  private handlePointerMove = (ev: PointerEvent): void => {
+    if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
+    ev.preventDefault();
+    const val = this.computeValueFromY(ev.clientY);
+    this.onChange(val);
+    this.updateVisual(val);
+  };
+
+  private handlePointerUp = (ev: PointerEvent): void => {
+    if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
+    ev.preventDefault();
+    this.activePointerId = null;
+    try {
+      if (this.trackEl.hasPointerCapture(ev.pointerId)) {
+        this.trackEl.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    this.onChange(null);
+  };
+
+  updateVisual(value: number): void {
+    const clamped = Math.max(0, Math.min(1, value));
+    const pct = Math.round(clamped * 100);
+    this.pctEl.textContent = `${pct}%`;
+    this.trackEl.setAttribute('aria-valuenow', String(pct));
+    this.fillEl.style.height = `${pct}%`;
+    const travelPx = clamped * 44;
+    this.padEl.style.transform = `translateY(${travelPx.toFixed(1)}px)`;
+    this.element.dataset.state =
+      this.kind === 'clutch'
+        ? clamped >= 0.65
+          ? 'full'
+          : clamped >= 0.24
+            ? 'bite'
+            : 'idle'
+        : clamped > 0.08
+          ? 'active'
+          : 'idle';
+    if (this.locked && clamped < 0.05) {
+      this.locked = false;
+      this.lockBtn?.classList.remove('is-active');
+    }
+  }
+
+  reset(): void {
+    this.activePointerId = null;
+    this.locked = false;
+    this.lockBtn?.classList.remove('is-active');
+    this.updateVisual(0);
+  }
+
+  dispose(): void {
+    this.trackEl.removeEventListener('pointerdown', this.handlePointerDown);
+    this.trackEl.removeEventListener('pointermove', this.handlePointerMove);
+    this.trackEl.removeEventListener('pointerup', this.handlePointerUp);
+    this.trackEl.removeEventListener('pointercancel', this.handlePointerUp);
+  }
+}
+
+export class TouchSteeringWheel {
+  readonly element: HTMLElement;
+  private wheelRotor: SVGSVGElement;
+  private angleBadge: HTMLElement;
+  private activePointerId: number | null = null;
+  private startX = 0;
+  private startSteer = 0;
+  private currentSteer = 0;
+  private onChange: (steer: number | null) => void;
+
+  constructor(onChange: (steer: number | null) => void) {
+    this.onChange = onChange;
+
+    this.element = document.createElement('div');
+    this.element.className = 'cc-twheel-wrap';
+    this.element.dataset.testid = 'touch-steering-wheel';
+
+    this.angleBadge = document.createElement('span');
+    this.angleBadge.className = 'cc-twheel-angle';
+    this.angleBadge.textContent = '0°';
+
+    this.wheelRotor = document.createElementNS(SVG_NS, 'svg');
+    this.wheelRotor.setAttribute('viewBox', '0 0 120 120');
+    this.wheelRotor.setAttribute('class', 'cc-twheel-svg');
+    this.wheelRotor.setAttribute('aria-label', 'Touch steering wheel — drag left or right');
+    this.wheelRotor.innerHTML = `
+      <circle cx="60" cy="60" r="48" fill="rgba(8,13,22,0.55)" stroke="#334155" stroke-width="11"/>
+      <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(226,232,240,0.22)" stroke-width="11" stroke-dasharray="46 300" stroke-dashoffset="-4"/>
+      <rect x="56" y="6.5" width="8" height="11" rx="2" fill="#38bdf8"/>
+      <path d="M16 60 H45 M75 60 H104 M60 75 V105" stroke="#475569" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="60" cy="60" r="15" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+      <circle cx="60" cy="60" r="5" fill="#38bdf8"/>
+    `;
+
+    const hint = document.createElement('span');
+    hint.className = 'cc-twheel-label';
+    hint.textContent = 'STEER';
+
+    this.element.append(this.angleBadge, this.wheelRotor, hint);
+
+    this.wheelRotor.addEventListener('pointerdown', this.handlePointerDown);
+    this.wheelRotor.addEventListener('pointermove', this.handlePointerMove);
+    this.wheelRotor.addEventListener('pointerup', this.handlePointerUp);
+    this.wheelRotor.addEventListener('pointercancel', this.handlePointerUp);
+  }
+
+  private handlePointerDown = (ev: PointerEvent): void => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    this.activePointerId = ev.pointerId;
+    this.startX = ev.clientX;
+    this.startSteer = this.currentSteer;
+    try {
+      this.wheelRotor.setPointerCapture(ev.pointerId);
+    } catch {
+      // ignore
+    }
+    this.element.classList.add('is-grabbed');
+  };
+
+  private handlePointerMove = (ev: PointerEvent): void => {
+    if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
+    ev.preventDefault();
+    const dx = ev.clientX - this.startX;
+    const next = Math.max(-1, Math.min(1, this.startSteer + dx / 58));
+    this.currentSteer = next;
+    this.onChange(next);
+    this.updateVisual(next);
+  };
+
+  private handlePointerUp = (ev: PointerEvent): void => {
+    if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
+    ev.preventDefault();
+    this.activePointerId = null;
+    try {
+      if (this.wheelRotor.hasPointerCapture(ev.pointerId)) {
+        this.wheelRotor.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    this.element.classList.remove('is-grabbed');
+    this.currentSteer = 0;
+    this.onChange(null);
+  };
+
+  updateVisual(steer: number): void {
+    this.currentSteer = steer;
+    const deg = Math.round(steer * 420);
+    this.wheelRotor.style.transform = `rotate(${deg}deg)`;
+    this.angleBadge.textContent =
+      Math.abs(deg) < 4 ? '0°' : deg < 0 ? `L ${Math.abs(deg)}°` : `R ${deg}°`;
+  }
+
+  reset(): void {
+    this.activePointerId = null;
+    this.currentSteer = 0;
+    this.element.classList.remove('is-grabbed');
+    this.updateVisual(0);
+  }
+
+  dispose(): void {
+    this.wheelRotor.removeEventListener('pointerdown', this.handlePointerDown);
+    this.wheelRotor.removeEventListener('pointermove', this.handlePointerMove);
+    this.wheelRotor.removeEventListener('pointerup', this.handlePointerUp);
+    this.wheelRotor.removeEventListener('pointercancel', this.handlePointerUp);
+  }
+}
+
+export interface TouchDriverCockpitCallbacks {
+  getShifterContext: () => HGateContext;
+  onGearChange: (gear: Gear) => void;
+  onGrind: (reason: 'clutch' | 'direction') => void;
+  onTouchSteer: (steer: number | null) => void;
+  onTouchClutch: (val: number | null) => void;
+  onTouchBrake: (val: number | null) => void;
+  onTouchThrottle: (val: number | null) => void;
+  onIgnition: () => void;
+  onHandbrakeToggle: () => void;
+  onHorn: () => void;
+  isHapticsEnabled: () => boolean;
+}
+
+export class TouchDriverCockpit {
+  readonly element: HTMLElement;
+  readonly shifter: HGateShifterWidget;
+  private wheel: TouchSteeringWheel;
+  private clutchPedal: TouchPedalControl;
+  private brakePedal: TouchPedalControl;
+  private throttlePedal: TouchPedalControl;
+  private ignBtn: HTMLButtonElement;
+  private parkBtn: HTMLButtonElement;
+
+  constructor(callbacks: TouchDriverCockpitCallbacks) {
+    this.element = document.createElement('div');
+    this.element.className = 'cc-touch-cockpit';
+    this.element.dataset.testid = 'touch-driver-cockpit';
+    this.element.hidden = true;
+
+    const leftZone = document.createElement('div');
+    leftZone.className = 'cc-touch-zone cc-touch-left';
+
+    this.wheel = new TouchSteeringWheel(callbacks.onTouchSteer);
+    this.clutchPedal = new TouchPedalControl({
+      kind: 'clutch',
+      label: 'CLUTCH',
+      showBiteZone: true,
+      onChange: callbacks.onTouchClutch,
+    });
+    leftZone.append(this.wheel.element, this.clutchPedal.element);
+
+    const rightZone = document.createElement('div');
+    rightZone.className = 'cc-touch-zone cc-touch-right';
+
+    const quickRow = document.createElement('div');
+    quickRow.className = 'cc-touch-quick-row';
+
+    this.ignBtn = document.createElement('button');
+    this.ignBtn.type = 'button';
+    this.ignBtn.className = 'cc-mini-btn cc-btn-ign';
+    this.ignBtn.dataset.testid = 'touch-ign-btn';
+    this.ignBtn.textContent = 'IGN';
+    this.ignBtn.addEventListener('click', () => callbacks.onIgnition());
+
+    this.parkBtn = document.createElement('button');
+    this.parkBtn.type = 'button';
+    this.parkBtn.className = 'cc-mini-btn';
+    this.parkBtn.dataset.testid = 'touch-park-btn';
+    this.parkBtn.textContent = 'PARK';
+    this.parkBtn.addEventListener('click', () => callbacks.onHandbrakeToggle());
+
+    const hornBtn = document.createElement('button');
+    hornBtn.type = 'button';
+    hornBtn.className = 'cc-mini-btn';
+    hornBtn.textContent = 'HORN';
+    hornBtn.addEventListener('click', () => callbacks.onHorn());
+
+    quickRow.append(this.ignBtn, this.parkBtn, hornBtn);
+
+    const rightControls = document.createElement('div');
+    rightControls.className = 'cc-touch-right-main';
+
+    this.brakePedal = new TouchPedalControl({
+      kind: 'brake',
+      label: 'BRAKE',
+      onChange: callbacks.onTouchBrake,
+    });
+    this.throttlePedal = new TouchPedalControl({
+      kind: 'throttle',
+      label: 'GAS',
+      onChange: callbacks.onTouchThrottle,
+    });
+
+    const pedalPair = document.createElement('div');
+    pedalPair.className = 'cc-touch-pedal-pair';
+    pedalPair.append(this.brakePedal.element, this.throttlePedal.element);
+
+    this.shifter = new HGateShifterWidget(
+      {
+        getContext: callbacks.getShifterContext,
+        onGearChange: callbacks.onGearChange,
+        onGrind: callbacks.onGrind,
+        isHapticsEnabled: callbacks.isHapticsEnabled,
+      },
+      'touch'
+    );
+
+    rightControls.append(pedalPair, this.shifter.element);
+    rightZone.append(quickRow, rightControls);
+
+    this.element.append(leftZone, rightZone);
+  }
+
+  setVisible(visible: boolean): void {
+    this.element.hidden = !visible;
+  }
+
+  update(
+    dt: number,
+    state: DrivetrainState,
+    inputs: ControlInputs,
+    suggestedGear: Gear | null
+  ): void {
+    if (this.element.hidden) return;
+    this.wheel.updateVisual(inputs.steer);
+    this.clutchPedal.updateVisual(inputs.clutchDepressed);
+    this.brakePedal.updateVisual(inputs.brake);
+    this.throttlePedal.updateVisual(inputs.throttle);
+    this.shifter.syncState(dt, state.gear, suggestedGear, inputs.clutchDepressed >= 0.58);
+
+    this.ignBtn.textContent = state.engineRunning
+      ? 'ENG ON'
+      : state.stalled
+        ? 'STALL'
+        : 'IGN';
+    this.ignBtn.dataset.running = state.engineRunning ? '1' : '0';
+    this.parkBtn.textContent = inputs.handbrake ? 'PARK ON' : 'PARK';
+    this.parkBtn.dataset.on = inputs.handbrake ? '1' : '0';
+  }
+
+  reset(): void {
+    this.wheel.reset();
+    this.clutchPedal.reset();
+    this.brakePedal.reset();
+    this.throttlePedal.reset();
+    this.shifter.reset(0);
+  }
+
+  dispose(): void {
+    this.wheel.dispose();
+    this.clutchPedal.dispose();
+    this.brakePedal.dispose();
+    this.throttlePedal.dispose();
+    this.shifter.dispose();
+  }
+}

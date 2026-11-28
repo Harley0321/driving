@@ -12,6 +12,13 @@ import type {
   Gear,
   WeatherPreset,
 } from '../types';
+import {
+  INITIAL_TIRE_TEMP_C,
+  classifyTireCondition,
+  classifyTireTemperature,
+  computeTireTempStep,
+  computeTireWearStep,
+} from './tireWear';
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -149,6 +156,8 @@ export function createInitialDrivetrainState(
     shiftSuggestion: 'ok',
     distanceM: 0,
     isLugging: false,
+    tireConditionPct: 100,
+    tireTempC: INITIAL_TIRE_TEMP_C,
   };
 }
 
@@ -240,6 +249,8 @@ export function stepDrivetrain(
   const totalRatio = ratio * car.finalDriveRatio;
   const subSteps = 4;
   const subDt = dt / subSteps;
+  const tireCondition = classifyTireCondition(state.tireConditionPct);
+  const tireTemp = classifyTireTemperature(state.tireTempC);
 
   let lastWheelTorque = 0;
   let absTriggered = false;
@@ -317,7 +328,11 @@ export function stepDrivetrain(
     const aeroDownforceN =
       car.downforceCoeff * state.speedMs * state.speedMs * weather.gripMultiplier;
     const maxTireForce =
-      (car.massKg * 9.81 + aeroDownforceN) * car.tireGripCoeff * weather.gripMultiplier;
+      (car.massKg * 9.81 + aeroDownforceN) *
+      car.tireGripCoeff *
+      weather.gripMultiplier *
+      tireCondition.gripFactor *
+      tireTemp.gripFactor;
     let driveForce = rawDriveForce;
     if (Math.abs(rawDriveForce) > maxTireForce) {
       driveForce = Math.sign(rawDriveForce) * maxTireForce;
@@ -378,6 +393,28 @@ export function stepDrivetrain(
   state.tractionSlip = tractionTriggered;
   state.speedKmh = Math.abs(state.speedMs) * 3.6;
   state.distanceM += Math.abs(state.speedMs) * dt;
+  state.tireTempC = computeTireTempStep({
+    currentTempC: state.tireTempC,
+    speedMs: state.speedMs,
+    dt,
+    absActive: absTriggered,
+    tractionSlip: tractionTriggered,
+    brake: inputs.brake,
+    steer: inputs.steer,
+    weatherId: weather.id,
+    massKg: car.massKg,
+  });
+  state.tireConditionPct = computeTireWearStep({
+    currentPct: state.tireConditionPct,
+    speedMs: state.speedMs,
+    dt,
+    absActive: absTriggered,
+    tractionSlip: tractionTriggered,
+    steer: inputs.steer,
+    weatherGripMultiplier: weather.gripMultiplier,
+    massKg: car.massKg,
+    tireTempC: state.tireTempC,
+  });
 
   // Bite-zone telemetry & haptics
   state.inBiteZone =

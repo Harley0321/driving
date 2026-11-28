@@ -17,32 +17,45 @@ function createExhaustSaturationCurve(amount = 2.2): Float32Array<ArrayBuffer> {
 }
 
 /**
- * Procedural Hypercar & Supercar Acoustic Synthesizer:
- * - True 4-stroke firing frequency per cylinder count (Flat-6, V8, V12, NA V16)
- * - Dual-bank phase detune + collector 5th harmonic + high-RPM overtone scream
- * - Carbon-airbox intake induction roar & twin-turbo spool / blow-off flutter
- * - Redline ignition limiter bounce, overrun exhaust pops, & car-matched starter crank
+ * Procedural Hypercar, Supercar & Luxury Acoustic Synthesizer:
+ * - True 4-stroke firing frequency per cylinder count (Flat-6, V6, V8, V10, V12, V16)
+ * - Crankshaft firing topology: cross-plane lope vs flat-plane alternating vs odd-fire V10
+ * - Dual-bank phase detune + collector 5th harmonic + 8th/4th-order overtone scream
+ * - Dynamic exhaust saturation drive, dual exhaust formants & active bypass valve
+ * - Carbon-airbox intake roar, twin-turbo spool / air rush / BOV flutter & hybrid e-axle whine
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private driveGain: GainNode | null = null;
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private exhaustResonance: BiquadFilterNode | null = null;
+  private exhaustResonance2: BiquadFilterNode | null = null;
   private oscBankA: OscillatorNode | null = null;
   private oscBankB: OscillatorNode | null = null;
   private oscHarmonic: OscillatorNode | null = null;
   private oscSoprano: OscillatorNode | null = null;
+  private oscOrder4: OscillatorNode | null = null;
   private oscSub: OscillatorNode | null = null;
+  private lopeOsc: OscillatorNode | null = null;
+  private lopeSubGain: GainNode | null = null;
+  private lopeBankGain: GainNode | null = null;
   private bankAMix: GainNode | null = null;
   private bankBMix: GainNode | null = null;
   private harmonicMix: GainNode | null = null;
   private sopranoMix: GainNode | null = null;
+  private order4Mix: GainNode | null = null;
   private subMix: GainNode | null = null;
   private intakeFilter: BiquadFilterNode | null = null;
   private intakeGain: GainNode | null = null;
   private turboOsc: OscillatorNode | null = null;
   private turboGain: GainNode | null = null;
+  private turboAirFilter: BiquadFilterNode | null = null;
+  private turboAirGain: GainNode | null = null;
+  private hybridOsc: OscillatorNode | null = null;
+  private hybridFilter: BiquadFilterNode | null = null;
+  private hybridGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private roadGain: GainNode | null = null;
   private roadFilter: BiquadFilterNode | null = null;
@@ -78,7 +91,10 @@ export class AudioEngine {
       master.connect(ctx.destination);
       this.masterGain = master;
 
-      // Dual-Bank + Collector Harmonic + Inconel Exhaust Chain
+      // Dynamic pre-saturation drive + Dual-Formant Exhaust Chain
+      const driveGain = ctx.createGain();
+      driveGain.gain.value = 1.1;
+
       const shaper = ctx.createWaveShaper();
       shaper.curve = createExhaustSaturationCurve(2.2);
       shaper.oversample = '2x';
@@ -88,6 +104,12 @@ export class AudioEngine {
       exhaustResonance.frequency.value = 920;
       exhaustResonance.Q.value = 2.6;
       exhaustResonance.gain.value = 6.5;
+
+      const exhaustResonance2 = ctx.createBiquadFilter();
+      exhaustResonance2.type = 'peaking';
+      exhaustResonance2.frequency.value = 1650;
+      exhaustResonance2.Q.value = 2.4;
+      exhaustResonance2.gain.value = 4.0;
 
       const engineFilter = ctx.createBiquadFilter();
       engineFilter.type = 'lowpass';
@@ -113,6 +135,10 @@ export class AudioEngine {
       oscSoprano.type = 'triangle';
       oscSoprano.frequency.value = 176;
 
+      const oscOrder4 = ctx.createOscillator();
+      oscOrder4.type = 'triangle';
+      oscOrder4.frequency.value = 264;
+
       const oscSub = ctx.createOscillator();
       oscSub.type = 'triangle';
       oscSub.frequency.value = 44;
@@ -124,24 +150,43 @@ export class AudioEngine {
       const harmonicMix = ctx.createGain();
       harmonicMix.gain.value = 0.16;
       const sopranoMix = ctx.createGain();
-      sopranoMix.gain.value = 0.20;
+      sopranoMix.gain.value = 0.2;
+      const order4Mix = ctx.createGain();
+      order4Mix.gain.value = 0.04;
       const subMix = ctx.createGain();
       subMix.gain.value = 0.32;
+
+      // Crankshaft firing lope modulator (cross-plane V8/V16 rumble & odd-fire V10/90deg V6 snarl)
+      const lopeOsc = ctx.createOscillator();
+      lopeOsc.type = 'sine';
+      lopeOsc.frequency.value = 22;
+      const lopeSubGain = ctx.createGain();
+      lopeSubGain.gain.value = 0;
+      const lopeBankGain = ctx.createGain();
+      lopeBankGain.gain.value = 0;
+      lopeOsc.connect(lopeSubGain);
+      lopeOsc.connect(lopeBankGain);
+      lopeSubGain.connect(subMix.gain);
+      lopeBankGain.connect(bankAMix.gain);
 
       oscBankA.connect(bankAMix);
       oscBankB.connect(bankBMix);
       oscHarmonic.connect(harmonicMix);
       oscSoprano.connect(sopranoMix);
+      oscOrder4.connect(order4Mix);
       oscSub.connect(subMix);
 
-      bankAMix.connect(shaper);
-      bankBMix.connect(shaper);
-      harmonicMix.connect(shaper);
-      sopranoMix.connect(shaper);
-      subMix.connect(shaper);
+      bankAMix.connect(driveGain);
+      bankBMix.connect(driveGain);
+      harmonicMix.connect(driveGain);
+      sopranoMix.connect(driveGain);
+      order4Mix.connect(driveGain);
+      subMix.connect(driveGain);
 
+      driveGain.connect(shaper);
       shaper.connect(exhaustResonance);
-      exhaustResonance.connect(engineFilter);
+      exhaustResonance.connect(exhaustResonance2);
+      exhaustResonance2.connect(engineFilter);
       engineFilter.connect(engineGain);
       engineGain.connect(master);
 
@@ -149,20 +194,29 @@ export class AudioEngine {
       oscBankB.start();
       oscHarmonic.start();
       oscSoprano.start();
+      oscOrder4.start();
       oscSub.start();
+      lopeOsc.start();
 
+      this.driveGain = driveGain;
       this.engineFilter = engineFilter;
       this.exhaustResonance = exhaustResonance;
+      this.exhaustResonance2 = exhaustResonance2;
       this.engineGain = engineGain;
       this.oscBankA = oscBankA;
       this.oscBankB = oscBankB;
       this.oscHarmonic = oscHarmonic;
       this.oscSoprano = oscSoprano;
+      this.oscOrder4 = oscOrder4;
       this.oscSub = oscSub;
+      this.lopeOsc = lopeOsc;
+      this.lopeSubGain = lopeSubGain;
+      this.lopeBankGain = lopeBankGain;
       this.bankAMix = bankAMix;
       this.bankBMix = bankBMix;
       this.harmonicMix = harmonicMix;
       this.sopranoMix = sopranoMix;
+      this.order4Mix = order4Mix;
       this.subMix = subMix;
 
       // Twin-turbocharger spool whistle (active only on turbocharged models)
@@ -177,7 +231,25 @@ export class AudioEngine {
       this.turboOsc = turboOsc;
       this.turboGain = turboGain;
 
-      // Procedural noise buffer for intake induction, tire/road/rain + overrun pops
+      // Hybrid e-axle inverter whine & straight-cut racing gear whine
+      const hybridOsc = ctx.createOscillator();
+      hybridOsc.type = 'triangle';
+      hybridOsc.frequency.value = 1800;
+      const hybridFilter = ctx.createBiquadFilter();
+      hybridFilter.type = 'bandpass';
+      hybridFilter.frequency.value = 2200;
+      hybridFilter.Q.value = 2.4;
+      const hybridGain = ctx.createGain();
+      hybridGain.gain.value = 0;
+      hybridOsc.connect(hybridFilter);
+      hybridFilter.connect(hybridGain);
+      hybridGain.connect(master);
+      hybridOsc.start();
+      this.hybridOsc = hybridOsc;
+      this.hybridFilter = hybridFilter;
+      this.hybridGain = hybridGain;
+
+      // Procedural noise buffer for intake induction, turbo air rush, road/rain + overrun pops
       const bufferSize = ctx.sampleRate * 2;
       const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -205,6 +277,23 @@ export class AudioEngine {
       intakeSrc.start();
       this.intakeFilter = intakeFilter;
       this.intakeGain = intakeGain;
+
+      // Pressurized turbo compressor / anti-lag air rush
+      const turboAirSrc = ctx.createBufferSource();
+      turboAirSrc.buffer = noiseBuffer;
+      turboAirSrc.loop = true;
+      const turboAirFilter = ctx.createBiquadFilter();
+      turboAirFilter.type = 'bandpass';
+      turboAirFilter.frequency.value = 2900;
+      turboAirFilter.Q.value = 1.6;
+      const turboAirGain = ctx.createGain();
+      turboAirGain.gain.value = 0;
+      turboAirSrc.connect(turboAirFilter);
+      turboAirFilter.connect(turboAirGain);
+      turboAirGain.connect(master);
+      turboAirSrc.start();
+      this.turboAirFilter = turboAirFilter;
+      this.turboAirGain = turboAirGain;
 
       // Road & aero surface noise
       const roadSrc = ctx.createBufferSource();
@@ -280,6 +369,8 @@ export class AudioEngine {
       this.engineGain.gain.setTargetAtTime(0, now, 0.05);
       this.intakeGain?.gain.setTargetAtTime(0, now, 0.05);
       this.turboGain?.gain.setTargetAtTime(0, now, 0.05);
+      this.turboAirGain?.gain.setTargetAtTime(0, now, 0.05);
+      this.hybridGain?.gain.setTargetAtTime(0, now, 0.05);
       this.roadGain?.gain.setTargetAtTime(0, now, 0.05);
       this.biteGain?.gain.setTargetAtTime(0, now, 0.05);
       return;
@@ -287,6 +378,8 @@ export class AudioEngine {
 
     if (this.popCooldown > 0) this.popCooldown -= dt;
     if (this.bovCooldown > 0) this.bovCooldown -= dt;
+
+    const spec = getCarAcousticSpec(car.id);
 
     if (state.engineRunning && state.rpm > 100) {
       const p = computeEngineAcoustics(car, state.rpm, throttle, now);
@@ -303,31 +396,65 @@ export class AudioEngine {
         now,
         0.016
       );
+      this.oscOrder4?.frequency.setTargetAtTime(
+        p.firingHz * p.order4Ratio,
+        now,
+        0.016
+      );
       this.oscSub?.frequency.setTargetAtTime(p.firingHz * p.subRatio, now, 0.016);
+      this.lopeOsc?.frequency.setTargetAtTime(p.lopeHz, now, 0.02);
 
       this.bankAMix?.gain.setTargetAtTime(p.bankAGain, now, 0.03);
       this.bankBMix?.gain.setTargetAtTime(p.bankBGain, now, 0.03);
       this.subMix?.gain.setTargetAtTime(p.subGain, now, 0.03);
       this.harmonicMix?.gain.setTargetAtTime(p.harmonicGain, now, 0.03);
       this.sopranoMix?.gain.setTargetAtTime(p.overtoneGain, now, 0.03);
+      this.order4Mix?.gain.setTargetAtTime(p.order4Gain, now, 0.03);
 
+      // Crankshaft pulse modulation (cross-plane rumble / odd-fire snarl)
+      this.lopeSubGain?.gain.setTargetAtTime(p.subGain * p.lopeDepth, now, 0.03);
+      this.lopeBankGain?.gain.setTargetAtTime(
+        p.bankAGain * p.lopeDepth * 0.42,
+        now,
+        0.03
+      );
+
+      this.driveGain?.gain.setTargetAtTime(p.exhaustDrive, now, 0.03);
       this.engineFilter.frequency.setTargetAtTime(p.filterCutoffHz, now, 0.025);
       this.engineFilter.Q.setTargetAtTime(p.filterQ, now, 0.04);
       this.exhaustResonance?.frequency.setTargetAtTime(p.exhaustPeakHz, now, 0.03);
       this.exhaustResonance?.Q.setTargetAtTime(p.exhaustPeakQ, now, 0.04);
       this.exhaustResonance?.gain.setTargetAtTime(p.exhaustPeakGainDb, now, 0.04);
+      this.exhaustResonance2?.frequency.setTargetAtTime(p.secondaryPeakHz, now, 0.03);
+      this.exhaustResonance2?.Q.setTargetAtTime(p.secondaryPeakQ, now, 0.04);
+      this.exhaustResonance2?.gain.setTargetAtTime(p.secondaryPeakGainDb, now, 0.04);
       this.engineGain.gain.setTargetAtTime(p.masterEngineGain, now, 0.022);
 
       // Intake induction roar
       this.intakeFilter?.frequency.setTargetAtTime(p.intakeCutoffHz, now, 0.03);
       this.intakeGain?.gain.setTargetAtTime(p.intakeGain, now, 0.03);
 
-      // Twin-turbocharger spool whistle & blow-off valve flutter
+      // Hybrid e-axle inverter / straight-cut gear whine
+      if (this.hybridOsc && this.hybridFilter && this.hybridGain) {
+        if (p.hybridWhineGain > 0.001) {
+          this.hybridOsc.frequency.setTargetAtTime(p.hybridWhineHz, now, 0.03);
+          this.hybridFilter.frequency.setTargetAtTime(
+            Math.min(7200, p.hybridWhineHz * 1.15),
+            now,
+            0.04
+          );
+          this.hybridGain.gain.setTargetAtTime(p.hybridWhineGain, now, 0.04);
+        } else {
+          this.hybridGain.gain.setTargetAtTime(0, now, 0.05);
+        }
+      }
+
+      // Twin-turbocharger spool whistle, pressurized air rush & blow-off valve flutter
       if (this.turboOsc && this.turboGain) {
         if (p.isTurbocharged && p.turboSpoolLevel > 0.02) {
           this.turboOsc.frequency.setTargetAtTime(p.turboWhistleHz, now, 0.05);
           this.turboGain.gain.setTargetAtTime(
-            p.turboSpoolLevel * 0.024,
+            p.turboSpoolLevel * 0.022 * (1 - p.cabinIsolation * 0.5),
             now,
             0.06
           );
@@ -335,21 +462,36 @@ export class AudioEngine {
           this.turboGain.gain.setTargetAtTime(0, now, 0.05);
         }
       }
+      if (this.turboAirFilter && this.turboAirGain) {
+        if (p.isTurbocharged && p.turboAirGain > 0.001) {
+          this.turboAirFilter.frequency.setTargetAtTime(
+            2400 + p.turboSpoolLevel * 1800,
+            now,
+            0.05
+          );
+          this.turboAirGain.gain.setTargetAtTime(p.turboAirGain, now, 0.05);
+        } else {
+          this.turboAirGain.gain.setTargetAtTime(0, now, 0.05);
+        }
+      }
 
       if (
         p.isTurbocharged &&
+        p.bovIntensity > 0.15 &&
         this.prevThrottle > 0.4 &&
         throttle < 0.1 &&
         this.prevTurboLevel > 0.35 &&
         this.bovCooldown <= 0
       ) {
         this.bovCooldown = 0.55;
-        this.playTurboBlowOff();
+        this.playTurboBlowOff(car);
       }
       this.prevTurboLevel = p.turboSpoolLevel;
 
       // Overrun exhaust crackle/pops on sharp throttle lift from mid-high RPM
       if (
+        p.overrunPopCount > 0 &&
+        p.overrunPopIntensity > 0.05 &&
         this.prevThrottle > 0.32 &&
         throttle < 0.08 &&
         state.rpm > car.optimalRpmLow * 1.4 &&
@@ -362,17 +504,21 @@ export class AudioEngine {
       this.engineGain.gain.setTargetAtTime(0, now, 0.04);
       this.intakeGain?.gain.setTargetAtTime(0, now, 0.04);
       this.turboGain?.gain.setTargetAtTime(0, now, 0.04);
+      this.turboAirGain?.gain.setTargetAtTime(0, now, 0.04);
+      this.hybridGain?.gain.setTargetAtTime(0, now, 0.04);
       this.prevTurboLevel = 0;
     }
     this.prevThrottle = throttle;
 
-    // Road / weather tire & high-speed aero rush noise
+    // Road / weather tire & high-speed aero rush noise (attenuated by acoustic luxury glass)
     if (this.roadGain && this.roadFilter) {
       const speedNorm = Math.min(1, state.speedKmh / Math.max(280, car.topSpeedKmh * 0.9));
       const rainBase = weatherId === 'rain' ? 0.055 : 0;
       const weatherMul =
         weatherId === 'rain' ? 1.55 : weatherId === 'snow' ? 1.3 : 1.0;
-      const roadLevel = rainBase + Math.pow(speedNorm, 0.8) * 0.18 * weatherMul;
+      const isolationScale = 1 - spec.cabinIsolation * 0.48;
+      const roadLevel =
+        (rainBase + Math.pow(speedNorm, 0.8) * 0.18 * weatherMul) * isolationScale;
       const roadFreq =
         weatherId === 'rain'
           ? 780 + speedNorm * 950
@@ -402,9 +548,13 @@ export class AudioEngine {
     }
   }
 
-  private playTurboBlowOff(): void {
+  private playTurboBlowOff(car: CarPreset = DEFAULT_CAR): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
+    const spec = getCarAcousticSpec(car.id);
+    const baseHz = Math.max(1800, spec.bovPitchHz);
+    const intensity = Math.max(0.1, spec.bovIntensity);
+
     // Rapid twin-turbo flutter chirps on throttle lift
     for (let i = 0; i < 3; i++) {
       const t = now + i * 0.055;
@@ -412,11 +562,12 @@ export class AudioEngine {
       src.buffer = this.noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(3400 - i * 420, t);
+      filter.frequency.setValueAtTime(Math.max(900, baseHz - i * 400), t);
       filter.Q.value = 5.5;
       const g = this.ctx.createGain();
+      const peak = Math.max(0.015, (0.072 - i * 0.018) * intensity);
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.075 - i * 0.018, t + 0.01);
+      g.gain.linearRampToValueAtTime(peak, t + 0.01);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
       src.connect(filter);
       filter.connect(g);
@@ -430,8 +581,10 @@ export class AudioEngine {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
     const spec = getCarAcousticSpec(car.id);
+    if (spec.overrunPopCount <= 0 || spec.overrunPopIntensity <= 0) return;
+
     for (let i = 0; i < spec.overrunPopCount; i++) {
-      const t = now + 0.02 + i * 0.085 + Math.random() * 0.028;
+      const t = now + 0.02 + i * 0.08 + Math.random() * 0.026;
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
@@ -439,7 +592,7 @@ export class AudioEngine {
       filter.frequency.value = spec.overrunPopPitchHz + Math.random() * 440;
       filter.Q.value = 1.9;
       const g = this.ctx.createGain();
-      const peak = Math.max(0.04, 0.16 - i * 0.03);
+      const peak = Math.max(0.02, (0.14 - i * 0.024) * spec.overrunPopIntensity);
       g.gain.setValueAtTime(0.001, t);
       g.gain.linearRampToValueAtTime(peak, t + 0.008);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
@@ -456,6 +609,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const spec = getCarAcousticSpec(car.id);
     const stepMs = 0.068;
+    const barkPresence = 1 - spec.cabinIsolation * 0.45;
 
     for (let i = 0; i < spec.crankPulses; i++) {
       const t = now + i * stepMs;
@@ -465,7 +619,7 @@ export class AudioEngine {
       osc.frequency.setValueAtTime(spec.crankBaseHz + i * 24, t);
       osc.frequency.exponentialRampToValueAtTime(spec.crankBaseHz * 1.42, t + 0.055);
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.105, t + 0.015);
+      g.gain.linearRampToValueAtTime(0.105 * barkPresence, t + 0.015);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.062);
       osc.connect(g);
       g.connect(this.masterGain);
@@ -483,10 +637,13 @@ export class AudioEngine {
     barkOsc.frequency.setValueAtTime(idleFiringHz * 2.25, flareStart);
     barkOsc.frequency.exponentialRampToValueAtTime(idleFiringHz, flareStart + 0.34);
     barkFilter.type = 'lowpass';
-    barkFilter.frequency.setValueAtTime(1900, flareStart);
-    barkFilter.frequency.exponentialRampToValueAtTime(420, flareStart + 0.34);
+    barkFilter.frequency.setValueAtTime(
+      Math.max(420, 1950 * barkPresence),
+      flareStart
+    );
+    barkFilter.frequency.exponentialRampToValueAtTime(400, flareStart + 0.34);
     barkGain.gain.setValueAtTime(0.001, flareStart);
-    barkGain.gain.linearRampToValueAtTime(0.24, flareStart + 0.03);
+    barkGain.gain.linearRampToValueAtTime(0.24 * barkPresence, flareStart + 0.03);
     barkGain.gain.exponentialRampToValueAtTime(0.001, flareStart + 0.36);
     barkOsc.connect(barkFilter);
     barkFilter.connect(barkGain);
@@ -721,8 +878,11 @@ export class AudioEngine {
       this.oscBankB?.stop();
       this.oscHarmonic?.stop();
       this.oscSoprano?.stop();
+      this.oscOrder4?.stop();
       this.oscSub?.stop();
+      this.lopeOsc?.stop();
       this.turboOsc?.stop();
+      this.hybridOsc?.stop();
       void this.ctx?.close();
     } catch {
       // ignore
