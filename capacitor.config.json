@@ -1,0 +1,11 @@
+{
+  "appId": "com.clutchcraft.xr",
+  "appName": "ClutchCraft XR",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
