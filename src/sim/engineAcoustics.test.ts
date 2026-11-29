@@ -21,7 +21,7 @@ test('4-stroke firing frequencies match cylinder count at 6000 RPM across all en
   assert.equal(bugatti.firingHz, 800); // V16: 8 pulses/rev -> 800 Hz
 });
 
-test('turbocharged cars produce turbo whistle while naturally aspirated cars stay pure NA across all 33 cars', () => {
+test('turbocharged cars produce turbo whistle while naturally aspirated cars stay pure NA across all 34 cars', () => {
   const turboIds = new Set([
     'pagani',
     'koenigsegg',
@@ -44,7 +44,7 @@ test('turbocharged cars produce turbo whistle while naturally aspirated cars sta
     'porsche_panamera',
     'bmw_m8',
   ]);
-  assert.equal(CAR_ORDER.length, 33);
+  assert.equal(CAR_ORDER.length, 34);
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     const acoustics = computeEngineAcoustics(car, 5500, 1.0, 2.0);

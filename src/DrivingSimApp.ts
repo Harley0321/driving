@@ -64,7 +64,7 @@ import {
   SCENARIO_DEFAULT_BACKGROUNDS,
 } from './world/backgrounds';
 import {TIME_OF_DAY_ORDER, TIME_OF_DAY_PRESETS} from './world/sunSystem';
-import {createSkyEnvironmentMap} from './world/materials';
+import {createSkyEnvironmentMap, createStudioCycloramaEnvMap} from './world/materials';
 import {
   DEFAULT_RACE_TRACK_ID,
   RACE_TRACK_PRESETS,
@@ -84,8 +84,8 @@ import {
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
-const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 1.46, 0.25);
-const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.56, -4.35);
+const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 0.88, 4.65);
+const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.38, -4.35);
 
 export class DrivingSimApp extends xb.Script {
   private gameState: GameState = 'title';
@@ -143,6 +143,7 @@ export class DrivingSimApp extends xb.Script {
   private showroomTargetPos = SHOWROOM_EYE_POS.clone();
   private showroomTargetLook = SHOWROOM_LOOK_AT.clone();
   private showroomLookAtCurrent = SHOWROOM_LOOK_AT.clone();
+  private showroomTargetFov = 38;
   private simulatorCleared = false;
   private softwareLoopActive = false;
   private softwareFrameTimer: number | null = null;
@@ -954,15 +955,18 @@ export class DrivingSimApp extends xb.Script {
     const renderer = xb.core?.renderer;
     const scene = xb.core?.scene;
     if (!(renderer instanceof THREE.WebGLRenderer) || !scene) return;
-    const nextEnv = createSkyEnvironmentMap(
-      renderer,
-      scene,
-      atm.zenithHex,
-      atm.horizonHex,
-      atm.groundHex,
-      atm.sunHex,
-      atm.nightFactor
-    );
+    const nextEnv =
+      this.gameState === 'title'
+        ? createStudioCycloramaEnvMap(renderer, scene)
+        : createSkyEnvironmentMap(
+            renderer,
+            scene,
+            atm.zenithHex,
+            atm.horizonHex,
+            atm.groundHex,
+            atm.sunHex,
+            atm.nightFactor
+          );
     if (nextEnv) {
       if (this.envTex && this.envTex !== nextEnv) {
         this.envTex.dispose();
@@ -1091,6 +1095,7 @@ export class DrivingSimApp extends xb.Script {
     const pose = getShowroomCameraPose(preset, this.getActiveCar());
     this.showroomTargetPos.set(pose.position[0], pose.position[1], pose.position[2]);
     this.showroomTargetLook.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2]);
+    this.showroomTargetFov = pose.fovDeg;
     this.showroomStage.setTurntableTarget(pose.turntableAngleRad, pose.autoRotate);
   }
 
@@ -1108,6 +1113,7 @@ export class DrivingSimApp extends xb.Script {
     const orbit = getShowroomOrbitPose(this.showroomOrbitAngle, this.getActiveCar());
     this.showroomTargetPos.set(orbit.position[0], orbit.position[1], orbit.position[2]);
     this.showroomTargetLook.set(orbit.lookAt[0], orbit.lookAt[1], orbit.lookAt[2]);
+    this.showroomTargetFov = 60;
     this.showroomStage.setTurntableTarget(null, false);
     return true;
   }
@@ -1219,7 +1225,8 @@ export class DrivingSimApp extends xb.Script {
           );
         }
         const damp = 1 - Math.exp(-6.5 * dt);
-        if (this.cameraMode !== 'title') {
+        const enteringTitle = this.cameraMode !== 'title';
+        if (enteringTitle) {
           cam.position.copy(this.showroomTargetPos);
           this.showroomLookAtCurrent.copy(this.showroomTargetLook);
           this.cameraMode = 'title';
@@ -1229,9 +1236,14 @@ export class DrivingSimApp extends xb.Script {
           this.showroomLookAtCurrent.lerp(this.showroomTargetLook, damp);
         }
         cam.lookAt(this.showroomLookAtCurrent);
-        if (cam instanceof THREE.PerspectiveCamera && Math.abs(cam.fov - this.baseCameraFov) > 0.05) {
-          cam.fov = this.baseCameraFov;
-          cam.updateProjectionMatrix();
+        if (cam instanceof THREE.PerspectiveCamera) {
+          if (enteringTitle) {
+            cam.fov = this.showroomTargetFov;
+            cam.updateProjectionMatrix();
+          } else if (Math.abs(cam.fov - this.showroomTargetFov) > 0.05) {
+            cam.fov += (this.showroomTargetFov - cam.fov) * damp;
+            cam.updateProjectionMatrix();
+          }
         }
         return;
       }

@@ -2700,7 +2700,7 @@ export function createForgedCarbonTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#0b0e14';
+  ctx.fillStyle = '#1b212c';
   ctx.fillRect(0, 0, size, size);
 
   let seed = 1337;
@@ -2709,13 +2709,13 @@ export function createForgedCarbonTexture(): THREE.CanvasTexture {
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 280; i++) {
     const cx = rand() * size;
     const cy = rand() * size;
-    const w = 8 + rand() * 20;
-    const h = 4 + rand() * 10;
+    const w = 8 + rand() * 22;
+    const h = 4 + rand() * 11;
     const angle = rand() * Math.PI;
-    const shade = Math.round(14 + rand() * 34);
+    const shade = Math.round(32 + rand() * 78);
 
     // Tile across edges for seamless wrapping
     for (const ox of [-size, 0, size]) {
@@ -2723,7 +2723,7 @@ export function createForgedCarbonTexture(): THREE.CanvasTexture {
         ctx.save();
         ctx.translate(cx + ox, cy + oy);
         ctx.rotate(angle);
-        ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 6})`;
+        ctx.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 11})`;
         ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
         ctx.restore();
       }
@@ -2928,4 +2928,127 @@ export function createDefrosterGrilleTexture(
   tex.anisotropy = Math.min(8, maxAnisotropy);
   return tex;
 }
+
+/**
+ * Generates a fine directional brushed aluminum texture (DataTexture, safe in headless tests)
+ * for precision metallic window surrounds and billet trim.
+ */
+export function createBrushedAluminumTexture(maxAnisotropy = 4): THREE.DataTexture {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  let seed = 88421;
+  const rand = (): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Precompute fine horizontal grain streaks
+  const rowBias = new Float32Array(size);
+  for (let y = 0; y < size; y++) {
+    rowBias[y] = (rand() - 0.5) * 0.18;
+  }
+
+  for (let y = 0; y < size; y++) {
+    const baseRow = rowBias[y];
+    for (let x = 0; x < size; x++) {
+      const micro =
+        Math.sin((x / size) * Math.PI * 2 * 3 + y * 0.45) * 0.03 +
+        (rand() - 0.5) * 0.05;
+      const lum = clamp01(0.84 + baseRow + micro);
+      const val = Math.round(lum * 255);
+      const p = (y * size + x) * 4;
+      data[p] = val;
+      data[p + 1] = val;
+      data[p + 2] = Math.min(255, val + 4);
+      data[p + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.repeat.set(6, 2);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a dark automotive design studio IBL equirectangular environment texture
+ * featuring crisp overhead softbox light banks and horizontal rim-light reflection strips
+ * that sharply trace sculpted bodywork creases, shoulder lines, and muscular haunches.
+ */
+export function createStudioCycloramaEnvMap(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene
+): THREE.Texture | null {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+
+    // Deep obsidian design studio vertical gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, 256);
+    bgGrad.addColorStop(0.0, '#0b101b');
+    bgGrad.addColorStop(0.32, '#090d16');
+    bgGrad.addColorStop(0.50, '#070a11');
+    bgGrad.addColorStop(0.54, '#05070c');
+    bgGrad.addColorStop(1.0, '#030408');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Primary overhead studio softbox bank (crisp linear highlight tracing hood, roof & haunches)
+    const mainSoftbox = ctx.createLinearGradient(0, 14, 0, 74);
+    mainSoftbox.addColorStop(0.0, 'rgba(245, 250, 255, 0.0)');
+    mainSoftbox.addColorStop(0.28, 'rgba(248, 252, 255, 0.96)');
+    mainSoftbox.addColorStop(0.72, 'rgba(232, 240, 252, 0.92)');
+    mainSoftbox.addColorStop(1.0, 'rgba(210, 224, 245, 0.0)');
+    ctx.fillStyle = mainSoftbox;
+    ctx.fillRect(48, 16, 416, 56);
+
+    // Sharp dual rim-light strips along studio horizon/shoulder height
+    const rimBand = ctx.createLinearGradient(0, 102, 0, 128);
+    rimBand.addColorStop(0.0, 'rgba(220, 232, 250, 0.0)');
+    rimBand.addColorStop(0.42, 'rgba(225, 236, 252, 0.62)');
+    rimBand.addColorStop(0.58, 'rgba(180, 206, 242, 0.45)');
+    rimBand.addColorStop(1.0, 'rgba(180, 206, 242, 0.0)');
+    ctx.fillStyle = rimBand;
+    ctx.fillRect(0, 102, 512, 26);
+
+    // Asymmetric high-contrast studio key softbox & cool slate rim accent for 3D sculptural depth
+    const keySpot = ctx.createRadialGradient(340, 72, 6, 340, 72, 92);
+    keySpot.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+    keySpot.addColorStop(0.45, 'rgba(226, 236, 250, 0.35)');
+    keySpot.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = keySpot;
+    ctx.fillRect(230, 0, 220, 175);
+
+    const rimKick = ctx.createRadialGradient(132, 92, 6, 132, 92, 82);
+    rimKick.addColorStop(0.0, 'rgba(196, 224, 255, 0.72)');
+    rimKick.addColorStop(0.5, 'rgba(148, 192, 248, 0.24)');
+    rimKick.addColorStop(1.0, 'rgba(148, 192, 248, 0.0)');
+    ctx.fillStyle = rimKick;
+    ctx.fillRect(36, 10, 192, 165);
+
+    const equirect = new THREE.CanvasTexture(canvas);
+    equirect.colorSpace = THREE.SRGBColorSpace;
+    equirect.mapping = THREE.EquirectangularReflectionMapping;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envTex = pmrem.fromEquirectangular(equirect).texture;
+    scene.environment = envTex;
+    equirect.dispose();
+    pmrem.dispose();
+    return envTex;
+  } catch {
+    return null;
+  }
+}
+
 

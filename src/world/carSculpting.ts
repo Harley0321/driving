@@ -626,7 +626,8 @@ export function buildWheelArchetypeWithStyle(
   brakeGeo: THREE.BufferGeometry;
   caliperGeo: THREE.BufferGeometry;
 } {
-  const rimR = radius * 0.71;
+  const isConcaveRim = wheelStyle === 'forged_concave';
+  const rimR = radius * (isConcaveRim ? 0.755 : 0.71);
   const hw = width * 0.5;
 
   // 1. Profiled Performance Rubber Tire (rim protector lip + sculpted shoulder)

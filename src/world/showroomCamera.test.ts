@@ -10,17 +10,19 @@ import {
   type ShowroomCameraPreset,
 } from './showroomCamera';
 
-test('getShowroomCameraPose computes finite positions and distinct framing across all 33 cars and presets', () => {
+test('getShowroomCameraPose computes finite positions and distinct framing across all 34 cars and presets', () => {
   const presets: ShowroomCameraPreset[] = ['hero', 'profile', 'rear', 'cabin'];
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     const hero = getShowroomCameraPose('hero', car);
     assert.equal(hero.autoRotate, true);
     assert.equal(hero.turntableAngleRad, null);
+    assert.equal(hero.fovDeg, 38);
 
     for (const preset of presets) {
       const pose = getShowroomCameraPose(preset, car);
       assert.equal(pose.preset, preset);
+      assert.ok(pose.fovDeg >= 35 && pose.fovDeg <= 65);
       for (const n of [...pose.position, ...pose.lookAt]) {
         assert.ok(Number.isFinite(n), `${car.id}.${preset} coordinate must be finite`);
       }

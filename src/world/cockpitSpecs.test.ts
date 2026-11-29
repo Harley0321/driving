@@ -214,7 +214,7 @@ test('stepShifterMechanicalState triggers reverse lockout collar and visible gri
 
 import {buildCabinInteriorParts} from './carSculpting';
 
-test('all 33 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin design philosophies', () => {
+test('all 34 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin design philosophies', () => {
   const counts = {hypercar: 0, supercar: 0, luxury: 0};
 
   for (const id of CAR_ORDER) {
@@ -245,7 +245,7 @@ test('all 33 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin desi
     }
   }
 
-  assert.deepEqual(counts, {hypercar: 10, supercar: 10, luxury: 13});
+  assert.deepEqual(counts, {hypercar: 10, supercar: 10, luxury: 14});
 
   const pagani = getCarInteriorSpec(CAR_PRESETS.pagani);
   const gt3rs = getCarInteriorSpec(CAR_PRESETS.gt3rs);

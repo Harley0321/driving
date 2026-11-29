@@ -1676,7 +1676,7 @@ export const CAR_PRESETS: Record<CarId, CarPreset> = {
     zeroToHundredSec: 2.9,
     massKg: 1745,
     engineInertia: 0.145,
-    wheelRadiusM: 0.365,
+    wheelRadiusM: 0.382,
     finalDriveRatio: 3.36,
     gearRatios: {
       [-1]: -3.05,

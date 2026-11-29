@@ -50,6 +50,7 @@ export type CarVisualArchetype =
   | 'luxury_maybach'
   | 'luxury_bentley'
   | 'luxury_aston'
+  | 'luxury_aurelia'
   | 'luxury_roma'
   | 'luxury_bmw'
   | 'luxury_lexus'
@@ -258,6 +259,12 @@ export interface TrafficBodyGeometrySet {
   rightSignalGeo: THREE.BufferGeometry;
 }
 
+export interface ShowroomCarGeometrySet {
+  geoSet: TrafficBodyGeometrySet;
+  forgedCarbonGeo: THREE.BufferGeometry | null;
+  brushedAluminumGeo: THREE.BufferGeometry | null;
+}
+
 export interface TrafficLightingLevels {
   headlightEmissive: number;
   taillightIdleEmissive: number;
@@ -343,6 +350,7 @@ function isLongHoodFrontMid(arch: CarVisualArchetype): boolean {
     arch === 'track_amg_gt' ||
     arch === 'super_lfa' ||
     arch === 'luxury_aston' ||
+    arch === 'luxury_aurelia' ||
     arch === 'luxury_roma' ||
     arch === 'luxury_bmw' ||
     arch === 'luxury_lexus' ||
@@ -466,6 +474,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
   const wheelCY = spec.wheelRadiusM - 0.014;
   const isMidEngine = spec.style === 'supercar' && arch !== 'track_amg_gt' && arch !== 'super_lfa';
   const isLongGt = isLongHoodFrontMid(arch);
+  const isAurelia = arch === 'luxury_aurelia';
   const isSuv = spec.style === 'suv';
   const isSaloon = spec.style === 'sedan';
   const isRolls = arch === 'luxury_rolls';
@@ -515,7 +524,9 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
             ? 0.69
             : isMidEngine
               ? 0.74
-              : 0.83;
+              : isAurelia
+                ? 0.87
+                : 0.83;
   const noseH = isRolls
     ? 0.77
     : isMaybach
@@ -530,7 +541,9 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
               ? 0.32
               : isMidEngine
                 ? 0.36
-                : 0.48;
+                : isAurelia
+                  ? 0.50
+                  : 0.48;
   const tailH = isSuv
     ? 1.0
     : isRolls
@@ -541,7 +554,9 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
           ? 0.71
           : isMidEngine
             ? 0.78
-            : 0.84;
+            : isAurelia
+              ? 0.89
+              : 0.84;
 
   const stations: BodyStation[] = zList.map((z) => {
     const t = (z - frontZ) / spec.lengthM; // 0 = front tip, 1 = rear tip
@@ -554,27 +569,38 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
         ? 0.84 + 0.16 * frontRound
         : isValkyrie
           ? 0.74 + 0.26 * frontRound
-          : 0.78 + 0.22 * frontRound;
+          : isAurelia
+            ? 0.81 + 0.19 * frontRound
+            : 0.78 + 0.22 * frontRound;
     const tailFactor = isRolls ? 0.90 + 0.10 * rearRound : 0.81 + 0.19 * rearRound;
 
     const dFront = Math.abs(z - spec.frontAxleZ);
     const dRear = Math.abs(z - spec.rearAxleZ);
     const frontFlare =
-      Math.exp(-(dFront * dFront) / 0.26) * (isValkyrie ? 0.085 : isMidEngine ? 0.044 : 0.025);
+      Math.exp(-(dFront * dFront) / 0.26) *
+      (isValkyrie ? 0.085 : isMidEngine ? 0.044 : isAurelia ? 0.042 : 0.025);
     const rearFlare =
-      Math.exp(-(dRear * dRear) / 0.24) *
-      (isValkyrie ? 0.095 : isMidEngine ? 0.068 : isLongGt || isBentley ? 0.046 : 0.028);
+      Math.exp(-(dRear * dRear) / (isAurelia ? 0.30 : 0.24)) *
+      (isValkyrie
+        ? 0.095
+        : isAurelia
+          ? 0.092
+          : isMidEngine
+            ? 0.068
+            : isLongGt || isBentley
+              ? 0.046
+              : 0.028);
     const midWaist =
-      Math.exp(-Math.pow((z - (isLongGt ? 0.15 : 0.02)) / 0.78, 2)) *
-      (isValkyrie ? -0.155 : isMidEngine ? -0.062 : isLongGt ? -0.036 : -0.016);
+      Math.exp(-Math.pow((z - (isLongGt ? 0.12 : 0.02)) / 0.78, 2)) *
+      (isValkyrie ? -0.155 : isMidEngine ? -0.062 : isAurelia ? -0.048 : isLongGt ? -0.036 : -0.016);
 
     const wScale = Math.min(noseFactor, tailFactor) + frontFlare + rearFlare + midWaist;
-    const stationHalfW = halfW * Math.max(0.73, Math.min(1.045, wScale));
+    const stationHalfW = halfW * Math.max(0.73, Math.min(isAurelia ? 1.07 : 1.045, wScale));
 
     // Wheel-arch lip ridge right around opening perimeter
     const frontLipRing = Math.exp(-Math.pow((dFront - archR * 0.96) / 0.085, 2));
     const rearLipRing = Math.exp(-Math.pow((dRear - archR * 0.96) / 0.085, 2));
-    const archFlare = (frontLipRing + rearLipRing) * (isMidEngine || isLongGt ? 0.024 : 0.016);
+    const archFlare = (frontLipRing + rearLipRing) * (isMidEngine || isLongGt ? 0.026 : 0.016);
 
     let sillY = spec.groundClearanceM;
     let wheelInset = 0;
@@ -590,37 +616,59 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
       // Valkyrie underbody Venturi floor channel lift between axles
       sillY = spec.groundClearanceM + 0.075;
     }
-    if (t < 0.06) sillY += (0.06 - t) * (isRolls ? 0.65 : 0.92);
+    if (t < 0.06) sillY += (0.06 - t) * (isRolls ? 0.65 : isAurelia ? 0.42 : 0.92);
     if (t > 0.92) sillY += (t - 0.92) * 1.32;
 
     let beltY = beltBase;
     let fenderCrestY = 0;
-    const hoodEndZ = isLongGt ? -0.25 : spec.frontAxleZ + 0.45;
+    const hoodEndZ = isAurelia ? 0.14 : isLongGt ? -0.25 : spec.frontAxleZ + 0.45;
     if (z < hoodEndZ) {
       const hoodT = smoothstep(frontZ, hoodEndZ, z);
-      const powExp = isRolls ? 0.52 : isMidEngine ? 0.78 : 0.68;
+      const powExp = isRolls ? 0.52 : isMidEngine ? 0.78 : isAurelia ? 0.56 : 0.68;
       beltY = noseH + (beltBase - noseH) * Math.pow(hoodT, powExp);
       if (isPorscheNose(arch) || isMidEngine) {
         fenderCrestY = Math.exp(-(dFront * dFront) / 0.28) * (isValkyrie ? 0.055 : 0.042);
         beltY += fenderCrestY * 0.7;
+      } else if (isAurelia) {
+        // Sculpted muscular front fender arch rising fluidly above large front wheel
+        fenderCrestY = Math.exp(-(dFront * dFront) / 0.24) * 0.044;
+        beltY += fenderCrestY * 0.85;
       }
-    } else if (z > spec.rearAxleZ - 0.30) {
-      const rearT = smoothstep(spec.rearAxleZ - 0.30, rearZ, z);
+    } else if (z > spec.rearAxleZ - 0.34) {
+      const rearT = smoothstep(spec.rearAxleZ - 0.34, rearZ, z);
       beltY = beltBase + (tailH - beltBase) * rearT;
       if (isMidEngine || isBentley || isLongGt) {
-        const haunch = Math.exp(-(dRear * dRear) / 0.24) * (isMidEngine ? 0.042 : 0.028);
+        const haunch =
+          Math.exp(-(dRear * dRear) / 0.26) * (isAurelia ? 0.052 : isMidEngine ? 0.042 : 0.028);
         beltY += haunch;
-        fenderCrestY = haunch * 0.6;
+        fenderCrestY = haunch * 0.65;
       }
     }
 
-    let crownY = beltY + (isRolls ? 0.024 : isLongGt ? 0.038 : isMidEngine ? 0.012 : 0.028);
+    // Ensure shoulder/fender beltline ALWAYS clears the wheel-well arch envelope cleanly (no inverted fenders)
+    const archTopY = wheelCY + archR;
+    const minFrontBelt =
+      archTopY + 0.062 - Math.min(1, Math.pow(dFront / (archR * 1.15), 2)) * 0.14;
+    if (dFront < archR * 1.25 && beltY < minFrontBelt) {
+      const blend = 1 - smoothstep(0, archR * 1.25, dFront);
+      beltY = beltY + (minFrontBelt - beltY) * blend;
+    }
+    const minRearBelt = archTopY + 0.068;
+    if (dRear < archR * 1.25 && beltY < minRearBelt) {
+      const blend = 1 - smoothstep(0, archR * 1.25, dRear);
+      beltY = beltY + (minRearBelt - beltY) * blend;
+    }
+    if (beltY < sillY + 0.055) {
+      beltY = sillY + 0.055;
+    }
+
+    let crownY = beltY + (isRolls ? 0.024 : isAurelia ? 0.042 : isLongGt ? 0.038 : isMidEngine ? 0.012 : 0.028);
     // Dipped central hood valley between proud front fenders on Porsche & Mid-engine hypercars
     if (z < hoodEndZ && (isPorscheNose(arch) || isMidEngine)) {
       crownY -= fenderCrestY * 0.75 + 0.014;
     } else if (z < hoodEndZ && isLongGt) {
       // Long-hood power dome bulge
-      crownY += Math.exp(-Math.pow((z - spec.frontAxleZ * 0.65) / 0.55, 2)) * 0.026;
+      crownY += Math.exp(-Math.pow((z - spec.frontAxleZ * 0.58) / 0.62, 2)) * (isAurelia ? 0.028 : 0.026);
     } else if (t > 0.945) {
       beltY -= (t - 0.945) * 1.15;
       crownY -= (t - 0.945) * 1.05;
@@ -628,7 +676,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
 
     const cornerPullZ =
       t < 0.11
-        ? (1 - t / 0.11) * (isRolls ? 0.032 : isSuv ? 0.065 : 0.105)
+        ? (1 - t / 0.11) * (isRolls ? 0.032 : isSuv ? 0.065 : isAurelia ? 0.095 : 0.105)
         : t > 0.89
           ? -((t - 0.89) / 0.11) * (isRolls ? 0.026 : 0.08)
           : 0;
@@ -649,7 +697,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
 
   const stationsPts: Array<Array<[number, number, number]>> = stations.map((st) => {
     const underY = Math.min(st.sillY, spec.groundClearanceM + 0.028);
-    const hSpan = Math.max(0.12, st.beltY - st.sillY);
+    const hSpan = Math.max(0.06, st.beltY - st.sillY);
     const midLowY = st.sillY + hSpan * 0.28;
     const midHighY = st.sillY + hSpan * 0.72;
     const w = st.halfW;
@@ -666,11 +714,11 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
       [wLow, st.sillY, shoulderZ], // 1: right lower sill
       [wMid, midLowY, cornerZ], // 2: right lower flare
       [wPeak, midHighY, cornerZ], // 3: right fender/door peak
-      [w * 0.93, st.beltY - 0.020, shoulderZ], // 4: right shoulder crease
-      [w * 0.72, st.beltY + 0.012 + st.fenderCrestY * 0.25, hoodEdgeZ], // 5: right fender crest / hood seam
+      [w * 0.93, st.beltY - 0.018, shoulderZ], // 4: right shoulder crease
+      [w * 0.72, st.beltY + 0.014 + st.fenderCrestY * 0.25, hoodEdgeZ], // 5: right fender crest / hood seam
       [0, st.crownY, st.z], // 6: top center crown
-      [-w * 0.72, st.beltY + 0.012 + st.fenderCrestY * 0.25, hoodEdgeZ], // 7: left fender crest / hood seam
-      [-w * 0.93, st.beltY - 0.020, shoulderZ], // 8: left shoulder crease
+      [-w * 0.72, st.beltY + 0.014 + st.fenderCrestY * 0.25, hoodEdgeZ], // 7: left fender crest / hood seam
+      [-w * 0.93, st.beltY - 0.018, shoulderZ], // 8: left shoulder crease
       [-wPeak, midHighY, cornerZ], // 9: left fender/door peak
       [-wMid, midLowY, cornerZ], // 10: left lower flare
       [-wLow, st.sillY, shoulderZ], // 11: left lower sill
@@ -686,7 +734,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
   const rSt = stations[stations.length - 1];
   const frontCap = buildEndCap(
     stationsPts[0],
-    [0, (fSt.sillY + fSt.beltY) * 0.5, fSt.z],
+    [0, (fSt.sillY + fSt.beltY) * 0.5, isAurelia ? fSt.z - 0.026 : fSt.z],
     true
   );
   const rearCap = buildEndCap(
@@ -704,14 +752,15 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
     rearCap,
   ]);
 
-  // Dark inner wheel-well liners behind all 4 wheel arches (open upper semi-cylinder arch)
+  // Dark inner wheel-well liners behind all 4 wheel arches (tucked strictly inside fender envelope)
   const wheelWells: THREE.BufferGeometry[] = [];
-  const wellDepth = spec.wheelWidthM + 0.10;
+  const wellDepth = Math.min(spec.wheelWidthM + 0.07, halfW * 0.42);
+  const wellRadius = archR - 0.024;
   for (const side of [-1, 1]) {
     for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
       const well = new THREE.CylinderGeometry(
-        archR - 0.012,
-        archR - 0.012,
+        wellRadius,
+        wellRadius,
         wellDepth,
         20,
         1,
@@ -732,7 +781,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
         well.index.needsUpdate = true;
         well.computeVertexNormals();
       }
-      well.translate(side * (halfW - 0.034 - wellDepth * 0.5), wheelCY, axleZ);
+      well.translate(side * (halfW - 0.062 - wellDepth * 0.5), wheelCY, axleZ);
       wheelWells.push(well);
     }
   }
@@ -752,17 +801,20 @@ function buildGreenhouseAssembly(
   paintedRoofParts: THREE.BufferGeometry[];
   trimFrameParts: THREE.BufferGeometry[];
   chromeFrameParts: THREE.BufferGeometry[];
+  brushedAlumFrameParts: THREE.BufferGeometry[];
 } {
   const glassParts: THREE.BufferGeometry[] = [];
   const paintedRoofParts: THREE.BufferGeometry[] = [];
   const trimFrameParts: THREE.BufferGeometry[] = [];
   const chromeFrameParts: THREE.BufferGeometry[] = [];
+  const brushedAlumFrameParts: THREE.BufferGeometry[] = [];
 
   const halfW = spec.widthM * 0.5;
   const isMid = spec.style === 'supercar';
   const isSuv = spec.style === 'suv';
   const isCoupe = spec.style === 'coupe';
   const isSaloon = spec.style === 'sedan';
+  const isAurelia = arch === 'luxury_aurelia';
   const isRolls = arch === 'luxury_rolls';
   const isMaybach = arch === 'luxury_maybach';
   const isPanamera = arch === 'porsche_panamera';
@@ -771,11 +823,11 @@ function buildGreenhouseAssembly(
   const isValkyrie = arch === 'hyper_valkyrie';
   const isLongGt = isLongHoodFrontMid(arch);
 
-  const shiftZ = spec.cabinShiftZ ?? (isLongGt ? 0.16 : isMid ? -0.14 : 0);
+  const shiftZ = spec.cabinShiftZ ?? (isAurelia ? 0.30 : isLongGt ? 0.16 : isMid ? -0.14 : 0);
 
   // Longitudinal glasshouse anchors (-Z front, +Z rear)
-  const wsBotZ = (isMid ? -0.82 : isSuv ? -0.92 : isRolls ? -0.68 : -0.74) + shiftZ;
-  const wsTopZ = (isMid ? -0.18 : isSuv ? -0.44 : isRolls ? -0.10 : -0.16) + shiftZ;
+  const wsBotZ = (isMid ? -0.82 : isSuv ? -0.92 : isRolls ? -0.68 : isAurelia ? -0.58 : -0.74) + shiftZ;
+  const wsTopZ = (isMid ? -0.18 : isSuv ? -0.44 : isRolls ? -0.10 : isAurelia ? 0.04 : -0.16) + shiftZ;
   const roofRearZ =
     (isValkyrie
       ? 0.28
@@ -791,9 +843,11 @@ function buildGreenhouseAssembly(
                 ? 0.94
                 : isRolls
                   ? 1.12
-                  : isCoupe
-                    ? 0.62
-                    : 0.96) + shiftZ;
+                  : isAurelia
+                    ? 0.72
+                    : isCoupe
+                      ? 0.62
+                      : 0.96) + shiftZ;
   const rearBotZ =
     (isValkyrie
       ? 0.92
@@ -807,16 +861,30 @@ function buildGreenhouseAssembly(
               ? spec.lengthM * 0.5 - 0.16
               : isRolls
                 ? 1.54
-                : isCoupe
-                  ? 1.50
-                  : 1.58) + shiftZ;
+                : isAurelia
+                  ? 1.66
+                  : isCoupe
+                    ? 1.50
+                    : 1.58) + shiftZ;
 
-  const baseY = isSuv ? 1.00 : isRolls ? 0.95 : isSaloon ? 0.88 : isValkyrie ? 0.68 : isMid ? 0.74 : 0.83;
+  const baseY = isSuv
+    ? 1.00
+    : isRolls
+      ? 0.95
+      : isSaloon
+        ? 0.88
+        : isValkyrie
+          ? 0.68
+          : isMid
+            ? 0.74
+            : isAurelia
+              ? 0.87
+              : 0.83;
   const roofY = spec.heightM;
 
   // Tumblehome widths
-  const beltW = halfW * (isValkyrie ? 0.62 : isMid ? 0.78 : isRolls ? 0.85 : 0.83);
-  const roofW = halfW * (isValkyrie ? 0.44 : isMid ? 0.56 : isSuv ? 0.70 : isRolls ? 0.72 : 0.64);
+  const beltW = halfW * (isValkyrie ? 0.62 : isMid ? 0.78 : isRolls ? 0.85 : isAurelia ? 0.82 : 0.83);
+  const roofW = halfW * (isValkyrie ? 0.44 : isMid ? 0.56 : isSuv ? 0.70 : isRolls ? 0.72 : isAurelia ? 0.62 : 0.64);
 
   // 6-station curved glasshouse shell (windshield bow, header, mid-roof dome, rear header, fastback mid, base)
   const wsMidZ = (wsBotZ + wsTopZ) * 0.5 - 0.04;
@@ -824,8 +892,8 @@ function buildGreenhouseAssembly(
   const roofMidZ = (wsTopZ + roofRearZ) * 0.5;
   const backMidZ = (roofRearZ + rearBotZ) * 0.5 + 0.025;
   const backMidY =
-    is911 || isPanamera
-      ? baseY + (roofY - baseY) * 0.58
+    is911 || isPanamera || isAurelia
+      ? baseY + (roofY - baseY) * 0.56
       : baseY + (roofY - baseY) * 0.48;
 
   const gStations = [
@@ -837,7 +905,7 @@ function buildGreenhouseAssembly(
     {z: backMidZ, y: backMidY, w: (roofW * 0.91 + beltW * 0.84) * 0.5, crown: 0.016, zBow: 0.028},
     {
       z: rearBotZ,
-      y: baseY + (isMid ? 0.018 : 0.006),
+      y: baseY + (isMid ? 0.018 : isAurelia ? 0.016 : 0.006),
       w: beltW * (isMid ? 0.74 : isCoupe ? 0.82 : 0.87),
       crown: 0.010,
       zBow: 0.038,
@@ -936,7 +1004,7 @@ function buildGreenhouseAssembly(
     trimFrameParts.push(scoopGeo);
   }
 
-  // 3. Swept Curved A-Pillars (blacked-out helmet visor A-pillars on Koenigsegg/Daytona, painted on others)
+  // 3. Swept Curved A-Pillars
   const isBlackedVisor = arch === 'hyper_koenigsegg' || arch === 'super_daytona' || arch === 'hyper_t50';
   for (const side of [-1, 1]) {
     const aPts = [
@@ -988,12 +1056,12 @@ function buildGreenhouseAssembly(
         ),
         new THREE.Vector3(side * (beltW * 0.84), baseY + 0.005, rearBotZ),
       ];
-      const pillarThick = isRolls ? 0.056 : isMid ? 0.042 : 0.034;
-      paintedRoofParts.push(buildSweptCurveBeam(cPts, pillarThick, 1.0, isRolls ? 2.4 : 1.5, 12, 8));
+      const pillarThick = isRolls ? 0.056 : isMid ? 0.042 : isAurelia ? 0.038 : 0.034;
+      paintedRoofParts.push(buildSweptCurveBeam(cPts, pillarThick, 1.0, isRolls ? 2.4 : isAurelia ? 1.85 : 1.5, 12, 8));
     }
   }
 
-  // 5. B-Pillars & Chrome/Black Window Beltline Surround
+  // 5. B-Pillars & Chrome/Brushed-Aluminum/Black Window Beltline Surround
   const bZ = (wsTopZ + roofRearZ) * 0.44;
   for (const side of [-1, 1]) {
     const bPts = [
@@ -1006,12 +1074,25 @@ function buildGreenhouseAssembly(
 
     // Beltline trim strip along door window sill
     const sillPts = [
-      new THREE.Vector3(side * (beltW * 0.92), baseY - 0.012, wsBotZ + 0.06),
-      new THREE.Vector3(side * (beltW * 0.93), baseY - 0.01, (wsBotZ + rearBotZ) * 0.5),
-      new THREE.Vector3(side * (beltW * 0.86), baseY, rearBotZ - 0.06),
+      new THREE.Vector3(side * (beltW * 0.93), baseY - 0.012, wsBotZ + 0.06),
+      new THREE.Vector3(side * (beltW * 0.94), baseY - 0.008, (wsBotZ + rearBotZ) * 0.5),
+      new THREE.Vector3(side * (beltW * 0.87), baseY + 0.004, rearBotZ - 0.06),
     ];
-    const sillTrim = buildSweptCurveBeam(sillPts, 0.012, 1.1, 1.0, 10, 6);
-    if (isRolls || isMaybach || arch === 'luxury_bentley') {
+    const sillTrim = buildSweptCurveBeam(sillPts, isAurelia ? 0.010 : 0.012, 1.05, 1.0, 12, 6);
+    if (isAurelia) {
+      // Continuous brushed aluminum daylight-opening window surround (sill + swept upper roof arch)
+      brushedAlumFrameParts.push(sillTrim);
+      const upperSurroundPts = [
+        new THREE.Vector3(side * (beltW * 0.925), baseY - 0.006, wsBotZ + 0.08),
+        new THREE.Vector3(side * ((beltW * 0.90 + roofW * 0.94) * 0.5 + 0.010), wsMidY + 0.006, wsMidZ + 0.02),
+        new THREE.Vector3(side * (roofW * 0.938), roofY - 0.010, wsTopZ + 0.02),
+        new THREE.Vector3(side * (roofW * 0.935), roofY - 0.004, roofMidZ),
+        new THREE.Vector3(side * (roofW * 0.90), roofY - 0.014, roofRearZ),
+        new THREE.Vector3(side * ((roofW * 0.89 + beltW * 0.84) * 0.5 + 0.008), backMidY + 0.004, backMidZ - 0.04),
+        new THREE.Vector3(side * (beltW * 0.86), baseY + 0.008, rearBotZ - 0.14),
+      ];
+      brushedAlumFrameParts.push(buildSweptCurveBeam(upperSurroundPts, 0.0095, 0.78, 1.0, 22, 6));
+    } else if (isRolls || isMaybach || arch === 'luxury_bentley') {
       chromeFrameParts.push(sillTrim);
     } else {
       trimFrameParts.push(sillTrim);
@@ -1040,25 +1121,32 @@ function buildGreenhouseAssembly(
   );
   trimFrameParts.push(...interiorParts);
 
-  return {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts};
+  return {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts};
 }
 
 /**
- * Builds sculpted automotive exterior geometries for all 30 real-life supercars,
- * hypercars, luxury flagships, and 8 traffic fleet cars.
+ * Builds sculpted automotive exterior geometries for all vehicles, with optional split
+ * showroom accent meshes (forged carbon aero + brushed aluminum window surrounds).
  */
-export function buildTrafficCarGeometries(
-  spec: TrafficCarSpec
-): TrafficBodyGeometrySet {
+function buildCarGeometriesDetailed(
+  spec: TrafficCarSpec,
+  splitAccents: boolean
+): ShowroomCarGeometrySet {
   const arch = resolveArchetype(spec);
   const wingStyle = resolveWingStyle(spec, arch);
+  const isAurelia = arch === 'luxury_aurelia';
   const bodyParts: THREE.BufferGeometry[] = [];
   const trimParts: THREE.BufferGeometry[] = [];
   const chromeParts: THREE.BufferGeometry[] = [];
+  const forgedCarbonParts: THREE.BufferGeometry[] = [];
+  const brushedAlumParts: THREE.BufferGeometry[] = [];
   const headParts: THREE.BufferGeometry[] = [];
   const tailParts: THREE.BufferGeometry[] = [];
   const leftSigParts: THREE.BufferGeometry[] = [];
   const rightSigParts: THREE.BufferGeometry[] = [];
+
+  const targetForgedCarbon = splitAccents && isAurelia ? forgedCarbonParts : trimParts;
+  const targetBrushedAlum = splitAccents && isAurelia ? brushedAlumParts : chromeParts;
 
   // 1. Sculpted 3D lofted lower body + inner wheel-well liners
   const {bodyShell, wheelWells, stations} = buildLoftedBodyShell(spec, arch);
@@ -1079,11 +1167,12 @@ export function buildTrafficCarGeometries(
   };
 
   // 2. Sculpted curved cabin greenhouse + interior silhouette
-  const {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts} =
+  const {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts} =
     buildGreenhouseAssembly(spec, arch);
   bodyParts.push(...paintedRoofParts);
   trimParts.push(...trimFrameParts);
   chromeParts.push(...chromeFrameParts);
+  targetBrushedAlum.push(...brushedAlumFrameParts);
 
   const frontZ = -spec.lengthM * 0.5;
   const rearZ = spec.lengthM * 0.5;
@@ -1129,19 +1218,30 @@ export function buildTrafficCarGeometries(
     chromeParts.push(lens);
   }
 
-  // 4. Flush Pop-Out Aero Door Handles (with dark recess pocket), Fender Vents & Side Strakes
-  const handleY = isSuv ? 0.93 : isMid ? 0.66 : 0.78;
-  const handleZ = isLongGt ? 0.12 : -0.02;
+  // 4. Flush Pop-Out / Seamless Aero Door Handles, Fender Vents & Side Strakes
+  const handleY = isSuv ? 0.93 : isMid ? 0.66 : isAurelia ? 0.785 : 0.78;
+  const handleZ = isAurelia ? 0.34 : isLongGt ? 0.12 : -0.02;
   const handleSt = sampleBodyStation(handleZ);
   for (const side of [-1, 1]) {
-    const hPocket = new THREE.BoxGeometry(0.016, 0.028, 0.148);
-    hPocket.translate(side * (handleSt.halfW * 0.945), handleY, handleZ);
-    trimParts.push(hPocket);
+    if (isAurelia) {
+      // Seamless flush body-integrated door handle with hairline dark micro-recess
+      const hRecess = new THREE.BoxGeometry(0.010, 0.022, 0.136);
+      hRecess.translate(side * (handleSt.halfW * 0.950), handleY, handleZ);
+      trimParts.push(hRecess);
 
-    const hFront = new THREE.CapsuleGeometry(0.010, 0.112, 4, 6);
-    hFront.rotateX(Math.PI / 2);
-    hFront.translate(side * (handleSt.halfW * 0.962), handleY, handleZ);
-    chromeParts.push(hFront);
+      const hFlush = new THREE.BoxGeometry(0.012, 0.016, 0.124);
+      hFlush.translate(side * (handleSt.halfW * 0.952), handleY, handleZ);
+      bodyParts.push(hFlush);
+    } else {
+      const hPocket = new THREE.BoxGeometry(0.016, 0.028, 0.148);
+      hPocket.translate(side * (handleSt.halfW * 0.945), handleY, handleZ);
+      trimParts.push(hPocket);
+
+      const hFront = new THREE.CapsuleGeometry(0.010, 0.112, 4, 6);
+      hFront.rotateX(Math.PI / 2);
+      hFront.translate(side * (handleSt.halfW * 0.962), handleY, handleZ);
+      chromeParts.push(hFront);
+    }
     if (spec.style === 'sedan' || spec.style === 'suv') {
       const rHandleSt = sampleBodyStation(0.70);
       const rPocket = new THREE.BoxGeometry(0.016, 0.028, 0.148);
@@ -1249,27 +1349,27 @@ export function buildTrafficCarGeometries(
 
   // 6. Curved Front Aero Splitter, Canards & Brand-Signature Grilles
   const frontLipSt = sampleBodyStation(frontZ + 0.08);
-  const splitterHalfW = frontLipSt.halfW * (isMid || isLongGt ? 0.98 : 0.90);
+  const splitterHalfW = frontLipSt.halfW * (isMid || isLongGt ? 0.99 : 0.90);
   if (!isSuv && !isRolls) {
     const splitter = buildCurvedSplitterGeo(
       splitterHalfW,
-      0.22,
-      0.032,
-      isMid ? 0.11 : 0.065
+      isAurelia ? 0.28 : 0.22,
+      isAurelia ? 0.036 : 0.032,
+      isAurelia ? 0.142 : isMid ? 0.11 : 0.065
     );
-    splitter.translate(0, spec.groundClearanceM + 0.010, frontZ + 0.02);
-    trimParts.push(splitter);
+    splitter.translate(0, spec.groundClearanceM + (isAurelia ? 0.004 : 0.008), frontZ - (isAurelia ? 0.004 : -0.018));
+    targetForgedCarbon.push(splitter);
   }
 
-  if (isMid || arch === 'track_amg_gt' || arch === 'track_gt') {
+  if (isMid || arch === 'track_amg_gt' || arch === 'track_gt' || isAurelia) {
     for (const side of [-1, 1]) {
-      const fin = buildAeroEndplateGeo(0.085, 0.22, 0.020);
+      const fin = buildAeroEndplateGeo(isAurelia ? 0.092 : 0.085, 0.23, 0.019);
       fin.translate(
-        side * (splitterHalfW * 0.98),
-        spec.groundClearanceM + 0.042,
-        frontZ + 0.12
+        side * (splitterHalfW * 0.985),
+        spec.groundClearanceM + (isAurelia ? 0.042 : 0.036),
+        frontZ + (isAurelia ? 0.095 : 0.11)
       );
-      trimParts.push(fin);
+      targetForgedCarbon.push(fin);
     }
   }
 
@@ -1298,7 +1398,19 @@ export function buildTrafficCarGeometries(
     }
   }
 
-  const grilleY = isSuv ? 0.57 : isRolls ? 0.48 : isMaybach ? 0.44 : isBentley ? 0.43 : isMid ? 0.28 : 0.39;
+  const grilleY = isSuv
+    ? 0.57
+    : isRolls
+      ? 0.48
+      : isMaybach
+        ? 0.44
+        : isBentley
+          ? 0.43
+          : isMid
+            ? 0.28
+            : isAurelia
+              ? spec.groundClearanceM + 0.195
+              : 0.39;
   if (arch === 'hyper_bugatti') {
     const {frame, backing} = buildArchedGrilleFrame(0.38, 0.30, 'horseshoe', 0.055);
     frame.translate(0, grilleY + 0.04, frontZ + 0.012);
@@ -1372,6 +1484,20 @@ export function buildTrafficCarGeometries(
     emblem.rotateX(Math.PI / 2 - 0.5);
     emblem.translate(0, grilleY + 0.17, frontZ + 0.08);
     chromeParts.push(emblem);
+  } else if (arch === 'luxury_aurelia') {
+    // Minimalist wide low recessed satin-black grille aperture framed in forged carbon above the splitter
+    const gw = frontLipSt.halfW * 1.18;
+    const gh = 0.145;
+    const {frame, backing} = buildArchedGrilleFrame(gw, gh, 'aston', 0.080);
+    frame.translate(0, grilleY, frontZ - 0.018);
+    backing.translate(0, grilleY, frontZ - 0.020);
+    targetForgedCarbon.push(frame);
+    trimParts.push(backing);
+
+    // Subtle crisp forged-carbon horizontal intake blade spanning the minimalist aperture
+    const innerBlade = new THREE.BoxGeometry(gw * 0.90, 0.014, 0.058);
+    innerBlade.translate(0, grilleY, frontZ - 0.036);
+    targetForgedCarbon.push(innerBlade);
   } else if (arch === 'luxury_aston') {
     const gw = frontLipSt.halfW * 1.18;
     const {frame, backing} = buildArchedGrilleFrame(gw, 0.22, 'aston', 0.05);
@@ -1552,6 +1678,41 @@ export function buildTrafficCarGeometries(
         bulb.translate(side * (hlX + dx * 0.8), hlY + 0.01, hlZ - 0.016);
         headParts.push(bulb);
       }
+    } else if (isAurelia) {
+      // Razor-sharp swept horizontal LED DRL blades + recessed smoked optical housing flush with nose contour
+      const housingW = Math.min(0.36, fNose.halfW * 0.42);
+      const yaw = side * -0.28;
+      const hlPoseX = side * (fNose.halfW * 0.65);
+      const hlPoseY = fNose.beltY - 0.044;
+      const hlPoseZ = frontZ + fNose.cornerPullZ * 0.18;
+
+      const housing = new THREE.BoxGeometry(housingW, 0.056, 0.068);
+      housing.rotateY(yaw);
+      housing.rotateZ(side * 0.09);
+      housing.translate(hlPoseX, hlPoseY, hlPoseZ);
+      trimParts.push(housing);
+
+      // Sleek razor-thin upper LED DRL spear
+      const upperSpear = new THREE.BoxGeometry(housingW * 0.98, 0.012, 0.044);
+      upperSpear.rotateY(yaw);
+      upperSpear.rotateZ(side * 0.11);
+      upperSpear.translate(hlPoseX, hlPoseY + 0.014, hlPoseZ - 0.026);
+      headParts.push(upperSpear);
+
+      // Sharp lower micro-blade DRL accent + twin micro-projectors
+      const lowerSpear = new THREE.BoxGeometry(housingW * 0.76, 0.009, 0.042);
+      lowerSpear.rotateY(yaw);
+      lowerSpear.rotateZ(side * 0.06);
+      lowerSpear.translate(hlPoseX * 0.98, hlPoseY - 0.013, hlPoseZ - 0.028);
+      headParts.push(lowerSpear);
+
+      for (const px of [-0.044, 0.044]) {
+        const proj = new THREE.CylinderGeometry(0.012, 0.012, 0.042, 12);
+        proj.rotateX(Math.PI / 2);
+        proj.rotateY(yaw);
+        proj.translate(hlPoseX + side * (px * 0.85), hlPoseY, hlPoseZ - 0.024);
+        headParts.push(proj);
+      }
     } else {
       const housingW = Math.min(0.30, fNose.halfW * 0.35);
       const yaw = isRolls ? side * -0.05 : side * -0.22;
@@ -1590,23 +1751,23 @@ export function buildTrafficCarGeometries(
 
   // 8. Sculpted Rear Diffuser with Tapered Venturi Fins & Rear Engine Louvers
   const rearLipSt = sampleBodyStation(rearZ - 0.08);
-  const diffW = rearLipSt.halfW * 1.68;
+  const diffW = rearLipSt.halfW * (isAurelia ? 1.72 : 1.68);
   const diffuserShape = new THREE.Shape();
   diffuserShape.moveTo(-diffW * 0.5, -0.14);
   diffuserShape.lineTo(diffW * 0.5, -0.14);
-  diffuserShape.lineTo(diffW * 0.46, 0.10);
-  diffuserShape.lineTo(-diffW * 0.46, 0.10);
+  diffuserShape.lineTo(diffW * 0.46, 0.12);
+  diffuserShape.lineTo(-diffW * 0.46, 0.12);
   diffuserShape.closePath();
-  const diffuser = extrudePlanProfile(diffuserShape, 0.13, 0.008, 8);
-  diffuser.translate(0, spec.groundClearanceM + 0.068, rearZ - 0.08);
-  trimParts.push(diffuser);
+  const diffuser = extrudePlanProfile(diffuserShape, isAurelia ? 0.145 : 0.13, 0.008, 8);
+  diffuser.translate(0, spec.groundClearanceM + 0.068, rearZ - 0.075);
+  targetForgedCarbon.push(diffuser);
 
-  const finCount = isMid ? 6 : 4;
+  const finCount = isMid || isAurelia ? 6 : 4;
   for (let fi = 0; fi < finCount; fi++) {
     const fx = -diffW * 0.36 + (fi / (finCount - 1)) * (diffW * 0.72);
-    const fin = buildAeroEndplateGeo(0.125, 0.22, 0.018);
-    fin.translate(fx, spec.groundClearanceM + 0.062, rearZ - 0.06);
-    trimParts.push(fin);
+    const fin = buildAeroEndplateGeo(isAurelia ? 0.135 : 0.125, 0.24, 0.018);
+    fin.translate(fx, spec.groundClearanceM + 0.064, rearZ - 0.055);
+    targetForgedCarbon.push(fin);
   }
 
   // Rear engine deck louvers (Lamborghini Revuelto / Daytona SP3 strakes / Carrera GT mesh)
@@ -1771,20 +1932,48 @@ export function buildTrafficCarGeometries(
     arch === 'hyper_bugatti' ||
     arch === 'super_daytona' ||
     arch === 'luxury_aston' ||
+    arch === 'luxury_aurelia' ||
     (isSuv && !isRolls && !isBentley && !isMaybach)
   ) {
     // Smoked recessed dark channel behind continuous curved OLED lightbar
-    const lightBarChannel = buildCurvedLightBarGeo(rearLipSt.halfW * 0.76, 0.048, 0.056);
-    lightBarChannel.translate(0, tlY + 0.012, rearZ - 0.058);
+    const lightBarChannel = buildCurvedLightBarGeo(rearLipSt.halfW * 0.76, isAurelia ? 0.032 : 0.048, 0.056);
+    if (isAurelia) {
+      lightBarChannel.rotateY(Math.PI);
+      lightBarChannel.translate(0, tlY + 0.012, rearZ + 0.014);
+    } else {
+      lightBarChannel.translate(0, tlY + 0.012, rearZ - 0.058);
+    }
     trimParts.push(lightBarChannel);
 
-    const lightBar = buildCurvedLightBarGeo(rearLipSt.halfW * 0.72, 0.022, 0.042);
-    lightBar.translate(0, tlY + 0.012, rearZ - 0.044);
+    const lightBar = buildCurvedLightBarGeo(rearLipSt.halfW * 0.72, isAurelia ? 0.014 : 0.022, 0.042);
+    if (isAurelia) {
+      lightBar.rotateY(Math.PI);
+      lightBar.translate(0, tlY + 0.012, rearZ + 0.020);
+    } else {
+      lightBar.translate(0, tlY + 0.012, rearZ - 0.044);
+    }
     tailParts.push(lightBar);
   }
 
-  // 11. Authentic Cambered Rear Wings, Swan-Neck Pylons, Twin Fins, or Contoured Ducktail
-  if (wingStyle === 'swan_neck' || wingStyle === 'dual_tier' || wingStyle === 'active_curved') {
+  // 11. Authentic Cambered Rear Wings, Swan-Neck Pylons, Subtle Active Aero, or Contoured Ducktail
+  if (isAurelia && wingStyle === 'active_curved') {
+    // Subtle sleek deployed active-aero rear deck blade hovering cleanly above the tail deck
+    const deckSt = sampleBodyStation(rearZ - 0.20);
+    const activeWingY = deckSt.crownY + 0.046;
+    const activeWingZ = rearZ - 0.19;
+    const activeSpan = rearLipSt.halfW * 1.56;
+    const activePlane = buildWingAirfoilGeo(activeSpan, 0.17, 0.020, 0.052, -0.010);
+    activePlane.rotateX(-0.08);
+    activePlane.translate(0, activeWingY, activeWingZ);
+    targetForgedCarbon.push(activePlane);
+
+    for (const side of [-1, 1]) {
+      const actuator = new THREE.BoxGeometry(0.024, 0.056, 0.062);
+      actuator.rotateX(0.18);
+      actuator.translate(side * 0.36, activeWingY - 0.028, activeWingZ);
+      trimParts.push(actuator);
+    }
+  } else if (wingStyle === 'swan_neck' || wingStyle === 'dual_tier' || wingStyle === 'active_curved') {
     const wingY = isMid ? 0.99 : 1.07;
     const wingZ = rearZ - 0.24;
     const wingSpan = rearLipSt.halfW * 1.98;
@@ -1856,15 +2045,40 @@ export function buildTrafficCarGeometries(
   }
 
   return {
-    bodyGeo: mergeCarParts(bodyParts),
-    glassGeo: mergeCarParts(glassParts),
-    trimGeo: mergeCarParts(trimParts),
-    chromeGeo: mergeCarParts(chromeParts),
-    headlightGeo: mergeCarParts(headParts),
-    taillightGeo: mergeCarParts(tailParts),
-    leftSignalGeo: mergeCarParts(leftSigParts),
-    rightSignalGeo: mergeCarParts(rightSigParts),
+    geoSet: {
+      bodyGeo: mergeCarParts(bodyParts),
+      glassGeo: mergeCarParts(glassParts),
+      trimGeo: mergeCarParts(trimParts),
+      chromeGeo: mergeCarParts(chromeParts),
+      headlightGeo: mergeCarParts(headParts),
+      taillightGeo: mergeCarParts(tailParts),
+      leftSignalGeo: mergeCarParts(leftSigParts),
+      rightSignalGeo: mergeCarParts(rightSigParts),
+    },
+    forgedCarbonGeo:
+      forgedCarbonParts.length > 0 ? mergeCarParts(forgedCarbonParts) : null,
+    brushedAluminumGeo:
+      brushedAlumParts.length > 0 ? mergeCarParts(brushedAlumParts) : null,
   };
+}
+
+/**
+ * Builds sculpted automotive exterior geometries for all 34 vehicles (core 8-mesh set).
+ */
+export function buildTrafficCarGeometries(
+  spec: TrafficCarSpec
+): TrafficBodyGeometrySet {
+  return buildCarGeometriesDetailed(spec, false).geoSet;
+}
+
+/**
+ * Builds sculpted showroom geometries with optional separate exposed forged-carbon
+ * and brushed-aluminum accent meshes for bespoke hero rendering.
+ */
+export function buildShowroomCarGeometries(
+  spec: TrafficCarSpec
+): ShowroomCarGeometrySet {
+  return buildCarGeometriesDetailed(spec, true);
 }
 
 /**

@@ -112,15 +112,16 @@ test('snow weather increases braking distance / triggers ABS easier than clear d
 });
 
 test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h in 6th gear', () => {
-  const state = createInitialDrivetrainState(true);
+  const pagani = CAR_PRESETS.pagani;
+  const state = createInitialDrivetrainState(true, pagani);
   const inputs = makeInputs({clutchDepressed: 1.0, requestedGear: 1});
-  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
 
   // Quick clutch release launch to 100 km/h in 1st gear (~3.0 seconds)
   inputs.throttle = 1.0;
   inputs.clutchDepressed = 0.0;
   for (let i = 0; i < 190; i++) {
-    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
   }
   assert.ok(
     state.speedKmh >= 98,
@@ -131,11 +132,11 @@ test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h in 6th gear', () => 
   for (const gear of [2, 3, 4, 5, 6] as const) {
     inputs.clutchDepressed = 1.0;
     inputs.requestedGear = gear;
-    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
     inputs.clutchDepressed = 0.0;
     const steps = gear === 6 ? 420 : 220;
     for (let i = 0; i < steps; i++) {
-      stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+      stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
     }
   }
   assert.ok(
@@ -144,8 +145,8 @@ test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h in 6th gear', () => 
   );
 });
 
-test('all 33 hypercar, supercar, and luxury presets have valid dyno curves and RPM limits', () => {
-  assert.equal(CAR_ORDER.length, 33);
+test('all 34 hypercar, supercar, and luxury presets have valid dyno curves and RPM limits', () => {
+  assert.equal(CAR_ORDER.length, 34);
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     assert.ok(car.redlineRpm < car.maxRpm, `${id} redline < maxRpm`);
@@ -156,7 +157,7 @@ test('all 33 hypercar, supercar, and luxury presets have valid dyno curves and R
   }
 });
 
-test('all 33 vehicles achieve realistic top speeds near their rated topSpeedKmh', () => {
+test('all 34 vehicles achieve realistic top speeds near their rated topSpeedKmh', () => {
   const runTopSpeed = (carId: (typeof CAR_ORDER)[number]) => {
     const car = CAR_PRESETS[carId];
     const state = createInitialDrivetrainState(true, car);

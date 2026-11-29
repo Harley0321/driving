@@ -10,6 +10,8 @@ export interface ShowroomCameraPose {
   preset: ShowroomCameraPreset;
   position: [number, number, number];
   lookAt: [number, number, number];
+  /** Vertical field of view in degrees (38 deg approximates a 35mm full-frame lens). */
+  fovDeg: number;
   /** Target turntable angle (radians) when snapping to a preset view, or null for Hero auto-orbit. */
   turntableAngleRad: number | null;
   autoRotate: boolean;
@@ -33,7 +35,7 @@ export function getShowroomHeightBoost(car: CarPreset): number {
  * Pure camera pose solver for the 3D Showroom inspection views around the turntable
  * located at world origin (0, 0.11, -4.35).
  * Mirrors the desktop showroom camera geometry so every preset frames any of the
- * 33 vehicles cleanly inside the open center viewport.
+ * 34 vehicles cleanly inside the open center viewport.
  */
 export function getShowroomCameraPose(
   preset: ShowroomCameraPreset,
@@ -46,8 +48,9 @@ export function getShowroomCameraPose(
     case 'profile':
       return {
         preset,
-        position: [0.0, 1.24 + heightBoost * 0.4, -0.30],
-        lookAt: [0.0, 0.56 + heightBoost * 0.4, stageZ],
+        position: [0.0, 0.96 + heightBoost * 0.4, 4.85],
+        lookAt: [0.0, 0.44 + heightBoost * 0.4, stageZ],
+        fovDeg: 44,
         // +90 deg turns -Z nose to -X (left) so full wheel, caliper & aero profile faces camera
         turntableAngleRad: Math.PI * 0.5,
         autoRotate: false,
@@ -55,10 +58,11 @@ export function getShowroomCameraPose(
     case 'rear':
       return {
         preset,
-        position: [0.0, 1.38 + heightBoost * 0.4, -0.45],
-        lookAt: [0.0, 0.58 + heightBoost * 0.4, stageZ],
+        position: [0.0, 1.02 + heightBoost * 0.4, 4.25],
+        lookAt: [0.0, 0.44 + heightBoost * 0.4, stageZ],
+        fovDeg: 39,
         // +Z tail faces +Z camera with slight 3/4 yaw showing OLED lightbar, diffuser & haunches
-        turntableAngleRad: 0.42,
+        turntableAngleRad: 0.44,
         autoRotate: false,
       };
     case 'cabin':
@@ -66,6 +70,7 @@ export function getShowroomCameraPose(
         preset,
         position: [-0.36, 1.38 + heightBoost * 0.35, -1.75],
         lookAt: [0.02, 0.72 + heightBoost * 0.3, stageZ],
+        fovDeg: 54,
         turntableAngleRad: Math.PI - 0.52,
         autoRotate: false,
       };
@@ -73,8 +78,9 @@ export function getShowroomCameraPose(
     default:
       return {
         preset: 'hero',
-        position: [0.0, 1.46, 0.25],
-        lookAt: [0.0, 0.56 + heightBoost * 0.25, stageZ],
+        position: [0.0, 0.88 + heightBoost * 0.25, 4.65],
+        lookAt: [0.0, 0.38 + heightBoost * 0.25, stageZ],
+        fovDeg: 38,
         turntableAngleRad: null,
         autoRotate: true,
       };
@@ -93,9 +99,9 @@ export function getShowroomOrbitPose(
   return {
     position: [
       Math.sin(angleRad) * SHOWROOM_ORBIT_RADIUS_M,
-      1.48 + heightBoost * 0.35,
+      1.06 + heightBoost * 0.35,
       SHOWROOM_STAGE_Z + Math.cos(angleRad) * SHOWROOM_ORBIT_RADIUS_M,
     ],
-    lookAt: [0.0, 0.56 + heightBoost * 0.3, SHOWROOM_STAGE_Z],
+    lookAt: [0.0, 0.42 + heightBoost * 0.3, SHOWROOM_STAGE_Z],
   };
 }

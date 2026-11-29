@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import {
   createBrakeRotorTexture,
+  createBrushedAluminumTexture,
   createCarbonWeaveTexture,
   createForgedCarbonTexture,
   createTireSidewallTexture,
 } from './materials';
 import {
-  buildTrafficCarGeometries,
+  buildShowroomCarGeometries,
   buildWheelArchetype,
   type CarVisualArchetype,
   type TrafficBodyGeometrySet,
@@ -38,6 +39,7 @@ const LUXURY_SALOON_IDS = new Set<CarId>([
 ]);
 
 const LUXURY_COUPE_IDS = new Set<CarId>([
+  'aurelia_gt',
   'bentley_continental',
   'aston_db12',
   'ferrari_roma',
@@ -85,6 +87,7 @@ const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   porsche_panamera: 'porsche_panamera',
   bmw_m8: 'luxury_bmw',
   lexus_lc500: 'luxury_lexus',
+  aurelia_gt: 'luxury_aurelia',
 };
 
 const CAR_DIMENSION_OVERRIDES: Partial<
@@ -98,7 +101,12 @@ const CAR_DIMENSION_OVERRIDES: Partial<
       rearAxleZ?: number;
       cabinShiftZ?: number;
       groundClearanceM?: number;
-      wheelStyle?: 'forged_y_spoke' | 'aero_turbine' | 'luxury_multispoke' | 'luxury_monoblock';
+      wheelStyle?:
+        | 'forged_y_spoke'
+        | 'forged_concave'
+        | 'aero_turbine'
+        | 'luxury_multispoke'
+        | 'luxury_monoblock';
       wingStyle?: 'none' | 'ducktail' | 'swan_neck' | 'dual_tier' | 'active_curved' | 'twin_fins';
       darkChrome?: boolean;
     }
@@ -137,6 +145,18 @@ const CAR_DIMENSION_OVERRIDES: Partial<
   porsche_panamera: {lengthM: 5.05, widthM: 1.95, heightM: 1.42, frontAxleZ: -1.54, rearAxleZ: 1.54, cabinShiftZ: 0.02, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
   bmw_m8: {lengthM: 4.87, widthM: 1.92, heightM: 1.35, cabinShiftZ: 0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
   lexus_lc500: {lengthM: 4.77, widthM: 1.93, heightM: 1.34, cabinShiftZ: 0.16, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  aurelia_gt: {
+    lengthM: 4.82,
+    widthM: 2.02,
+    heightM: 1.27,
+    groundClearanceM: 0.105,
+    frontAxleZ: -1.66,
+    rearAxleZ: 1.46,
+    cabinShiftZ: 0.30,
+    wheelStyle: 'forged_concave',
+    wingStyle: 'active_curved',
+    darkChrome: false,
+  },
 };
 
 /**
@@ -399,11 +419,11 @@ export class ShowroomCarStage extends THREE.Group {
   private currentShadowScaleZ = 5.8;
 
   private activeCarId: CarId | null = null;
-  private turntableAngle = Math.PI - 0.68; // Crisp front-3/4 hero presentation angle at start
+  private turntableAngle = Math.PI - 0.60; // Low-angle front-3/4 hero presentation
   private targetTurntableAngle: number | null = null;
   private autoRotateEnabled = true;
-  private autoRotateSpeed = 0.28;
-  private manualPauseTimer = 0;
+  private autoRotateSpeed = 0.075;
+  private manualPauseTimer = 3.2;
   private beamAnimTime = 0;
 
   // High-beam toggle & shared procedural car PBR textures
@@ -414,11 +434,15 @@ export class ShowroomCarStage extends THREE.Group {
   private tireTex: THREE.CanvasTexture | null = null;
   private carbonTex: THREE.CanvasTexture | null = null;
   private forgedCarbonTex: THREE.CanvasTexture | null = null;
+  private brushedAlumTex: THREE.DataTexture | null = null;
+  private cycloramaGroup = new THREE.Group();
 
   private cachedGeos = new Map<
     CarId,
     {
       geoSet: TrafficBodyGeometrySet;
+      forgedCarbonGeo: THREE.BufferGeometry | null;
+      brushedAluminumGeo: THREE.BufferGeometry | null;
       tireGeo: THREE.BufferGeometry;
       rimGeo: THREE.BufferGeometry;
       brakeGeo: THREE.BufferGeometry;
@@ -435,11 +459,13 @@ export class ShowroomCarStage extends THREE.Group {
     this.name = 'Showroom Car Stage';
     this.position.set(0, 0.04, -4.35);
 
+    this.buildStudioCyclorama();
     this.buildTurntablePlinth();
     this.buildSoftShadows();
     this.buildStudioLighting();
     this.buildOverheadVolumetricSpotlight();
 
+    this.add(this.cycloramaGroup);
     this.add(this.turntable);
     this.turntable.add(this.carMount);
     this.turntable.rotation.y = this.turntableAngle;
@@ -455,46 +481,100 @@ export class ShowroomCarStage extends THREE.Group {
     return m;
   }
 
+  private buildStudioCyclorama(): void {
+    this.cycloramaGroup.name = 'Dark Studio Cyclorama';
+    // Seamless curved studio cyclorama floor + cove wall (y=-0.04 in stage space -> world y=0)
+    const pts: THREE.Vector2[] = [
+      new THREE.Vector2(0.0, -0.04),
+      new THREE.Vector2(8.8, -0.04),
+    ];
+    const coveSteps = 18;
+    const coveR = 7.4;
+    for (let i = 1; i <= coveSteps; i++) {
+      const a = (i / coveSteps) * (Math.PI * 0.5);
+      pts.push(
+        new THREE.Vector2(
+          8.8 + Math.sin(a) * coveR,
+          -0.04 + (1 - Math.cos(a)) * coveR
+        )
+      );
+    }
+    pts.push(new THREE.Vector2(16.2, 14.5));
+    pts.push(new THREE.Vector2(11.5, 14.5));
+
+    const cycGeo = this.trackStaticGeo(new THREE.LatheGeometry(pts, 72));
+    const cycMat = this.trackStaticMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0a0e16,
+        roughness: 0.72,
+        metalness: 0.14,
+        envMapIntensity: 0.35,
+        side: THREE.DoubleSide,
+      })
+    );
+    const cycMesh = new THREE.Mesh(cycGeo, cycMat);
+    cycMesh.receiveShadow = true;
+    this.cycloramaGroup.add(cycMesh);
+
+    // Subtle satin obsidian studio floor pad immediately around the turntable
+    const studioFloorGeo = this.trackStaticGeo(new THREE.CircleGeometry(9.2, 72));
+    studioFloorGeo.rotateX(-Math.PI / 2);
+    const studioFloorMat = this.trackStaticMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0c111b,
+        roughness: 0.58,
+        metalness: 0.22,
+        envMapIntensity: 0.45,
+      })
+    );
+    const studioFloor = new THREE.Mesh(studioFloorGeo, studioFloorMat);
+    studioFloor.position.y = -0.036;
+    studioFloor.receiveShadow = true;
+    this.cycloramaGroup.add(studioFloor);
+  }
+
   private buildTurntablePlinth(): void {
-    const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.75, 2.95, 0.09, 56));
+    const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.75, 2.95, 0.085, 64));
     const baseMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
-        color: 0x0f172a,
-        roughness: 0.36,
-        metalness: 0.72,
+        color: 0x090d14,
+        roughness: 0.46,
+        metalness: 0.56,
+        envMapIntensity: 0.65,
       })
     );
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-    baseMesh.position.y = 0.045;
+    baseMesh.position.y = 0.042;
     baseMesh.castShadow = true;
     baseMesh.receiveShadow = true;
     this.turntable.add(baseMesh);
 
-    const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.58, 2.58, 0.02, 56));
+    const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.58, 2.58, 0.018, 64));
     const deckMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.28,
-        metalness: 0.54,
+        color: 0x101622,
+        roughness: 0.38,
+        metalness: 0.44,
+        envMapIntensity: 0.75,
       })
     );
     const deckMesh = new THREE.Mesh(deckGeo, deckMat);
-    deckMesh.position.y = 0.095;
+    deckMesh.position.y = 0.094;
     deckMesh.receiveShadow = true;
     this.turntable.add(deckMesh);
 
-    const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(2.67, 0.022, 12, 72));
+    const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(2.67, 0.013, 12, 96));
     ringGeo.rotateX(Math.PI / 2);
     this.ringMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: new THREE.Color(0x38bdf8),
-        emissiveIntensity: 1.65,
-        roughness: 0.2,
+        color: 0x94a3b8,
+        emissive: new THREE.Color(0x94a3b8),
+        emissiveIntensity: 0.52,
+        roughness: 0.24,
       })
     );
     const ringMesh = new THREE.Mesh(ringGeo, this.ringMat);
-    ringMesh.position.y = 0.098;
+    ringMesh.position.y = 0.096;
     this.turntable.add(ringMesh);
   }
 
@@ -540,33 +620,52 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   private buildStudioLighting(): void {
-    this.studioKeyLight = new THREE.DirectionalLight(0xf8fafc, 1.45);
-    this.studioKeyLight.target.position.set(0, 0.35, 0);
+    this.studioKeyLight = new THREE.DirectionalLight(0xf8fafc, 1.55);
+    this.studioKeyLight.target.position.set(0, 0.45, 0);
     this.add(this.studioKeyLight, this.studioKeyLight.target);
     this.setShadowContext(0, true);
 
-    this.studioRimLight = new THREE.PointLight(0x38bdf8, 3.0, 14, 1.4);
-    this.studioRimLight.position.set(-3.4, 2.0, -2.4);
+    // Dual studio rim lights sharply sculpting shoulder crease, wheel arches & rear haunches
+    this.studioRimLight = new THREE.PointLight(0xe2e8f0, 6.8, 15, 1.35);
+    this.studioRimLight.position.set(-2.95, 1.85, -3.15);
     this.add(this.studioRimLight);
 
-    // Overhead studio fill light & flanking ceiling softboxes for crisp body-crease reflections
-    const softFillLight = new THREE.PointLight(0xeef6ff, 2.1, 11, 1.4);
-    softFillLight.position.set(2.4, 2.75, 1.6);
+    const rearRightRim = new THREE.PointLight(0x93c5fd, 5.2, 14, 1.35);
+    rearRightRim.position.set(3.05, 1.72, -2.95);
+    this.add(rearRightRim);
+
+    // Overhead softbox fill & low front-wheel accent fill (reveals concave spokes & forged carbon splitter)
+    const softFillLight = new THREE.PointLight(0xf1f5f9, 3.4, 12, 1.3);
+    softFillLight.position.set(2.35, 3.15, 2.25);
     this.add(softFillLight);
 
-    const softboxGeo = this.trackStaticGeo(new THREE.BoxGeometry(2.8, 0.025, 0.36));
+    const lowWheelFill = new THREE.PointLight(0xdbeafe, 2.5, 10.0, 1.4);
+    lowWheelFill.position.set(-2.45, 0.72, 2.75);
+    this.add(lowWheelFill);
+
+    // Subtle low front bounce light carving the minimalist grille bezel & forged-carbon splitter
+    const lowFrontBounce = new THREE.PointLight(0xe2e8f0, 2.2, 8.5, 1.35);
+    lowFrontBounce.position.set(0.45, 0.46, 3.15);
+    this.add(lowFrontBounce);
+
+    // Architectural overhead softbox diffuser bank (high at y=4.45..4.65 outside camera FOV for pure bodywork reflections)
+    const softboxGeo = this.trackStaticGeo(new THREE.BoxGeometry(3.8, 0.03, 0.62));
     const softboxMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        emissive: new THREE.Color(0xe2e8f0),
-        emissiveIntensity: 1.55,
-        roughness: 0.25,
+        emissive: new THREE.Color(0xf1f5f9),
+        emissiveIntensity: 1.85,
+        roughness: 0.22,
       })
     );
+    const centerSoftbox = new THREE.Mesh(softboxGeo, softboxMat);
+    centerSoftbox.position.set(0, 4.65, 0.05);
+    this.add(centerSoftbox);
+
     for (const side of [-1, 1]) {
       const strip = new THREE.Mesh(softboxGeo, softboxMat);
-      strip.position.set(side * 1.65, 3.28, 0.25);
-      strip.rotation.z = side * -0.18;
+      strip.position.set(side * 2.15, 4.45, 0.15);
+      strip.rotation.z = side * -0.22;
       this.add(strip);
     }
 
@@ -576,33 +675,33 @@ export class ShowroomCarStage extends THREE.Group {
       this.carbonTex = createCarbonWeaveTexture();
       this.forgedCarbonTex = createForgedCarbonTexture();
     }
+    this.brushedAlumTex = createBrushedAluminumTexture();
   }
 
   private buildOverheadVolumetricSpotlight(): void {
-    const sourcePos = new THREE.Vector3(0, 2.58, 0.2);
+    // Positioned above the 35mm camera frame (y=4.45) so no black disc ever obscures the HUD badge
+    const sourcePos = new THREE.Vector3(0, 4.45, 0.15);
     this.overheadTarget.position.set(0, 0.35, 0);
     this.add(this.overheadTarget);
 
-    // Overhead SpotLight provides studio fill & rim reflection (single shadow caster handled by sun / studioKeyLight)
     this.overheadSpotLight = new THREE.SpotLight(
       0xf8fafc,
       this.baseSpotIntensity,
-      11.5,
+      14.0,
       0.66,
-      0.74,
-      1.35
+      0.78,
+      1.25
     );
     this.overheadSpotLight.position.copy(sourcePos);
     this.overheadSpotLight.target = this.overheadTarget;
     this.overheadSpotLight.castShadow = false;
     this.add(this.overheadSpotLight);
 
-    // Overhead studio spotlight architectural pendant housing + glowing emitter lens
     const fixtureGroup = new THREE.Group();
     fixtureGroup.position.copy(sourcePos);
     fixtureGroup.lookAt(0, 0.35, 0);
 
-    const housingGeo = this.trackStaticGeo(new THREE.CylinderGeometry(0.36, 0.42, 0.14, 36));
+    const housingGeo = this.trackStaticGeo(new THREE.CylinderGeometry(0.42, 0.48, 0.14, 36));
     housingGeo.rotateX(Math.PI / 2);
     const housingMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
@@ -613,12 +712,12 @@ export class ShowroomCarStage extends THREE.Group {
     );
     const housingMesh = new THREE.Mesh(housingGeo, housingMat);
 
-    const lensGeo = this.trackStaticGeo(new THREE.CircleGeometry(0.34, 36));
+    const lensGeo = this.trackStaticGeo(new THREE.CircleGeometry(0.39, 36));
     this.fixtureLensMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(0xf8fafc),
-        emissiveIntensity: 2.2,
+        emissiveIntensity: 2.0,
         roughness: 0.15,
       })
     );
@@ -627,19 +726,17 @@ export class ShowroomCarStage extends THREE.Group {
     fixtureGroup.add(housingMesh, lensMesh);
     this.add(fixtureGroup);
 
-    // Volumetric light beam cone from overhead lens down to turntable deck (y=0.107)
-    const beamHeight = 2.48;
+    const beamHeight = 4.35;
     const beamGeo = this.trackStaticGeo(
-      new THREE.CylinderGeometry(0.34, 2.38, beamHeight, 56, 1, true)
+      new THREE.CylinderGeometry(0.42, 2.55, beamHeight, 56, 1, true)
     );
-    // Shift origin to top aperture so beam scales radially from overhead lens
     beamGeo.translate(0, -beamHeight * 0.5, 0);
 
     this.volumetricMat = this.trackStaticMat(
       new THREE.ShaderMaterial({
         uniforms: {
           uColor: {value: new THREE.Color(0xeef6ff)},
-          uAccentColor: {value: new THREE.Color(0x38bdf8)},
+          uAccentColor: {value: new THREE.Color(0xcbd5e1)},
           uTime: {value: 0},
           uOpacity: {value: this.baseBeamOpacity},
         },
@@ -671,24 +768,21 @@ export class ShowroomCarStage extends THREE.Group {
 
           void main() {
             vec3 viewDir = normalize(cameraPosition - vWorldPos);
-            // Smooth Fresnel edge fade so cone silhouette has zero hard polygon edges
-            float edgeFade = pow(abs(dot(normalize(vNormalWorld), viewDir)), 1.75);
+            float edgeFade = pow(abs(dot(normalize(vNormalWorld), viewDir)), 2.05);
 
-            // Top aperture smoothness + gradual attenuation down onto turntable deck
-            float topFade = smoothstep(1.0, 0.86, vUv.y);
-            float verticalFalloff = pow(vUv.y, 0.85) * 0.82 + 0.18;
-            float bottomFeather = smoothstep(0.0, 0.14, vUv.y);
+            float topFade = smoothstep(1.0, 0.84, vUv.y);
+            float verticalFalloff = pow(vUv.y, 1.15) * 0.72 + 0.12;
+            float bottomFeather = smoothstep(0.0, 0.18, vUv.y);
 
-            // Dynamic animated volumetric light shafts / dust curtains
             float angle = atan(vLocalPos.z, vLocalPos.x);
-            float shaftA = 0.5 + 0.5 * sin(angle * 7.0 + uTime * 0.55);
-            float shaftB = 0.5 + 0.5 * sin(angle * 13.0 - uTime * 0.85 + vUv.y * 2.5);
-            float shimmer = 0.78 + 0.22 * (shaftA * 0.6 + shaftB * 0.4);
+            float shaftA = 0.5 + 0.5 * sin(angle * 7.0 + uTime * 0.45);
+            float shaftB = 0.5 + 0.5 * sin(angle * 13.0 - uTime * 0.72 + vUv.y * 2.5);
+            float shimmer = 0.82 + 0.18 * (shaftA * 0.6 + shaftB * 0.4);
 
-            vec3 beamCol = mix(uAccentColor, uColor, smoothstep(0.05, 0.88, vUv.y));
-            float alpha = edgeFade * topFade * verticalFalloff * bottomFeather * shimmer * uOpacity;
+            vec3 beamCol = mix(uAccentColor, uColor, smoothstep(0.08, 0.88, vUv.y));
+            float alpha = edgeFade * topFade * verticalFalloff * bottomFeather * shimmer * uOpacity * 0.32;
 
-            gl_FragColor = vec4(beamCol * alpha * 1.45, alpha);
+            gl_FragColor = vec4(beamCol * alpha * 1.15, alpha);
           }
         `,
         transparent: true,
@@ -700,21 +794,19 @@ export class ShowroomCarStage extends THREE.Group {
 
     this.volumetricConeMesh = new THREE.Mesh(beamGeo, this.volumetricMat);
     this.volumetricConeMesh.position.copy(sourcePos);
-    // Tilt bottom slightly toward (0, 0.105, 0) from (0, 2.58, 0.2)
-    this.volumetricConeMesh.rotation.x = Math.atan2(-0.2, beamHeight);
+    this.volumetricConeMesh.rotation.x = Math.atan2(-0.15, beamHeight);
     this.volumetricConeMesh.renderOrder = 6;
     this.add(this.volumetricConeMesh);
 
-    // Soft additive spotlight pool projected on the turntable deck around the vehicle
     this.floorLightPoolTex = createFloorLightPoolTexture();
-    const poolGeo = this.trackStaticGeo(new THREE.CircleGeometry(2.5, 56));
+    const poolGeo = this.trackStaticGeo(new THREE.CircleGeometry(2.55, 56));
     poolGeo.rotateX(-Math.PI / 2);
     this.floorPoolMat = this.trackStaticMat(
       new THREE.MeshBasicMaterial({
         map: this.floorLightPoolTex,
         color: 0xeef6ff,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.24,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         polygonOffset: true,
@@ -765,10 +857,12 @@ export class ShowroomCarStage extends THREE.Group {
 
     let cached = this.cachedGeos.get(car.id);
     if (!cached) {
-      const geoSet = buildTrafficCarGeometries(spec);
+      const showroomGeos = buildShowroomCarGeometries(spec);
       const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
       cached = {
-        geoSet,
+        geoSet: showroomGeos.geoSet,
+        forgedCarbonGeo: showroomGeos.forgedCarbonGeo,
+        brushedAluminumGeo: showroomGeos.brushedAluminumGeo,
         tireGeo: wheelGeos.tireGeo,
         rimGeo: wheelGeos.rimGeo,
         brakeGeo: wheelGeos.brakeGeo,
@@ -777,20 +871,21 @@ export class ShowroomCarStage extends THREE.Group {
       this.cachedGeos.set(car.id, cached);
     }
 
+    const isAurelia = car.id === 'aurelia_gt';
     const bodyMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
           color: car.paintHex,
-          roughness: 0.14,
-          metalness: 0.65,
-          envMapIntensity: 1.55,
+          roughness: isAurelia ? 0.145 : 0.14,
+          metalness: isAurelia ? 0.80 : 0.65,
+          envMapIntensity: isAurelia ? 1.75 : 1.55,
         })
       : new THREE.MeshPhysicalMaterial({
           color: car.paintHex,
-          roughness: 0.15,
-          metalness: 0.58,
+          roughness: isAurelia ? 0.14 : 0.15,
+          metalness: isAurelia ? 0.84 : 0.58,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.04,
-          envMapIntensity: 1.45,
+          clearcoatRoughness: isAurelia ? 0.035 : 0.04,
+          envMapIntensity: isAurelia ? 1.75 : 1.45,
         });
     const glassMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
@@ -799,7 +894,7 @@ export class ShowroomCarStage extends THREE.Group {
           metalness: 0.45,
           envMapIntensity: 1.75,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.82,
         })
       : new THREE.MeshPhysicalMaterial({
           color: 0x060b16,
@@ -809,14 +904,15 @@ export class ShowroomCarStage extends THREE.Group {
           clearcoatRoughness: 0.03,
           envMapIntensity: 1.85,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.82,
         });
-    const useForgedCarbon = car.category === 'Hypercar';
+    const useForgedCarbonTrim = car.category === 'Hypercar';
     const trimMat = new THREE.MeshStandardMaterial({
-      color: useForgedCarbon ? 0x262b35 : 0x161b26,
-      map: useForgedCarbon ? this.forgedCarbonTex : this.carbonTex,
-      roughness: useForgedCarbon ? 0.40 : 0.48,
-      metalness: 0.34,
+      color: isAurelia ? 0x10141c : useForgedCarbonTrim ? 0x262b35 : 0x161b26,
+      map: isAurelia ? null : useForgedCarbonTrim ? this.forgedCarbonTex : this.carbonTex,
+      roughness: isAurelia ? 0.34 : useForgedCarbonTrim ? 0.40 : 0.48,
+      metalness: isAurelia ? 0.26 : 0.34,
+      envMapIntensity: isAurelia ? 0.95 : 1.0,
     });
     const chromeMat = new THREE.MeshStandardMaterial({
       color: spec.darkChrome ? 0x64748b : 0xe2e8f0,
@@ -827,7 +923,7 @@ export class ShowroomCarStage extends THREE.Group {
     const headMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: new THREE.Color(this.highBeamsEnabled ? 0xf8fcff : 0xdbeafe),
-      emissiveIntensity: this.highBeamsEnabled ? 4.4 : 1.85,
+      emissiveIntensity: this.highBeamsEnabled ? 4.4 : 2.15,
       roughness: 0.08,
     });
     this.activeHeadMat = headMat;
@@ -835,7 +931,7 @@ export class ShowroomCarStage extends THREE.Group {
     const tailMat = new THREE.MeshStandardMaterial({
       color: 0x991b1b,
       emissive: new THREE.Color(0xef4444),
-      emissiveIntensity: 1.55,
+      emissiveIntensity: 1.65,
       roughness: 0.15,
     });
     const tireMat = new THREE.MeshStandardMaterial({
@@ -848,10 +944,10 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: 0.04,
     });
     const rimMat = new THREE.MeshStandardMaterial({
-      color: spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
-      roughness: 0.14,
-      metalness: 0.93,
-      envMapIntensity: 1.45,
+      color: isAurelia ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
+      roughness: isAurelia ? 0.16 : 0.14,
+      metalness: isAurelia ? 0.94 : 0.93,
+      envMapIntensity: isAurelia ? 1.65 : 1.45,
     });
     const rotorMat = new THREE.MeshStandardMaterial({
       color: 0xb6c0cc,
@@ -907,7 +1003,7 @@ export class ShowroomCarStage extends THREE.Group {
     carShadowMesh.renderOrder = 3;
     carGroup.add(carShadowMesh);
 
-    const {geoSet, tireGeo, rimGeo, brakeGeo, caliperGeo} = cached;
+    const {geoSet, forgedCarbonGeo, brushedAluminumGeo, tireGeo, rimGeo, brakeGeo, caliperGeo} = cached;
     const bodyMesh = new THREE.Mesh(geoSet.bodyGeo, bodyMat);
     const glassMesh = new THREE.Mesh(geoSet.glassGeo, glassMat);
     const trimMesh = new THREE.Mesh(geoSet.trimGeo, trimMat);
@@ -925,6 +1021,51 @@ export class ShowroomCarStage extends THREE.Group {
     chromeMesh.receiveShadow = true;
 
     carGroup.add(bodyMesh, glassMesh, trimMesh, chromeMesh, headMesh, tailMesh);
+
+    if (forgedCarbonGeo) {
+      const forgedCarbonMat = this.isSoftwareGl
+        ? new THREE.MeshStandardMaterial({
+            color: 0x9aa6b8,
+            map: this.forgedCarbonTex,
+            roughnessMap: this.forgedCarbonTex,
+            roughness: 0.28,
+            metalness: 0.34,
+            envMapIntensity: 1.55,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color: 0x9aa6b8,
+            map: this.forgedCarbonTex,
+            roughnessMap: this.forgedCarbonTex,
+            roughness: 0.26,
+            metalness: 0.32,
+            clearcoat: 0.92,
+            clearcoatRoughness: 0.09,
+            envMapIntensity: 1.6,
+          });
+      this.activeMaterials.push(forgedCarbonMat);
+      const forgedCarbonMesh = new THREE.Mesh(forgedCarbonGeo, forgedCarbonMat);
+      forgedCarbonMesh.castShadow = true;
+      forgedCarbonMesh.receiveShadow = true;
+      carGroup.add(forgedCarbonMesh);
+    }
+
+    if (brushedAluminumGeo) {
+      const brushedAlumMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        map: this.brushedAlumTex,
+        roughnessMap: this.brushedAlumTex,
+        bumpMap: this.brushedAlumTex,
+        bumpScale: 0.004,
+        roughness: 0.25,
+        metalness: 0.90,
+        envMapIntensity: 1.55,
+      });
+      this.activeMaterials.push(brushedAlumMat);
+      const brushedAlumMesh = new THREE.Mesh(brushedAluminumGeo, brushedAlumMat);
+      brushedAlumMesh.castShadow = true;
+      brushedAlumMesh.receiveShadow = true;
+      carGroup.add(brushedAlumMesh);
+    }
 
     const trackHalf = spec.widthM * 0.5 - spec.wheelWidthM * 0.48;
     for (const side of [-1, 1]) {
@@ -998,9 +1139,12 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   setTurntableTarget(angleRad: number | null, autoRotate: boolean): void {
+    const wasTargeted = this.targetTurntableAngle !== null;
     this.targetTurntableAngle = angleRad;
     this.autoRotateEnabled = autoRotate;
-    if (autoRotate) {
+    if (autoRotate && angleRad === null && !wasTargeted) {
+      this.manualPauseTimer = Math.max(this.manualPauseTimer, 3.0);
+    } else if (autoRotate) {
       this.manualPauseTimer = 0;
     }
   }
@@ -1021,7 +1165,7 @@ export class ShowroomCarStage extends THREE.Group {
     const breathe = 1.0 + Math.sin(this.beamAnimTime * 1.45) * 0.06;
     this.overheadSpotLight.intensity = this.baseSpotIntensity * breathe;
     this.volumetricMat.uniforms.uOpacity.value = this.baseBeamOpacity * (0.94 + 0.06 * breathe);
-    this.floorPoolMat.opacity = 0.38 + 0.05 * breathe;
+    this.floorPoolMat.opacity = 0.22 + 0.04 * breathe;
 
     if (this.targetTurntableAngle !== null) {
       // Shortest-angle damped turntable alignment for inspection views
@@ -1074,6 +1218,8 @@ export class ShowroomCarStage extends THREE.Group {
       entry.geoSet.taillightGeo.dispose();
       entry.geoSet.leftSignalGeo.dispose();
       entry.geoSet.rightSignalGeo.dispose();
+      entry.forgedCarbonGeo?.dispose();
+      entry.brushedAluminumGeo?.dispose();
       entry.tireGeo.dispose();
       entry.rimGeo.dispose();
       entry.brakeGeo.dispose();
@@ -1089,6 +1235,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.tireTex?.dispose();
     this.carbonTex?.dispose();
     this.forgedCarbonTex?.dispose();
+    this.brushedAlumTex?.dispose();
     this.overheadSpotLight?.dispose?.();
   }
 }

@@ -6,10 +6,14 @@ import {
   computeShowroomLightingProfile,
   getShowroomSpecForCar,
 } from './ShowroomCarStage';
-import {buildTrafficCarGeometries, buildWheelArchetype} from './trafficCars';
+import {
+  buildShowroomCarGeometries,
+  buildTrafficCarGeometries,
+  buildWheelArchetype,
+} from './trafficCars';
 
-test('all 33 showroom vehicles map to valid, style-accurate 3D exterior specs and geometries', () => {
-  assert.equal(CAR_ORDER.length, 33);
+test('all 34 showroom vehicles map to valid, style-accurate 3D exterior specs and geometries', () => {
+  assert.equal(CAR_ORDER.length, 34);
   const stylesSeen = new Set<string>();
   let wingedCount = 0;
 
@@ -87,6 +91,16 @@ test('all 33 showroom vehicles map to valid, style-accurate 3D exterior specs an
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.ford_gt).archetype, 'track_ford_gt');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.amg_gt_black).archetype, 'track_amg_gt');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_ghost).darkChrome, true);
+  const aureliaSpec = getShowroomSpecForCar(CAR_PRESETS.aurelia_gt);
+  assert.equal(aureliaSpec.archetype, 'luxury_aurelia');
+  assert.equal(aureliaSpec.wheelStyle, 'forged_concave');
+  assert.equal(aureliaSpec.wingStyle, 'active_curved');
+  const aureliaShowroom = buildShowroomCarGeometries(aureliaSpec);
+  assert.ok(aureliaShowroom.forgedCarbonGeo && aureliaShowroom.forgedCarbonGeo.getAttribute('position').count > 20);
+  assert.ok(aureliaShowroom.brushedAluminumGeo && aureliaShowroom.brushedAluminumGeo.getAttribute('position').count > 20);
+  Object.values(aureliaShowroom.geoSet).forEach((g) => g.dispose());
+  aureliaShowroom.forgedCarbonGeo?.dispose();
+  aureliaShowroom.brushedAluminumGeo?.dispose();
   assert.equal(stylesSeen.has('supercar'), true);
   assert.equal(stylesSeen.has('coupe'), true);
   assert.equal(stylesSeen.has('sedan'), true);
@@ -96,6 +110,8 @@ test('all 33 showroom vehicles map to valid, style-accurate 3D exterior specs an
 
 test('ShowroomCarStage builds overhead volumetric spotlight, soft floor shadows, and updates cleanly', () => {
   const stage = new ShowroomCarStage(false);
+  stage.applyCar(CAR_PRESETS.aurelia_gt);
+  stage.update(0.016);
   stage.applyCar(CAR_PRESETS.pagani);
   stage.update(0.016);
   stage.rotateBy(0.25);

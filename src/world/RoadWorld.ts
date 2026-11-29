@@ -3117,6 +3117,8 @@ export class RoadWorld extends THREE.Group {
     this.showroomMode = enabled;
     const preset = SCENARIO_PRESETS[this.scenarioId];
     const isRace = this.scenarioId === 'race';
+    this.worldPivot.visible = !enabled;
+    this.weatherGroup.visible = !enabled;
     this.tutorialMarkersGroup.visible = !enabled && this.scenarioId === 'tutorial';
     this.raceGridGroup.visible = !enabled && isRace;
     this.raceStartGantry.visible = !enabled && isRace;
@@ -3138,7 +3140,7 @@ export class RoadWorld extends THREE.Group {
       this.trafficCars[i].group.visible =
         !enabled && !isRace && preset.hasTraffic && i < this.trafficVehicleCount;
     }
-    this.updateSunShadowConfig(this.activeAtmosphere);
+    this.applyEnvironmentState();
   }
 
   getTrafficVehicleCount(): number {
@@ -3222,12 +3224,14 @@ export class RoadWorld extends THREE.Group {
     this.terrainMat.needsUpdate = true;
 
     // 2. Lights, shadow projection & atmospheric fog
+    this.worldPivot.visible = !this.showroomMode;
+    this.weatherGroup.visible = !this.showroomMode;
     this.sunLight.color.setHex(atm.sunHex);
-    this.sunLight.intensity = atm.sunIntensity;
+    this.sunLight.intensity = this.showroomMode ? 0 : atm.sunIntensity;
     this.updateSunShadowConfig(atm, bg.id);
-    this.hemiLight.color.setHex(atm.hemiSkyHex);
-    this.hemiLight.groundColor.setHex(atm.hemiGroundHex);
-    this.hemiLight.intensity = atm.ambientIntensity;
+    this.hemiLight.color.setHex(this.showroomMode ? 0x1e293b : atm.hemiSkyHex);
+    this.hemiLight.groundColor.setHex(this.showroomMode ? 0x05070c : atm.hemiGroundHex);
+    this.hemiLight.intensity = this.showroomMode ? 0.08 : atm.ambientIntensity;
 
     // 3. GLSL Sky Dome uniforms
     this.skyShaderMat.uniforms.uZenithColor.value.setHex(atm.zenithHex);
@@ -3429,12 +3433,17 @@ export class RoadWorld extends THREE.Group {
       rc.headlightPool.visible = showPools;
     }
 
-    this.rainMesh.visible = this.weatherId === 'rain';
-    this.snowMesh.visible = this.weatherId === 'snow';
+    this.rainMesh.visible = !this.showroomMode && this.weatherId === 'rain';
+    this.snowMesh.visible = !this.showroomMode && this.weatherId === 'snow';
 
     if (this.sceneRef) {
-      this.sceneRef.background = new THREE.Color(atm.horizonHex);
-      this.sceneRef.fog = new THREE.FogExp2(atm.fogColorHex, atm.fogDensity);
+      if (this.showroomMode) {
+        this.sceneRef.background = new THREE.Color(0x04060b);
+        this.sceneRef.fog = new THREE.FogExp2(0x05080f, 0.015);
+      } else {
+        this.sceneRef.background = new THREE.Color(atm.horizonHex);
+        this.sceneRef.fog = new THREE.FogExp2(atm.fogColorHex, atm.fogDensity);
+      }
     }
   }
 
