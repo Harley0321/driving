@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type WheelStyle =
   | 'forged_y_spoke'
+  | 'forged_concave'
   | 'aero_turbine'
   | 'luxury_multispoke'
   | 'luxury_monoblock';
@@ -675,19 +676,27 @@ export function buildWheelArchetypeWithStyle(
   // Builds a tapered sculpted spoke arm from hub to barrel lip with concave dish angle
   const buildSingleSpokeFace = (): THREE.BufferGeometry[] => {
     const faceParts: THREE.BufferGeometry[] = [];
-    const hub = new THREE.CylinderGeometry(radius * 0.16, radius * 0.185, width * 0.24, 18);
+    const isConcave = wheelStyle === 'forged_concave';
+    const hub = new THREE.CylinderGeometry(
+      radius * (isConcave ? 0.145 : 0.16),
+      radius * (isConcave ? 0.168 : 0.185),
+      width * (isConcave ? 0.18 : 0.24),
+      18
+    );
     hub.rotateZ(Math.PI / 2);
-    hub.translate(width * 0.24, 0, 0);
+    hub.translate(width * (isConcave ? 0.15 : 0.24), 0, 0);
     faceParts.push(hub);
 
     const centerLock = new THREE.CylinderGeometry(
       radius * 0.085,
       radius * 0.105,
-      width * 0.28,
-      wheelStyle === 'forged_y_spoke' || wheelStyle === 'aero_turbine' ? 6 : 16
+      width * (isConcave ? 0.21 : 0.28),
+      wheelStyle === 'forged_y_spoke' || wheelStyle === 'forged_concave' || wheelStyle === 'aero_turbine'
+        ? 6
+        : 16
     );
     centerLock.rotateZ(Math.PI / 2);
-    centerLock.translate(width * 0.27, 0, 0);
+    centerLock.translate(width * (isConcave ? 0.17 : 0.27), 0, 0);
     faceParts.push(centerLock);
 
     if (wheelStyle === 'luxury_multispoke' || wheelStyle === 'luxury_monoblock') {
@@ -706,9 +715,36 @@ export function buildWheelArchetypeWithStyle(
     }
 
     const rInner = radius * 0.135;
-    const rOuter = rimR * 0.955;
+    const rOuter = rimR * (isConcave ? 0.968 : 0.955);
 
-    if (wheelStyle === 'forged_y_spoke') {
+    if (wheelStyle === 'forged_concave') {
+      // Deep-concave billet forged 5-twin-Y-spoke wheel: spokes rake strongly outward from recessed center hub
+      const s = new THREE.Shape();
+      const splitY = rInner + (rOuter - rInner) * 0.18;
+      s.moveTo(-0.011, rInner);
+      s.lineTo(0.011, rInner);
+      s.lineTo(0.015, splitY);
+      s.lineTo(radius * 0.095, rOuter);
+      s.lineTo(radius * 0.058, rOuter);
+      s.lineTo(0.0, splitY + 0.022);
+      s.lineTo(-radius * 0.058, rOuter);
+      s.lineTo(-radius * 0.095, rOuter);
+      s.lineTo(-0.015, splitY);
+      s.closePath();
+
+      for (let i = 0; i < 5; i++) {
+        const ySpoke = extrudeSideProfile(s, 0.016, 0.0025, 6);
+        ySpoke.rotateZ(-0.27); // pronounced deep concave dish
+        ySpoke.rotateX((i / 5) * Math.PI * 2);
+        ySpoke.translate(width * 0.155, 0, 0);
+        faceParts.push(ySpoke);
+      }
+      // Subtle recessed billet lug pocket ring
+      const dishRing = new THREE.TorusGeometry(radius * 0.145, 0.008, 6, 24);
+      dishRing.rotateY(Math.PI / 2);
+      dishRing.translate(width * 0.17, 0, 0);
+      faceParts.push(dishRing);
+    } else if (wheelStyle === 'forged_y_spoke') {
       // 5 crisp thin split Y-spokes with genuine tapered ExtrudeGeometry arms
       const s = new THREE.Shape();
       const splitY = rInner + (rOuter - rInner) * 0.26;

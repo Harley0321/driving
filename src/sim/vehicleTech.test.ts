@@ -13,8 +13,8 @@ import {
 } from './vehicleTech';
 import {getCarAcousticSpec} from './engineAcoustics';
 
-test('all 30 vehicles have complete tech profiles matching engine aspiration & acoustics', () => {
-  assert.equal(Object.keys(VEHICLE_TECH_PROFILES).length, 30);
+test('all 33 vehicles have complete tech profiles matching engine aspiration & acoustics', () => {
+  assert.equal(Object.keys(VEHICLE_TECH_PROFILES).length, 33);
   for (const id of CAR_ORDER) {
     const tech = getVehicleTechProfile(id);
     const acoustic = getCarAcousticSpec(id);

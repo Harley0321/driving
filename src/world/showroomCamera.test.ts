@@ -5,11 +5,12 @@ import {
   SHOWROOM_ORBIT_RADIUS_M,
   SHOWROOM_STAGE_Z,
   getShowroomCameraPose,
+  getShowroomHeightBoost,
   getShowroomOrbitPose,
   type ShowroomCameraPreset,
 } from './showroomCamera';
 
-test('getShowroomCameraPose computes finite positions and distinct framing across all 30 cars and presets', () => {
+test('getShowroomCameraPose computes finite positions and distinct framing across all 33 cars and presets', () => {
   const presets: ShowroomCameraPreset[] = ['hero', 'profile', 'rear', 'cabin'];
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
@@ -34,6 +35,9 @@ test('getShowroomCameraPose computes finite positions and distinct framing acros
   const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.pagani);
   const heroPose = getShowroomCameraPose('hero', CAR_PRESETS.pagani);
   assert.ok(cabinPose.position[2] < heroPose.position[2], 'Cabin peek moves closer to the turntable');
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.rolls_cullinan), 0.26);
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.maybach_gls600), 0.26);
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.bentley_bentayga), 0.26);
 });
 
 test('getShowroomOrbitPose orbits smoothly 360 degrees at constant corridor-safe radius for all cars', () => {

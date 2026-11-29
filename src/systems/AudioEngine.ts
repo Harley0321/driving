@@ -26,6 +26,29 @@ function createExhaustSaturationCurve(amount = 2.2): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+export interface OutsideNoiseIsolationProfile {
+  hornGainScale: number;
+  hornFilterHz: number;
+  roadLevelScale: number;
+  roadCutoffScale: number;
+}
+
+/**
+ * Attenuates outside-world traffic horns and road/tire high-frequency hiss based
+ * on the vehicle's laminated acoustic glass and cabin sound deadening [0..1].
+ */
+export function computeOutsideNoiseIsolation(
+  cabinIsolation: number
+): OutsideNoiseIsolationProfile {
+  const iso = Math.max(0, Math.min(1, cabinIsolation));
+  return {
+    hornGainScale: 1 - iso * 0.76,
+    hornFilterHz: 1480 - iso * 820,
+    roadLevelScale: 1 - iso * 0.62,
+    roadCutoffScale: 1 - iso * 0.42,
+  };
+}
+
 /**
  * Procedural Hypercar, Supercar & Luxury Acoustic Synthesizer:
  * - True 4-stroke firing frequency per cylinder count (Flat-6, V6, V8, V10, V12, V16)
@@ -616,15 +639,16 @@ export class AudioEngine {
       const rainBase = weatherId === 'rain' ? 0.055 : 0;
       const weatherMul =
         weatherId === 'rain' ? 1.55 : weatherId === 'snow' ? 1.3 : 1.0;
-      const isolationScale = 1 - spec.cabinIsolation * 0.48;
+      const outsideIso = computeOutsideNoiseIsolation(spec.cabinIsolation);
       const roadLevel =
-        (rainBase + Math.pow(speedNorm, 0.8) * 0.18 * weatherMul) * isolationScale;
-      const roadFreq =
+        (rainBase + Math.pow(speedNorm, 0.8) * 0.18 * weatherMul) * outsideIso.roadLevelScale;
+      const baseRoadFreq =
         weatherId === 'rain'
           ? 780 + speedNorm * 950
           : weatherId === 'snow'
             ? 240 + speedNorm * 320
             : 320 + speedNorm * 680;
+      const roadFreq = Math.max(120, baseRoadFreq * outsideIso.roadCutoffScale);
       this.roadFilter.frequency.setTargetAtTime(roadFreq, now, 0.08);
       this.roadGain.gain.setTargetAtTime(roadLevel, now, 0.08);
     }
@@ -990,6 +1014,7 @@ export class AudioEngine {
       pan?: number;
       pitchFactor?: number;
       cadence?: 'tap' | 'double' | 'blast';
+      cabinIsolation?: number;
     } = {}
   ): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
@@ -999,10 +1024,11 @@ export class AudioEngine {
     const pitchFactor = Math.max(0.75, Math.min(1.25, options.pitchFactor ?? 1.0));
     const cadence = options.cadence ?? 'tap';
     const pan = Math.max(-0.85, Math.min(0.85, options.pan ?? 0));
+    const outsideIso = computeOutsideNoiseIsolation(options.cabinIsolation ?? 0.2);
 
-    // Realistic inverse-distance attenuation clamped for cockpit clarity
+    // Realistic inverse-distance attenuation + acoustic glazing attenuation for outside traffic horns
     const atten = Math.max(0.18, Math.min(1.0, 14 / (distanceM + 6)));
-    const peakGain = (cadence === 'blast' ? 0.072 : 0.056) * atten;
+    const peakGain = (cadence === 'blast' ? 0.072 : 0.056) * atten * outsideIso.hornGainScale;
 
     const pulses: Array<{offset: number; dur: number}> =
       cadence === 'double'
@@ -1037,12 +1063,17 @@ export class AudioEngine {
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(1180 * pitchFactor, t0);
         filter.Q.value = 1.35;
+        const isoFilter = this.ctx.createBiquadFilter();
+        isoFilter.type = 'lowpass';
+        isoFilter.frequency.setValueAtTime(outsideIso.hornFilterHz * pitchFactor, t0);
+        isoFilter.Q.value = 0.7;
         g.gain.setValueAtTime(0.0001, t0);
         g.gain.linearRampToValueAtTime(peakGain, t0 + 0.018);
         g.gain.setValueAtTime(peakGain * 0.9, Math.max(t0 + 0.03, t1 - 0.035));
         g.gain.exponentialRampToValueAtTime(0.0008, t1);
         osc.connect(filter);
-        filter.connect(g);
+        filter.connect(isoFilter);
+        isoFilter.connect(g);
         g.connect(dest);
         osc.start(t0);
         osc.stop(t1 + 0.015);

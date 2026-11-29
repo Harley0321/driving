@@ -156,6 +156,7 @@ export class CockpitRig extends xb.Script {
   private seatInsertMat!: THREE.MeshPhysicalMaterial;
   private alcantaraMat!: THREE.MeshStandardMaterial;
   private cabinFloorSurfaceMat!: THREE.MeshStandardMaterial;
+  private structuralTrimMat!: THREE.MeshStandardMaterial;
   private rearBulkheadAcousticMat!: THREE.MeshStandardMaterial;
   private rearPrivacyGlassMat!: THREE.MeshPhysicalMaterial;
   private horologyBrassMat!: THREE.MeshStandardMaterial;
@@ -762,6 +763,17 @@ export class CockpitRig extends xb.Script {
       this.aoSharedUniforms,
       {strength: 0.92, directWeight: 0.42, variantKey: 'plastic'}
     );
+    this.structuralTrimMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x12151b,
+          roughness: 0.78,
+          metalness: 0.08,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.92, directWeight: 0.42, variantKey: 'structural_trim'}
+    );
     const rubberSealMat = applyInteriorAOShader(
       this.trackMat(
         new THREE.MeshStandardMaterial({
@@ -857,7 +869,7 @@ export class CockpitRig extends xb.Script {
           shell.firewall.depth
         )
       ),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     firewall.position.set(shell.firewall.x, shell.firewall.y, shell.firewall.z);
     firewall.xb = {pointerEvents: 'none'};
@@ -915,11 +927,11 @@ export class CockpitRig extends xb.Script {
       outerSkirt.position.set(wx + side * 0.065, 0.145, -0.09);
       outerSkirt.xb = {pointerEvents: 'none'};
 
-      const kickPanel = new THREE.Mesh(kickGeo, darkPlasticMat);
+      const kickPanel = new THREE.Mesh(kickGeo, this.structuralTrimMat);
       kickPanel.position.set(wx, shell.frontKickPanel.y, shell.frontKickPanel.z);
       kickPanel.xb = {pointerEvents: 'none'};
 
-      const dashEndCap = new THREE.Mesh(dashCapGeo, darkPlasticMat);
+      const dashEndCap = new THREE.Mesh(dashCapGeo, this.structuralTrimMat);
       dashEndCap.position.set(wx, shell.dashEndCap.y, shell.dashEndCap.z);
       dashEndCap.xb = {pointerEvents: 'none'};
 
@@ -1156,7 +1168,7 @@ export class CockpitRig extends xb.Script {
     gloveboxLid.rotation.x = 0.06;
     const gloveboxSeam = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.384, 0.004, 0.014)),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     gloveboxSeam.position.set(0.67, 0.720, -0.558);
     const gloveboxLatch = new THREE.Mesh(
@@ -1168,7 +1180,7 @@ export class CockpitRig extends xb.Script {
 
     const lightSwitchPod = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.088, 0.056, 0.014)),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     lightSwitchPod.position.set(-0.36, 0.675, -0.558);
     const lightRotaryDial = new THREE.Mesh(
@@ -1274,7 +1286,7 @@ export class CockpitRig extends xb.Script {
     // Solid dark binnacle backing enclosure sealing behind gauge cluster bezel & upper dash
     const binnacleBackWall = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.41, 0.16, 0.14)),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     binnacleBackWall.position.set(0, 0.890, -0.665);
     binnacleBackWall.rotation.x = -0.06;
@@ -1636,7 +1648,7 @@ export class CockpitRig extends xb.Script {
           shell.cowlDeck.depth
         )
       ),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     cowlPanel.position.set(shell.cowlDeck.x, shell.cowlDeck.y, shell.cowlDeck.z);
     cowlPanel.xb = {pointerEvents: 'none'};
@@ -1867,14 +1879,14 @@ export class CockpitRig extends xb.Script {
       cPillar.xb = {pointerEvents: 'none'};
 
       // Height-adjustable B-pillar seatbelt D-ring anchor & tensioned nylon webbing flush along pillar
-      const beltRail = new THREE.Mesh(beltRailGeo, darkPlasticMat);
+      const beltRail = new THREE.Mesh(beltRailGeo, this.structuralTrimMat);
       beltRail.position.set(wx + inset * 0.056, 1.14, shell.bPillar.z);
       const beltLoop = new THREE.Mesh(beltLoopGeo, this.metalTrimMat);
       beltLoop.rotation.y = Math.PI / 2;
       beltLoop.rotation.x = side * 0.22;
       beltLoop.scale.set(1.0, 0.72, 1.0);
       beltLoop.position.set(wx + inset * 0.064, 1.16, shell.bPillar.z);
-      const beltStrap = new THREE.Mesh(beltStrapGeo, darkPlasticMat);
+      const beltStrap = new THREE.Mesh(beltStrapGeo, this.structuralTrimMat);
       beltStrap.position.set(wx + inset * 0.064, 0.80, shell.bPillar.z - 0.004);
       beltStrap.rotation.x = -0.02;
 
@@ -1900,7 +1912,7 @@ export class CockpitRig extends xb.Script {
 
     const chmslHousing = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.24, 0.024, 0.045)),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     chmslHousing.position.set(shell.centerX, 1.565, 0.735);
     const chmslLens = new THREE.Mesh(
@@ -2068,7 +2080,7 @@ export class CockpitRig extends xb.Script {
     // Overhead dome console bezel + dual crystal reading lamps + secondary ambient halo
     const overheadConsole = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.20, 0.028, 0.15)),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     overheadConsole.position.set(0.22, 1.615, -0.42);
     const domeLightBlade = new THREE.Mesh(
@@ -2115,7 +2127,7 @@ export class CockpitRig extends xb.Script {
     // 7. Frameless Interior Rearview Mirror mounted cleanly to windshield header
     const mirrorStem = new THREE.Mesh(
       this.trackGeo(new THREE.CylinderGeometry(0.008, 0.01, 0.14, 10)),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     mirrorStem.position.set(0.22, 1.57, -0.47);
     mirrorStem.rotation.x = 0.38;
@@ -2123,7 +2135,7 @@ export class CockpitRig extends xb.Script {
 
     const rearviewHousing = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.21, 0.056, 0.018)),
-      darkPlasticMat
+      this.structuralTrimMat
     );
     rearviewHousing.position.set(0.22, 1.505, -0.50);
     rearviewHousing.rotation.x = 0.06;
@@ -2217,7 +2229,7 @@ export class CockpitRig extends xb.Script {
       const wx = side === -1 ? shell.leftWallCenterX : shell.rightWallCenterX;
       const fenderShoulder = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.12, 0.26, 0.84)),
-        darkPlasticMat
+        this.structuralTrimMat
       );
       fenderShoulder.position.set(wx + side * 0.02, 0.72, -0.70);
       fenderShoulder.xb = {pointerEvents: 'none'};
@@ -2240,7 +2252,7 @@ export class CockpitRig extends xb.Script {
 
       const trimGusset = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.045, 0.075, 0.18)),
-        darkPlasticMat
+        this.structuralTrimMat
       );
       trimGusset.position.set(wx - side * 0.02, 0.84, -0.76);
       trimGusset.rotation.x = 0.58;
@@ -2255,7 +2267,7 @@ export class CockpitRig extends xb.Script {
     const mirrorLensGeo = this.trackGeo(new THREE.CircleGeometry(0.048, 16));
     mirrorLensGeo.scale(1.20, 0.62, 1);
 
-    const mirrorStalkL = new THREE.Mesh(mirrorStalkGeo, darkPlasticMat);
+    const mirrorStalkL = new THREE.Mesh(mirrorStalkGeo, this.structuralTrimMat);
     mirrorStalkL.position.set(-0.54, 0.928, -0.66);
     mirrorStalkL.rotation.z = -0.22;
     const mirrorHousingL = new THREE.Mesh(mirrorCapGeo, this.bodyPaintMat);
@@ -2267,7 +2279,7 @@ export class CockpitRig extends xb.Script {
     mirrorGlassL.userData.noShadow = true;
     this.add(mirrorStalkL, mirrorHousingL, mirrorGlassL);
 
-    const mirrorStalkR = new THREE.Mesh(mirrorStalkGeo, darkPlasticMat);
+    const mirrorStalkR = new THREE.Mesh(mirrorStalkGeo, this.structuralTrimMat);
     mirrorStalkR.position.set(0.98, 0.928, -0.66);
     mirrorStalkR.rotation.z = 0.22;
     const mirrorHousingR = new THREE.Mesh(mirrorCapGeo, this.bodyPaintMat);
@@ -4609,6 +4621,11 @@ export class CockpitRig extends xb.Script {
       this.rearBulkheadAcousticMat.color.setHex(useForged ? 0x2c323e : 0x242a35);
       this.rearBulkheadAcousticMat.roughness = 0.34;
       this.rearBulkheadAcousticMat.metalness = 0.26;
+
+      this.structuralTrimMat.map = useForged ? this.forgedCarbonTex : this.carbonTex;
+      this.structuralTrimMat.color.setHex(useForged ? 0x2a303c : 0x232833);
+      this.structuralTrimMat.roughness = 0.34;
+      this.structuralTrimMat.metalness = 0.28;
     } else {
       this.cabinFloorSurfaceMat.map = this.carpetPbr.colorMap;
       this.cabinFloorSurfaceMat.normalMap = this.carpetPbr.normalMap;
@@ -4625,9 +4642,15 @@ export class CockpitRig extends xb.Script {
       );
       this.rearBulkheadAcousticMat.roughness = 0.92;
       this.rearBulkheadAcousticMat.metalness = 0.02;
+
+      this.structuralTrimMat.map = null;
+      this.structuralTrimMat.color.setHex(0x12151b);
+      this.structuralTrimMat.roughness = 0.78;
+      this.structuralTrimMat.metalness = 0.08;
     }
     this.cabinFloorSurfaceMat.needsUpdate = true;
     this.rearBulkheadAcousticMat.needsUpdate = true;
+    this.structuralTrimMat.needsUpdate = true;
 
     // Rear acoustic privacy glass tint (Ultra-Luxury isolates rear lounge from outside world)
     this.rearPrivacyGlassMat.opacity = spec.rearPrivacyTintOpacity;

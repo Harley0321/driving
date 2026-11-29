@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
-import {computeEngineAcoustics, computeEngineLoad} from './engineAcoustics';
+import {computeOutsideNoiseIsolation} from '../systems/AudioEngine';
+import {computeEngineAcoustics, computeEngineLoad, getCarAcousticSpec} from './engineAcoustics';
 
 test('4-stroke firing frequencies match cylinder count at 6000 RPM across all engine layouts', () => {
   // Firing Hz = (6000 / 60) * (cylinders / 2) = 50 * cylinders
@@ -20,7 +21,7 @@ test('4-stroke firing frequencies match cylinder count at 6000 RPM across all en
   assert.equal(bugatti.firingHz, 800); // V16: 8 pulses/rev -> 800 Hz
 });
 
-test('turbocharged cars produce turbo whistle while naturally aspirated cars stay pure NA across all 30 cars', () => {
+test('turbocharged cars produce turbo whistle while naturally aspirated cars stay pure NA across all 33 cars', () => {
   const turboIds = new Set([
     'pagani',
     'koenigsegg',
@@ -32,15 +33,18 @@ test('turbocharged cars produce turbo whistle while naturally aspirated cars sta
     'maserati_mc20',
     'rolls_phantom',
     'rolls_ghost',
+    'rolls_cullinan',
     'maybach_s680',
+    'maybach_gls600',
     'bentley_flying_spur',
+    'bentley_bentayga',
     'bentley_continental',
     'aston_db12',
     'ferrari_roma',
     'porsche_panamera',
     'bmw_m8',
   ]);
-  assert.equal(CAR_ORDER.length, 30);
+  assert.equal(CAR_ORDER.length, 33);
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     const acoustics = computeEngineAcoustics(car, 5500, 1.0, 2.0);
@@ -211,4 +215,22 @@ test('upshift torque-cut envelope attenuates master engine gain during gear chan
   });
 
   assert.ok(midShiftDip.masterEngineGain < fullPull.masterEngineGain * 0.65);
+});
+
+test('outside-world traffic horn and road-tire hiss are heavily muffled inside ultra-luxury cabins compared to stripped hypercars', () => {
+  const cullinanSpec = getCarAcousticSpec('rolls_cullinan');
+  const phantomSpec = getCarAcousticSpec('rolls_phantom');
+  const valkyrieSpec = getCarAcousticSpec('valkyrie');
+  const paganiSpec = getCarAcousticSpec('pagani');
+
+  const cullinanIso = computeOutsideNoiseIsolation(cullinanSpec.cabinIsolation);
+  const phantomIso = computeOutsideNoiseIsolation(phantomSpec.cabinIsolation);
+  const valkyrieIso = computeOutsideNoiseIsolation(valkyrieSpec.cabinIsolation);
+  const paganiIso = computeOutsideNoiseIsolation(paganiSpec.cabinIsolation);
+
+  assert.ok(cullinanIso.hornGainScale < valkyrieIso.hornGainScale * 0.45);
+  assert.ok(phantomIso.hornFilterHz < valkyrieIso.hornFilterHz * 0.65);
+  assert.ok(cullinanIso.roadLevelScale < paganiIso.roadLevelScale * 0.65);
+  assert.ok(cullinanIso.roadCutoffScale < paganiIso.roadCutoffScale);
+  assert.ok(cullinanIso.hornGainScale > 0 && cullinanIso.roadLevelScale > 0);
 });

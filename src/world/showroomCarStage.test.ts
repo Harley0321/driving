@@ -8,8 +8,8 @@ import {
 } from './ShowroomCarStage';
 import {buildTrafficCarGeometries, buildWheelArchetype} from './trafficCars';
 
-test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs and geometries', () => {
-  assert.equal(CAR_ORDER.length, 30);
+test('all 33 showroom vehicles map to valid, style-accurate 3D exterior specs and geometries', () => {
+  assert.equal(CAR_ORDER.length, 33);
   const stylesSeen = new Set<string>();
   let wingedCount = 0;
 
@@ -74,6 +74,13 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
     wheelGeos.caliperGeo.dispose();
   }
 
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_cullinan).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_cullinan).archetype, 'luxury_rolls');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_cullinan).darkChrome, true);
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.maybach_gls600).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.maybach_gls600).archetype, 'luxury_maybach');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.bentley_bentayga).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.bentley_bentayga).archetype, 'luxury_bentley');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).archetype, 'porsche_panamera');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).style, 'sedan');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.ferrari).archetype, 'super_daytona');
@@ -83,6 +90,7 @@ test('all 30 showroom vehicles map to valid, style-accurate 3D exterior specs an
   assert.equal(stylesSeen.has('supercar'), true);
   assert.equal(stylesSeen.has('coupe'), true);
   assert.equal(stylesSeen.has('sedan'), true);
+  assert.equal(stylesSeen.has('suv'), true);
   assert.ok(wingedCount >= 5);
 });
 

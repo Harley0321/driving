@@ -134,14 +134,18 @@ export type CarId =
   | 'maserati_mc20'
   | 'rolls_phantom'
   | 'rolls_ghost'
+  | 'rolls_cullinan'
   | 'maybach_s680'
+  | 'maybach_gls600'
   | 'bentley_flying_spur'
+  | 'bentley_bentayga'
   | 'bentley_continental'
   | 'aston_db12'
   | 'ferrari_roma'
   | 'porsche_panamera'
   | 'bmw_m8'
-  | 'lexus_lc500';
+  | 'lexus_lc500'
+  | 'aurelia_gt';
 
 export type EngineSoundProfile =
   | 'v12_pagani'

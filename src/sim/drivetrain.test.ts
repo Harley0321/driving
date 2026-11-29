@@ -144,8 +144,8 @@ test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h in 6th gear', () => 
   );
 });
 
-test('all 30 hypercar, supercar, and luxury presets have valid dyno curves and RPM limits', () => {
-  assert.equal(CAR_ORDER.length, 30);
+test('all 33 hypercar, supercar, and luxury presets have valid dyno curves and RPM limits', () => {
+  assert.equal(CAR_ORDER.length, 33);
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     assert.ok(car.redlineRpm < car.maxRpm, `${id} redline < maxRpm`);
@@ -156,7 +156,7 @@ test('all 30 hypercar, supercar, and luxury presets have valid dyno curves and R
   }
 });
 
-test('all 30 vehicles achieve realistic top speeds near their rated topSpeedKmh', () => {
+test('all 33 vehicles achieve realistic top speeds near their rated topSpeedKmh', () => {
   const runTopSpeed = (carId: (typeof CAR_ORDER)[number]) => {
     const car = CAR_PRESETS[carId];
     const state = createInitialDrivetrainState(true, car);

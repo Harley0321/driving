@@ -273,8 +273,11 @@ type BaseCarInteriorSpec = Omit<
 const WOOD_LUXURY_IDS = new Set<CarId>([
   'rolls_phantom',
   'rolls_ghost',
+  'rolls_cullinan',
   'maybach_s680',
+  'maybach_gls600',
   'bentley_flying_spur',
+  'bentley_bentayga',
   'bentley_continental',
   'lexus_lc500',
 ]);
@@ -316,18 +319,27 @@ const PASSENGER_DISPLAY_IDS = new Set<CarId>([
   'ferrari_roma',
   'porsche_panamera',
   'maybach_s680',
+  'maybach_gls600',
   'bentley_flying_spur',
+  'bentley_bentayga',
   'bentley_continental',
   'aston_db12',
   'bmw_m8',
   'lexus_lc500',
+  'aurelia_gt',
   'koenigsegg',
 ]);
-const GALLERY_GLASS_IDS = new Set<CarId>(['rolls_phantom', 'rolls_ghost']);
+const GALLERY_GLASS_IDS = new Set<CarId>([
+  'rolls_phantom',
+  'rolls_ghost',
+  'rolls_cullinan',
+]);
 const STARLIGHT_ROOF_IDS = new Set<CarId>([
   'rolls_phantom',
   'rolls_ghost',
+  'rolls_cullinan',
   'maybach_s680',
+  'maybach_gls600',
 ]);
 const FORGED_CARBON_IDS = new Set<CarId>([
   'lamborghini',
@@ -359,14 +371,18 @@ const ACOUSTIC_ISOLATION_DB: Partial<Record<CarId, number>> = {
   maserati_mc20: 21,
   rolls_phantom: 42,
   rolls_ghost: 40,
+  rolls_cullinan: 41,
   maybach_s680: 39,
+  maybach_gls600: 39,
   bentley_flying_spur: 36,
+  bentley_bentayga: 36,
   bentley_continental: 32,
   aston_db12: 30,
   ferrari_roma: 29,
   porsche_panamera: 34,
   bmw_m8: 31,
   lexus_lc500: 30,
+  aurelia_gt: 32,
 };
 
 function withCabinPhilosophy(
@@ -401,8 +417,11 @@ function withCabinPhilosophy(
     const isFlagshipLounge =
       car.id === 'rolls_phantom' ||
       car.id === 'rolls_ghost' ||
+      car.id === 'rolls_cullinan' ||
       car.id === 'maybach_s680' ||
+      car.id === 'maybach_gls600' ||
       car.id === 'bentley_flying_spur' ||
+      car.id === 'bentley_bentayga' ||
       car.id === 'porsche_panamera';
     return {
       ...base,
@@ -696,21 +715,29 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
     };
   }
 
-  // Ultra-luxury Grand Tourers & Saloons (Rolls-Royce, Maybach, Bentley, Aston, BMW M8, Lexus LC500)
+  // Ultra-luxury Grand Tourers, Saloons & SUVs (Rolls-Royce, Maybach, Bentley, Aston, BMW M8, Lexus LC500)
   if (car.category === 'Luxury') {
     const isWood = WOOD_LUXURY_IDS.has(car.id);
-    const isRolls = car.id === 'rolls_phantom' || car.id === 'rolls_ghost';
+    const isRolls =
+      car.id === 'rolls_phantom' ||
+      car.id === 'rolls_ghost' ||
+      car.id === 'rolls_cullinan';
+    const isMaybach =
+      car.id === 'maybach_s680' || car.id === 'maybach_gls600';
     const isBentley =
-      car.id === 'bentley_flying_spur' || car.id === 'bentley_continental';
-    const isBlackBadge = car.id === 'rolls_ghost';
+      car.id === 'bentley_flying_spur' ||
+      car.id === 'bentley_bentayga' ||
+      car.id === 'bentley_continental';
+    const isBlackBadge =
+      car.id === 'rolls_ghost' || car.id === 'rolls_cullinan';
     return {
       trimKind: isWood ? 'walnut' : 'aluminum',
       wheelStyle:
-        isRolls || car.id === 'maybach_s680' ? 'luxury_classic' : 'sport_round',
+        isRolls || isMaybach ? 'luxury_classic' : 'sport_round',
       shifterStyle: 'luxury_crest',
       clusterTheme: 'luxury',
       consoleStyle: 'grand_tunnel',
-      knobShape: isRolls || car.id === 'maybach_s680' ? 'crystal' : 'teardrop',
+      knobShape: isRolls || isMaybach ? 'crystal' : 'teardrop',
       ventStyle: isRolls || isBentley ? 'classic_organ' : 'turbine',
       seatPattern: 'quilted_diamond',
       dashArchitecture: 'royal_gallery',
@@ -718,17 +745,23 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       secondaryLeatherHex:
         isRolls && !isBlackBadge
           ? 0x7a6552
-          : car.id === 'aston_db12'
-            ? 0x1d342d
-            : car.id === 'bentley_flying_spur'
-              ? 0x3b2a20
-              : car.id === 'bentley_continental'
-                ? 0x26352e
-                : 0x282b33,
+          : car.id === 'rolls_cullinan'
+            ? 0x3b2a2c
+            : car.id === 'aston_db12'
+              ? 0x1d342d
+              : car.id === 'bentley_flying_spur'
+                ? 0x3b2a20
+                : car.id === 'bentley_bentayga'
+                  ? 0x2b241d
+                  : car.id === 'bentley_continental'
+                    ? 0x26352e
+                    : car.id === 'aurelia_gt'
+                      ? 0x252b36
+                      : 0x282b33,
       stitchHex: safeAccentNum,
-      luxuryPipingHex: isRolls ? 0xf3e5d0 : isBentley ? 0xe6c39c : safeAccentNum,
-      metalHex: isBlackBadge ? 0x94a3b8 : 0xdce2ea,
-      knobHex: isWood ? 0x4b2e1b : 0x232730,
+      luxuryPipingHex: isRolls ? 0xf3e5d0 : isBentley ? 0xe6c39c : car.id === 'aurelia_gt' ? 0xd0d7e2 : safeAccentNum,
+      metalHex: isBlackBadge ? 0x94a3b8 : car.id === 'aurelia_gt' ? 0xe2e8f0 : 0xdce2ea,
+      knobHex: isWood ? 0x4b2e1b : car.id === 'aurelia_gt' ? 0xcbd5e1 : 0x232730,
       ambientHex: safeAccentNum,
       ambientSecondaryHex: isRolls || isBentley ? 0xf6d38b : 0xe2e8f0,
       dialFaceHex: '#101622',

@@ -1298,7 +1298,7 @@ export function buildTrafficCarGeometries(
     }
   }
 
-  const grilleY = isRolls ? 0.48 : isMaybach ? 0.44 : isBentley ? 0.43 : isSuv ? 0.56 : isMid ? 0.28 : 0.39;
+  const grilleY = isSuv ? 0.57 : isRolls ? 0.48 : isMaybach ? 0.44 : isBentley ? 0.43 : isMid ? 0.28 : 0.39;
   if (arch === 'hyper_bugatti') {
     const {frame, backing} = buildArchedGrilleFrame(0.38, 0.30, 'horseshoe', 0.055);
     frame.translate(0, grilleY + 0.04, frontZ + 0.012);
@@ -1453,7 +1453,7 @@ export function buildTrafficCarGeometries(
 
   // 7. Multi-Layer Optical Headlights (recessed bucket + chrome projector ring + LED DRL signature)
   const fNose = stations[0];
-  const hlY = isRolls ? 0.59 : isMaybach || isBentley ? 0.55 : isSuv ? 0.68 : isMid ? 0.41 : 0.52;
+  const hlY = isSuv ? 0.69 : isRolls ? 0.59 : isMaybach || isBentley ? 0.55 : isMid ? 0.41 : 0.52;
   const hlX = fNose.halfW * 0.66;
   const hlZ = fNose.z + fNose.cornerPullZ * 0.68 + 0.025;
 
@@ -1771,7 +1771,7 @@ export function buildTrafficCarGeometries(
     arch === 'hyper_bugatti' ||
     arch === 'super_daytona' ||
     arch === 'luxury_aston' ||
-    isSuv
+    (isSuv && !isRolls && !isBentley && !isMaybach)
   ) {
     // Smoked recessed dark channel behind continuous curved OLED lightbar
     const lightBarChannel = buildCurvedLightBarGeo(rearLipSt.halfW * 0.76, 0.048, 0.056);

@@ -45,6 +45,12 @@ const LUXURY_COUPE_IDS = new Set<CarId>([
   'lexus_lc500',
 ]);
 
+const LUXURY_SUV_IDS = new Set<CarId>([
+  'rolls_cullinan',
+  'maybach_gls600',
+  'bentley_bentayga',
+]);
+
 const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   pagani: 'hyper_pagani',
   koenigsegg: 'hyper_koenigsegg',
@@ -68,8 +74,11 @@ const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   maserati_mc20: 'super_mc20',
   rolls_phantom: 'luxury_rolls',
   rolls_ghost: 'luxury_rolls',
+  rolls_cullinan: 'luxury_rolls',
   maybach_s680: 'luxury_maybach',
+  maybach_gls600: 'luxury_maybach',
   bentley_flying_spur: 'luxury_bentley',
+  bentley_bentayga: 'luxury_bentley',
   bentley_continental: 'luxury_bentley',
   aston_db12: 'luxury_aston',
   ferrari_roma: 'luxury_roma',
@@ -117,8 +126,11 @@ const CAR_DIMENSION_OVERRIDES: Partial<
   maserati_mc20: {lengthM: 4.67, widthM: 1.97, heightM: 1.21, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
   rolls_phantom: {lengthM: 5.20, widthM: 2.02, heightM: 1.58, frontAxleZ: -1.62, rearAxleZ: 1.60, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
   rolls_ghost: {lengthM: 5.12, widthM: 1.98, heightM: 1.54, frontAxleZ: -1.58, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
+  rolls_cullinan: {lengthM: 5.18, widthM: 2.00, heightM: 1.82, groundClearanceM: 0.24, frontAxleZ: -1.60, rearAxleZ: 1.58, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
   maybach_s680: {lengthM: 5.18, widthM: 1.95, heightM: 1.51, frontAxleZ: -1.60, rearAxleZ: 1.58, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
+  maybach_gls600: {lengthM: 5.16, widthM: 2.02, heightM: 1.81, groundClearanceM: 0.23, frontAxleZ: -1.58, rearAxleZ: 1.56, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
   bentley_flying_spur: {lengthM: 5.12, widthM: 1.98, heightM: 1.48, frontAxleZ: -1.56, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
+  bentley_bentayga: {lengthM: 5.12, widthM: 2.00, heightM: 1.74, groundClearanceM: 0.21, frontAxleZ: -1.56, rearAxleZ: 1.54, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
   bentley_continental: {lengthM: 4.85, widthM: 1.97, heightM: 1.38, cabinShiftZ: 0.14, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
   aston_db12: {lengthM: 4.73, widthM: 1.98, heightM: 1.30, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
   ferrari_roma: {lengthM: 4.66, widthM: 1.97, heightM: 1.30, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
@@ -128,7 +140,7 @@ const CAR_DIMENSION_OVERRIDES: Partial<
 };
 
 /**
- * Derives a category-faithful, brand-accurate 3D exterior spec for any of the 30 showroom vehicles.
+ * Derives a category-faithful, brand-accurate 3D exterior spec for any of the 33 showroom vehicles.
  */
 export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
@@ -137,6 +149,8 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   let style: TrafficBodyStyle = 'supercar';
   if (LUXURY_SALOON_IDS.has(car.id)) {
     style = 'sedan';
+  } else if (LUXURY_SUV_IDS.has(car.id)) {
+    style = 'suv';
   } else if (LUXURY_COUPE_IDS.has(car.id)) {
     style = 'coupe';
   } else if (car.category === 'Hypercar' || car.category === 'Supercar') {
@@ -145,8 +159,10 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
 
   const isHyper = car.category === 'Hypercar';
   const isSaloon = style === 'sedan';
+  const isSuv = style === 'suv';
   const isCoupe = style === 'coupe';
-  const isRolls = car.id === 'rolls_phantom' || car.id === 'rolls_ghost';
+  const isRolls =
+    car.id === 'rolls_phantom' || car.id === 'rolls_ghost' || car.id === 'rolls_cullinan';
   const ov = CAR_DIMENSION_OVERRIDES[car.id] ?? {};
 
   return {
@@ -166,16 +182,16 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     name: car.name,
     paintHex: car.paintHex,
     caliperHex,
-    lengthM: ov.lengthM ?? (isRolls ? 5.18 : isSaloon ? 5.05 : isCoupe ? 4.76 : isHyper ? 4.62 : 4.56),
-    widthM: ov.widthM ?? (isRolls ? 1.98 : isSaloon ? 1.94 : isCoupe ? 1.92 : isHyper ? 2.02 : 1.96),
-    heightM: ov.heightM ?? (isRolls ? 1.54 : isSaloon ? 1.46 : isCoupe ? 1.33 : isHyper ? 1.13 : 1.19),
+    lengthM: ov.lengthM ?? (isSuv ? 5.15 : isRolls ? 5.18 : isSaloon ? 5.05 : isCoupe ? 4.76 : isHyper ? 4.62 : 4.56),
+    widthM: ov.widthM ?? (isSuv ? 2.00 : isRolls ? 1.98 : isSaloon ? 1.94 : isCoupe ? 1.92 : isHyper ? 2.02 : 1.96),
+    heightM: ov.heightM ?? (isSuv ? 1.79 : isRolls ? 1.54 : isSaloon ? 1.46 : isCoupe ? 1.33 : isHyper ? 1.13 : 1.19),
     wheelRadiusM: car.wheelRadiusM,
-    wheelWidthM: isSaloon ? 0.25 : 0.29,
-    frontAxleZ: ov.frontAxleZ ?? (isSaloon ? -1.56 : -1.42),
-    rearAxleZ: ov.rearAxleZ ?? (isSaloon ? 1.56 : 1.38),
-    groundClearanceM: ov.groundClearanceM ?? (isSaloon ? 0.16 : isCoupe ? 0.13 : 0.11),
+    wheelWidthM: isSuv ? 0.285 : isSaloon ? 0.25 : 0.29,
+    frontAxleZ: ov.frontAxleZ ?? (isSaloon || isSuv ? -1.56 : -1.42),
+    rearAxleZ: ov.rearAxleZ ?? (isSaloon || isSuv ? 1.56 : 1.38),
+    groundClearanceM: ov.groundClearanceM ?? (isSuv ? 0.22 : isSaloon ? 0.16 : isCoupe ? 0.13 : 0.11),
     hasWing: WINGED_CAR_IDS.has(car.id),
-    quadExhaust: !isSaloon || car.powerHp >= 600,
+    quadExhaust: (!isSaloon && !isSuv) || car.powerHp >= 600,
   };
 }
 
@@ -207,9 +223,9 @@ export function computeShowroomLightingProfile(
     car.category === 'Luxury' ? 0.22 : 0.32
   );
 
-  const isSaloon = spec.style === 'sedan';
-  const beamBottomScale = isSaloon ? 1.08 : spec.style === 'coupe' ? 1.02 : 0.96;
-  const spotAngleRad = isSaloon ? 0.72 : 0.65;
+  const isTall = spec.style === 'sedan' || spec.style === 'suv';
+  const beamBottomScale = isTall ? 1.08 : spec.style === 'coupe' ? 1.02 : 0.96;
+  const spotAngleRad = isTall ? 0.72 : 0.65;
   const spotIntensity = car.category === 'Hypercar' ? 28 : car.category === 'Supercar' ? 26 : 24;
   const beamOpacity = car.category === 'Luxury' ? 0.34 : 0.38;
 

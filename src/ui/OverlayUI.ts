@@ -122,6 +122,7 @@ export interface OverlayActions {
   onCycleDriveMode: () => void;
   onToggleTcs: () => void;
   onToggleAutoRevMatch: () => void;
+  onToggleCabinGlance: () => void;
 }
 
 export class OverlayUI {
@@ -151,9 +152,11 @@ export class OverlayUI {
   private showroomBeamsBtn!: HTMLButtonElement;
   private stageHintEl!: HTMLElement;
   private hudFocusBtn!: HTMLButtonElement;
+  private hudCabinGlanceBtn!: HTMLButtonElement;
   private pauseFocusBtn!: HTMLButtonElement;
   private pauseTouchBtn!: HTMLButtonElement;
   private hudMinimalFocus = false;
+  private cabinGlanceActive = false;
 
   // Selected vehicle spotlight refs
   private spotAccentEl!: HTMLElement;
@@ -1420,10 +1423,23 @@ export class OverlayUI {
       this.hudTouchToggleBtn.blur();
     });
 
+    this.hudCabinGlanceBtn = document.createElement('button');
+    this.hudCabinGlanceBtn.type = 'button';
+    this.hudCabinGlanceBtn.className = 'cc-util-btn cc-util-secondary';
+    this.hudCabinGlanceBtn.textContent = '[B] Rear Cabin';
+    this.hudCabinGlanceBtn.dataset.testid = 'hud-cabin-glance-btn';
+    this.hudCabinGlanceBtn.title = 'Glance at the rear lounge / bulkhead ([B])';
+    this.hudCabinGlanceBtn.setAttribute('aria-pressed', 'false');
+    this.hudCabinGlanceBtn.addEventListener('click', () => {
+      this.actions.onToggleCabinGlance();
+      this.hudCabinGlanceBtn.blur();
+    });
+
     topRight.append(
       this.hudMuteBtn,
       hudCalBtn,
       this.vrButtonHud,
+      this.hudCabinGlanceBtn,
       this.hudFocusBtn,
       this.hudTouchToggleBtn,
       this.hudControlsToggleBtn,
@@ -2110,6 +2126,7 @@ export class OverlayUI {
       this.hudMapPlayerHaloEl.style.fill = `${car.accentHex}38`;
       this.hudMapPlayerHaloEl.style.stroke = `${car.accentHex}99`;
     }
+    this.setCabinGlance(this.cabinGlanceActive, car);
   }
 
   private refreshHudContextPill(): void {
@@ -2333,6 +2350,19 @@ export class OverlayUI {
     }
   }
 
+  setCabinGlance(active: boolean, car: CarPreset = DEFAULT_CAR): void {
+    this.cabinGlanceActive = active;
+    if (!this.hudCabinGlanceBtn) return;
+    const hasLounge = getCarInteriorSpec(car).hasRearLounge;
+    this.hudCabinGlanceBtn.textContent = active
+      ? '[B] Forward'
+      : hasLounge
+        ? '[B] Rear Lounge'
+        : '[B] Rear Cabin';
+    this.hudCabinGlanceBtn.classList.toggle('is-active', active);
+    this.hudCabinGlanceBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+
   setTouchCockpitMode(enabled: boolean): void {
     this.touchCockpitMode = enabled;
     if (this.hudEl) {
@@ -2390,6 +2420,10 @@ export class OverlayUI {
     if (this.raceCelebrationEl) {
       this.raceCelebrationEl.hidden = true;
     }
+    this.setCabinGlance(
+      false,
+      CAR_PRESETS[this.hudCarSelectEl?.value as CarId] ?? DEFAULT_CAR
+    );
     this.lastHudUpdateMs = 0;
   }
 
@@ -3435,12 +3469,20 @@ const SVG_PORSCHE_IDS = new Set<CarId>(['gt3rs', 'porsche918', 'carreragt']);
 
 const SVG_WEDGE_IDS = new Set<CarId>(['lamborghini', 'huracan_sto']);
 
-const SVG_MONOBLOCK_IDS = new Set<CarId>(['rolls_phantom', 'rolls_ghost', 'maybach_s680']);
+const SVG_SUV_IDS = new Set<CarId>(['rolls_cullinan', 'maybach_gls600', 'bentley_bentayga']);
+
+const SVG_MONOBLOCK_IDS = new Set<CarId>([
+  'rolls_phantom',
+  'rolls_ghost',
+  'maybach_s680',
+  'maybach_gls600',
+]);
 
 function buildCarProfileSvg(car: CarPreset): string {
   const paint = `#${car.paintHex.toString(16).padStart(6, '0')}`;
   const accent = car.accentHex;
   const gradId = `ccPaint_${car.id}`;
+  const isSuv = SVG_SUV_IDS.has(car.id);
   const isSaloon = SVG_SALOON_IDS.has(car.id);
   const isFastback = SVG_FASTBACK_IDS.has(car.id);
   const isCoupe = SVG_COUPE_IDS.has(car.id);
@@ -3460,7 +3502,19 @@ function buildCarProfileSvg(car: CarPreset): string {
   let wy = 47;
   let wr = 11.2;
 
-  if (isSaloon) {
+  if (isSuv) {
+    // Tall coachbuilt two-box ultra-luxury SUV (Cullinan / Maybach GLS / Bentayga)
+    fx = 141;
+    rx = 39;
+    wy = 46;
+    wr = 12.2;
+    bodyPath =
+      'M16,44 L15,24 C15,19 20,10 29,8 L108,8 C117,8 126,14 134,20 L163,21 C166,22 167,27 167,34 L167,43 L154,44 C154,32 128,32 128,44 L52,44 C52,32 26,32 26,44 Z';
+    glassPath =
+      'M26,20 L31,10 L107,10 L127,20 Z';
+    detailPath =
+      '<path d="M56,10 L56,20 M88,10 L88,20 M165,23 L165,36" stroke="rgba(226,232,240,0.48)" stroke-width="1.1"/><path d="M27,26 L149,26" stroke="rgba(255,255,255,0.22)" stroke-width="0.95"/>';
+  } else if (isSaloon) {
     // Long-wheelbase formal luxury saloon with upright grille & notchback trunk
     fx = 142;
     rx = 38;

@@ -2128,9 +2128,9 @@ xb-blocks-loading-spinner {
 .cc-tutorial-banner {
   position: fixed;
   top: 14px;
-  left: calc(50% - 140px);
-  transform: translateX(-50%);
-  width: clamp(230px, calc(100vw - 910px), 430px);
+  left: 332px;
+  transform: none;
+  width: clamp(230px, calc(100vw - 1068px), 410px);
   background: var(--cc-surface);
   border: 1px solid rgba(56, 189, 248, 0.35);
   border-radius: 14px;
@@ -2209,9 +2209,9 @@ xb-blocks-loading-spinner {
 .cc-race-banner {
   position: fixed;
   top: 14px;
-  left: calc(50% - 140px);
-  transform: translateX(-50%);
-  width: clamp(240px, calc(100vw - 910px), 440px);
+  left: 332px;
+  transform: none;
+  width: clamp(240px, calc(100vw - 1068px), 420px);
   background: var(--cc-surface);
   border: 1px solid rgba(16, 185, 129, 0.42);
   border-radius: 14px;
@@ -2558,6 +2558,7 @@ xb-blocks-loading-spinner {
   position: fixed;
   top: 14px;
   right: 14px;
+  max-width: calc(100vw - 590px);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2567,6 +2568,8 @@ xb-blocks-loading-spinner {
 
 .cc-hud-topright {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 5px;
   pointer-events: auto;
 }
@@ -2576,8 +2579,8 @@ xb-blocks-loading-spinner {
   color: var(--cc-text);
   border: 1px solid var(--cc-border);
   border-radius: 9px;
-  padding: 6px 9.5px;
-  font-size: 0.74rem;
+  padding: 6px 8.5px;
+  font-size: 0.73rem;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;

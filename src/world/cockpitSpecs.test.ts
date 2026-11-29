@@ -11,7 +11,7 @@ import {
   stepShifterMechanicalState,
 } from './cockpitSpecs';
 
-test('all 30 vehicles resolve valid interior specs with category-faithful trim and controls', () => {
+test('all 33 vehicles resolve valid interior specs with category-faithful trim and controls', () => {
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     const spec = getCarInteriorSpec(car);
@@ -214,7 +214,7 @@ test('stepShifterMechanicalState triggers reverse lockout collar and visible gri
 
 import {buildCabinInteriorParts} from './carSculpting';
 
-test('all 30 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin design philosophies', () => {
+test('all 33 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin design philosophies', () => {
   const counts = {hypercar: 0, supercar: 0, luxury: 0};
 
   for (const id of CAR_ORDER) {
@@ -245,11 +245,24 @@ test('all 30 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin desi
     }
   }
 
-  assert.deepEqual(counts, {hypercar: 10, supercar: 10, luxury: 10});
+  assert.deepEqual(counts, {hypercar: 10, supercar: 10, luxury: 13});
 
   const pagani = getCarInteriorSpec(CAR_PRESETS.pagani);
   const gt3rs = getCarInteriorSpec(CAR_PRESETS.gt3rs);
   const phantom = getCarInteriorSpec(CAR_PRESETS.rolls_phantom);
+  const cullinan = getCarInteriorSpec(CAR_PRESETS.rolls_cullinan);
+  const gls600 = getCarInteriorSpec(CAR_PRESETS.maybach_gls600);
+  const bentayga = getCarInteriorSpec(CAR_PRESETS.bentley_bentayga);
+
+  assert.equal(cullinan.hasStarlightRoof, true);
+  assert.equal(cullinan.hasGalleryGlass, true);
+  assert.equal(cullinan.hasRearLounge, true);
+  assert.equal(cullinan.acousticIsolationDb, 41);
+  assert.equal(gls600.hasStarlightRoof, true);
+  assert.equal(gls600.hasPassengerDisplay, true);
+  assert.equal(gls600.acousticIsolationDb, 39);
+  assert.equal(bentayga.hasRearLounge, true);
+  assert.equal(bentayga.acousticIsolationDb, 36);
 
   // Supercars angle center controls strongest toward driver line of sight
   assert.ok(Math.abs(gt3rs.driverCantedYawRad) > Math.abs(pagani.driverCantedYawRad));

@@ -16,6 +16,11 @@ export interface ShowroomCameraPose {
 }
 
 export function getShowroomHeightBoost(car: CarPreset): number {
+  const isSuv =
+    car.id === 'rolls_cullinan' ||
+    car.id === 'maybach_gls600' ||
+    car.id === 'bentley_bentayga';
+  if (isSuv) return 0.26;
   const isTallSaloon =
     car.id === 'rolls_phantom' ||
     car.id === 'rolls_ghost' ||
@@ -28,7 +33,7 @@ export function getShowroomHeightBoost(car: CarPreset): number {
  * Pure camera pose solver for the 3D Showroom inspection views around the turntable
  * located at world origin (0, 0.11, -4.35).
  * Mirrors the desktop showroom camera geometry so every preset frames any of the
- * 30 vehicles cleanly inside the open center viewport.
+ * 33 vehicles cleanly inside the open center viewport.
  */
 export function getShowroomCameraPose(
   preset: ShowroomCameraPreset,

@@ -31,11 +31,13 @@ import {
   getTutorialStepProgressInfo,
   updateTutorialProgress,
 } from './sim/tutorial';
+import {getCarAcousticSpec} from './sim/engineAcoustics';
 import {
   DRIVE_MODE_PRESETS,
   getNextDriveMode,
   getVehicleTechProfile,
 } from './sim/vehicleTech';
+import {getCarInteriorSpec} from './world/cockpitSpecs';
 import {AudioEngine} from './systems/AudioEngine';
 import {HapticsManager} from './systems/HapticsManager';
 import {InputManager} from './systems/InputManager';
@@ -147,6 +149,7 @@ export class DrivingSimApp extends xb.Script {
   private isDisposed = false;
   private driverLookYaw = 0;
   private driverLookPitch = 0;
+  private rearCabinGlanceActive = false;
   private isDriverDragging = false;
   private driverDragLastX = 0;
   private driverDragLastY = 0;
@@ -243,6 +246,7 @@ export class DrivingSimApp extends xb.Script {
             pan: ev.pan,
             pitchFactor: ev.pitchFactor,
             cadence: ev.cadence,
+            cabinIsolation: getCarAcousticSpec(this.getActiveCar().id).cabinIsolation,
           });
           if (ev.reason === 'lane_obstruction') {
             this.analytics.recordLaneObstruction(ev.vehicleName);
@@ -328,6 +332,7 @@ export class DrivingSimApp extends xb.Script {
       onCycleDriveMode: () => this.cycleDriveMode(),
       onToggleTcs: () => this.toggleTcs(),
       onToggleAutoRevMatch: () => this.toggleAutoRevMatch(),
+      onToggleCabinGlance: () => this.toggleRearCabinGlance(),
     });
 
     const params = new URLSearchParams(window.location.search);
@@ -443,6 +448,7 @@ export class DrivingSimApp extends xb.Script {
         }
       }
       if (urlLookYaw !== null || urlLookPitch !== null) {
+        this.syncRearCabinGlanceState();
         this.lockDriverCamera();
       }
     }
@@ -481,6 +487,7 @@ export class DrivingSimApp extends xb.Script {
       -0.95,
       0.85
     );
+    this.syncRearCabinGlanceState();
   };
 
   private handleDriverLookEnd = (): void => {
@@ -491,7 +498,38 @@ export class DrivingSimApp extends xb.Script {
     if (this.gameState !== 'playing') return;
     this.driverLookYaw = 0;
     this.driverLookPitch = 0;
+    this.rearCabinGlanceActive = false;
+    this.ui?.setCabinGlance(false, this.getActiveCar());
   };
+
+  private syncRearCabinGlanceState(): void {
+    const isRear = Math.abs(this.driverLookYaw) > Math.PI * 0.55;
+    if (isRear !== this.rearCabinGlanceActive) {
+      this.rearCabinGlanceActive = isRear;
+      this.ui?.setCabinGlance(isRear, this.getActiveCar());
+    }
+  }
+
+  private toggleRearCabinGlance(): void {
+    if (this.gameState !== 'playing') return;
+    const car = this.getActiveCar();
+    this.rearCabinGlanceActive = !this.rearCabinGlanceActive;
+    if (this.rearCabinGlanceActive) {
+      this.driverLookYaw = Math.PI * 0.94;
+      this.driverLookPitch = -0.06;
+    } else {
+      this.driverLookYaw = 0;
+      this.driverLookPitch = 0;
+    }
+    this.ui?.setCabinGlance(this.rearCabinGlanceActive, car);
+    this.lockDriverCamera();
+    if (this.rearCabinGlanceActive) {
+      const label = getCarInteriorSpec(car).hasRearLounge ? 'Rear Lounge' : 'Rear Cabin';
+      this.showToast(`${label} view — press [B] or double-click canvas to face forward.`, 'info');
+    } else {
+      this.showToast('Forward driver view.', 'info');
+    }
+  }
 
   private clearSimulatorRoom(): void {
     const coreAny = xb.core as unknown as {
@@ -566,6 +604,20 @@ export class DrivingSimApp extends xb.Script {
       }
     }
 
+    if (event.code === 'KeyB' && !event.repeat && this.gameState === 'playing') {
+      const target = event.target as HTMLElement | null;
+      if (
+        !target ||
+        (target.tagName !== 'INPUT' &&
+          target.tagName !== 'SELECT' &&
+          target.tagName !== 'TEXTAREA')
+      ) {
+        event.preventDefault();
+        this.toggleRearCabinGlance();
+        return;
+      }
+    }
+
     if (this.gameState !== 'title') return;
     if (event.code === 'Enter' || event.code === 'Space') {
       const target = event.target as HTMLElement | null;
@@ -619,8 +671,12 @@ export class DrivingSimApp extends xb.Script {
       this.prevStalled = false;
       this.prevGear = this.drivetrain.gear;
       resetShiftShake(this.shiftShake);
+      this.rearCabinGlanceActive = false;
+      this.driverLookYaw = 0;
+      this.driverLookPitch = 0;
       this.input.resetControls();
       this.ui.resetHudControls();
+      this.ui.setCabinGlance(false, car);
       this.ui.syncVehicleTechControls(this.drivetrain, car);
       if (Math.abs(this.world.currentGradeRad) > 0.025) {
         this.input.setHandbrake(true);
@@ -958,8 +1014,12 @@ export class DrivingSimApp extends xb.Script {
     this.prevRaceFinished = false;
     this.prevGear = this.drivetrain.gear;
     resetShiftShake(this.shiftShake);
+    this.rearCabinGlanceActive = false;
+    this.driverLookYaw = 0;
+    this.driverLookPitch = 0;
     this.input.resetControls();
     this.ui?.resetHudControls();
+    this.ui?.setCabinGlance(false, car);
     this.ui?.syncVehicleTechControls(this.drivetrain, car);
     this.tutorialProgress = createTutorialProgress();
     this.analytics.reset(this.scenarioId, this.weatherId, this.carId);
