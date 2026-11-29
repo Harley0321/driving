@@ -24,6 +24,8 @@ export type DashArchitecture =
   | 'dual_cowl'
   | 'winged_monolith'
   | 'royal_gallery';
+export type CabinPhilosophy = 'hypercar' | 'supercar' | 'luxury';
+export type HorologyDetailLevel = 'tourbillon' | 'chronograph' | 'executive';
 
 export interface ShifterGateCoord {
   x: number;
@@ -232,7 +234,41 @@ export interface CarInteriorSpec {
   hasStarlightRoof: boolean;
   /** Lightweight woven motorsport door pull-straps (GT3 RS / STO / Valkyrie / T.50) */
   hasTrackPullStraps: boolean;
+  /** Core interior architecture philosophy across Hypercar / Supercar / Luxury */
+  cabinPhilosophy: CabinPhilosophy;
+  /** Concise showroom & HUD badge label for cabin architecture */
+  philosophyBadge: string;
+  /** Descriptive interior design focus */
+  philosophySummary: string;
+  /** Hypercars strip carpet & heavy sound deadening for raw carbon & titanium */
+  strippedDeadening: boolean;
+  /** Watchmaker dial & mechanical chronometer detail archetype */
+  horologyDetailLevel: HorologyDetailLevel;
+  /** Center infotainment stack cant angle (radians, negative turns toward driver eye) */
+  driverCantedYawRad: number;
+  /** Sculpted Alcantara/carbon wing framing driver line-of-sight controls */
+  hasDriverSightlineWing: boolean;
+  /** Rear executive lounge seating, walnut divider & acoustic sconces */
+  hasRearLounge: boolean;
+  /** Rear quarter & backlite glazing opacity (higher = acoustic privacy glass) */
+  rearPrivacyTintOpacity: number;
+  /** Cabin outside-world acoustic isolation attenuation in dB */
+  acousticIsolationDb: number;
 }
+
+type BaseCarInteriorSpec = Omit<
+  CarInteriorSpec,
+  | 'cabinPhilosophy'
+  | 'philosophyBadge'
+  | 'philosophySummary'
+  | 'strippedDeadening'
+  | 'horologyDetailLevel'
+  | 'driverCantedYawRad'
+  | 'hasDriverSightlineWing'
+  | 'hasRearLounge'
+  | 'rearPrivacyTintOpacity'
+  | 'acousticIsolationDb'
+>;
 
 const WOOD_LUXURY_IDS = new Set<CarId>([
   'rolls_phantom',
@@ -300,7 +336,111 @@ const FORGED_CARBON_IDS = new Set<CarId>([
   'amg_gt_black',
 ]);
 
+const ACOUSTIC_ISOLATION_DB: Partial<Record<CarId, number>> = {
+  pagani: 11,
+  koenigsegg: 10,
+  bugatti: 14,
+  lamborghini: 11,
+  valkyrie: 6,
+  gma_t50: 7,
+  laferrari: 10,
+  p1: 9,
+  porsche918: 11,
+  venom_f5: 8,
+  ferrari: 20,
+  mclaren: 19,
+  gt3rs: 17,
+  carreragt: 16,
+  lfa: 20,
+  huracan_sto: 16,
+  ford_gt: 17,
+  corvette_z06: 21,
+  amg_gt_black: 19,
+  maserati_mc20: 21,
+  rolls_phantom: 42,
+  rolls_ghost: 40,
+  maybach_s680: 39,
+  bentley_flying_spur: 36,
+  bentley_continental: 32,
+  aston_db12: 30,
+  ferrari_roma: 29,
+  porsche_panamera: 34,
+  bmw_m8: 31,
+  lexus_lc500: 30,
+};
+
+function withCabinPhilosophy(
+  car: CarPreset,
+  base: BaseCarInteriorSpec
+): CarInteriorSpec {
+  const cabinPhilosophy: CabinPhilosophy =
+    car.category === 'Hypercar'
+      ? 'hypercar'
+      : car.category === 'Luxury'
+        ? 'luxury'
+        : 'supercar';
+
+  if (cabinPhilosophy === 'hypercar') {
+    return {
+      ...base,
+      cabinPhilosophy,
+      philosophyBadge: 'Structural & Horology',
+      philosophySummary:
+        'Stripped acoustic deadening, exposed structural carbon-titanium tub, and skeletonized watchmaker horology.',
+      strippedDeadening: true,
+      horologyDetailLevel: 'tourbillon',
+      driverCantedYawRad: -0.24,
+      hasDriverSightlineWing: false,
+      hasRearLounge: false,
+      rearPrivacyTintOpacity: 0.10,
+      acousticIsolationDb: ACOUSTIC_ISOLATION_DB[car.id] ?? 10,
+    };
+  }
+
+  if (cabinPhilosophy === 'luxury') {
+    const isFlagshipLounge =
+      car.id === 'rolls_phantom' ||
+      car.id === 'rolls_ghost' ||
+      car.id === 'maybach_s680' ||
+      car.id === 'bentley_flying_spur' ||
+      car.id === 'porsche_panamera';
+    return {
+      ...base,
+      cabinPhilosophy,
+      philosophyBadge: 'Rear Lounge & Isolation',
+      philosophySummary:
+        'Rear executive lounge priority with quilted bolsters, acoustic privacy glazing, and serene cabin isolation.',
+      strippedDeadening: false,
+      horologyDetailLevel: 'executive',
+      driverCantedYawRad: -0.08,
+      hasDriverSightlineWing: false,
+      hasRearLounge: true,
+      rearPrivacyTintOpacity: isFlagshipLounge ? 0.44 : 0.34,
+      acousticIsolationDb: ACOUSTIC_ISOLATION_DB[car.id] ?? 32,
+    };
+  }
+
+  return {
+    ...base,
+    cabinPhilosophy,
+    philosophyBadge: 'Driver Line-of-Sight',
+    philosophySummary:
+      'Street-to-track ergonomics with driver-canted switchgear, sightline wrap cowl, and telemetry framing.',
+    strippedDeadening: false,
+    horologyDetailLevel: 'chronograph',
+    driverCantedYawRad: -0.44,
+    hasDriverSightlineWing: true,
+    hasRearLounge: false,
+    rearPrivacyTintOpacity: 0.15,
+    acousticIsolationDb: ACOUSTIC_ISOLATION_DB[car.id] ?? 19,
+  };
+}
+
 export function getCarInteriorSpec(car: CarPreset): CarInteriorSpec {
+  return withCabinPhilosophy(car, getBaseCarInteriorSpec(car));
+}
+
+function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
   const accentNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
   const safeAccentNum = Number.isFinite(accentNum) ? accentNum : 0x38bdf8;
   const hasPassengerDisplay = PASSENGER_DISPLAY_IDS.has(car.id);

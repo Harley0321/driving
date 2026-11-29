@@ -134,6 +134,13 @@ export class CockpitRig extends xb.Script {
   private rollCageGroup = new THREE.Group();
   private starlightGroup = new THREE.Group();
   private starlightLedMat!: THREE.MeshBasicMaterial;
+  private floorMatsGroup = new THREE.Group();
+  private hyperStructuralGroup = new THREE.Group();
+  private hyperHorologyBezelGroup = new THREE.Group();
+  private supercarSightlineGroup = new THREE.Group();
+  private rearLoungeGroup = new THREE.Group();
+  private centerStackGroup = new THREE.Group();
+  private chronoGroup = new THREE.Group();
 
   private clutchPedalPivot = new THREE.Group();
   private brakePedalPivot = new THREE.Group();
@@ -148,6 +155,10 @@ export class CockpitRig extends xb.Script {
   private seatBolsterMat!: THREE.MeshPhysicalMaterial;
   private seatInsertMat!: THREE.MeshPhysicalMaterial;
   private alcantaraMat!: THREE.MeshStandardMaterial;
+  private cabinFloorSurfaceMat!: THREE.MeshStandardMaterial;
+  private rearBulkheadAcousticMat!: THREE.MeshStandardMaterial;
+  private rearPrivacyGlassMat!: THREE.MeshPhysicalMaterial;
+  private horologyBrassMat!: THREE.MeshStandardMaterial;
   private stitchAccentMat!: THREE.MeshStandardMaterial;
   private pipingMat!: THREE.MeshStandardMaterial;
   private trimInlayMat!: THREE.MeshPhysicalMaterial;
@@ -688,6 +699,58 @@ export class CockpitRig extends xb.Script {
       this.aoSharedUniforms,
       {strength: 0.96, directWeight: 0.48, variantKey: 'carpet'}
     );
+    this.cabinFloorSurfaceMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x101319,
+          map: this.carpetPbr.colorMap,
+          normalMap: this.carpetPbr.normalMap,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          roughnessMap: this.carpetPbr.roughnessMap,
+          roughness: 0.94,
+          metalness: 0.02,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.96, directWeight: 0.48, variantKey: 'cabin_floor'}
+    );
+    this.rearBulkheadAcousticMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x161920,
+          map: this.alcantaraPbr.colorMap,
+          normalMap: this.alcantaraPbr.normalMap,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          roughnessMap: this.alcantaraPbr.roughnessMap,
+          roughness: 0.92,
+          metalness: 0.02,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.92, directWeight: 0.42, variantKey: 'rear_bulkhead'}
+    );
+    this.horologyBrassMat = applyInteriorAOShader(
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xd4a373,
+          roughness: 0.24,
+          metalness: 0.88,
+        })
+      ),
+      this.aoSharedUniforms,
+      {strength: 0.65, directWeight: 0.25, variantKey: 'horology_brass'}
+    );
+    this.rearPrivacyGlassMat = this.trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x94a3b8,
+        transparent: true,
+        opacity: 0.13,
+        roughness: 0.06,
+        metalness: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
     const darkPlasticMat = applyInteriorAOShader(
       this.trackMat(
         new THREE.MeshStandardMaterial({
@@ -760,12 +823,12 @@ export class CockpitRig extends xb.Script {
     this.cabinAmbientFillLight.position.set(0.22, 0.88, -0.34);
     this.add(this.cabinAmbientFillLight);
 
-    // 1. Sealed Cabin Floor Tub, Carpeted Toe-Board, Firewall, Rocker Sills & Kick Panels (Zero Gaps)
+    // 1. Sealed Cabin Floor Tub, Carpeted/Monocoque Toe-Board, Firewall, Rocker Sills & Kick Panels
     const floor = new THREE.Mesh(
       this.trackGeo(
         new THREE.BoxGeometry(shell.floor.width, shell.floor.height, shell.floor.depth)
       ),
-      carpetMat
+      this.cabinFloorSurfaceMat
     );
     floor.position.set(shell.floor.x, shell.floor.y, shell.floor.z);
     floor.xb = {pointerEvents: 'none'};
@@ -779,7 +842,7 @@ export class CockpitRig extends xb.Script {
           shell.toeBoard.depth
         )
       ),
-      carpetMat
+      this.cabinFloorSurfaceMat
     );
     toeBoard.position.set(shell.toeBoard.x, shell.toeBoard.y, shell.toeBoard.z);
     toeBoard.rotation.x = shell.toeBoard.rotX;
@@ -800,7 +863,7 @@ export class CockpitRig extends xb.Script {
     firewall.xb = {pointerEvents: 'none'};
     this.add(firewall);
 
-    // Driver & Passenger Contoured Floor Mats with Stitched Trim & Ribbed Rubber Heel Pad
+    // Driver & Passenger Contoured Floor Mats (toggled off on stripped Hypercar monocoques)
     const matBaseGeo = this.trackGeo(new THREE.BoxGeometry(0.46, 0.012, 0.56));
     const matTrimGeo = this.trackGeo(new THREE.BoxGeometry(0.468, 0.009, 0.568));
     const heelPadGeo = this.trackGeo(new THREE.BoxGeometry(0.22, 0.005, 0.14));
@@ -811,12 +874,13 @@ export class CockpitRig extends xb.Script {
       const floorMat = new THREE.Mesh(matBaseGeo, carpetMat);
       floorMat.position.set(matX, 0.067, -0.34);
       floorMat.xb = {pointerEvents: 'none'};
-      this.add(matTrim, floorMat);
+      this.floorMatsGroup.add(matTrim, floorMat);
     }
     const driverHeelPad = new THREE.Mesh(heelPadGeo, rubberSealMat);
     driverHeelPad.position.set(-0.02, 0.075, -0.50);
     driverHeelPad.xb = {pointerEvents: 'none'};
-    this.add(driverHeelPad);
+    this.floorMatsGroup.add(driverHeelPad);
+    this.add(this.floorMatsGroup);
 
     // Full-length structural side rocker sills, front kick panels, dash end-caps, wheelhouses & outer skirts
     const rockerGeo = this.trackGeo(
@@ -843,7 +907,7 @@ export class CockpitRig extends xb.Script {
     );
     for (const side of [-1, 1]) {
       const wx = side === -1 ? shell.leftWallCenterX : shell.rightWallCenterX;
-      const rocker = new THREE.Mesh(rockerGeo, carpetMat);
+      const rocker = new THREE.Mesh(rockerGeo, this.cabinFloorSurfaceMat);
       rocker.position.set(wx, shell.rockerSill.y, shell.rockerSill.z);
       rocker.xb = {pointerEvents: 'none'};
 
@@ -861,6 +925,101 @@ export class CockpitRig extends xb.Script {
 
       this.add(rocker, outerSkirt, kickPanel, dashEndCap);
     }
+
+    // Hypercar Structural Jewelry Group: exposed CNC titanium heel-plates, tub sill rails, billet bolts & rear truss
+    const heelPlateGeo = this.trackGeo(new THREE.BoxGeometry(0.32, 0.010, 0.34));
+    const heelRibGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.005, 0.014));
+    const boltGeo = this.trackGeo(new THREE.CylinderGeometry(0.0065, 0.0065, 0.008, 6));
+    for (const hx of [-0.02, 0.62]) {
+      const plate = new THREE.Mesh(heelPlateGeo, this.metalTrimMat);
+      plate.position.set(hx, 0.067, -0.44);
+      plate.xb = {pointerEvents: 'none'};
+      this.hyperStructuralGroup.add(plate);
+      for (const rz of [-0.54, -0.47, -0.40, -0.33]) {
+        const rib = new THREE.Mesh(heelRibGeo, this.chromeMat);
+        rib.position.set(hx, 0.073, rz);
+        rib.xb = {pointerEvents: 'none'};
+        this.hyperStructuralGroup.add(rib);
+      }
+      for (const [bx, bz] of [
+        [-0.13, -0.58],
+        [0.13, -0.58],
+        [-0.13, -0.30],
+        [0.13, -0.30],
+      ]) {
+        const bolt = new THREE.Mesh(boltGeo, this.horologyBrassMat);
+        bolt.position.set(hx + bx, 0.075, bz);
+        bolt.xb = {pointerEvents: 'none'};
+        this.hyperStructuralGroup.add(bolt);
+      }
+    }
+
+    const tubRailGeo = this.trackGeo(new THREE.BoxGeometry(0.036, 0.032, 1.32));
+    const tubFlangeGeo = this.trackGeo(new THREE.BoxGeometry(0.018, 0.014, 0.44));
+    for (const side of [-1, 1]) {
+      const rx = side === -1 ? -0.422 : 0.862;
+      const rail = new THREE.Mesh(tubRailGeo, this.metalTrimMat);
+      rail.position.set(rx, 0.255, -0.22);
+      rail.xb = {pointerEvents: 'none'};
+      this.hyperStructuralGroup.add(rail);
+      for (let bz = -0.74; bz <= 0.34; bz += 0.18) {
+        const stud = new THREE.Mesh(boltGeo, this.chromeMat);
+        stud.rotation.z = Math.PI / 2;
+        stud.position.set(rx - side * 0.018, 0.255, bz);
+        stud.xb = {pointerEvents: 'none'};
+        this.hyperStructuralGroup.add(stud);
+      }
+      const tunnelFlange = new THREE.Mesh(tubFlangeGeo, this.metalTrimMat);
+      tunnelFlange.position.set(0.275 + side * 0.155, 0.505, -0.30);
+      tunnelFlange.xb = {pointerEvents: 'none'};
+      this.hyperStructuralGroup.add(tunnelFlange);
+    }
+
+    // Exposed CNC machined titanium tunnel cross-arch & footwell firewall strut bar
+    const fwStrut = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 1.24, 12)),
+      this.metalTrimMat
+    );
+    fwStrut.rotation.z = Math.PI / 2;
+    fwStrut.position.set(0.22, 0.51, -0.80);
+    fwStrut.xb = {pointerEvents: 'none'};
+    this.hyperStructuralGroup.add(fwStrut);
+
+    // Rear bulkhead machined titanium X-brace truss & billet center gusset framed inside rear bay (y=0.915..1.445)
+    const rearRailGeo = this.trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 1.06, 12));
+    for (const ry of [0.915, 1.445]) {
+      const rail = new THREE.Mesh(rearRailGeo, this.metalTrimMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(0.22, ry, 0.705);
+      rail.xb = {pointerEvents: 'none'};
+      this.hyperStructuralGroup.add(rail);
+    }
+    const rearBraceBarGeo = this.trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 1.12, 12));
+    for (const dir of [-1, 1]) {
+      const xBar = new THREE.Mesh(rearBraceBarGeo, this.metalTrimMat);
+      xBar.position.set(0.22, 1.18, 0.705);
+      xBar.rotation.z = dir * 1.09;
+      xBar.xb = {pointerEvents: 'none'};
+      this.hyperStructuralGroup.add(xBar);
+    }
+    const rearGusset = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.018, 16)),
+      this.horologyBrassMat
+    );
+    rearGusset.rotation.x = Math.PI / 2;
+    rearGusset.position.set(0.22, 1.18, 0.692);
+    rearGusset.xb = {pointerEvents: 'none'};
+    const rearGussetBolt = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.024, 6)),
+      this.chromeMat
+    );
+    rearGussetBolt.rotation.x = Math.PI / 2;
+    rearGussetBolt.position.set(0.22, 1.18, 0.688);
+    rearGussetBolt.xb = {pointerEvents: 'none'};
+    this.hyperStructuralGroup.add(rearGusset, rearGussetBolt);
+
+    this.hyperStructuralGroup.visible = false;
+    this.add(this.hyperStructuralGroup);
 
     // 2. Two-tier sculpted padded dashboard cowl (upper leather + lower bolster + stitched seam)
     const upperDashShape = new THREE.Shape();
@@ -1239,7 +1398,7 @@ export class CockpitRig extends xb.Script {
     }
 
     // 4. Three authentic Center Console Architectures (Sculpted Bridge / Raised Magnesium / Grand Tunnel)
-    // Full-height grounded carpeted transmission tunnel seated flush onto floor pan & rear bulkhead
+    // Full-height grounded transmission tunnel (carpeted or raw monocoque carbon per philosophy)
     const tunnelFloor = new THREE.Mesh(
       this.trackGeo(
         new THREE.BoxGeometry(
@@ -1248,7 +1407,7 @@ export class CockpitRig extends xb.Script {
           shell.tunnelBase.depth
         )
       ),
-      carpetMat
+      this.cabinFloorSurfaceMat
     );
     tunnelFloor.position.set(shell.tunnelBase.x, shell.tunnelBase.y, shell.tunnelBase.z);
     tunnelFloor.xb = {pointerEvents: 'none'};
@@ -1637,7 +1796,7 @@ export class CockpitRig extends xb.Script {
           shell.rearShelf.depth
         )
       ),
-      this.alcantaraMat
+      this.rearBulkheadAcousticMat
     );
     rearShelf.position.set(shell.rearShelf.x, shell.rearShelf.y, shell.rearShelf.z);
     rearShelf.xb = {pointerEvents: 'none'};
@@ -1649,7 +1808,7 @@ export class CockpitRig extends xb.Script {
           shell.rearBulkhead.depth
         )
       ),
-      this.alcantaraMat
+      this.rearBulkheadAcousticMat
     );
     rearBulkhead.position.set(
       shell.rearBulkhead.x,
@@ -1688,7 +1847,7 @@ export class CockpitRig extends xb.Script {
       const wx = side === -1 ? shell.leftWallCenterX : shell.rightWallCenterX;
       const inset = -side;
 
-      const bPillar = new THREE.Mesh(bPillarGeo, this.alcantaraMat);
+      const bPillar = new THREE.Mesh(bPillarGeo, this.rearBulkheadAcousticMat);
       bPillar.position.set(wx, shell.bPillar.y, shell.bPillar.z);
       bPillar.xb = {pointerEvents: 'none'};
 
@@ -1703,7 +1862,7 @@ export class CockpitRig extends xb.Script {
       qOuter.position.set(wx + side * 0.06, 0.48, 0.55);
       qOuter.xb = {pointerEvents: 'none'};
 
-      const cPillar = new THREE.Mesh(cPillarGeo, this.alcantaraMat);
+      const cPillar = new THREE.Mesh(cPillarGeo, this.rearBulkheadAcousticMat);
       cPillar.position.set(wx, shell.cPillar.y, shell.cPillar.z);
       cPillar.xb = {pointerEvents: 'none'};
 
@@ -1722,21 +1881,10 @@ export class CockpitRig extends xb.Script {
       this.add(bPillar, qLower, qOuter, cPillar, beltRail, beltLoop, beltStrap);
     }
 
-    // Rear Backlite Tinted Glazing + Subtle Defroster Heater Lines + High-Mount Stop Light (CHMSL)
-    const rearGlassMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x94a3b8,
-        transparent: true,
-        opacity: 0.13,
-        roughness: 0.06,
-        metalness: 0.14,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
+    // Rear Backlite Tinted Glazing (privacy acoustic tint adjusts dynamically for Luxury vs Hypercar)
     const rearWindow = new THREE.Mesh(
       this.trackGeo(new THREE.PlaneGeometry(1.48, 0.78)),
-      rearGlassMat
+      this.rearPrivacyGlassMat
     );
     rearWindow.position.set(shell.centerX, 1.25, 0.76);
     rearWindow.xb = {pointerEvents: 'none'};
@@ -1784,6 +1932,128 @@ export class CockpitRig extends xb.Script {
     this.rollCageGroup.add(cageHoop, cageCross, cageDiag);
     this.rollCageGroup.visible = false;
     this.add(this.rollCageGroup);
+
+    // Ultra-Luxury Rear Executive Lounge Group resting cleanly on rear deck (y >= 0.890)
+    const loungeBackGeo = this.trackGeo(new THREE.BoxGeometry(0.36, 0.26, 0.075));
+    const loungeWingGeo = this.trackGeo(new THREE.BoxGeometry(0.055, 0.26, 0.095));
+    const loungeHeadrestGeo = this.trackGeo(new THREE.BoxGeometry(0.24, 0.145, 0.068));
+    const loungePillowGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 0.095, 0.032));
+    const loungePipingGeo = this.trackGeo(new THREE.CylinderGeometry(0.004, 0.004, 0.24, 8));
+    for (const rx of [-0.14, 0.58]) {
+      const rBack = new THREE.Mesh(loungeBackGeo, this.seatInsertMat);
+      rBack.position.set(rx, 1.02, 0.695);
+      rBack.rotation.x = -0.10;
+      rBack.xb = {pointerEvents: 'none'};
+
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(loungeWingGeo, this.seatBolsterMat);
+        wing.position.set(rx + side * 0.195, 1.02, 0.675);
+        wing.rotation.x = -0.10;
+        wing.rotation.y = side * 0.26;
+        wing.xb = {pointerEvents: 'none'};
+        const pipe = new THREE.Mesh(loungePipingGeo, this.pipingMat);
+        pipe.position.set(rx + side * 0.165, 1.02, 0.648);
+        pipe.rotation.x = -0.10;
+        pipe.xb = {pointerEvents: 'none'};
+        this.rearLoungeGroup.add(wing, pipe);
+      }
+
+      const rHead = new THREE.Mesh(loungeHeadrestGeo, this.seatBolsterMat);
+      rHead.position.set(rx, 1.245, 0.67);
+      rHead.rotation.x = -0.06;
+      rHead.xb = {pointerEvents: 'none'};
+
+      const rPillow = new THREE.Mesh(loungePillowGeo, this.seatInsertMat);
+      rPillow.position.set(rx, 1.242, 0.630);
+      rPillow.rotation.x = -0.06;
+      rPillow.xb = {pointerEvents: 'none'};
+
+      this.rearLoungeGroup.add(rBack, rHead, rPillow);
+    }
+
+    // Raised Walnut & Brushed Chrome Executive Lounge Divider Console (y=0.89..1.02)
+    const rearDivider = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.28, 0.11, 0.30)),
+      this.upholsteryMat
+    );
+    rearDivider.position.set(0.22, 0.945, 0.60);
+    rearDivider.xb = {pointerEvents: 'none'};
+    const rearWalnutDeck = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.26, 0.018, 0.28)),
+      this.trimInlayMat
+    );
+    rearWalnutDeck.position.set(0.22, 1.008, 0.60);
+    rearWalnutDeck.xb = {pointerEvents: 'none'};
+    const rearWalnutBezel = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.272, 0.008, 0.292)),
+      this.chromeMat
+    );
+    rearWalnutBezel.position.set(0.22, 0.998, 0.60);
+    rearWalnutBezel.xb = {pointerEvents: 'none'};
+
+    const rearControlTablet = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.145, 0.085, 0.012)),
+      this.metalTrimMat
+    );
+    rearControlTablet.position.set(0.22, 1.045, 0.505);
+    rearControlTablet.rotation.x = -0.52;
+    const rearTabletScreen = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.132, 0.072, 0.004)),
+      this.upholsteryMat
+    );
+    rearTabletScreen.position.set(0.22, 1.047, 0.499);
+    rearTabletScreen.rotation.x = -0.52;
+    const rearTabletGlow = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.122, 0.012, 0.002)),
+      this.ambientSecondaryLedMat
+    );
+    rearTabletGlow.position.set(0.22, 1.070, 0.511);
+    rearTabletGlow.rotation.x = -0.52;
+    rearTabletGlow.xb = {pointerEvents: 'none'};
+    this.rearLoungeGroup.add(
+      rearDivider,
+      rearWalnutBezel,
+      rearWalnutDeck,
+      rearControlTablet,
+      rearTabletScreen,
+      rearTabletGlow
+    );
+
+    const fluteHolderGeo = this.trackGeo(new THREE.TorusGeometry(0.017, 0.0025, 8, 18));
+    const fluteBaseGeo = this.trackGeo(new THREE.CylinderGeometry(0.015, 0.016, 0.003, 14));
+    const fluteStemGeo = this.trackGeo(new THREE.CylinderGeometry(0.0026, 0.0032, 0.056, 10));
+    const fluteCupGeo = this.trackGeo(new THREE.CylinderGeometry(0.014, 0.005, 0.068, 16, 1, true));
+    for (const fx of [0.16, 0.28]) {
+      const holder = new THREE.Mesh(fluteHolderGeo, this.chromeMat);
+      holder.rotation.x = Math.PI / 2;
+      holder.position.set(fx, 1.018, 0.64);
+      const base = new THREE.Mesh(fluteBaseGeo, this.chromeMat);
+      base.position.set(fx, 1.019, 0.64);
+      const stem = new THREE.Mesh(fluteStemGeo, this.chromeMat);
+      stem.position.set(fx, 1.048, 0.64);
+      const cup = new THREE.Mesh(fluteCupGeo, this.crystalKnobMat);
+      cup.position.set(fx, 1.106, 0.64);
+      this.rearLoungeGroup.add(holder, base, stem, cup);
+    }
+
+    // Thick Acoustic Quarter Sound-Isolation Bolsters & Warm Rear Reading Sconces
+    const acousticPadGeo = this.trackGeo(new THREE.BoxGeometry(0.044, 0.34, 0.30));
+    const sconceHousingGeo = this.trackGeo(new THREE.BoxGeometry(0.022, 0.095, 0.036));
+    const sconceLensGeo = this.trackGeo(new THREE.BoxGeometry(0.010, 0.075, 0.024));
+    for (const side of [-1, 1]) {
+      const wx = side === -1 ? shell.leftWallInnerX + 0.026 : shell.rightWallInnerX - 0.026;
+      const acousticPad = new THREE.Mesh(acousticPadGeo, this.seatInsertMat);
+      acousticPad.position.set(wx, 1.06, 0.56);
+      acousticPad.xb = {pointerEvents: 'none'};
+      const sconceBody = new THREE.Mesh(sconceHousingGeo, this.chromeMat);
+      sconceBody.position.set(wx, 1.32, 0.56);
+      const sconceLens = new THREE.Mesh(sconceLensGeo, this.ambientSecondaryLedMat);
+      sconceLens.position.set(wx - side * 0.010, 1.32, 0.56);
+      this.rearLoungeGroup.add(acousticPad, sconceBody, sconceLens);
+    }
+
+    this.rearLoungeGroup.visible = false;
+    this.add(this.rearLoungeGroup);
 
     // Sun visors tucked flush against upper header
     const visorGeo = this.trackGeo(new THREE.BoxGeometry(0.42, 0.022, 0.13));
@@ -2107,7 +2377,7 @@ export class CockpitRig extends xb.Script {
 
       const quarterGlass = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.014, 0.80, 0.46)),
-        sideGlassMat
+        this.rearPrivacyGlassMat
       );
       quarterGlass.position.set(wallX, 1.26, 0.51);
       quarterGlass.xb = {pointerEvents: 'none'};
@@ -3186,7 +3456,7 @@ export class CockpitRig extends xb.Script {
     infoTex.anisotropy = 8;
     this.infoTexture = infoTex;
 
-    const centerStackGroup = new THREE.Group();
+    const centerStackGroup = this.centerStackGroup;
     centerStackGroup.position.set(0.410, 0.822, -0.484);
     centerStackGroup.rotation.y = -0.28;
     centerStackGroup.rotation.x = -0.18;
@@ -3246,6 +3516,28 @@ export class CockpitRig extends xb.Script {
     infoScreen.position.set(0, 0.036, 0.019);
     infoScreen.xb = {pointerEvents: 'none'};
     centerStackGroup.add(infoScreen);
+
+    // Supercar Driver-Line-of-Sight Cockpit Wrap Wing & Sightline Shift Brow
+    const sightWing = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.095, 0.175, 0.032)),
+      this.alcantaraMat
+    );
+    sightWing.position.set(-0.185, 0.015, 0.012);
+    sightWing.rotation.y = 0.24;
+    const sightWingTrim = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.088, 0.018, 0.036)),
+      this.trimInlayMat
+    );
+    sightWingTrim.position.set(-0.185, 0.092, 0.016);
+    sightWingTrim.rotation.y = 0.24;
+    const sightLineLed = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.240, 0.004, 0.008)),
+      this.ambientLedMat
+    );
+    sightLineLed.position.set(0, 0.114, 0.018);
+    this.supercarSightlineGroup.add(sightWing, sightWingTrim, sightLineLed);
+    this.supercarSightlineGroup.visible = false;
+    centerStackGroup.add(this.supercarSightlineGroup);
 
     // Tactile Knurled Climate Rotary Dials + Engine Start/Stop Button + Toggle Switches right below screen
     const switchPod = new THREE.Group();
@@ -3318,7 +3610,7 @@ export class CockpitRig extends xb.Script {
       switchPod.add(sw, led);
     }
 
-    // 2. Top-Center Analog Dash Chronometer (Sport Chrono / Atelier Clock)
+    // 2. Top-Center Analog Dash Chronometer (Sport Chrono / Atelier Watchmaker Tourbillon)
     const chronoCanvas = document.createElement('canvas');
     chronoCanvas.width = 512;
     chronoCanvas.height = 512;
@@ -3332,7 +3624,7 @@ export class CockpitRig extends xb.Script {
     chronoTex.anisotropy = 8;
     this.chronoTexture = chronoTex;
 
-    const chronoGroup = new THREE.Group();
+    const chronoGroup = this.chronoGroup;
     chronoGroup.position.set(0.410, 0.976, -0.520);
     chronoGroup.rotation.x = -0.14;
     chronoGroup.rotation.y = -0.28;
@@ -3365,6 +3657,28 @@ export class CockpitRig extends xb.Script {
     );
     chronoFace.position.z = 0.002;
     chronoGroup.add(chronoPod, chronoRing, chronoFace);
+
+    // Hypercar Bespoke Horology Bezel Collar, Watch Crown Lug & Machined Brass Escapement Ring
+    const horologyRing = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(0.040, 0.0026, 8, 28)),
+      this.horologyBrassMat
+    );
+    horologyRing.position.z = 0.001;
+    const crownStem = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.0045, 0.0045, 0.012, 12)),
+      this.knurledMat
+    );
+    crownStem.rotation.z = Math.PI / 2;
+    crownStem.position.set(0.044, 0, -0.004);
+    const chronoLugGeo = this.trackGeo(new THREE.BoxGeometry(0.008, 0.014, 0.010));
+    for (const ly of [-0.039, 0.039]) {
+      const lug = new THREE.Mesh(chronoLugGeo, this.horologyBrassMat);
+      lug.position.set(0, ly, 0.001);
+      this.hyperHorologyBezelGroup.add(lug);
+    }
+    this.hyperHorologyBezelGroup.add(horologyRing, crownStem);
+    this.hyperHorologyBezelGroup.visible = false;
+    chronoGroup.add(this.hyperHorologyBezelGroup);
   }
 
   private buildCoPilotDisplay(): void {
@@ -4267,6 +4581,60 @@ export class CockpitRig extends xb.Script {
     for (const strap of this.trackPullStrapGroups) {
       strap.visible = spec.hasTrackPullStraps;
     }
+
+    // Apply core interior philosophy architecture across Hypercar / Supercar / Luxury
+    this.floorMatsGroup.visible = !spec.strippedDeadening;
+    this.hyperStructuralGroup.visible = spec.cabinPhilosophy === 'hypercar';
+    this.hyperHorologyBezelGroup.visible = spec.horologyDetailLevel === 'tourbillon';
+    this.supercarSightlineGroup.visible = spec.hasDriverSightlineWing;
+    this.rearLoungeGroup.visible = spec.hasRearLounge;
+
+    // Driver-canted line-of-sight center stack & chronometer alignment
+    this.centerStackGroup.rotation.y = spec.driverCantedYawRad;
+    this.chronoGroup.rotation.y = spec.driverCantedYawRad * 0.9;
+
+    // Stripped sound deadening (exposed woven/forged carbon monocoque tub) vs acoustic plush carpet
+    if (spec.strippedDeadening) {
+      const useForged = spec.trimKind === 'forged_carbon';
+      this.cabinFloorSurfaceMat.map = useForged ? this.forgedCarbonTex : this.carbonTex;
+      this.cabinFloorSurfaceMat.normalMap = null;
+      this.cabinFloorSurfaceMat.roughnessMap = null;
+      this.cabinFloorSurfaceMat.color.setHex(useForged ? 0x2a2f3a : 0x222731);
+      this.cabinFloorSurfaceMat.roughness = 0.36;
+      this.cabinFloorSurfaceMat.metalness = 0.28;
+
+      this.rearBulkheadAcousticMat.map = useForged ? this.forgedCarbonTex : this.carbonTex;
+      this.rearBulkheadAcousticMat.normalMap = null;
+      this.rearBulkheadAcousticMat.roughnessMap = null;
+      this.rearBulkheadAcousticMat.color.setHex(useForged ? 0x2c323e : 0x242a35);
+      this.rearBulkheadAcousticMat.roughness = 0.34;
+      this.rearBulkheadAcousticMat.metalness = 0.26;
+    } else {
+      this.cabinFloorSurfaceMat.map = this.carpetPbr.colorMap;
+      this.cabinFloorSurfaceMat.normalMap = this.carpetPbr.normalMap;
+      this.cabinFloorSurfaceMat.roughnessMap = this.carpetPbr.roughnessMap;
+      this.cabinFloorSurfaceMat.color.setHex(0x101319);
+      this.cabinFloorSurfaceMat.roughness = 0.94;
+      this.cabinFloorSurfaceMat.metalness = 0.02;
+
+      this.rearBulkheadAcousticMat.map = this.alcantaraPbr.colorMap;
+      this.rearBulkheadAcousticMat.normalMap = this.alcantaraPbr.normalMap;
+      this.rearBulkheadAcousticMat.roughnessMap = this.alcantaraPbr.roughnessMap;
+      this.rearBulkheadAcousticMat.color.setHex(
+        spec.hasRearLounge ? 0x1e222b : 0x161920
+      );
+      this.rearBulkheadAcousticMat.roughness = 0.92;
+      this.rearBulkheadAcousticMat.metalness = 0.02;
+    }
+    this.cabinFloorSurfaceMat.needsUpdate = true;
+    this.rearBulkheadAcousticMat.needsUpdate = true;
+
+    // Rear acoustic privacy glass tint (Ultra-Luxury isolates rear lounge from outside world)
+    this.rearPrivacyGlassMat.opacity = spec.rearPrivacyTintOpacity;
+    this.rearPrivacyGlassMat.color.setHex(
+      spec.hasRearLounge ? 0x0f172a : spec.strippedDeadening ? 0xcbd5e1 : 0x94a3b8
+    );
+    this.rearPrivacyGlassMat.needsUpdate = true;
 
     this.lastDashDrawMs = 0;
   }
@@ -5479,6 +5847,10 @@ export class CockpitRig extends xb.Script {
       const cageRot = this.signalBlinkTime * (1.2 + rpmRatio * 3.0);
       this.drawHorologyGear(ctx, rcx, rcy - 18, 56, 16, cageRot, 'rgba(212, 163, 115, 0.36)', '#94a3b8');
       this.drawHorologyGear(ctx, rcx, rcy - 18, 32, 10, -cageRot * 1.8, 'rgba(226, 232, 240, 0.45)', '#64748b', '#38bdf8');
+    } else if (spec.horologyDetailLevel === 'tourbillon' && isHyper) {
+      // Bespoke Hypercar Skeletonized Horology Escapement inside Right Sub-dial
+      const cageRot = this.signalBlinkTime * (0.9 + rpmRatio * 2.4);
+      this.drawHorologyGear(ctx, rcx, rcy - 18, 48, 14, cageRot, 'rgba(212, 163, 115, 0.24)', '#64748b', spec.dialAccentHex);
     } else if (isLuxury) {
       // Authentic Rolls-Royce / Luxury "POWER RESERVE %" Gauge with physical watch needle
       const reservePct = Math.round((1 - torqueRatio * 0.72) * 100);
@@ -6007,20 +6379,27 @@ export class CockpitRig extends xb.Script {
     ctx.stroke();
 
     ctx.fillStyle = state.tcsEnabled ? '#ffffff' : '#f59e0b';
-    ctx.font = '800 22px sans-serif';
-    ctx.fillText(state.tcsEnabled ? 'TCS ON' : 'TCS OFF', 26, 265);
-    ctx.fillStyle = '#e2e8f0';
     ctx.font = '800 21px sans-serif';
+    ctx.fillText(state.tcsEnabled ? 'TCS ON' : 'TCS OFF', 24, 265);
+    ctx.fillStyle =
+      spec.cabinPhilosophy === 'luxury'
+        ? '#f3e5d0'
+        : spec.cabinPhilosophy === 'hypercar'
+          ? '#e2e8f0'
+          : spec.dialAccentHex;
+    ctx.font = '800 18px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(
-      `${tech.layout} · ${state.engineRunning ? 'ACTIVE' : 'STANDBY'}`,
-      256,
-      265
-    );
+    const cabinBottomStatus =
+      spec.cabinPhilosophy === 'luxury'
+        ? `REAR LOUNGE · -${spec.acousticIsolationDb}dB ISOL`
+        : spec.cabinPhilosophy === 'hypercar'
+          ? `MONOCOQUE · -${spec.acousticIsolationDb}dB RAW`
+          : `LINE-OF-SIGHT · ${tech.layout}`;
+    ctx.fillText(cabinBottomStatus, 256, 265);
     ctx.textAlign = 'right';
     ctx.fillStyle = state.autoRevMatchEnabled ? '#38bdf8' : '#cbd5e1';
-    ctx.font = '800 22px sans-serif';
-    ctx.fillText(state.autoRevMatchEnabled ? 'REV ON' : 'REV OFF', W - 26, 265);
+    ctx.font = '800 21px sans-serif';
+    ctx.fillText(state.autoRevMatchEnabled ? 'REV ON' : 'REV OFF', W - 24, 265);
 
     ctx.restore();
     this.infoTexture.needsUpdate = true;
@@ -6031,18 +6410,76 @@ export class CockpitRig extends xb.Script {
     const S = 256;
     const cx = S / 2;
     const cy = S / 2;
+    const spec = this.activeSpec;
+    const horology = spec.horologyDetailLevel;
 
     ctx.save();
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.clearRect(0, 0, S, S);
 
-    ctx.fillStyle = '#090e18';
+    ctx.fillStyle =
+      horology === 'executive'
+        ? '#111622'
+        : horology === 'tourbillon'
+          ? '#070b14'
+          : '#090e18';
     ctx.beginPath();
     ctx.arc(cx, cy, 124, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle =
+      horology === 'tourbillon'
+        ? '#d4a373'
+        : horology === 'executive'
+          ? '#cbd5e1'
+          : '#475569';
+    ctx.lineWidth = horology === 'tourbillon' ? 6 : 4;
     ctx.stroke();
+
+    if (horology === 'tourbillon') {
+      // Exposed Haute Horology skeleton balance-wheel & gear train inside dash chronometer
+      const gearRot = this.signalBlinkTime * (state.engineRunning ? 1.6 : 0.4);
+      this.drawHorologyGear(
+        ctx,
+        cx - 26,
+        cy + 16,
+        42,
+        14,
+        gearRot,
+        'rgba(212, 163, 115, 0.42)',
+        '#94a3b8',
+        '#38bdf8'
+      );
+      this.drawHorologyGear(
+        ctx,
+        cx + 28,
+        cy - 18,
+        32,
+        11,
+        -gearRot * 1.4,
+        'rgba(148, 163, 184, 0.36)',
+        '#64748b',
+        '#ef4444'
+      );
+      ctx.beginPath();
+      ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(212, 163, 115, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (horology === 'chronograph') {
+      // Track Chronograph tachymeter outer ring for Supercars
+      ctx.beginPath();
+      ctx.arc(cx, cy, 110, -Math.PI * 0.5, Math.PI * 0.35);
+      ctx.strokeStyle = spec.dialAccentHex;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    } else {
+      // Executive gold/pearl minute railway chapter ring for Luxury
+      ctx.beginPath();
+      ctx.arc(cx, cy, 90, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(243, 229, 208, 0.38)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
     // Ticks
     for (let i = 0; i < 12; i++) {
@@ -6050,35 +6487,43 @@ export class CockpitRig extends xb.Script {
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * 94, cy + Math.sin(a) * 94);
       ctx.lineTo(cx + Math.cos(a) * 114, cy + Math.sin(a) * 114);
-      ctx.strokeStyle = i % 3 === 0 ? '#f8fafc' : '#94a3b8';
+      ctx.strokeStyle =
+        horology === 'tourbillon'
+          ? i % 3 === 0
+            ? '#f5d08a'
+            : '#94a3b8'
+          : i % 3 === 0
+            ? '#f8fafc'
+            : '#94a3b8';
       ctx.lineWidth = i % 3 === 0 ? 6 : 3;
       ctx.stroke();
     }
 
-    // Crisp cardinal numerals 12 / 3 / 6 / 9
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 30px monospace';
+    // Cardinal numerals (Roman for Luxury Executive, classic watchmaker Arabic for Hypercar/Supercar)
+    ctx.fillStyle = horology === 'executive' ? '#f3e5d0' : '#f8fafc';
+    ctx.font =
+      horology === 'tourbillon' || horology === 'executive'
+        ? 'bold 26px Georgia, serif'
+        : 'bold 30px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('12', cx, cy - 66);
-    ctx.fillText('3', cx + 68, cy);
-    ctx.fillText('6', cx, cy + 68);
-    ctx.fillText('9', cx - 68, cy);
+    ctx.fillText(horology === 'executive' ? 'XII' : '12', cx, cy - 66);
+    ctx.fillText(horology === 'executive' ? 'III' : '3', cx + 68, cy);
+    ctx.fillText(horology === 'executive' ? 'VI' : '6', cx, cy + 68);
+    ctx.fillText(horology === 'executive' ? 'IX' : '9', cx - 68, cy);
 
     // Sweeping second hand driven by session time + clock hands
     const secA = (this.signalBlinkTime * (Math.PI * 2)) / 60 - Math.PI / 2;
     const minA = ((Date.now() / 60000) % 60) * ((Math.PI * 2) / 60) - Math.PI / 2;
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = horology === 'tourbillon' ? '#f5d08a' : '#f8fafc';
+    ctx.lineWidth = horology === 'tourbillon' ? 6 : 7;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(minA) * 72, cy + Math.sin(minA) * 72);
     ctx.stroke();
 
-    ctx.strokeStyle = state.engineRunning
-      ? this.activeSpec.dialAccentHex
-      : '#ef4444';
+    ctx.strokeStyle = state.engineRunning ? spec.dialAccentHex : '#ef4444';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -6087,7 +6532,7 @@ export class CockpitRig extends xb.Script {
 
     ctx.beginPath();
     ctx.arc(cx, cy, 10, 0, Math.PI * 2);
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = horology === 'tourbillon' ? '#d4a373' : '#f8fafc';
     ctx.fill();
 
     ctx.restore();

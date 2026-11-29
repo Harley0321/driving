@@ -1,4 +1,4 @@
-import type {CarPreset, DrivetrainState} from '../types';
+import type {CarPreset, DrivetrainState, Gear} from '../types';
 
 export type GearAlertKind =
   | 'none'
@@ -17,11 +17,20 @@ export interface GearAlertEvaluation {
   tone: 'none' | 'warn' | 'danger';
 }
 
+export interface GearEngagementPulseEvaluation {
+  active: boolean;
+  shouldTrigger: boolean;
+  variant: 'a' | 'b' | null;
+}
+
 export interface GearIndicatorAlertTracker {
   pulseKind: 'grind' | 'rough' | 'stalled' | null;
   pulseExpiresAtMs: number;
   pulseSeq: number;
   prevStalled: boolean;
+  prevGear: Gear;
+  engagePulseSeq: number;
+  engagePulseExpiresAtMs: number;
 }
 
 export function createGearIndicatorAlertTracker(): GearIndicatorAlertTracker {
@@ -30,6 +39,9 @@ export function createGearIndicatorAlertTracker(): GearIndicatorAlertTracker {
     pulseExpiresAtMs: 0,
     pulseSeq: 0,
     prevStalled: false,
+    prevGear: 0,
+    engagePulseSeq: 0,
+    engagePulseExpiresAtMs: 0,
   };
 }
 
@@ -39,9 +51,44 @@ export function resetGearIndicatorAlertTracker(
   tracker.pulseKind = null;
   tracker.pulseExpiresAtMs = 0;
   tracker.prevStalled = false;
+  tracker.prevGear = 0;
+  tracker.engagePulseExpiresAtMs = 0;
 }
 
 const TRANSIENT_PULSE_MS = 420;
+const ENGAGEMENT_PULSE_MS = 260;
+
+/**
+ * Tracks discrete gear changes and returns an alternating 'a' | 'b' pulse
+ * token so CSS keyframe animations reliably replay on consecutive shifts.
+ */
+export function evaluateGearEngagementPulse(
+  gear: Gear,
+  tracker: GearIndicatorAlertTracker,
+  nowMs: number
+): GearEngagementPulseEvaluation {
+  let shouldTrigger = false;
+  if (gear !== tracker.prevGear) {
+    tracker.prevGear = gear;
+    tracker.engagePulseSeq += 1;
+    tracker.engagePulseExpiresAtMs = nowMs + ENGAGEMENT_PULSE_MS;
+    shouldTrigger = true;
+  }
+
+  if (tracker.engagePulseSeq > 0 && nowMs < tracker.engagePulseExpiresAtMs) {
+    return {
+      active: true,
+      shouldTrigger,
+      variant: tracker.engagePulseSeq % 2 === 0 ? 'a' : 'b',
+    };
+  }
+
+  return {
+    active: false,
+    shouldTrigger: false,
+    variant: null,
+  };
+}
 
 /**
  * Evaluates whether the HUD gear indicator should display a subtle shake

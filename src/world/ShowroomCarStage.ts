@@ -155,6 +155,12 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_ferrari',
     wheelStyle: ov.wheelStyle,
     wingStyle: ov.wingStyle,
+    cabinPhilosophy:
+      car.category === 'Hypercar'
+        ? 'hypercar'
+        : car.category === 'Luxury'
+          ? 'luxury'
+          : 'supercar',
     cabinShiftZ: ov.cabinShiftZ,
     darkChrome: ov.darkChrome,
     name: car.name,

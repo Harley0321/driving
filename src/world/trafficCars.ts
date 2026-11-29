@@ -62,6 +62,7 @@ export interface TrafficCarSpec {
   archetype?: CarVisualArchetype;
   wheelStyle?: WheelStyle;
   wingStyle?: WingStyle;
+  cabinPhilosophy?: 'hypercar' | 'supercar' | 'luxury';
   cabinShiftZ?: number;
   darkChrome?: boolean;
   name: string;
@@ -1017,8 +1018,26 @@ function buildGreenhouseAssembly(
     }
   }
 
-  // 6. Sculpted Cabin Interior Silhouette (bolstered seats, dash, console, steering wheel)
-  const interiorParts = buildCabinInteriorParts(beltW, baseY, roofY, wsTopZ, roofRearZ, isMid);
+  // 6. Sculpted Cabin Interior Silhouette (bolstered seats, dash, console, steering wheel + philosophy cues)
+  const inferredPhilosophy: 'hypercar' | 'supercar' | 'luxury' =
+    spec.cabinPhilosophy ??
+    (arch.startsWith('hyper_')
+      ? 'hypercar'
+      : arch.startsWith('luxury_') ||
+          arch === 'porsche_panamera' ||
+          arch === 'sedan_sport' ||
+          arch === 'suv_luxury'
+        ? 'luxury'
+        : 'supercar');
+  const interiorParts = buildCabinInteriorParts(
+    beltW,
+    baseY,
+    roofY,
+    wsTopZ,
+    roofRearZ,
+    isMid,
+    inferredPhilosophy
+  );
   trimFrameParts.push(...interiorParts);
 
   return {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts};

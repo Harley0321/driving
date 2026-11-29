@@ -211,3 +211,68 @@ test('stepShifterMechanicalState triggers reverse lockout collar and visible gri
   assert.equal(state.grindTimerSec, 0);
   assert.equal(state.grindOffsetZ, 0);
 });
+
+import {buildCabinInteriorParts} from './carSculpting';
+
+test('all 30 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin design philosophies', () => {
+  const counts = {hypercar: 0, supercar: 0, luxury: 0};
+
+  for (const id of CAR_ORDER) {
+    const car = CAR_PRESETS[id];
+    const spec = getCarInteriorSpec(car);
+    counts[spec.cabinPhilosophy]++;
+
+    if (car.category === 'Hypercar') {
+      assert.equal(spec.cabinPhilosophy, 'hypercar');
+      assert.equal(spec.strippedDeadening, true);
+      assert.equal(spec.horologyDetailLevel, 'tourbillon');
+      assert.equal(spec.hasRearLounge, false);
+      assert.ok(spec.acousticIsolationDb <= 15);
+    } else if (car.category === 'Supercar') {
+      assert.equal(spec.cabinPhilosophy, 'supercar');
+      assert.equal(spec.strippedDeadening, false);
+      assert.equal(spec.horologyDetailLevel, 'chronograph');
+      assert.equal(spec.hasDriverSightlineWing, true);
+      assert.ok(spec.driverCantedYawRad <= -0.4);
+      assert.equal(spec.hasRearLounge, false);
+    } else {
+      assert.equal(spec.cabinPhilosophy, 'luxury');
+      assert.equal(spec.strippedDeadening, false);
+      assert.equal(spec.horologyDetailLevel, 'executive');
+      assert.equal(spec.hasRearLounge, true);
+      assert.ok(spec.rearPrivacyTintOpacity >= 0.30);
+      assert.ok(spec.acousticIsolationDb >= 28);
+    }
+  }
+
+  assert.deepEqual(counts, {hypercar: 10, supercar: 10, luxury: 10});
+
+  const pagani = getCarInteriorSpec(CAR_PRESETS.pagani);
+  const gt3rs = getCarInteriorSpec(CAR_PRESETS.gt3rs);
+  const phantom = getCarInteriorSpec(CAR_PRESETS.rolls_phantom);
+
+  // Supercars angle center controls strongest toward driver line of sight
+  assert.ok(Math.abs(gt3rs.driverCantedYawRad) > Math.abs(pagani.driverCantedYawRad));
+  assert.ok(Math.abs(gt3rs.driverCantedYawRad) > Math.abs(phantom.driverCantedYawRad));
+
+  // Luxury flagships provide markedly stronger outside-world acoustic isolation
+  assert.ok(phantom.acousticIsolationDb > gt3rs.acousticIsolationDb);
+  assert.ok(gt3rs.acousticIsolationDb > pagani.acousticIsolationDb);
+});
+
+test('exterior cabin silhouette builder produces distinct geometry sets per philosophy', () => {
+  const baseParts = buildCabinInteriorParts(0.75, 0.72, 1.12, -0.25, 0.45, true);
+  const hyperParts = buildCabinInteriorParts(0.75, 0.72, 1.12, -0.25, 0.45, true, 'hypercar');
+  const superParts = buildCabinInteriorParts(0.75, 0.72, 1.12, -0.25, 0.45, true, 'supercar');
+  const luxuryParts = buildCabinInteriorParts(0.75, 0.85, 1.38, -0.15, 0.85, false, 'luxury');
+
+  assert.ok(hyperParts.length > baseParts.length);
+  assert.ok(superParts.length > baseParts.length);
+  assert.ok(luxuryParts.length > baseParts.length);
+
+  for (const geo of [...hyperParts, ...superParts, ...luxuryParts]) {
+    assert.ok(geo.attributes.position.count > 0);
+    geo.dispose();
+  }
+  for (const geo of baseParts) geo.dispose();
+});

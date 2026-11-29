@@ -428,6 +428,23 @@ export class DrivingSimApp extends xb.Script {
           this.drivetrain.tireTempC = Math.max(0, Math.min(150, parsedTemp));
         }
       }
+      const urlLookYaw = params.get('lookYaw');
+      if (urlLookYaw !== null) {
+        const parsedYaw = Number(urlLookYaw);
+        if (Number.isFinite(parsedYaw)) {
+          this.driverLookYaw = THREE.MathUtils.clamp(parsedYaw, -Math.PI, Math.PI);
+        }
+      }
+      const urlLookPitch = params.get('lookPitch');
+      if (urlLookPitch !== null) {
+        const parsedPitch = Number(urlLookPitch);
+        if (Number.isFinite(parsedPitch)) {
+          this.driverLookPitch = THREE.MathUtils.clamp(parsedPitch, -0.95, 0.85);
+        }
+      }
+      if (urlLookYaw !== null || urlLookPitch !== null) {
+        this.lockDriverCamera();
+      }
     }
   }
 

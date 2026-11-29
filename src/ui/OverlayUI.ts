@@ -8,6 +8,7 @@ import {
 } from '../constants';
 import {
   createGearIndicatorAlertTracker,
+  evaluateGearEngagementPulse,
   evaluateGearIndicatorAlert,
   resetGearIndicatorAlertTracker,
 } from '../sim/gearIndicatorAlert';
@@ -43,6 +44,7 @@ import type {
   WheelCalibration,
 } from '../types';
 import {BACKGROUND_ORDER, BACKGROUND_PRESETS} from '../world/backgrounds';
+import {getCarInteriorSpec} from '../world/cockpitSpecs';
 import {TIME_OF_DAY_ORDER, TIME_OF_DAY_PRESETS} from '../world/sunSystem';
 import {
   DEFAULT_RACE_TRACK_ID,
@@ -2084,6 +2086,7 @@ export class OverlayUI {
       this.spotTopSpeedEl.textContent = `${car.topSpeedKmh} km/h`;
       if (this.spotTechRowEl) {
         const tech = getVehicleTechProfile(car.id);
+        const interiorSpec = getCarInteriorSpec(car);
         const powertrainMeta =
           tech.maxBoostBar > 0 && tech.hybridPeakKw > 0
             ? `${tech.maxBoostBar.toFixed(1)} bar + ${tech.hybridPeakKw} kW`
@@ -2094,6 +2097,7 @@ export class OverlayUI {
                 : 'Naturally Aspirated';
         this.spotTechRowEl.innerHTML = `
           <span class="cc-tech-pill ${tech.layout === 'AWD' ? 'is-awd' : ''}">${tech.layout}</span>
+          <span class="cc-tech-pill is-cabin-${interiorSpec.cabinPhilosophy}" title="${escapeHtml(interiorSpec.philosophySummary)}">Cabin: ${escapeHtml(interiorSpec.philosophyBadge)}</span>
           <span class="cc-tech-pill">${escapeHtml(powertrainMeta)}</span>
           <span class="cc-tech-pill">${escapeHtml(tech.aeroLabel)}</span>
           <span class="cc-tech-pill">${escapeHtml(tech.brakeLabel)}</span>
@@ -2365,6 +2369,7 @@ export class OverlayUI {
       this.hudGearEl.dataset.gearAlert = 'none';
       this.hudGearEl.dataset.gearTone = 'none';
       delete this.hudGearEl.dataset.shakePulse;
+      delete this.hudGearEl.dataset.engagePulse;
     }
     if (this.lapTimerCardEl) {
       this.lapTimerCardEl.hidden = this.currentScenarioId !== 'race';
@@ -2541,11 +2546,20 @@ export class OverlayUI {
       this.gearAlertTracker,
       now
     );
+    const engagePulse = evaluateGearEngagementPulse(
+      state.gear,
+      this.gearAlertTracker,
+      now
+    );
     if (gearAlert.shouldTriggerPulse) {
       this.hudGearEl.dataset.gearAlert = gearAlert.alertKind;
       this.hudGearEl.dataset.gearTone = gearAlert.tone;
       this.hudGearEl.dataset.shakePulse =
         this.gearAlertTracker.pulseSeq % 2 === 0 ? 'a' : 'b';
+    }
+    if (engagePulse.shouldTrigger && engagePulse.variant) {
+      this.hudGearEl.textContent = GEAR_LABELS[state.gear];
+      this.hudGearEl.dataset.engagePulse = engagePulse.variant;
     }
 
     if (now - this.lastHudUpdateMs < 40) return; // ~25Hz crisp telemetry DOM update
@@ -2558,6 +2572,11 @@ export class OverlayUI {
     this.hudGearEl.dataset.gearTone = gearAlert.tone;
     if (!this.gearAlertTracker.pulseKind) {
       delete this.hudGearEl.dataset.shakePulse;
+    }
+    if (engagePulse.active && engagePulse.variant) {
+      this.hudGearEl.dataset.engagePulse = engagePulse.variant;
+    } else {
+      delete this.hudGearEl.dataset.engagePulse;
     }
     this.hudShiftArrowEl.textContent =
       state.shiftSuggestion === 'up'
@@ -2673,7 +2692,7 @@ export class OverlayUI {
           : null;
 
     this.dockHGateShifter.syncState(0.04, state.gear, suggestedGear, clutchReady);
-    this.touchDriverCockpit.update(0.04, state, inputs, suggestedGear);
+    this.touchDriverCockpit.update(0.04, state, inputs, suggestedGear, car);
 
     if (inputs.clutchDepressed < 0.05 && this.clutchHoldActive) {
       this.clutchHoldActive = false;

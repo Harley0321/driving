@@ -1,4 +1,4 @@
-import {GEAR_LABELS} from '../constants';
+import {DEFAULT_CAR, GEAR_LABELS} from '../constants';
 import {
   H_GATE_NEUTRAL_HALF_Y,
   type HGateContext,
@@ -9,7 +9,9 @@ import {
   releaseHGateKnob,
   stepHGateSpring,
 } from '../sim/hGateShifter';
-import type {ControlInputs, DrivetrainState, Gear} from '../types';
+import {evaluateShiftPromptLight} from '../sim/shiftPromptLight';
+import type {CarPreset, ControlInputs, DrivetrainState, Gear} from '../types';
+import {getCarInteriorSpec} from '../world/cockpitSpecs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -659,8 +661,9 @@ export class TouchSteeringWheel {
     this.wheelRotor.setAttribute('class', 'cc-twheel-svg');
     this.wheelRotor.setAttribute('aria-label', 'Touch steering wheel — drag left or right');
     this.wheelRotor.innerHTML = `
-      <circle cx="60" cy="60" r="48" fill="rgba(8,13,22,0.55)" stroke="#334155" stroke-width="11"/>
-      <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(226,232,240,0.22)" stroke-width="11" stroke-dasharray="46 300" stroke-dashoffset="-4"/>
+      <circle cx="60" cy="60" r="54" fill="#070b13" stroke="#1e293b" stroke-width="2"/>
+      <circle cx="60" cy="60" r="48" fill="#0b111c" stroke="#334155" stroke-width="11"/>
+      <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(226,232,240,0.24)" stroke-width="11" stroke-dasharray="46 300" stroke-dashoffset="-4"/>
       <rect x="56" y="6.5" width="8" height="11" rx="2" fill="#38bdf8"/>
       <path d="M16 60 H45 M75 60 H104 M60 75 V105" stroke="#475569" stroke-width="9" stroke-linecap="round"/>
       <circle cx="60" cy="60" r="15" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
@@ -766,6 +769,14 @@ export class TouchDriverCockpit {
   private throttlePedal: TouchPedalControl;
   private ignBtn: HTMLButtonElement;
   private parkBtn: HTMLButtonElement;
+  private centerGearEl: HTMLElement;
+  private centerSpeedEl: HTMLElement;
+  private centerClutchEl: HTMLElement;
+  private centerRpmBarEl: HTMLElement;
+  private centerBadgeEl: HTMLElement;
+  private centerShiftWrapEl: HTMLElement;
+  private centerShiftLeds: HTMLElement[];
+  private centerShiftLabelEl: HTMLElement;
 
   constructor(callbacks: TouchDriverCockpitCallbacks) {
     this.element = document.createElement('div');
@@ -784,6 +795,65 @@ export class TouchDriverCockpit {
       onChange: callbacks.onTouchClutch,
     });
     leftZone.append(this.wheel.element, this.clutchPedal.element);
+
+    const centerZone = document.createElement('div');
+    centerZone.className = 'cc-touch-zone cc-touch-center';
+    centerZone.dataset.testid = 'touch-center-console';
+    centerZone.innerHTML = `
+      <div class="cc-tcenter-brow">
+        <span class="cc-tcenter-seam"></span>
+        <span class="cc-tcenter-badge">COCKPIT CONSOLE</span>
+        <span class="cc-tcenter-seam"></span>
+      </div>
+      <div class="cc-tcenter-shift" data-testid="center-shift-prompt" data-phase="off" data-tone="idle" data-pulse="0" data-lit="0" title="Shift-point light indicator — illuminates brightly at the optimal shift RPM">
+        <div class="cc-shift-leds" aria-hidden="true">
+          <span class="cc-shift-led" data-band="green"></span>
+          <span class="cc-shift-led" data-band="green"></span>
+          <span class="cc-shift-led" data-band="green"></span>
+          <span class="cc-shift-led" data-band="green"></span>
+          <span class="cc-shift-led" data-band="amber"></span>
+          <span class="cc-shift-led" data-band="amber"></span>
+          <span class="cc-shift-led" data-band="peak"></span>
+          <span class="cc-shift-led" data-band="peak"></span>
+        </div>
+        <div class="cc-shift-beacon">
+          <span class="cc-shift-lamp" aria-hidden="true"></span>
+          <span class="cc-shift-label" data-ref="centerShiftLabel">ENGINE OFF</span>
+        </div>
+      </div>
+      <div class="cc-tcenter-vents" aria-hidden="true">
+        <div class="cc-tcenter-vent"><span></span><span></span><span></span></div>
+        <div class="cc-tcenter-screen">
+          <div class="cc-tcenter-readouts">
+            <div class="cc-tcenter-cell">
+              <small>GEAR</small>
+              <strong data-ref="centerGear">N</strong>
+            </div>
+            <div class="cc-tcenter-cell">
+              <small>SPEED</small>
+              <strong data-ref="centerSpeed">0 km/h</strong>
+            </div>
+            <div class="cc-tcenter-cell">
+              <small>CLUTCH</small>
+              <strong data-ref="centerClutch">0%</strong>
+            </div>
+          </div>
+          <div class="cc-tcenter-rpm-track"><div class="cc-tcenter-rpm-fill" data-ref="centerRpmFill"></div></div>
+        </div>
+        <div class="cc-tcenter-vent"><span></span><span></span><span></span></div>
+      </div>
+      <div class="cc-tcenter-tunnel" aria-hidden="true">
+        <span class="cc-tcenter-stitch"></span>
+      </div>
+    `;
+    this.centerGearEl = centerZone.querySelector('[data-ref="centerGear"]')!;
+    this.centerSpeedEl = centerZone.querySelector('[data-ref="centerSpeed"]')!;
+    this.centerClutchEl = centerZone.querySelector('[data-ref="centerClutch"]')!;
+    this.centerRpmBarEl = centerZone.querySelector('[data-ref="centerRpmFill"]')!;
+    this.centerBadgeEl = centerZone.querySelector('.cc-tcenter-badge')!;
+    this.centerShiftWrapEl = centerZone.querySelector('[data-testid="center-shift-prompt"]')!;
+    this.centerShiftLeds = Array.from(centerZone.querySelectorAll('.cc-shift-led'));
+    this.centerShiftLabelEl = centerZone.querySelector('[data-ref="centerShiftLabel"]')!;
 
     const rightZone = document.createElement('div');
     rightZone.className = 'cc-touch-zone cc-touch-right';
@@ -844,7 +914,7 @@ export class TouchDriverCockpit {
     rightControls.append(pedalPair, this.shifter.element);
     rightZone.append(quickRow, rightControls);
 
-    this.element.append(leftZone, rightZone);
+    this.element.append(leftZone, centerZone, rightZone);
   }
 
   setVisible(visible: boolean): void {
@@ -855,7 +925,8 @@ export class TouchDriverCockpit {
     dt: number,
     state: DrivetrainState,
     inputs: ControlInputs,
-    suggestedGear: Gear | null
+    suggestedGear: Gear | null,
+    car: CarPreset = DEFAULT_CAR
   ): void {
     if (this.element.hidden) return;
     this.wheel.updateVisual(inputs.steer);
@@ -872,6 +943,31 @@ export class TouchDriverCockpit {
     this.ignBtn.dataset.running = state.engineRunning ? '1' : '0';
     this.parkBtn.textContent = inputs.handbrake ? 'PARK ON' : 'PARK';
     this.parkBtn.dataset.on = inputs.handbrake ? '1' : '0';
+
+    this.centerGearEl.textContent = GEAR_LABELS[state.gear] ?? 'N';
+    this.centerSpeedEl.textContent = `${Math.round(state.speedKmh)} km/h`;
+    this.centerClutchEl.textContent = `${Math.round(inputs.clutchDepressed * 100)}%`;
+    const rpmRatio = Math.max(0, Math.min(1, state.rpm / Math.max(1000, car.maxRpm)));
+    this.centerRpmBarEl.style.width = `${(rpmRatio * 100).toFixed(1)}%`;
+
+    const interior = getCarInteriorSpec(car);
+    this.element.dataset.philosophy = interior.cabinPhilosophy;
+    this.centerBadgeEl.textContent =
+      interior.cabinPhilosophy === 'hypercar'
+        ? 'MONOCOQUE · HOROLOGY'
+        : interior.cabinPhilosophy === 'luxury'
+          ? `REAR LOUNGE · -${interior.acousticIsolationDb}DB ISOL`
+          : 'DRIVER LINE-OF-SIGHT';
+
+    const shiftPrompt = evaluateShiftPromptLight(state, car);
+    this.centerShiftWrapEl.dataset.phase = shiftPrompt.phase;
+    this.centerShiftWrapEl.dataset.tone = shiftPrompt.tone;
+    this.centerShiftWrapEl.dataset.pulse = shiftPrompt.pulse ? '1' : '0';
+    this.centerShiftWrapEl.dataset.lit = String(shiftPrompt.litCount);
+    for (let i = 0; i < this.centerShiftLeds.length; i++) {
+      this.centerShiftLeds[i].classList.toggle('is-lit', i < shiftPrompt.litCount);
+    }
+    this.centerShiftLabelEl.textContent = shiftPrompt.label;
   }
 
   reset(): void {
@@ -880,6 +976,20 @@ export class TouchDriverCockpit {
     this.brakePedal.reset();
     this.throttlePedal.reset();
     this.shifter.reset(0);
+    delete this.element.dataset.philosophy;
+    this.centerBadgeEl.textContent = 'COCKPIT CONSOLE';
+    this.centerGearEl.textContent = 'N';
+    this.centerSpeedEl.textContent = '0 km/h';
+    this.centerClutchEl.textContent = '0%';
+    this.centerRpmBarEl.style.width = '0%';
+    this.centerShiftWrapEl.dataset.phase = 'off';
+    this.centerShiftWrapEl.dataset.tone = 'idle';
+    this.centerShiftWrapEl.dataset.pulse = '0';
+    this.centerShiftWrapEl.dataset.lit = '0';
+    for (const led of this.centerShiftLeds) {
+      led.classList.remove('is-lit');
+    }
+    this.centerShiftLabelEl.textContent = 'ENGINE OFF';
   }
 
   dispose(): void {

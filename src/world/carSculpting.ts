@@ -517,7 +517,8 @@ export function buildCabinInteriorParts(
   roofY: number,
   wsTopZ: number,
   roofRearZ: number,
-  isMid: boolean
+  isMid: boolean,
+  philosophy?: 'hypercar' | 'supercar' | 'luxury'
 ): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
   const seatH = Math.max(0.24, (roofY - baseY) * 0.82);
@@ -561,6 +562,51 @@ export function buildCabinInteriorParts(
   wheelHub.rotateX(Math.PI / 2 + 0.32);
   wheelHub.translate(-beltW * 0.36, baseY + 0.08, wsTopZ + 0.02);
   parts.push(wheelHub);
+
+  // Philosophy-specific greenhouse interior cues
+  if (philosophy === 'hypercar') {
+    // Exposed structural rear bulkhead X-brace & horology monocoque bridge
+    const braceSpanX = beltW * 0.38;
+    const braceBottomY = baseY - 0.02;
+    const braceTopY = baseY + seatH * 0.84;
+    const braceZ = seatCenterZ + Math.min(0.28, (roofRearZ - seatCenterZ) * 0.56);
+    for (const side of [-1, 1]) {
+      const strut = buildSweptCurveBeam(
+        [
+          new THREE.Vector3(side * braceSpanX, braceBottomY, braceZ),
+          new THREE.Vector3(-side * braceSpanX, braceTopY, braceZ + 0.04),
+        ],
+        0.016,
+        1.0,
+        1.0,
+        4,
+        6
+      );
+      parts.push(strut);
+    }
+    const bridge = new THREE.CylinderGeometry(0.042, 0.048, 0.055, 12);
+    bridge.rotateX(Math.PI / 2 - 0.2);
+    bridge.translate(0, baseY + 0.085, wsTopZ - 0.03);
+    parts.push(bridge);
+  } else if (philosophy === 'supercar') {
+    // Driver-canted line-of-sight telemetry stack & wrap cowl
+    const cantedStack = new THREE.BoxGeometry(0.16, 0.14, 0.04);
+    cantedStack.rotateY(-0.42);
+    cantedStack.translate(-0.04, baseY + 0.055, wsTopZ - 0.04);
+    parts.push(cantedStack);
+  } else if (philosophy === 'luxury') {
+    // Rear executive lounge twin seats + center rear armrest divider console
+    const rearSeatZ = seatCenterZ + (roofRearZ - seatCenterZ) * 0.56;
+    for (const side of [-1, 1]) {
+      const rearSeat = extrudeSideProfile(seatShape, 0.36, 0.012, 8);
+      rearSeat.scale(0.95, 0.92, 0.9);
+      rearSeat.translate(side * (beltW * 0.34), baseY - 0.05, rearSeatZ);
+      parts.push(rearSeat);
+    }
+    const rearDivider = new THREE.BoxGeometry(0.22, 0.16, (roofRearZ - seatCenterZ) * 0.62);
+    rearDivider.translate(0, baseY + 0.01, rearSeatZ - 0.04);
+    parts.push(rearDivider);
+  }
 
   return parts;
 }

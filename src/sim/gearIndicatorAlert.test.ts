@@ -4,6 +4,7 @@ import {CAR_PRESETS, DEFAULT_CAR_ID} from '../constants';
 import {createInitialDrivetrainState} from './drivetrain';
 import {
   createGearIndicatorAlertTracker,
+  evaluateGearEngagementPulse,
   evaluateGearIndicatorAlert,
   resetGearIndicatorAlertTracker,
 } from './gearIndicatorAlert';
@@ -114,4 +115,41 @@ test('low-RPM lugging and near-stall in gear trigger warn shake, and reset clear
   resetGearIndicatorAlertTracker(tracker);
   assert.equal(tracker.pulseKind, null);
   assert.equal(tracker.prevStalled, false);
+  assert.equal(tracker.prevGear, 0);
+  assert.equal(tracker.engagePulseExpiresAtMs, 0);
+});
+
+test('evaluateGearEngagementPulse triggers alternating CSS animation tokens on gear changes', () => {
+  const tracker = createGearIndicatorAlertTracker();
+
+  // Staying in initial Neutral emits no pulse
+  const idle = evaluateGearEngagementPulse(0, tracker, 1000);
+  assert.deepEqual(idle, {active: false, shouldTrigger: false, variant: null});
+
+  // Shift N -> 1 triggers first pulse ('b' for seq=1)
+  const toFirst = evaluateGearEngagementPulse(1, tracker, 1100);
+  assert.equal(toFirst.active, true);
+  assert.equal(toFirst.shouldTrigger, true);
+  assert.equal(toFirst.variant, 'b');
+
+  // Remains active within 260ms pulse window without re-triggering
+  const held = evaluateGearEngagementPulse(1, tracker, 1220);
+  assert.equal(held.active, true);
+  assert.equal(held.shouldTrigger, false);
+  assert.equal(held.variant, 'b');
+
+  // Shift 1 -> 2 immediately alternates token to 'a' (seq=2) to re-trigger CSS keyframe
+  const toSecond = evaluateGearEngagementPulse(2, tracker, 1240);
+  assert.equal(toSecond.active, true);
+  assert.equal(toSecond.shouldTrigger, true);
+  assert.equal(toSecond.variant, 'a');
+
+  // Expires cleanly after pulse window
+  const expired = evaluateGearEngagementPulse(2, tracker, 1550);
+  assert.deepEqual(expired, {active: false, shouldTrigger: false, variant: null});
+
+  // Reset returns tracker prevGear to 0
+  resetGearIndicatorAlertTracker(tracker);
+  assert.equal(tracker.prevGear, 0);
+  assert.equal(tracker.engagePulseExpiresAtMs, 0);
 });
