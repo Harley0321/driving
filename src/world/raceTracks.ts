@@ -610,3 +610,30 @@ export function getRaceTrackSectorInfo(
     upcomingCurvature: 0.002,
   };
 }
+
+/**
+ * Computes the total circuit race distance in kilometers across default laps.
+ */
+export function getTotalCircuitLengthKm(
+  preset: Pick<RaceTrackPreset, 'realLengthKm' | 'defaultLaps'>
+): number {
+  return preset.realLengthKm * Math.max(1, preset.defaultLaps);
+}
+
+/**
+ * Formats the two compact stat lines rendered inside `.cc-track-stats`.
+ */
+export function formatRaceTrackStats(
+  preset: Pick<
+    RaceTrackPreset,
+    'realLengthKm' | 'defaultLaps' | 'cornerCount' | 'elevationGainM'
+  >
+): {totalLine: string; detailLine: string} {
+  const laps = Math.max(1, preset.defaultLaps);
+  const totalKm = getTotalCircuitLengthKm(preset);
+  return {
+    totalLine: `${totalKm.toFixed(2)} km total · ${laps} ${laps === 1 ? 'lap' : 'laps'}`,
+    detailLine: `${preset.realLengthKm.toFixed(2)} km/lap · ${preset.cornerCount}T · ${preset.elevationGainM}m↑`,
+  };
+}
+

@@ -161,20 +161,20 @@ export function computeDynamicInteriorLighting(
   // Stay crisp against daylight glare without over-saturating; ramp smoothly at dusk/night.
   const clusterEmissiveIntensity = Number(
     (engineRunning
-      ? 0.96 + darknessFactor * 0.42
-      : 0.62 + darknessFactor * 0.24
+      ? 1.18 + darknessFactor * 0.34
+      : 0.78 + darknessFactor * 0.22
     ).toFixed(3)
   );
   const infotainmentEmissiveIntensity = Number(
     (engineRunning
-      ? 0.90 + darknessFactor * 0.38
-      : 0.56 + darknessFactor * 0.22
+      ? 1.24 + darknessFactor * 0.32
+      : 0.78 + darknessFactor * 0.22
     ).toFixed(3)
   );
   const chronoEmissiveIntensity = Number(
     (engineRunning
-      ? 0.92 + darknessFactor * 0.36
-      : 0.58 + darknessFactor * 0.20
+      ? 1.18 + darknessFactor * 0.30
+      : 0.76 + darknessFactor * 0.20
     ).toFixed(3)
   );
 
@@ -295,7 +295,7 @@ export function computeFunctionalCabinCue(
   } = input;
 
   const phudOpacity = Number(
-    clamp(engineRunning ? 0.86 + darknessFactor * 0.12 : 0.28, 0.22, 0.98).toFixed(3)
+    clamp(engineRunning ? 0.94 + darknessFactor * 0.05 : 0.28, 0.22, 0.99).toFixed(3)
   );
 
   if (stalled || gearGrindTimer > 0) {

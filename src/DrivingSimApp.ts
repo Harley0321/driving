@@ -145,6 +145,12 @@ export class DrivingSimApp extends xb.Script {
   private softwareLoopActive = false;
   private softwareFrameTimer: number | null = null;
   private isDisposed = false;
+  private driverLookYaw = 0;
+  private driverLookPitch = 0;
+  private isDriverDragging = false;
+  private driverDragLastX = 0;
+  private driverDragLastY = 0;
+  private driverLookCanvas: HTMLCanvasElement | null = null;
 
   constructor(isSoftwareGl: boolean) {
     super();
@@ -396,6 +402,14 @@ export class DrivingSimApp extends xb.Script {
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, {capture: true});
     window.addEventListener('pointerdown', this.handleFirstGesture, {once: true});
+    if (renderer instanceof THREE.WebGLRenderer) {
+      this.driverLookCanvas = renderer.domElement;
+      this.driverLookCanvas.addEventListener('pointerdown', this.handleDriverLookStart);
+      window.addEventListener('pointermove', this.handleDriverLookMove);
+      window.addEventListener('pointerup', this.handleDriverLookEnd);
+      window.addEventListener('pointercancel', this.handleDriverLookEnd);
+      this.driverLookCanvas.addEventListener('dblclick', this.handleDriverLookReset);
+    }
 
     // Support ?autostart=1 for automated testing or instant launch
     if (params.get('autostart') === '1') {
@@ -424,6 +438,42 @@ export class DrivingSimApp extends xb.Script {
 
   private handleFirstGesture = (): void => {
     this.audio.unlock();
+  };
+
+  private handleDriverLookStart = (ev: PointerEvent): void => {
+    if (this.gameState !== 'playing' || xb.core?.renderer?.xr?.isPresenting) return;
+    if (ev.button !== 0 && ev.button !== 2) return;
+    this.isDriverDragging = true;
+    this.driverDragLastX = ev.clientX;
+    this.driverDragLastY = ev.clientY;
+  };
+
+  private handleDriverLookMove = (ev: PointerEvent): void => {
+    if (!this.isDriverDragging || this.gameState !== 'playing') return;
+    const dx = ev.clientX - this.driverDragLastX;
+    const dy = ev.clientY - this.driverDragLastY;
+    this.driverDragLastX = ev.clientX;
+    this.driverDragLastY = ev.clientY;
+    this.driverLookYaw = THREE.MathUtils.clamp(
+      this.driverLookYaw - dx * 0.0042,
+      -Math.PI,
+      Math.PI
+    );
+    this.driverLookPitch = THREE.MathUtils.clamp(
+      this.driverLookPitch - dy * 0.0036,
+      -0.95,
+      0.85
+    );
+  };
+
+  private handleDriverLookEnd = (): void => {
+    this.isDriverDragging = false;
+  };
+
+  private handleDriverLookReset = (): void => {
+    if (this.gameState !== 'playing') return;
+    this.driverLookYaw = 0;
+    this.driverLookPitch = 0;
   };
 
   private clearSimulatorRoom(): void {
@@ -1138,10 +1188,23 @@ export class DrivingSimApp extends xb.Script {
         }
       }
       if (!this.cameraInitialized || this.cameraMode !== 'driver') {
-        cam.lookAt(0.02, 0.78, -3.5);
+        this.driverLookYaw = 0;
+        this.driverLookPitch = 0;
         this.cameraInitialized = true;
         this.cameraMode = 'driver';
       }
+      const baseLookDir = new THREE.Vector3(0.02, 0.78, -3.5)
+        .sub(DRIVER_EYE_POS)
+        .normalize();
+      const basePitch = Math.asin(baseLookDir.y);
+      const baseYaw = Math.atan2(-baseLookDir.x, -baseLookDir.z);
+      const lookEuler = new THREE.Euler(
+        THREE.MathUtils.clamp(basePitch + this.driverLookPitch, -1.15, 1.05),
+        baseYaw + this.driverLookYaw,
+        0,
+        'YXZ'
+      );
+      cam.quaternion.setFromEuler(lookEuler);
     }
   }
 
@@ -1402,6 +1465,14 @@ export class DrivingSimApp extends xb.Script {
       capture: true,
     });
     window.removeEventListener('pointerdown', this.handleFirstGesture);
+    if (this.driverLookCanvas) {
+      this.driverLookCanvas.removeEventListener('pointerdown', this.handleDriverLookStart);
+      this.driverLookCanvas.removeEventListener('dblclick', this.handleDriverLookReset);
+      this.driverLookCanvas = null;
+    }
+    window.removeEventListener('pointermove', this.handleDriverLookMove);
+    window.removeEventListener('pointerup', this.handleDriverLookEnd);
+    window.removeEventListener('pointercancel', this.handleDriverLookEnd);
     this.input?.dispose();
     this.audio?.dispose();
     this.cockpit?.dispose();

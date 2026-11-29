@@ -6,7 +6,9 @@ import {
   evaluateRaceTrackCurvature,
   evaluateRaceTrackElevation,
   evaluateRaceTrackOutline,
+  formatRaceTrackStats,
   getRaceTrackSectorInfo,
+  getTotalCircuitLengthKm,
 } from './raceTracks';
 
 test('defines all 10 iconic real-world racetracks with unique names and valid specs', () => {
@@ -67,3 +69,28 @@ test('elevation and curvature are periodic at loop boundary and corner sector in
     assert.ok(sector.advisory.length > 0);
   }
 });
+
+test('computes and formats total circuit track length in kilometers for all tracks', () => {
+  assert.ok(Math.abs(getTotalCircuitLengthKm(RACE_TRACK_PRESETS.spa) - 21.012) < 1e-6);
+  assert.ok(
+    Math.abs(getTotalCircuitLengthKm(RACE_TRACK_PRESETS.nurburgring) - 41.664) < 1e-6
+  );
+
+  const spaStats = formatRaceTrackStats(RACE_TRACK_PRESETS.spa);
+  assert.equal(spaStats.totalLine, '21.01 km total · 3 laps');
+  assert.equal(spaStats.detailLine, '7.00 km/lap · 19T · 102m↑');
+
+  const ringStats = formatRaceTrackStats(RACE_TRACK_PRESETS.nurburgring);
+  assert.equal(ringStats.totalLine, '41.66 km total · 2 laps');
+  assert.equal(ringStats.detailLine, '20.83 km/lap · 73T · 300m↑');
+
+  for (const id of RACE_TRACK_ORDER) {
+    const preset = RACE_TRACK_PRESETS[id];
+    const totalKm = getTotalCircuitLengthKm(preset);
+    assert.equal(totalKm, preset.realLengthKm * preset.defaultLaps);
+    const formatted = formatRaceTrackStats(preset);
+    assert.ok(formatted.totalLine.includes(`${totalKm.toFixed(2)} km total`));
+    assert.ok(formatted.detailLine.includes(`${preset.realLengthKm.toFixed(2)} km/lap`));
+  }
+});
+

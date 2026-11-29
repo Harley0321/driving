@@ -48,6 +48,7 @@ import {
   DEFAULT_RACE_TRACK_ID,
   RACE_TRACK_ORDER,
   RACE_TRACK_PRESETS,
+  formatRaceTrackStats,
 } from '../world/raceTracks';
 import {
   DEFAULT_TRAFFIC_COUNT,
@@ -834,6 +835,7 @@ export class OverlayUI {
     trackGrid.setAttribute('data-testid', 'race-track-grid');
     RACE_TRACK_ORDER.forEach((trackId, idx) => {
       const t = RACE_TRACK_PRESETS[trackId];
+      const stats = formatRaceTrackStats(t);
       const tbtn = document.createElement('button');
       tbtn.type = 'button';
       tbtn.className = 'cc-track-card';
@@ -845,10 +847,13 @@ export class OverlayUI {
           <span class="cc-track-country">${escapeHtml(t.country)}</span>
         </div>
         <div class="cc-track-name">${escapeHtml(t.shortName)}</div>
-        <div class="cc-track-stats">${t.realLengthKm.toFixed(2)} km · ${t.cornerCount}T · ${t.elevationGainM}m↑</div>
+        <div class="cc-track-stats">
+          <span class="cc-track-total-km">${escapeHtml(stats.totalLine)}</span>
+          <span class="cc-track-detail">${escapeHtml(stats.detailLine)}</span>
+        </div>
       `;
       const envSpec = getRaceEnvironmentSpec(trackId);
-      tbtn.title = `${t.name} (${envSpec.locationLabel} · ${envSpec.landmarkLabel}) — ${t.famousCorners}`;
+      tbtn.title = `${t.name} (${envSpec.locationLabel} · ${envSpec.landmarkLabel}) — ${stats.totalLine} — ${t.famousCorners}`;
       tbtn.addEventListener('click', () => this.actions.onSelectRaceTrack(trackId));
       trackGrid.appendChild(tbtn);
       this.titleRaceTrackButtons.set(trackId, tbtn);

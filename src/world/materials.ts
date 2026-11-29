@@ -2814,3 +2814,118 @@ export function createAlcantaraPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
 
   return {colorMap, normalMap, roughnessMap: roughMap};
 }
+
+/**
+ * Generates tileable PBR maps (sRGB color, tangent-space normal, linear roughness)
+ * simulating dense automotive loop-pile velour cabin carpeting.
+ */
+export function createCarpetPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
+  const size = 256;
+  const heights = new Float32Array(size * size);
+  const colorData = new Uint8Array(size * size * 4);
+  const roughData = new Uint8Array(size * size * 4);
+
+  let s = 51923;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = y * size + x;
+      const tuftRow = Math.sin(u * Math.PI * 2 * 42) * 0.5 + 0.5;
+      const tuftCol = Math.sin(v * Math.PI * 2 * 42) * 0.5 + 0.5;
+      const tuft = tuftRow * tuftCol;
+      const grain = rand();
+      const h = clamp01(0.28 + tuft * 0.44 + (grain - 0.5) * 0.28);
+      heights[idx] = h;
+
+      const albedoLum = clamp01(0.76 + (h - 0.5) * 0.22);
+      const rough = clamp01(0.88 + (1.0 - tuft) * 0.08 + (grain - 0.5) * 0.04);
+
+      const c = Math.round(albedoLum * 255);
+      const rVal = Math.round(rough * 255);
+      const pIdx = idx * 4;
+      colorData[pIdx] = c;
+      colorData[pIdx + 1] = c;
+      colorData[pIdx + 2] = Math.min(255, c + 2);
+      colorData[pIdx + 3] = 255;
+
+      roughData[pIdx] = rVal;
+      roughData[pIdx + 1] = rVal;
+      roughData[pIdx + 2] = rVal;
+      roughData[pIdx + 3] = 255;
+    }
+  }
+
+  const colorMap = new THREE.DataTexture(colorData, size, size, THREE.RGBAFormat);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.magFilter = THREE.LinearFilter;
+  colorMap.minFilter = THREE.LinearMipmapLinearFilter;
+  colorMap.generateMipmaps = true;
+  colorMap.anisotropy = Math.min(8, maxAnisotropy);
+  colorMap.repeat.set(8, 8);
+  colorMap.needsUpdate = true;
+
+  const roughMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughMap.colorSpace = THREE.NoColorSpace;
+  roughMap.wrapS = THREE.RepeatWrapping;
+  roughMap.wrapT = THREE.RepeatWrapping;
+  roughMap.magFilter = THREE.LinearFilter;
+  roughMap.minFilter = THREE.LinearMipmapLinearFilter;
+  roughMap.generateMipmaps = true;
+  roughMap.anisotropy = Math.min(8, maxAnisotropy);
+  roughMap.repeat.set(8, 8);
+  roughMap.needsUpdate = true;
+
+  const normalMap = buildNormalMapFromHeightfield(heights, size, 3.0, maxAnisotropy);
+  normalMap.repeat.set(8, 8);
+
+  return {colorMap, normalMap, roughnessMap: roughMap};
+}
+
+/**
+ * Crisp automotive windshield defroster plenum louver texture.
+ */
+export function createDefrosterGrilleTexture(
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const w = 512;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#0e1117';
+  ctx.fillRect(0, 0, w, h);
+
+  // Horizontal louver fins with crisp recessed shadow channels
+  for (let y = 10; y <= 54; y += 10) {
+    ctx.fillStyle = '#040507';
+    ctx.fillRect(10, y - 3, w - 20, 6);
+    ctx.fillStyle = '#1f2633';
+    ctx.fillRect(10, y + 3, w - 20, 2);
+  }
+
+  // Vertical support ribs dividing the defroster manifold
+  ctx.fillStyle = '#141821';
+  for (let x = 24; x < w - 16; x += 32) {
+    ctx.fillRect(x, 4, 4, h - 8);
+  }
+
+  ctx.strokeStyle = '#1e2430';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, w - 4, h - 4);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
