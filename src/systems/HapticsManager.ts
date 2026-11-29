@@ -134,18 +134,30 @@ export class HapticsManager {
     let targetLevel = 0;
     let cue = 'IDLE';
 
+    const slipAngleDeg = state.slipAngleDeg ?? 0;
+    const surfaceType = state.surfaceType ?? 'asphalt';
+    const isRoughSurface = surfaceType === 'kerb' || surfaceType === 'shoulder';
+
     if (state.absActive) {
       targetLevel = 0.62;
       cue = 'ABS PULSE';
     } else if (state.biteHapticStrength > 0.06) {
       targetLevel = 0.18 + state.biteHapticStrength * 0.56;
       cue = 'CLUTCH BITE';
+    } else if (state.isDrifting || slipAngleDeg > 8.5) {
+      const slipNorm = Math.min(1, Math.max(0, (slipAngleDeg - 4) / 28));
+      targetLevel = 0.34 + slipNorm * 0.42;
+      cue = state.isDrifting ? 'DRIFT SLIP' : 'TIRE SLIP';
     } else if (state.isLugging) {
       targetLevel = 0.45;
       cue = 'ENGINE LUG';
     } else if (state.tractionSlip) {
       targetLevel = 0.52;
       cue = 'TRACTION SLIP';
+    } else if (isRoughSurface && state.speedKmh > 10) {
+      const speedNorm = Math.min(1, state.speedKmh / 120);
+      targetLevel = (surfaceType === 'shoulder' ? 0.38 : 0.28) * (0.45 + 0.55 * speedNorm);
+      cue = surfaceType === 'shoulder' ? 'GRAVEL RUMBLE' : 'KERB RUMBLE';
     }
 
     if (now < this.impulseHoldUntilMs && !state.absActive) {

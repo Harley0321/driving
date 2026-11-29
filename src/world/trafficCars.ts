@@ -482,35 +482,49 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
   const isBentley = arch === 'luxury_bentley';
   const isValkyrie = arch === 'hyper_valkyrie';
 
-  const rawZ = [
+  const rawArchStops: number[] = [];
+  for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
+    rawArchStops.push(
+      axleZ - archR * 1.08,
+      axleZ - archR * 0.96,
+      axleZ - archR * 0.78,
+      axleZ - archR * 0.44,
+      axleZ,
+      axleZ + archR * 0.44,
+      axleZ + archR * 0.78,
+      axleZ + archR * 0.96,
+      axleZ + archR * 1.08
+    );
+  }
+  const nearArchZone = (z: number) =>
+    Math.abs(z - spec.frontAxleZ) < archR * 1.14 ||
+    Math.abs(z - spec.rearAxleZ) < archR * 1.14;
+  const nonArchStops = [
     frontZ,
     frontZ + 0.06,
     frontZ + 0.16,
-    frontZ + 0.30,
-    spec.frontAxleZ - archR * 1.12,
-    spec.frontAxleZ - archR * 0.82,
-    spec.frontAxleZ - archR * 0.45,
-    spec.frontAxleZ,
-    spec.frontAxleZ + archR * 0.45,
-    spec.frontAxleZ + archR * 0.82,
-    spec.frontAxleZ + archR * 1.12,
+    frontZ + 0.28,
     -0.68,
     -0.32,
     0.04,
     0.42,
-    spec.rearAxleZ - archR * 1.12,
-    spec.rearAxleZ - archR * 0.82,
-    spec.rearAxleZ - archR * 0.45,
-    spec.rearAxleZ,
-    spec.rearAxleZ + archR * 0.45,
-    spec.rearAxleZ + archR * 0.82,
-    spec.rearAxleZ + archR * 1.12,
-    rearZ - 0.32,
+    rearZ - 0.30,
     rearZ - 0.16,
     rearZ - 0.06,
     rearZ,
-  ];
-  const zList = [...new Set(rawZ)].sort((a, b) => a - b);
+  ].filter((z) => z === frontZ || z === rearZ || !nearArchZone(z));
+
+  const sortedStops = [...nonArchStops, ...rawArchStops]
+    .filter((z) => z >= frontZ - 0.001 && z <= rearZ + 0.001)
+    .sort((a, b) => a - b);
+  const zList: number[] = [];
+  for (const z of sortedStops) {
+    if (zList.length === 0 || z - zList[zList.length - 1] >= 0.025) {
+      zList.push(z);
+    } else if (Math.abs(z - rearZ) < 0.005) {
+      zList[zList.length - 1] = rearZ;
+    }
+  }
 
   const beltBase = isSuv
     ? 1.01
@@ -597,21 +611,32 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
     const wScale = Math.min(noseFactor, tailFactor) + frontFlare + rearFlare + midWaist;
     const stationHalfW = halfW * Math.max(0.73, Math.min(isAurelia ? 1.07 : 1.045, wScale));
 
-    // Wheel-arch lip ridge right around opening perimeter
-    const frontLipRing = Math.exp(-Math.pow((dFront - archR * 0.96) / 0.085, 2));
-    const rearLipRing = Math.exp(-Math.pow((dRear - archR * 0.96) / 0.085, 2));
-    const archFlare = (frontLipRing + rearLipRing) * (isMidEngine || isLongGt ? 0.026 : 0.016);
+    // Smooth Gaussian wheel-arch shoulder flare without stepped pinch
+    const frontLipRing = Math.exp(-Math.pow(dFront / (archR * 0.95), 2));
+    const rearLipRing = Math.exp(-Math.pow(dRear / (archR * 0.95), 2));
+    const archFlare = (frontLipRing + rearLipRing) * (isMidEngine || isLongGt ? 0.022 : 0.015);
 
     let sillY = spec.groundClearanceM;
     let wheelInset = 0;
-    if (dFront < archR) {
-      const archY = wheelCY + Math.sqrt(Math.max(0, archR * archR - dFront * dFront));
-      sillY = Math.max(sillY, archY);
-      wheelInset = 0.135 * (1 - dFront / archR);
-    } else if (dRear < archR) {
-      const archY = wheelCY + Math.sqrt(Math.max(0, archR * archR - dRear * dRear));
-      sillY = Math.max(sillY, archY);
-      wheelInset = 0.145 * (1 - dRear / archR);
+    const archOuterSpan = archR * 1.07;
+    if (dFront < archOuterSpan) {
+      const ratio = dFront / archR;
+      const rawArcY =
+        ratio < 0.96
+          ? wheelCY + Math.sqrt(Math.max(0, 1 - ratio * ratio)) * archR
+          : (wheelCY + 0.28 * archR) * (1 - smoothstep(0.96, 1.07, ratio)) +
+            spec.groundClearanceM * smoothstep(0.96, 1.07, ratio);
+      sillY = Math.max(sillY, rawArcY);
+      wheelInset = 0.036 * Math.pow(Math.max(0, 1 - Math.min(1, ratio)), 0.72);
+    } else if (dRear < archOuterSpan) {
+      const ratio = dRear / archR;
+      const rawArcY =
+        ratio < 0.96
+          ? wheelCY + Math.sqrt(Math.max(0, 1 - ratio * ratio)) * archR
+          : (wheelCY + 0.28 * archR) * (1 - smoothstep(0.96, 1.07, ratio)) +
+            spec.groundClearanceM * smoothstep(0.96, 1.07, ratio);
+      sillY = Math.max(sillY, rawArcY);
+      wheelInset = 0.040 * Math.pow(Math.max(0, 1 - Math.min(1, ratio)), 0.72);
     } else if (isValkyrie && z > spec.frontAxleZ + archR && z < spec.rearAxleZ - archR) {
       // Valkyrie underbody Venturi floor channel lift between axles
       sillY = spec.groundClearanceM + 0.075;
@@ -701,9 +726,9 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
     const midLowY = st.sillY + hSpan * 0.28;
     const midHighY = st.sillY + hSpan * 0.72;
     const w = st.halfW;
-    const wLow = Math.max(0.42, w * 0.87 - st.wheelInset + st.archFlare * 0.35);
-    const wMid = Math.max(0.48, w * 0.99 - st.wheelInset * 0.42 + st.archFlare * 0.75);
-    const wPeak = Math.max(0.50, w * 1.01 - st.wheelInset * 0.1 + st.archFlare);
+    const wLow = Math.max(w * 0.78, w * 0.87 - st.wheelInset * 0.65 + st.archFlare * 0.35);
+    const wMid = Math.max(w * 0.88, w * 0.99 - st.wheelInset * 0.25 + st.archFlare * 0.75);
+    const wPeak = Math.max(w * 0.92, w * 1.01 - st.wheelInset * 0.05 + st.archFlare);
     // Smooth quadratic bumper corner sweep (x/halfW)^2
     const cornerZ = st.z + st.cornerPullZ;
     const shoulderZ = st.z + st.cornerPullZ * 0.72;
@@ -1348,26 +1373,26 @@ function buildCarGeometriesDetailed(
   }
 
   // 6. Curved Front Aero Splitter, Canards & Brand-Signature Grilles
-  const frontLipSt = sampleBodyStation(frontZ + 0.08);
-  const splitterHalfW = frontLipSt.halfW * (isMid || isLongGt ? 0.99 : 0.90);
+  const frontLipSt = sampleBodyStation(frontZ + 0.09);
+  const splitterHalfW = frontLipSt.halfW * (isAurelia ? 0.91 : isMid || isLongGt ? 0.94 : 0.88);
   if (!isSuv && !isRolls) {
     const splitter = buildCurvedSplitterGeo(
       splitterHalfW,
-      isAurelia ? 0.28 : 0.22,
-      isAurelia ? 0.036 : 0.032,
-      isAurelia ? 0.142 : isMid ? 0.11 : 0.065
+      isAurelia ? 0.24 : 0.20,
+      isAurelia ? 0.026 : 0.026,
+      isAurelia ? 0.062 : isMid ? 0.076 : 0.052
     );
-    splitter.translate(0, spec.groundClearanceM + (isAurelia ? 0.004 : 0.008), frontZ - (isAurelia ? 0.004 : -0.018));
+    splitter.translate(0, spec.groundClearanceM + 0.004, frontZ + (isAurelia ? 0.068 : 0.056));
     targetForgedCarbon.push(splitter);
   }
 
   if (isMid || arch === 'track_amg_gt' || arch === 'track_gt' || isAurelia) {
     for (const side of [-1, 1]) {
-      const fin = buildAeroEndplateGeo(isAurelia ? 0.092 : 0.085, 0.23, 0.019);
+      const fin = buildAeroEndplateGeo(isAurelia ? 0.068 : 0.072, 0.19, 0.016);
       fin.translate(
-        side * (splitterHalfW * 0.985),
-        spec.groundClearanceM + (isAurelia ? 0.042 : 0.036),
-        frontZ + (isAurelia ? 0.095 : 0.11)
+        side * (splitterHalfW * 0.97),
+        spec.groundClearanceM + 0.032,
+        frontZ + (isAurelia ? 0.145 : 0.135)
       );
       targetForgedCarbon.push(fin);
     }

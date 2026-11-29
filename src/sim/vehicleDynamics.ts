@@ -1,0 +1,837 @@
+import {DEFAULT_CAR} from '../constants';
+import type {
+  CarId,
+  CarPreset,
+  DriveModeId,
+  HandlingPresetId,
+  SurfaceType,
+  WeatherId,
+} from '../types';
+import {classifyTireCondition, classifyTireTemperature} from './tireWear';
+import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from './vehicleTech';
+
+export interface HandlingPresetProfile {
+  id: HandlingPresetId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  /** Multiplier on peak tire cornering & longitudinal grip */
+  gripScale: number;
+  /** Front-to-total lateral stiffness bias (>0.5 sharper turn-in, <0.5 more understeer safety) */
+  frontRollBias: number;
+  /** Front-to-rear brake bias [0..1] */
+  brakeBiasFront: number;
+  /** Peak Pacejka cornering stiffness multiplier */
+  corneringStiffnessScale: number;
+  /** Rear lateral grip decay past peak slip angle (higher = snappier drift breakaway) */
+  rearBreakawayDrop: number;
+  /** Rear axle LSD locking factor [0..1] */
+  lsdLockFactor: number;
+  /** Suspension spring stiffness multiplier (affects roll/pitch amplitude) */
+  suspensionStiffnessScale: number;
+  /** Damper critical damping ratio */
+  damperRatio: number;
+  /** Roll stiffness multiplier */
+  antiRollScale: number;
+  /** Yaw damping multiplier (lower = freer rotation / drift hold) */
+  yawDampingScale: number;
+  /** Max steering angle multiplier */
+  steerLockScale: number;
+  /** Self-aligning countersteer assist multiplier */
+  countersteerAssist: number;
+}
+
+export const HANDLING_PRESET_ORDER: HandlingPresetId[] = [
+  'baseline',
+  'street',
+  'grip',
+  'drift',
+  'rally',
+];
+
+export const HANDLING_PRESETS: Record<HandlingPresetId, HandlingPresetProfile> = {
+  baseline: {
+    id: 'baseline',
+    label: 'OEM Baseline',
+    shortLabel: 'OEM',
+    description: 'Factory balanced chassis calibration matching real-world specs.',
+    gripScale: 1.02,
+    frontRollBias: 0.50,
+    brakeBiasFront: 0.62,
+    corneringStiffnessScale: 1.04,
+    rearBreakawayDrop: 0.12,
+    lsdLockFactor: 0.62,
+    suspensionStiffnessScale: 1.0,
+    damperRatio: 0.76,
+    antiRollScale: 1.04,
+    yawDampingScale: 1.08,
+    steerLockScale: 1.0,
+    countersteerAssist: 0.45,
+  },
+  street: {
+    id: 'street',
+    label: 'Street Touring',
+    shortLabel: 'STREET',
+    description: 'Compliant suspension with progressive, forgiving breakaway.',
+    gripScale: 0.98,
+    frontRollBias: 0.48,
+    brakeBiasFront: 0.64,
+    corneringStiffnessScale: 0.98,
+    rearBreakawayDrop: 0.09,
+    lsdLockFactor: 0.48,
+    suspensionStiffnessScale: 0.85,
+    damperRatio: 0.68,
+    antiRollScale: 0.88,
+    yawDampingScale: 1.16,
+    steerLockScale: 0.98,
+    countersteerAssist: 0.52,
+  },
+  grip: {
+    id: 'grip',
+    label: 'Track Grip',
+    shortLabel: 'GRIP',
+    description: 'Stiff anti-roll bars, aero balance, and razor-sharp apex bite.',
+    gripScale: 1.13,
+    frontRollBias: 0.51,
+    brakeBiasFront: 0.60,
+    corneringStiffnessScale: 1.18,
+    rearBreakawayDrop: 0.14,
+    lsdLockFactor: 0.74,
+    suspensionStiffnessScale: 1.28,
+    damperRatio: 0.86,
+    antiRollScale: 1.32,
+    yawDampingScale: 1.12,
+    steerLockScale: 1.0,
+    countersteerAssist: 0.40,
+  },
+  drift: {
+    id: 'drift',
+    label: 'Drift Spec',
+    shortLabel: 'DRIFT',
+    description: 'High steering lock, 2-way LSD, and progressive rear breakaway.',
+    gripScale: 0.96,
+    frontRollBias: 0.55,
+    brakeBiasFront: 0.66,
+    corneringStiffnessScale: 1.10,
+    rearBreakawayDrop: 0.22,
+    lsdLockFactor: 0.88,
+    suspensionStiffnessScale: 1.08,
+    damperRatio: 0.78,
+    antiRollScale: 1.12,
+    yawDampingScale: 0.88,
+    steerLockScale: 1.32,
+    countersteerAssist: 0.72,
+  },
+  rally: {
+    id: 'rally',
+    label: 'Rally Loose',
+    shortLabel: 'RALLY',
+    description: 'Long-travel compliant dampers tuned for dirt, snow, and trail braking.',
+    gripScale: 1.04,
+    frontRollBias: 0.53,
+    brakeBiasFront: 0.56,
+    corneringStiffnessScale: 1.02,
+    rearBreakawayDrop: 0.11,
+    lsdLockFactor: 0.84,
+    suspensionStiffnessScale: 0.76,
+    damperRatio: 0.62,
+    antiRollScale: 0.78,
+    yawDampingScale: 0.96,
+    steerLockScale: 1.18,
+    countersteerAssist: 0.58,
+  },
+};
+
+export function getNextHandlingPreset(current: HandlingPresetId): HandlingPresetId {
+  const idx = HANDLING_PRESET_ORDER.indexOf(current);
+  return HANDLING_PRESET_ORDER[(idx + 1) % HANDLING_PRESET_ORDER.length];
+}
+
+export interface SurfacePhysicsProperties {
+  surfaceType: SurfaceType;
+  gripMultiplier: number;
+  rollingResistanceMultiplier: number;
+  smokeIntensity: number;
+  rumbleStrength: number;
+}
+
+export function resolveTrackSurface(params: {
+  weatherId: WeatherId;
+  carLateral: number;
+  roadHalfWidth: number;
+  isRace: boolean;
+}): SurfacePhysicsProperties {
+  const {weatherId, carLateral, roadHalfWidth, isRace} = params;
+  const distFromCenter = Math.abs(carLateral);
+  const edgeMargin = roadHalfWidth - distFromCenter;
+
+  // Off-asphalt gravel/grass shoulder
+  if (edgeMargin < 0.72) {
+    const offRoadMul = weatherId === 'snow' ? 0.48 : weatherId === 'rain' ? 0.58 : 0.64;
+    return {
+      surfaceType: 'shoulder',
+      gripMultiplier: offRoadMul,
+      rollingResistanceMultiplier: 2.35,
+      smokeIntensity: 0.85,
+      rumbleStrength: 0.72,
+    };
+  }
+
+  // FIA painted circuit kerb strip along track borders
+  if (isRace && edgeMargin < 1.38) {
+    const kerbBase = weatherId === 'rain' ? 0.72 : weatherId === 'snow' ? 0.52 : 0.88;
+    return {
+      surfaceType: 'kerb',
+      gripMultiplier: kerbBase,
+      rollingResistanceMultiplier: 1.18,
+      smokeIntensity: 0.35,
+      rumbleStrength: 0.55,
+    };
+  }
+
+  if (weatherId === 'snow') {
+    return {
+      surfaceType: 'snow',
+      gripMultiplier: 0.52,
+      rollingResistanceMultiplier: 1.48,
+      smokeIntensity: 0.65,
+      rumbleStrength: 0.14,
+    };
+  }
+
+  if (weatherId === 'rain') {
+    return {
+      surfaceType: 'wet',
+      gripMultiplier: 0.78,
+      rollingResistanceMultiplier: 1.16,
+      smokeIntensity: 0.42,
+      rumbleStrength: 0.08,
+    };
+  }
+
+  if (weatherId === 'fog') {
+    return {
+      surfaceType: 'fog_damp',
+      gripMultiplier: 0.91,
+      rollingResistanceMultiplier: 1.05,
+      smokeIntensity: 0.55,
+      rumbleStrength: 0.03,
+    };
+  }
+
+  return {
+    surfaceType: 'asphalt',
+    gripMultiplier: 1.0,
+    rollingResistanceMultiplier: 1.0,
+    smokeIntensity: 1.0,
+    rumbleStrength: 0.0,
+  };
+}
+
+export interface ChassisDynamicsSpec {
+  wheelbaseM: number;
+  trackWidthM: number;
+  cgHeightM: number;
+  frontMassShare: number;
+  yawInertiaKgM2: number;
+  maxSteerRad: number;
+  peakSlipAngleRad: number;
+}
+
+export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDynamicsSpec {
+  const isSuv =
+    car.id === 'rolls_cullinan' ||
+    car.id === 'maybach_gls600' ||
+    car.id === 'bentley_bentayga';
+  const isSaloon =
+    car.id === 'rolls_phantom' ||
+    car.id === 'rolls_ghost' ||
+    car.id === 'maybach_s680' ||
+    car.id === 'bentley_flying_spur' ||
+    car.id === 'porsche_panamera';
+  const isTrackHyper = car.category === 'Hypercar';
+
+  const wheelbaseM = isSuv ? 3.12 : isSaloon ? 3.18 : isTrackHyper ? 2.74 : 2.68;
+  const trackWidthM = isSuv ? 1.72 : isTrackHyper ? 1.68 : 1.62;
+  const cgHeightM = isSuv ? 0.64 : isSaloon ? 0.52 : isTrackHyper ? 0.39 : 0.44;
+  const tech = getVehicleTechProfile(car.id);
+  const frontMassShare =
+    tech.layout === 'AWD' ? 0.47 : isSaloon || isSuv ? 0.52 : 0.43;
+  const yawInertiaKgM2 = car.massKg * (wheelbaseM * wheelbaseM * 0.24 + trackWidthM * trackWidthM * 0.18);
+
+  return {
+    wheelbaseM,
+    trackWidthM,
+    cgHeightM,
+    frontMassShare,
+    yawInertiaKgM2,
+    maxSteerRad: isTrackHyper ? 0.58 : 0.62,
+    peakSlipAngleRad: isTrackHyper ? 0.128 : 0.138,
+  };
+}
+
+export interface VehicleDynamicsState {
+  /** Lateral velocity in car body frame (+ = rightward, - = leftward), m/s */
+  latVelMs: number;
+  /** Yaw angular rate (+ = turning left / increasing road yaw, - = turning right), rad/s */
+  yawRateRadSec: number;
+  /** Suspension body roll angle (+ = body leans right during left turn), rad */
+  bodyRollRad: number;
+  /** Suspension body pitch angle (+ = nose lifts on squat, - = nose dips on brake dive), rad */
+  bodyPitchRad: number;
+  /** Last forward speed sample used to derive longitudinal acceleration */
+  prevSpeedMs: number;
+  /** Front axle normal load (N) */
+  frontNormalLoadN: number;
+  /** Rear axle normal load (N) */
+  rearNormalLoadN: number;
+  /** Front axle slip angle (rad) */
+  frontSlipAngleRad: number;
+  /** Rear axle slip angle (rad) */
+  rearSlipAngleRad: number;
+  /** Vehicle sideslip / drift angle (deg) */
+  driftAngleDeg: number;
+  /** Lateral acceleration in G (+ = right turn centripetal, - = left turn centripetal) */
+  latG: number;
+  /** Longitudinal acceleration in G (+ = accel, - = braking) */
+  longG: number;
+  /** Active surface under the vehicle */
+  surfaceType: SurfaceType;
+  /** True when drifting cleanly with measurable rear slip angle */
+  isDrifting: boolean;
+  /** Scrub resistance force (N) opposing forward speed during sustained drift */
+  driftSpeedScrubForceN: number;
+  /** Estimated front tire slip saturation [0..1] */
+  frontTireSlipRatio: number;
+  /** Estimated rear tire slip saturation [0..1] */
+  rearTireSlipRatio: number;
+  /** Surface rumble intensity for haptics & camera feel [0..1] */
+  surfaceRumbleIntensity: number;
+  /** Damped lateral force fraction for smooth steering feel */
+  frontLateralForceN: number;
+  rearLateralForceN: number;
+}
+
+export function createInitialVehicleDynamicsState(
+  car: CarPreset = DEFAULT_CAR
+): VehicleDynamicsState {
+  const chassis = getChassisDynamicsSpec(car);
+  const weightN = car.massKg * 9.81;
+  return {
+    latVelMs: 0,
+    yawRateRadSec: 0,
+    bodyRollRad: 0,
+    bodyPitchRad: 0,
+    prevSpeedMs: 0,
+    frontNormalLoadN: weightN * chassis.frontMassShare,
+    rearNormalLoadN: weightN * (1 - chassis.frontMassShare),
+    frontSlipAngleRad: 0,
+    rearSlipAngleRad: 0,
+    driftAngleDeg: 0,
+    latG: 0,
+    longG: 0,
+    surfaceType: 'asphalt',
+    isDrifting: false,
+    driftSpeedScrubForceN: 0,
+    frontTireSlipRatio: 0,
+    rearTireSlipRatio: 0,
+    surfaceRumbleIntensity: 0,
+    frontLateralForceN: 0,
+    rearLateralForceN: 0,
+  };
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(Math.max(v, min), max);
+}
+
+function clamp01(v: number): number {
+  return clamp(v, 0, 1);
+}
+
+/**
+ * Progressive non-linear tire lateral curve (Pacejka-inspired saturation & gentle breakaway):
+ * peaks near |alpha| == peakSlipRad, then drops smoothly according to breakawayDrop.
+ */
+function evaluateTireLateralForce(params: {
+  slipAngleRad: number;
+  normalLoadN: number;
+  mu: number;
+  longitudinalRatio: number;
+  corneringStiffnessScale: number;
+  peakSlipRad: number;
+  breakawayDrop: number;
+}): {forceN: number; slipRatio: number} {
+  const {
+    slipAngleRad,
+    normalLoadN,
+    mu,
+    longitudinalRatio,
+    corneringStiffnessScale,
+    peakSlipRad,
+    breakawayDrop,
+  } = params;
+
+  const safeLoad = Math.max(250, normalLoadN);
+  // Load sensitivity: gentle diminishing friction with load without inverting front/rear static margin
+  const loadSensitivity = Math.pow(safeLoad / 6800, -0.035);
+  const peakLateralForce = safeLoad * mu * clamp(loadSensitivity, 0.92, 1.05);
+
+  // Friction ellipse / combined slip reserve after longitudinal accel or braking demand
+  const longUsed = clamp(Math.abs(longitudinalRatio), 0, 0.96);
+  const lateralCapacity = peakLateralForce * Math.sqrt(Math.max(0.08, 1 - longUsed * longUsed));
+
+  const absAlpha = Math.abs(slipAngleRad);
+  const u = absAlpha / Math.max(0.05, peakSlipRad);
+  const stiffnessFactor = Math.tanh(u * 1.48 * corneringStiffnessScale);
+  const dropAfterPeak =
+    u > 1.0 ? 1 - breakawayDrop * clamp01((u - 1.0) / 2.6) : 1.0;
+
+  // Lateral force opposes positive slip angle (in rightward +r coordinates)
+  const magnitude = lateralCapacity * stiffnessFactor * dropAfterPeak;
+  const forceN = -Math.sign(slipAngleRad) * magnitude;
+  const slipRatio = clamp01(absAlpha / (peakSlipRad * 1.35));
+
+  return {forceN, slipRatio};
+}
+
+export interface StepVehicleDynamicsParams {
+  car: CarPreset;
+  carId: CarId;
+  driveMode: DriveModeId;
+  handlingPreset: HandlingPresetId;
+  weatherId: WeatherId;
+  speedMs: number;
+  steer: number;
+  throttle: number;
+  brake: number;
+  handbrake: boolean;
+  clutchSlipRpm?: number;
+  wheelTorqueNm?: number;
+  downforceKg?: number;
+  tireConditionPct?: number;
+  tireTempC?: number;
+  tcsEnabled?: boolean;
+  carLateral: number;
+  roadHalfWidth: number;
+  isRace: boolean;
+  speedSensitiveSteering?: boolean;
+  dt: number;
+}
+
+/**
+ * Advances rigid-body planar bicycle + load-transfer + combined-slip tire dynamics.
+ *
+ * Sign conventions matching RoadWorld:
+ * - Steer input: -1 = left, +1 = right
+ * - World yaw (`carYaw`): + = nose turned left (`lateralDx = -sin(carYaw) * speedMs * dt`)
+ * - Car lateral velocity (`latVelMs`): + = car moving toward right side (+X when yaw=0)
+ */
+export function stepVehicleDynamics(
+  dyn: VehicleDynamicsState,
+  params: StepVehicleDynamicsParams
+): VehicleDynamicsState {
+  const {
+    car,
+    carId,
+    driveMode,
+    handlingPreset,
+    weatherId,
+    speedMs,
+    steer,
+    throttle,
+    brake,
+    handbrake,
+    clutchSlipRpm = 0,
+    wheelTorqueNm = 0,
+    downforceKg = 0,
+    tireConditionPct = 100,
+    tireTempC = 72,
+    tcsEnabled = true,
+    carLateral,
+    roadHalfWidth,
+    isRace,
+    speedSensitiveSteering = true,
+    dt,
+  } = params;
+
+  const safeDt = clamp(dt, 0.001, 0.05);
+  const preset = HANDLING_PRESETS[handlingPreset] ?? HANDLING_PRESETS.baseline;
+  const tech = getVehicleTechProfile(carId);
+  const modeCal = DRIVE_MODE_PRESETS[driveMode] ?? DRIVE_MODE_PRESETS.sport;
+  const chassis = getChassisDynamicsSpec(car);
+  const surface = resolveTrackSurface({
+    weatherId,
+    carLateral,
+    roadHalfWidth,
+    isRace,
+  });
+
+  const absSpeed = Math.abs(speedMs);
+  const tireCondGrip = classifyTireCondition(tireConditionPct).gripFactor;
+  const tireTempGrip = classifyTireTemperature(tireTempC).gripFactor;
+  const totalMu =
+    car.tireGripCoeff *
+    preset.gripScale *
+    surface.gripMultiplier *
+    tireCondGrip *
+    tireTempGrip;
+
+  // Longitudinal acceleration & weight transfer
+  const rawLongAccel = clamp((speedMs - dyn.prevSpeedMs) / safeDt, -22, 22);
+  dyn.prevSpeedMs = speedMs;
+  const longBlend = 1 - Math.exp(-12 * safeDt);
+  dyn.longG += ((rawLongAccel / 9.81) - dyn.longG) * longBlend;
+
+  const staticWeightN = car.massKg * 9.81;
+  const downforceN = Math.max(0, downforceKg) * 9.81 * surface.gripMultiplier;
+  const totalNormalN = staticWeightN + downforceN;
+  const longTransferN =
+    (car.massKg * (dyn.longG * 9.81) * chassis.cgHeightM) / chassis.wheelbaseM;
+  const frontLoad = clamp(
+    totalNormalN * chassis.frontMassShare - longTransferN * 0.85,
+    totalNormalN * 0.22,
+    totalNormalN * 0.78
+  );
+  const rearLoad = Math.max(totalNormalN * 0.22, totalNormalN - frontLoad);
+  dyn.frontNormalLoadN = frontLoad;
+  dyn.rearNormalLoadN = rearLoad;
+
+  // Compute steered wheel angle (right-positive) calibrated to speed-dependent lateral-G envelope
+  const rwsNorm = tech.rearWheelSteerDeg / 3.0;
+  const currentDriftAngleRad =
+    absSpeed > 2.0 ? Math.atan2(dyn.latVelMs, Math.max(2.0, absSpeed)) : 0;
+  const isDriverCountersteering =
+    Math.abs(dyn.latVelMs) > 0.55 && Math.sign(steer) === Math.sign(dyn.latVelMs);
+  const aeroGripBoost = 1 + downforceN / Math.max(1000, staticWeightN);
+  const estLatGCap = clamp(totalMu * 1.12 * aeroGripBoost, 0.55, 2.25);
+
+  // Ideal front angle to achieve peak cornering without instant front-tire saturation & snap oversteer
+  const turnInLimit = speedSensitiveSteering
+    ? (chassis.wheelbaseM * estLatGCap * 9.81 * 1.06) / Math.max(10.0, absSpeed * absSpeed) +
+      chassis.peakSlipAngleRad * 0.72
+    : (chassis.maxSteerRad * modeCal.steeringResponseGain * preset.steerLockScale) /
+      (1 + absSpeed * 0.032);
+
+  const driftSteerBonus =
+    preset.id === 'drift' ? 0.045 : handbrake ? 0.03 : 0;
+  const normalMaxSteer = clamp(
+    (turnInLimit + driftSteerBonus) * modeCal.steeringResponseGain * (preset.id === 'drift' ? 1.12 : 1.0),
+    0.032,
+    chassis.maxSteerRad * preset.steerLockScale
+  );
+  const countersteerMax = clamp(
+    Math.abs(currentDriftAngleRad) + normalMaxSteer * 1.45,
+    normalMaxSteer,
+    chassis.maxSteerRad * Math.max(1.18, preset.steerLockScale)
+  );
+  const maxSteerAngle = isDriverCountersteering ? countersteerMax : normalMaxSteer;
+  const steerRightRad = clamp(steer, -1, 1) * maxSteerAngle;
+
+  // At very low speed (< 1.2 m/s), use crisp kinematic Ackermann steering so parking never crabs
+  if (absSpeed < 1.2) {
+    const kinematicYawRate =
+      absSpeed > 0.02
+        ? -(speedMs / chassis.wheelbaseM) * Math.tan(steerRightRad)
+        : 0;
+    const lowDamp = Math.exp(-14 * safeDt);
+    dyn.latVelMs *= lowDamp;
+    dyn.yawRateRadSec += (kinematicYawRate - dyn.yawRateRadSec) * (1 - lowDamp);
+    dyn.frontSlipAngleRad = 0;
+    dyn.rearSlipAngleRad = 0;
+    dyn.driftAngleDeg = 0;
+    dyn.latG *= lowDamp;
+    dyn.bodyRollRad *= lowDamp;
+    dyn.bodyPitchRad +=
+      ((-dyn.longG * 0.022) / preset.suspensionStiffnessScale - dyn.bodyPitchRad) *
+      (1 - Math.exp(-10 * safeDt));
+    dyn.surfaceType = surface.surfaceType;
+    dyn.isDrifting = false;
+    dyn.driftSpeedScrubForceN = 0;
+    dyn.frontTireSlipRatio = 0;
+    dyn.rearTireSlipRatio = 0;
+    dyn.surfaceRumbleIntensity = absSpeed > 0.2 ? surface.rumbleStrength * 0.5 : 0;
+    dyn.frontLateralForceN = 0;
+    dyn.rearLateralForceN = 0;
+    return dyn;
+  }
+
+  // Front and rear axle CG distances
+  const a = chassis.wheelbaseM * (1 - chassis.frontMassShare);
+  const b = chassis.wheelbaseM * chassis.frontMassShare;
+
+  // Effective rear axle steer (active RWS assists low-speed agility and high-speed stability)
+  const rearSteerRightRad =
+    absSpeed < 22
+      ? -steerRightRad * rwsNorm * 0.055
+      : steerRightRad * rwsNorm * 0.045;
+
+  // Distribute longitudinal demand across axles for friction ellipse combined-slip
+  const rawDriveForce = wheelTorqueNm / Math.max(0.24, car.wheelRadiusM);
+  const awdFrontSplit = tech.layout === 'AWD' ? 0.36 : 0.0;
+  const frontDriveForce = rawDriveForce * awdFrontSplit;
+  const rearDriveForce = rawDriveForce * (1 - awdFrontSplit);
+
+  const brakeMagN = clamp01(brake) * car.brakeForceN;
+  const frontBrakeN = brakeMagN * preset.brakeBiasFront;
+  const rearBrakeN =
+    brakeMagN * (1 - preset.brakeBiasFront) + (handbrake ? 5200 : 0);
+
+  const frontLongRatio = clamp(
+    (Math.abs(frontDriveForce) + frontBrakeN) / Math.max(400, frontLoad * totalMu),
+    0,
+    0.92
+  );
+
+  // Handbrake + heavy RWD throttle + clutch-kick induce progressive rear longitudinal slip
+  const clutchKickBoost =
+    tech.layout === 'RWD' && clutchSlipRpm > 420 && throttle > 0.45 ? 0.24 : 0;
+  const tcsRearCap = tcsEnabled ? 0.58 : 0.88;
+  const rwdPowerOversteerScale =
+    tech.layout === 'RWD'
+      ? (preset.id === 'drift' ? 1.24 : 0.84) * (tcsEnabled ? 0.74 : 1.12)
+      : 0.68;
+  const throttleSlipDemand =
+    (Math.abs(rearDriveForce) * rwdPowerOversteerScale) /
+    Math.max(400, rearLoad * totalMu);
+  // Already-sliding rear tires carry controllable kinetic slip under active throttle + drift steering
+  const isActivelyDriftingOrTurning = dyn.isDrifting || Math.abs(steer) > 0.14 || handbrake;
+  const kineticCarryBase =
+    preset.id === 'drift' ? 0.22 : dyn.isDrifting ? 0.14 : 0;
+  const ongoingSlideCarry =
+    throttle > 0.3 && isActivelyDriftingOrTurning
+      ? kineticCarryBase * clamp01(throttle)
+      : 0;
+  const rearLongRatio = clamp(
+    (handbrake ? 0.90 : 0) +
+      Math.max(throttleSlipDemand, rearBrakeN / Math.max(400, rearLoad * totalMu)) *
+        (handbrake ? 0.14 : tcsRearCap) +
+      clutchKickBoost +
+      ongoingSlideCarry,
+    0,
+    0.955
+  );
+
+  // Positive front caster trail aligns unsteered front wheels into the travel vector so releasing the wheel recovers cleanly
+  const casterHoldFade = clamp01(1 - Math.abs(steer) * 0.90);
+  const casterSelfAlignRad =
+    absSpeed > 4.0 && Math.abs(currentDriftAngleRad) > 0.015
+      ? clamp(
+          currentDriftAngleRad * (0.48 + preset.countersteerAssist * 0.42) * casterHoldFade,
+          -0.28,
+          0.28
+        )
+      : 0;
+  const effectiveFrontSteerRightRad = steerRightRad + casterSelfAlignRad * Math.sign(speedMs || 1);
+
+  // Staggered rear tire static-margin balance ensures cars settle cleanly instead of spinouts
+  const frontMuScale = 1 + (preset.frontRollBias - 0.5) * 0.08 - 0.025;
+  const rearMuScale = 1 - (preset.frontRollBias - 0.5) * 0.08 + 0.045;
+
+  // Internal 2-substep integration for crisp high-speed numerical stability
+  const innerSteps = 2;
+  const h = safeDt / innerSteps;
+  const forwardRef = Math.max(3.6, absSpeed) * Math.sign(speedMs || 1);
+
+  for (let s = 0; s < innerSteps; s++) {
+    // Front & rear lateral speeds in rightward (+r) frame:
+    // Turning left (+yawRateRadSec) swings front left (-r) and rear right (+r)
+    const vyFront = dyn.latVelMs - a * dyn.yawRateRadSec;
+    const vyRear = dyn.latVelMs + b * dyn.yawRateRadSec;
+
+    const frontVelAngle = Math.atan2(vyFront, Math.abs(forwardRef));
+    const rearVelAngle = Math.atan2(vyRear, Math.abs(forwardRef));
+
+    const alphaFront = frontVelAngle - effectiveFrontSteerRightRad * Math.sign(forwardRef);
+    const alphaRear = rearVelAngle - rearSteerRightRad * Math.sign(forwardRef);
+
+    const fLat = evaluateTireLateralForce({
+      slipAngleRad: alphaFront,
+      normalLoadN: frontLoad,
+      mu: totalMu * frontMuScale,
+      longitudinalRatio: frontLongRatio,
+      corneringStiffnessScale: preset.corneringStiffnessScale * 1.0,
+      peakSlipRad: chassis.peakSlipAngleRad,
+      breakawayDrop: 0.12,
+    });
+
+    const rLat = evaluateTireLateralForce({
+      slipAngleRad: alphaRear,
+      normalLoadN: rearLoad,
+      mu: totalMu * rearMuScale,
+      longitudinalRatio: rearLongRatio,
+      corneringStiffnessScale:
+        preset.corneringStiffnessScale *
+        (handbrake ? 0.36 : Math.max(0.72, 1.08 - clutchKickBoost * 0.35 - ongoingSlideCarry * 0.35)),
+      peakSlipRad: chassis.peakSlipAngleRad * (preset.id === 'drift' ? 1.06 : 1.12),
+      breakawayDrop: preset.rearBreakawayDrop,
+    });
+
+    dyn.frontSlipAngleRad = alphaFront;
+    dyn.rearSlipAngleRad = alphaRear;
+    dyn.frontTireSlipRatio = fLat.slipRatio;
+    dyn.rearTireSlipRatio = Math.max(rLat.slipRatio, handbrake ? 0.94 : 0);
+    dyn.frontLateralForceN = fLat.forceN;
+    dyn.rearLateralForceN = rLat.forceN;
+
+    // Lateral force sum & progressive yaw damping (prevents runaway spinout while preserving slides)
+    const totalFy = fLat.forceN + rLat.forceN;
+    const isCountersteering =
+      Math.sign(steerRightRad) === Math.sign(dyn.latVelMs) && Math.abs(dyn.latVelMs) > 0.55;
+    const absBetaDeg = (Math.abs(Math.atan2(dyn.latVelMs, Math.max(3.6, absSpeed))) * 180) / Math.PI;
+    const highSlipStabilizer = clamp01((absBetaDeg - 16) / 10);
+    const lsdStabilizingTorque =
+      -dyn.yawRateRadSec *
+      chassis.yawInertiaKgM2 *
+      (0.32 +
+        preset.lsdLockFactor * 0.22 +
+        highSlipStabilizer * 1.25 +
+        (isCountersteering ? preset.countersteerAssist * 0.55 : 0)) *
+      preset.yawDampingScale *
+      (handbrake ? 0.34 : 1.0);
+    const yawTorque = -a * fLat.forceN + b * rLat.forceN + lsdStabilizingTorque;
+
+    // Newton-Euler planar motion (+yawRate turns left, shifting car-frame lateral velocity rightward)
+    const latAccel = totalFy / car.massKg + forwardRef * dyn.yawRateRadSec;
+    const yawAccel = yawTorque / Math.max(600, chassis.yawInertiaKgM2);
+
+    const lowSpeedLatCap = absSpeed < 5.0 ? 0.28 + 0.34 * clamp01((absSpeed - 1.2) / 3.8) : 0.62;
+    dyn.latVelMs = clamp(
+      dyn.latVelMs + latAccel * h,
+      -absSpeed * lowSpeedLatCap,
+      absSpeed * lowSpeedLatCap
+    );
+    dyn.yawRateRadSec = clamp(dyn.yawRateRadSec + yawAccel * h, -2.0, 2.0);
+  }
+
+  // Smoothly blend out low-speed (< 5.0 m/s) lateral crabbing so 1st-gear launch corners feel planted
+  if (absSpeed < 5.0) {
+    const tLow = clamp01((absSpeed - 1.2) / 3.8);
+    const smoothLow = tLow * tLow * (3 - 2 * tLow);
+    dyn.latVelMs *= 0.65 + 0.35 * smoothLow;
+  }
+
+  // Lateral G-force experienced by chassis
+  const netLateralForceAccel = (dyn.frontLateralForceN + dyn.rearLateralForceN) / car.massKg;
+  const targetLatG = clamp(-netLateralForceAccel / 9.81, -2.6, 2.6);
+  const gBlend = 1 - Math.exp(-14 * safeDt);
+  dyn.latG += (targetLatG - dyn.latG) * gBlend;
+
+  // Suspension body roll & pitch
+  const rollTarget = clamp(
+    (-dyn.latG * 0.032) / (preset.suspensionStiffnessScale * preset.antiRollScale),
+    -0.065,
+    0.065
+  );
+  const pitchTarget = clamp(
+    (dyn.longG * 0.024) / preset.suspensionStiffnessScale,
+    -0.048,
+    0.048
+  );
+  const suspRate = 10.5 * preset.damperRatio;
+  const suspBlend = 1 - Math.exp(-suspRate * safeDt);
+  dyn.bodyRollRad += (rollTarget - dyn.bodyRollRad) * suspBlend;
+  dyn.bodyPitchRad += (pitchTarget - dyn.bodyPitchRad) * suspBlend;
+
+  // Sideslip / drift angle and calibrated drift speed scrub
+  const driftAngleRad =
+    absSpeed > 2.2 ? Math.atan2(dyn.latVelMs, Math.max(2.2, absSpeed)) : 0;
+  dyn.driftAngleDeg = clamp((driftAngleRad * 180) / Math.PI, -45, 45);
+
+  const absDriftDeg = Math.abs(dyn.driftAngleDeg);
+  const rearSlipDeg = Math.abs((dyn.rearSlipAngleRad * 180) / Math.PI);
+  dyn.isDrifting =
+    absSpeed > 6.5 && (absDriftDeg >= 7.5 || (rearSlipDeg >= 9.0 && (handbrake || throttle > 0.3)));
+
+  // Calibrated tire slip scrub above 6.5 deg so normal corners carry speed and drifts stay fluid
+  if (absSpeed > 4.0 && absDriftDeg > 6.5) {
+    const excessSlipRad = ((absDriftDeg - 6.5) * Math.PI) / 180;
+    const slipDragFactor = Math.sin(Math.min(Math.PI * 0.4, excessSlipRad));
+    const scrubScale = preset.id === 'drift' ? 0.24 : 0.32;
+    const rawScrub =
+      Math.abs(dyn.rearLateralForceN + dyn.frontLateralForceN) * slipDragFactor * scrubScale;
+    dyn.driftSpeedScrubForceN = Math.min(rawScrub, car.massKg * 3.4);
+  } else {
+    dyn.driftSpeedScrubForceN = 0;
+  }
+
+  dyn.surfaceType = surface.surfaceType;
+  dyn.surfaceRumbleIntensity = clamp01(
+    surface.rumbleStrength * clamp01(absSpeed / 16) +
+      (dyn.isDrifting ? clamp01((absDriftDeg - 6) / 26) * 0.45 : 0)
+  );
+
+  return dyn;
+}
+
+export interface BarrierInteractionResult {
+  hitBarrier: boolean;
+  wallSign: -1 | 0 | 1;
+  carLateral: number;
+  carYaw: number;
+  speedScrubFactor: number;
+}
+
+/**
+ * Resolves smooth glancing barrier deflection so hitting a guardrail aligns the chassis
+ * along the barrier rather than wedging the nose into the wall or stalling forward travel.
+ */
+export function resolveBarrierInteraction(params: {
+  carLateral: number;
+  lateralDx: number;
+  carYaw: number;
+  maxLateral: number;
+  dyn: VehicleDynamicsState;
+  speedMs?: number;
+  dt: number;
+}): BarrierInteractionResult {
+  const {carLateral, lateralDx, carYaw, maxLateral, dyn, speedMs = 0, dt} = params;
+  const safeDt = clamp(dt, 0.001, 0.05);
+  const nextLateral = carLateral + lateralDx;
+
+  if (Math.abs(nextLateral) <= maxLateral) {
+    return {
+      hitBarrier: false,
+      wallSign: 0,
+      carLateral: nextLateral,
+      carYaw,
+      speedScrubFactor: 1,
+    };
+  }
+
+  const wallSign: -1 | 1 = nextLateral > maxLateral ? 1 : -1;
+  const clampedLateral = wallSign * maxLateral;
+
+  // Positive carYaw faces left (-1). Thus noseIntoWall > 0 means nose is angled into wallSign.
+  const noseIntoWall = -carYaw * wallSign;
+  let nextYaw = carYaw;
+  if (noseIntoWall > 0) {
+    const deflectedIntoWall = Math.min(
+      0.085,
+      noseIntoWall * Math.exp(-16 * safeDt)
+    );
+    const gentleBounceOut = noseIntoWall > 0.12 ? -0.025 : 0;
+    nextYaw = -(deflectedIntoWall + gentleBounceOut) * wallSign;
+  }
+
+  // Transform barrier-aligned world travel into the deflected chassis lateral frame
+  // so deflecting the nose parallel to the wall absorbs sideslip instead of slingshotting across lanes.
+  const alignedLatVel = Math.sin(nextYaw) * speedMs;
+  dyn.latVelMs = dyn.latVelMs * 0.25 + alignedLatVel * 0.75;
+  if (dyn.latVelMs * wallSign > 0) {
+    dyn.latVelMs *= -0.15;
+  }
+  if (-dyn.yawRateRadSec * wallSign > 0) {
+    dyn.yawRateRadSec *= -0.15;
+  }
+
+  const scrubLoss = clamp(Math.max(0, noseIntoWall) * 0.55 * safeDt, 0, 0.035);
+  return {
+    hitBarrier: true,
+    wallSign,
+    carLateral: clampedLateral,
+    carYaw: clamp(nextYaw, -0.82, 0.82),
+    speedScrubFactor: 1 - scrubLoss,
+  };
+}
+

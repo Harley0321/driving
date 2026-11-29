@@ -48,9 +48,9 @@ export function getShowroomCameraPose(
     case 'profile':
       return {
         preset,
-        position: [0.0, 0.96 + heightBoost * 0.4, 4.85],
-        lookAt: [0.0, 0.44 + heightBoost * 0.4, stageZ],
-        fovDeg: 44,
+        position: [0.0, 1.0 + heightBoost * 0.4, 6.45],
+        lookAt: [0.0, 0.30 + heightBoost * 0.35, stageZ],
+        fovDeg: 43,
         // +90 deg turns -Z nose to -X (left) so full wheel, caliper & aero profile faces camera
         turntableAngleRad: Math.PI * 0.5,
         autoRotate: false,
@@ -58,9 +58,9 @@ export function getShowroomCameraPose(
     case 'rear':
       return {
         preset,
-        position: [0.0, 1.02 + heightBoost * 0.4, 4.25],
-        lookAt: [0.0, 0.44 + heightBoost * 0.4, stageZ],
-        fovDeg: 39,
+        position: [0.0, 1.02 + heightBoost * 0.4, 5.75],
+        lookAt: [0.0, 0.28 + heightBoost * 0.35, stageZ],
+        fovDeg: 38,
         // +Z tail faces +Z camera with slight 3/4 yaw showing OLED lightbar, diffuser & haunches
         turntableAngleRad: 0.44,
         autoRotate: false,
@@ -78,8 +78,8 @@ export function getShowroomCameraPose(
     default:
       return {
         preset: 'hero',
-        position: [0.0, 0.88 + heightBoost * 0.25, 4.65],
-        lookAt: [0.0, 0.38 + heightBoost * 0.25, stageZ],
+        position: [0.0, 0.94 + heightBoost * 0.25, 6.05],
+        lookAt: [0.0, 0.26 + heightBoost * 0.25, stageZ],
         fovDeg: 38,
         turntableAngleRad: null,
         autoRotate: true,

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   createBrakeRotorTexture,
   createBrushedAluminumTexture,
+  createCarPaintOrangePeelNormalMap,
   createCarbonWeaveTexture,
   createForgedCarbonTexture,
   createTireSidewallTexture,
@@ -435,6 +436,7 @@ export class ShowroomCarStage extends THREE.Group {
   private carbonTex: THREE.CanvasTexture | null = null;
   private forgedCarbonTex: THREE.CanvasTexture | null = null;
   private brushedAlumTex: THREE.DataTexture | null = null;
+  private orangePeelNormalTex: THREE.DataTexture | null = null;
   private cycloramaGroup = new THREE.Group();
 
   private cachedGeos = new Map<
@@ -676,6 +678,7 @@ export class ShowroomCarStage extends THREE.Group {
       this.forgedCarbonTex = createForgedCarbonTexture();
     }
     this.brushedAlumTex = createBrushedAluminumTexture();
+    this.orangePeelNormalTex = createCarPaintOrangePeelNormalMap(4);
   }
 
   private buildOverheadVolumetricSpotlight(): void {
@@ -875,17 +878,19 @@ export class ShowroomCarStage extends THREE.Group {
     const bodyMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
           color: car.paintHex,
-          roughness: isAurelia ? 0.145 : 0.14,
-          metalness: isAurelia ? 0.80 : 0.65,
-          envMapIntensity: isAurelia ? 1.75 : 1.55,
+          roughness: isAurelia ? 0.19 : 0.18,
+          metalness: isAurelia ? 0.56 : 0.50,
+          envMapIntensity: 1.32,
         })
       : new THREE.MeshPhysicalMaterial({
           color: car.paintHex,
-          roughness: isAurelia ? 0.14 : 0.15,
-          metalness: isAurelia ? 0.84 : 0.58,
+          roughness: isAurelia ? 0.18 : 0.17,
+          metalness: isAurelia ? 0.60 : 0.52,
           clearcoat: 1.0,
-          clearcoatRoughness: isAurelia ? 0.035 : 0.04,
-          envMapIntensity: isAurelia ? 1.75 : 1.45,
+          clearcoatRoughness: 0.045,
+          clearcoatNormalMap: this.orangePeelNormalTex,
+          clearcoatNormalScale: new THREE.Vector2(0.055, 0.055),
+          envMapIntensity: 1.36,
         });
     const glassMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
@@ -1236,6 +1241,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.carbonTex?.dispose();
     this.forgedCarbonTex?.dispose();
     this.brushedAlumTex?.dispose();
+    this.orangePeelNormalTex?.dispose();
     this.overheadSpotLight?.dispose?.();
   }
 }

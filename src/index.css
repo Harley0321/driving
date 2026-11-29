@@ -1247,7 +1247,7 @@ xb-blocks-loading-spinner {
   position: fixed;
   top: 14px;
   left: 14px;
-  width: 306px;
+  width: 316px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2002,19 +2002,19 @@ xb-blocks-loading-spinner {
 
 .cc-tech-controls {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
   margin-top: 8px;
 }
 
 .cc-tech-btn {
-  padding: 4px 6px;
+  padding: 5px 8px;
   border-radius: 7px;
   border: 1px solid var(--cc-border);
   background: rgba(255, 255, 255, 0.04);
   color: var(--cc-muted);
   font-family: var(--cc-font-mono);
-  font-size: 0.63rem;
+  font-size: 0.67rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
@@ -2116,12 +2116,45 @@ xb-blocks-loading-spinner {
   color: #34d399;
 }
 
-.cc-tech-cell strong[data-hot='warm'] {
+.cc-tech-btn[data-preset='drift'] {
+  color: #fb923c;
+  border-color: rgba(249, 115, 22, 0.52);
+  background: rgba(249, 115, 22, 0.14);
+}
+
+.cc-tech-btn[data-preset='grip'] {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.cc-tech-btn[data-preset='rally'] {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.cc-tech-btn[data-preset='street'] {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.cc-tech-cell strong[data-hot='warm'],
+.cc-tech-cell strong[data-drift='slip'],
+.cc-tech-cell strong[data-surface='kerb'],
+.cc-tech-cell strong[data-surface='wet'] {
   color: #fbbf24;
 }
 
-.cc-tech-cell strong[data-hot='fade'] {
+.cc-tech-cell strong[data-hot='fade'],
+.cc-tech-cell strong[data-drift='drift'],
+.cc-tech-cell strong[data-surface='shoulder'] {
   color: #f87171;
+}
+
+.cc-tech-cell strong[data-surface='snow'] {
+  color: #bae6fd;
 }
 
 /* Top-Center Tutorial Banner */

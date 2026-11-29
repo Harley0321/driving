@@ -29,6 +29,7 @@ const DRIVING_KEY_CODES = new Set([
   'KeyM',
   'KeyT',
   'KeyG',
+  'KeyK',
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',
@@ -89,6 +90,7 @@ export class InputManager {
   public onCycleDriveMode?: () => void;
   public onToggleTcs?: () => void;
   public onToggleAutoRevMatch?: () => void;
+  public onCycleHandlingPreset?: () => void;
 
   private active = false;
 
@@ -367,6 +369,9 @@ export class InputManager {
         break;
       case 'KeyG':
         this.onToggleAutoRevMatch?.();
+        break;
+      case 'KeyK':
+        this.onCycleHandlingPreset?.();
         break;
       case 'KeyU':
         this.precisionClutchHold = null;

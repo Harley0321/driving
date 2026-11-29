@@ -1,15 +1,25 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {DEFAULT_CAR_ID, SCENARIO_PRESETS, WEATHER_PRESETS} from '../constants';
+import {CAR_PRESETS, DEFAULT_CAR_ID, SCENARIO_PRESETS, WEATHER_PRESETS} from '../constants';
 import {clamp} from '../sim/drivetrain';
 import {computeRoadSteerKinematics} from '../sim/speedSteering';
 import {getVehicleTechProfile} from '../sim/vehicleTech';
+import {
+  createInitialVehicleDynamicsState,
+  resolveBarrierInteraction,
+  resolveTrackSurface,
+  stepVehicleDynamics,
+  type VehicleDynamicsState,
+} from '../sim/vehicleDynamics';
 import type {
   BackgroundId,
   BackgroundPreset,
   CarId,
   CarPreset,
+  ControlInputs,
   DriveModeId,
+  DrivetrainState,
+  HandlingPresetId,
   RaceOpponentClass,
   RaceTelemetrySnapshot,
   RaceTrackId,
@@ -135,6 +145,8 @@ const NUM_RAIN_PARTICLES = 420;
 const NUM_SNOW_PARTICLES = 480;
 const NUM_CONFETTI_PARTICLES = 240;
 const NUM_SPARK_PARTICLES = 48;
+const NUM_TIRE_SMOKE_PUFFS = 72;
+const NUM_SKIDMARK_SEGMENTS = 96;
 const RIDGE_SEGMENTS = 96;
 
 interface TrafficCar {
@@ -201,7 +213,9 @@ export class RoadWorld extends THREE.Group {
   private raceOpponentClass: RaceOpponentClass = 'mixed';
   private playerCarId: CarId = DEFAULT_CAR_ID;
   private activeDriveMode: DriveModeId = getVehicleTechProfile(DEFAULT_CAR_ID).defaultDriveMode;
+  private handlingPreset: HandlingPresetId = 'baseline';
   private speedSensitiveSteeringEnabled = true;
+  private vehicleDyn: VehicleDynamicsState = createInitialVehicleDynamicsState();
   private raceLapsOverride: number | undefined = undefined;
   private raceState: RaceState = createRaceState(
     DEFAULT_RACE_TRACK_ID,
@@ -407,6 +421,18 @@ export class RoadWorld extends THREE.Group {
   private rainOffsets: Float32Array = new Float32Array(NUM_RAIN_PARTICLES * 3);
   private snowOffsets: Float32Array = new Float32Array(NUM_SNOW_PARTICLES * 4);
 
+  // Tire slip VFX (smoke/spray/dust puffs + persistent world skidmark ribbons)
+  private tireSmokeMesh!: THREE.InstancedMesh;
+  private tireSmokeMat!: THREE.MeshBasicMaterial;
+  private tireSmokeState = new Float32Array(NUM_TIRE_SMOKE_PUFFS * 6); // x, y, z, vx, vy, ageFrac
+  private tireSmokeCursor = 0;
+  private tireSmokeEmitAcc = 0;
+  private skidMarkMesh!: THREE.InstancedMesh;
+  private skidMarkMat!: THREE.MeshBasicMaterial;
+  private skidMarks: Array<{s: number; lat: number; yaw: number; opacity: number}> = [];
+  private skidMarkCursor = 0;
+  private lastSkidSampleS = -999;
+
   // Lighting
   private sunLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
@@ -454,6 +480,7 @@ export class RoadWorld extends THREE.Group {
     this.buildTrafficCars();
     this.initRaceSharedResources();
     this.buildWeatherParticles();
+    this.buildTireVfx();
     this.buildRaceCelebration();
     this.raceLandmarkGroup.name = 'Race Trackside Landmarks';
     this.worldRoot.add(this.raceLandmarkGroup);
@@ -2628,6 +2655,82 @@ export class RoadWorld extends THREE.Group {
     this.weatherGroup.add(this.snowMesh);
   }
 
+  private buildTireVfx(): void {
+    const puffGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.18, 0));
+    this.tireSmokeMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xe2e8f0,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      })
+    );
+    this.tireSmokeMesh = new THREE.InstancedMesh(
+      puffGeo,
+      this.tireSmokeMat,
+      NUM_TIRE_SMOKE_PUFFS
+    );
+    this.tireSmokeMesh.frustumCulled = false;
+    this.tireSmokeMesh.xb = {pointerEvents: 'none'};
+    this.tireSmokeMesh.visible = false;
+    this.weatherGroup.add(this.tireSmokeMesh);
+
+    const skidGeo = this.trackGeo(new THREE.PlaneGeometry(0.24, 1.05));
+    skidGeo.rotateX(-Math.PI / 2);
+    this.skidMarkMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x0f172a,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
+    );
+    this.skidMarkMesh = new THREE.InstancedMesh(
+      skidGeo,
+      this.skidMarkMat,
+      NUM_SKIDMARK_SEGMENTS
+    );
+    this.skidMarkMesh.frustumCulled = false;
+    this.skidMarkMesh.xb = {pointerEvents: 'none'};
+    this.skidMarkMesh.visible = false;
+    for (let i = 0; i < NUM_SKIDMARK_SEGMENTS; i++) {
+      this.skidMarks.push({s: 0, lat: 0, yaw: 0, opacity: 0});
+    }
+    this.worldRoot.add(this.skidMarkMesh);
+    this.resetTireVfx();
+  }
+
+  private resetTireVfx(): void {
+    this.tireSmokeCursor = 0;
+    this.tireSmokeEmitAcc = 0;
+    for (let i = 0; i < NUM_TIRE_SMOKE_PUFFS; i++) {
+      this.tireSmokeState[i * 6 + 5] = 0;
+      _dummy.scale.setScalar(0);
+      _dummy.updateMatrix();
+      this.tireSmokeMesh?.setMatrixAt(i, _dummy.matrix);
+    }
+    if (this.tireSmokeMesh) {
+      this.tireSmokeMesh.instanceMatrix.needsUpdate = true;
+      this.tireSmokeMesh.visible = false;
+    }
+
+    this.skidMarkCursor = 0;
+    this.lastSkidSampleS = -999;
+    for (let i = 0; i < this.skidMarks.length; i++) {
+      this.skidMarks[i].opacity = 0;
+      _dummy.scale.setScalar(0);
+      _dummy.updateMatrix();
+      this.skidMarkMesh?.setMatrixAt(i, _dummy.matrix);
+    }
+    if (this.skidMarkMesh) {
+      this.skidMarkMesh.instanceMatrix.needsUpdate = true;
+      this.skidMarkMesh.visible = false;
+    }
+  }
+
   private buildRaceCelebration(): void {
     const confettiGeo = this.trackGeo(new THREE.PlaneGeometry(0.18, 0.1));
     const confettiMat = this.trackMat(
@@ -3100,6 +3203,9 @@ export class RoadWorld extends THREE.Group {
     this.carLateral = isRace ? 0 : LANE_OFFSET;
     this.carYaw = 0;
     this.currentGradeRad = 0;
+    const car = CAR_PRESETS[this.playerCarId];
+    this.vehicleDyn = createInitialVehicleDynamicsState(car);
+    this.resetTireVfx();
 
     this.applyEnvironmentState();
   }
@@ -3107,6 +3213,30 @@ export class RoadWorld extends THREE.Group {
   setVehicleTechState(carId: CarId, driveMode: DriveModeId): void {
     this.playerCarId = carId;
     this.activeDriveMode = driveMode;
+  }
+
+  setHandlingPreset(preset: HandlingPresetId): void {
+    this.handlingPreset = preset;
+  }
+
+  getSurfaceModifiers(): {
+    surfaceGripMultiplier: number;
+    rollingResistanceMultiplier: number;
+    driftSpeedScrubForceN: number;
+  } {
+    const isRace = this.scenarioId === 'race';
+    const activeRoadHalfWidth = isRace ? RACE_ROAD_HALF_WIDTH_M : ROAD_HALF_WIDTH;
+    const surface = resolveTrackSurface({
+      weatherId: this.weatherId,
+      carLateral: this.carLateral,
+      roadHalfWidth: activeRoadHalfWidth,
+      isRace,
+    });
+    return {
+      surfaceGripMultiplier: surface.gripMultiplier,
+      rollingResistanceMultiplier: surface.rollingResistanceMultiplier,
+      driftSpeedScrubForceN: this.vehicleDyn.driftSpeedScrubForceN,
+    };
   }
 
   setSpeedSensitiveSteering(enabled: boolean): void {
@@ -3493,7 +3623,10 @@ export class RoadWorld extends THREE.Group {
     playing: boolean,
     playerBrakeLight = false,
     playerTurnSignal: 'none' | 'left' | 'right' = 'none',
-    playerHonking = false
+    playerHonking = false,
+    drivetrain?: DrivetrainState,
+    inputs?: ControlInputs,
+    handlingPreset?: HandlingPresetId
   ): void {
     this.skyClock += dt;
     this.trafficHonkToastCooldown = Math.max(0, this.trafficHonkToastCooldown - dt);
@@ -3518,46 +3651,111 @@ export class RoadWorld extends THREE.Group {
     const isRace = this.scenarioId === 'race';
     const activeRoadHalfWidth = isRace ? RACE_ROAD_HALF_WIDTH_M : ROAD_HALF_WIDTH;
     const loopLen = isRace ? this.raceState.loopLengthM : LOOP_LENGTH_M;
+    const activePreset = handlingPreset ?? this.handlingPreset;
+    const activeCar = CAR_PRESETS[this.playerCarId];
 
-    // 1. Advance player vehicle kinematics along road / curved circuit
-    if (playing && Math.abs(speedMs) > 0.001) {
-      const absSpeed = Math.abs(speedMs);
-      const steerKinematics = computeRoadSteerKinematics({
-        steer,
-        speedMs,
+    // 1. Step rigid-body vehicle dynamics, weight transfer, combined-slip & drifting
+    if (playing) {
+      stepVehicleDynamics(this.vehicleDyn, {
+        car: activeCar,
         carId: this.playerCarId,
-        driveMode: this.activeDriveMode,
+        driveMode: drivetrain?.driveMode ?? this.activeDriveMode,
+        handlingPreset: activePreset,
+        weatherId: this.weatherId,
+        speedMs,
+        steer,
+        throttle: inputs?.throttle ?? 0,
+        brake: inputs?.brake ?? 0,
+        handbrake: inputs?.handbrake ?? false,
+        clutchSlipRpm: drivetrain?.clutchSlipRpm,
+        wheelTorqueNm: drivetrain?.wheelTorqueNm,
+        downforceKg: drivetrain?.downforceKg,
+        tireConditionPct: drivetrain?.tireConditionPct,
+        tireTempC: drivetrain?.tireTempC,
+        tcsEnabled: drivetrain?.tcsEnabled ?? true,
+        carLateral: this.carLateral,
+        roadHalfWidth: activeRoadHalfWidth,
         isRace,
-        speedSensitiveEnabled: this.speedSensitiveSteeringEnabled,
+        speedSensitiveSteering: this.speedSensitiveSteeringEnabled,
+        dt,
       });
-      this.carYaw = clamp(
-        this.carYaw + steerKinematics.yawRateRadSec * dt,
-        -0.78,
-        0.78
-      );
-      if (Math.abs(steer) < 0.03 && absSpeed > 1.5 && !isRace) {
-        this.carYaw *= Math.exp(-steerKinematics.stabilityDampRate * dt);
+
+      if (Math.abs(speedMs) > 0.001 || Math.abs(this.vehicleDyn.latVelMs) > 0.02) {
+        this.carYaw = clamp(
+          this.carYaw + this.vehicleDyn.yawRateRadSec * dt,
+          -0.82,
+          0.82
+        );
+        const trackCurv = isRace
+          ? evaluateRaceTrackCurvature(this.carS, this.raceTrackId)
+          : 0;
+        if (
+          Math.abs(steer) < 0.03 &&
+          !this.vehicleDyn.isDrifting &&
+          Math.abs(speedMs) > 1.5 &&
+          (!isRace || Math.abs(trackCurv) < 0.0025)
+        ) {
+          const steerKinematics = computeRoadSteerKinematics({
+            steer,
+            speedMs,
+            carId: this.playerCarId,
+            driveMode: this.activeDriveMode,
+            isRace,
+            speedSensitiveEnabled: this.speedSensitiveSteeringEnabled,
+          });
+          const dampScale = isRace ? 0.35 : 1.0;
+          this.carYaw *= Math.exp(-steerKinematics.stabilityDampRate * dampScale * dt);
+        }
+
+        const forwardDs =
+          (Math.cos(this.carYaw) * speedMs + Math.sin(this.carYaw) * this.vehicleDyn.latVelMs) *
+          dt;
+        if (isRace) {
+          this.carYaw = clamp(this.carYaw + trackCurv * forwardDs, -0.82, 0.82);
+        }
+        const lateralDx =
+          (-Math.sin(this.carYaw) * speedMs + Math.cos(this.carYaw) * this.vehicleDyn.latVelMs) *
+          dt;
+        this.carS += forwardDs;
+        const barrier = resolveBarrierInteraction({
+          carLateral: this.carLateral,
+          lateralDx,
+          carYaw: this.carYaw,
+          maxLateral: activeRoadHalfWidth - 0.95,
+          dyn: this.vehicleDyn,
+          speedMs,
+          dt,
+        });
+        this.carLateral = barrier.carLateral;
+        this.carYaw = barrier.carYaw;
+        if (barrier.hitBarrier && drivetrain && Math.abs(drivetrain.speedMs) > 4) {
+          drivetrain.speedMs *= barrier.speedScrubFactor;
+        }
       }
 
-      const forwardDs = Math.cos(this.carYaw) * speedMs * dt;
-      if (isRace) {
-        const curv = evaluateRaceTrackCurvature(this.carS, this.raceTrackId);
-        this.carYaw = clamp(this.carYaw + curv * forwardDs, -0.78, 0.78);
+      if (drivetrain) {
+        drivetrain.handlingPreset = activePreset;
+        drivetrain.latG = this.vehicleDyn.latG;
+        drivetrain.longG = this.vehicleDyn.longG;
+        drivetrain.slipAngleDeg = Math.max(
+          Math.abs(this.vehicleDyn.frontSlipAngleRad),
+          Math.abs(this.vehicleDyn.rearSlipAngleRad)
+        ) * (180 / Math.PI);
+        drivetrain.driftAngleDeg = this.vehicleDyn.driftAngleDeg;
+        drivetrain.bodyRollRad = this.vehicleDyn.bodyRollRad;
+        drivetrain.bodyPitchRad = this.vehicleDyn.bodyPitchRad;
+        drivetrain.surfaceType = this.vehicleDyn.surfaceType;
+        drivetrain.isDrifting = this.vehicleDyn.isDrifting;
       }
-      const lateralDx = -Math.sin(this.carYaw) * speedMs * dt;
-      this.carS += forwardDs;
-      this.carLateral = clamp(
-        this.carLateral + lateralDx,
-        -activeRoadHalfWidth + 0.95,
-        activeRoadHalfWidth - 0.95
-      );
     }
 
     const wrappedS = wrapLoopS(this.carS, loopLen);
     const carY = this.roadHeightAt(wrappedS);
     this.currentGradeRad = this.roadGradeAt(wrappedS);
 
-    this.worldPivot.rotation.set(-this.currentGradeRad, -this.carYaw, 0);
+    const visualPitch = playing ? clamp(this.vehicleDyn.bodyPitchRad, -0.048, 0.048) : 0;
+    const visualRoll = playing ? clamp(this.vehicleDyn.bodyRollRad, -0.065, 0.065) : 0;
+    this.worldPivot.rotation.set(-this.currentGradeRad - visualPitch, -this.carYaw, visualRoll);
     this.worldRoot.position.set(-this.carLateral, -carY, wrappedS);
 
     const {raceEnv} = this.getEffectiveBackgroundPreset();
@@ -4130,6 +4328,153 @@ export class RoadWorld extends THREE.Group {
         this.snowMesh.setMatrixAt(i, _dummy.matrix);
       }
       this.snowMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 6. Update tire slip smoke / spray / dust & road skidmark ribbons
+    this.updateTireVfx(dt, wrappedS, speedMs, playing, drivetrain, isRace);
+  }
+
+  private updateTireVfx(
+    dt: number,
+    wrappedS: number,
+    speedMs: number,
+    playing: boolean,
+    drivetrain: DrivetrainState | undefined,
+    isRace: boolean
+  ): void {
+    const absSpeed = Math.abs(speedMs);
+    const slipDeg = Math.abs(this.vehicleDyn.driftAngleDeg);
+    const isSlipping =
+      playing &&
+      absSpeed > 4.2 &&
+      (this.vehicleDyn.isDrifting ||
+        slipDeg > 5.5 ||
+        Boolean(drivetrain?.tractionSlip) ||
+        Boolean(drivetrain?.absActive) ||
+        this.vehicleDyn.surfaceType === 'shoulder');
+
+    const surface = this.vehicleDyn.surfaceType;
+    if (surface === 'shoulder') {
+      this.tireSmokeMat.color.setHex(0xb8a389);
+      this.tireSmokeMat.opacity = 0.28;
+      this.skidMarkMat.color.setHex(0x3b2f23);
+    } else if (surface === 'snow' || this.weatherId === 'snow') {
+      this.tireSmokeMat.color.setHex(0xf1f5f9);
+      this.tireSmokeMat.opacity = 0.34;
+      this.skidMarkMat.color.setHex(0x64748b);
+    } else if (surface === 'wet' || this.weatherId === 'rain') {
+      this.tireSmokeMat.color.setHex(0xcbe4ff);
+      this.tireSmokeMat.opacity = 0.24;
+      this.skidMarkMat.color.setHex(0x1e293b);
+    } else {
+      this.tireSmokeMat.color.setHex(0xe2e8f0);
+      this.tireSmokeMat.opacity = 0.30;
+      this.skidMarkMat.color.setHex(0x090d14);
+    }
+
+    if (isSlipping) {
+      const slipFactor = clamp((slipDeg - 3) / 20 + (drivetrain?.tractionSlip ? 0.45 : 0), 0.25, 1.0);
+      this.tireSmokeEmitAcc += dt * (18 + slipFactor * 26);
+      while (this.tireSmokeEmitAcc >= 1) {
+        this.tireSmokeEmitAcc -= 1;
+        for (const wheelSide of [-0.82, 0.82]) {
+          const base = this.tireSmokeCursor * 6;
+          this.tireSmokeCursor = (this.tireSmokeCursor + 1) % NUM_TIRE_SMOKE_PUFFS;
+          this.tireSmokeState[base] = wheelSide + (Math.random() - 0.5) * 0.16;
+          this.tireSmokeState[base + 1] = 0.14;
+          this.tireSmokeState[base + 2] = 1.65 + Math.random() * 0.3;
+          this.tireSmokeState[base + 3] = (Math.random() - 0.5) * 1.1 - this.vehicleDyn.latVelMs * 0.22;
+          this.tireSmokeState[base + 4] = 0.7 + Math.random() * 0.7;
+          this.tireSmokeState[base + 5] = 0.01;
+        }
+      }
+
+      if (Math.abs(this.carS - this.lastSkidSampleS) >= 0.85) {
+        this.lastSkidSampleS = this.carS;
+        for (const wheelSide of [-0.78, 0.78]) {
+          const slot = this.skidMarks[this.skidMarkCursor];
+          this.skidMarkCursor = (this.skidMarkCursor + 1) % this.skidMarks.length;
+          slot.s = wrappedS;
+          slot.lat = this.carLateral + Math.cos(this.carYaw) * wheelSide;
+          slot.yaw = this.carYaw;
+          slot.opacity = clamp(0.35 + slipFactor * 0.65, 0.25, 1);
+        }
+      }
+    }
+
+    let anySmoke = false;
+    for (let i = 0; i < NUM_TIRE_SMOKE_PUFFS; i++) {
+      const base = i * 6;
+      const age = this.tireSmokeState[base + 5];
+      if (age <= 0 || age >= 1) {
+        _dummy.scale.setScalar(0);
+        _dummy.updateMatrix();
+        this.tireSmokeMesh.setMatrixAt(i, _dummy.matrix);
+        continue;
+      }
+      anySmoke = true;
+      this.tireSmokeState[base] += this.tireSmokeState[base + 3] * dt;
+      this.tireSmokeState[base + 1] += this.tireSmokeState[base + 4] * dt;
+      this.tireSmokeState[base + 2] += (Math.max(4, absSpeed) * 0.45) * dt;
+      this.tireSmokeState[base + 5] = age + dt * 1.35;
+
+      const life = clamp(this.tireSmokeState[base + 5], 0, 1);
+      const scale = (0.45 + life * 2.15) * (1 - life * 0.45);
+      _dummy.position.set(
+        this.tireSmokeState[base],
+        this.tireSmokeState[base + 1],
+        this.tireSmokeState[base + 2]
+      );
+      _dummy.rotation.set(life * 1.4, life * 1.1, 0);
+      _dummy.scale.setScalar(scale);
+      _dummy.updateMatrix();
+      this.tireSmokeMesh.setMatrixAt(i, _dummy.matrix);
+    }
+    this.tireSmokeMesh.visible = anySmoke;
+    if (anySmoke) {
+      this.tireSmokeMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    let anySkids = false;
+    const loopLen = isRace ? this.raceState.loopLengthM : LOOP_LENGTH_M;
+    for (let i = 0; i < this.skidMarks.length; i++) {
+      const m = this.skidMarks[i];
+      if (m.opacity <= 0.02) {
+        _dummy.scale.setScalar(0);
+        _dummy.updateMatrix();
+        this.skidMarkMesh.setMatrixAt(i, _dummy.matrix);
+        continue;
+      }
+      const rel = signedWrappedDelta(m.s, wrappedS, loopLen);
+      if (rel < -48 || rel > 22) {
+        m.opacity = 0;
+        _dummy.scale.setScalar(0);
+        _dummy.updateMatrix();
+        this.skidMarkMesh.setMatrixAt(i, _dummy.matrix);
+        continue;
+      }
+      anySkids = true;
+      const worldS = wrappedS + rel;
+      const h = this.roadHeightAt(worldS) + 0.028;
+      if (isRace) {
+        const frame = this.evaluateRaceCurveFrame(rel, wrappedS);
+        _dummy.position.set(
+          frame.x + m.lat * Math.cos(frame.yaw),
+          h,
+          -wrappedS + frame.z + m.lat * Math.sin(frame.yaw)
+        );
+        _dummy.rotation.set(0, -frame.yaw - m.yaw, 0);
+      } else {
+        _dummy.position.set(m.lat, h, -worldS);
+        _dummy.rotation.set(0, -m.yaw, 0);
+      }
+      _dummy.scale.set(1, 1, 1);
+      _dummy.updateMatrix();
+      this.skidMarkMesh.setMatrixAt(i, _dummy.matrix);
+    }
+    this.skidMarkMesh.visible = anySkids && !this.showroomMode;
+    if (anySkids) {
+      this.skidMarkMesh.instanceMatrix.needsUpdate = true;
     }
   }
 

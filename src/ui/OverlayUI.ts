@@ -24,6 +24,7 @@ import {
   classifyTireTemperature,
 } from '../sim/tireWear';
 import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from '../sim/vehicleTech';
+import {HANDLING_PRESETS} from '../sim/vehicleDynamics';
 import type {ConnectedGamepadInfo} from '../systems/InputManager';
 import type {
   BackgroundId,
@@ -122,6 +123,7 @@ export interface OverlayActions {
   onCycleDriveMode: () => void;
   onToggleTcs: () => void;
   onToggleAutoRevMatch: () => void;
+  onCycleHandlingPreset: () => void;
   onToggleCabinGlance: () => void;
 }
 
@@ -269,10 +271,14 @@ export class OverlayUI {
   private hudDriveModeBtn!: HTMLButtonElement;
   private hudTcsBtn!: HTMLButtonElement;
   private hudRevMatchBtn!: HTMLButtonElement;
+  private hudHandlingBtn!: HTMLButtonElement;
   private hudTechPowerLabelEl!: HTMLElement;
   private hudTechPowerValEl!: HTMLElement;
   private hudTechAeroValEl!: HTMLElement;
   private hudTechBrakeValEl!: HTMLElement;
+  private hudTechGForceValEl!: HTMLElement;
+  private hudTechSlipValEl!: HTMLElement;
+  private hudTechSurfaceValEl!: HTMLElement;
 
   // Overhead track minimap refs
   private hudMapContainerEl!: HTMLElement;
@@ -636,16 +642,14 @@ export class OverlayUI {
 
     const stageToolbar = document.createElement('div');
     stageToolbar.className = 'cc-stage-toolbar';
-    stageToolbar.hidden = true;
-    stageToolbar.setAttribute('aria-hidden', 'true');
     stageToolbar.setAttribute('role', 'toolbar');
     stageToolbar.setAttribute('aria-label', 'Showroom inspection camera & lighting');
     stageToolbar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 
     const viewPresets: Array<{preset: ShowroomCameraPreset; label: string}> = [
-      {preset: 'hero', label: 'Hero 3/4'},
-      {preset: 'profile', label: 'Side Aero'},
-      {preset: 'rear', label: 'Rear OLED'},
+      {preset: 'hero', label: 'Front 3/4'},
+      {preset: 'profile', label: 'Side Profile'},
+      {preset: 'rear', label: 'Rear 3/4'},
       {preset: 'cabin', label: 'Cockpit'},
     ];
     for (const {preset, label} of viewPresets) {
@@ -1169,11 +1173,17 @@ export class OverlayUI {
           <button type="button" class="cc-tech-btn" data-ref="driveModeBtn" data-mode="sport" title="Cycle Drive Mode (M)">[M] SPORT</button>
           <button type="button" class="cc-tech-btn is-active" data-ref="tcsBtn" aria-pressed="true" title="Toggle Traction Control (T)">[T] TCS ON</button>
           <button type="button" class="cc-tech-btn" data-ref="revMatchBtn" aria-pressed="false" title="Toggle Auto Rev-Match Downshift Blip (G)">[G] REV OFF</button>
+          <button type="button" class="cc-tech-btn" data-ref="handlingBtn" data-preset="baseline" title="Cycle Handling Setup (K)">[K] OEM</button>
         </div>
         <div class="cc-tech-strip" data-testid="hud-tech-strip">
           <div class="cc-tech-cell"><span data-ref="techPowerLabel">BOOST</span><strong data-ref="techPowerVal">+0.00 b</strong></div>
           <div class="cc-tech-cell"><span>AERO</span><strong data-ref="techAeroVal">STOWED</strong></div>
           <div class="cc-tech-cell"><span>BRAKES</span><strong data-ref="techBrakeVal">28°C</strong></div>
+        </div>
+        <div class="cc-tech-strip" data-testid="hud-dynamics-strip">
+          <div class="cc-tech-cell"><span>G-FORCE</span><strong data-ref="techGForceVal">0.0G</strong></div>
+          <div class="cc-tech-cell"><span>SLIP / DRIFT</span><strong data-ref="techSlipVal">0° GRIP</strong></div>
+          <div class="cc-tech-cell"><span>SURFACE</span><strong data-ref="techSurfaceVal">ASPHALT</strong></div>
         </div>
         <div class="cc-meta-row">
           <span>Dist <strong data-ref="dist">0.00 km</strong></span>
@@ -1930,10 +1940,14 @@ export class OverlayUI {
     this.hudDriveModeBtn = hud.querySelector('[data-ref="driveModeBtn"]')!;
     this.hudTcsBtn = hud.querySelector('[data-ref="tcsBtn"]')!;
     this.hudRevMatchBtn = hud.querySelector('[data-ref="revMatchBtn"]')!;
+    this.hudHandlingBtn = hud.querySelector('[data-ref="handlingBtn"]')!;
     this.hudTechPowerLabelEl = hud.querySelector('[data-ref="techPowerLabel"]')!;
     this.hudTechPowerValEl = hud.querySelector('[data-ref="techPowerVal"]')!;
     this.hudTechAeroValEl = hud.querySelector('[data-ref="techAeroVal"]')!;
     this.hudTechBrakeValEl = hud.querySelector('[data-ref="techBrakeVal"]')!;
+    this.hudTechGForceValEl = hud.querySelector('[data-ref="techGForceVal"]')!;
+    this.hudTechSlipValEl = hud.querySelector('[data-ref="techSlipVal"]')!;
+    this.hudTechSurfaceValEl = hud.querySelector('[data-ref="techSurfaceVal"]')!;
 
     this.hudDriveModeBtn.addEventListener('click', () => {
       this.actions.onCycleDriveMode();
@@ -1946,6 +1960,10 @@ export class OverlayUI {
     this.hudRevMatchBtn.addEventListener('click', () => {
       this.actions.onToggleAutoRevMatch();
       this.hudRevMatchBtn.blur();
+    });
+    this.hudHandlingBtn.addEventListener('click', () => {
+      this.actions.onCycleHandlingPreset();
+      this.hudHandlingBtn.blur();
     });
 
     this.hudHoldClutchBtn.addEventListener('click', () => {
@@ -2543,6 +2561,13 @@ export class OverlayUI {
       this.hudTechAeroValEl.dataset.mode = state.activeAeroMode;
     }
 
+    if (this.hudHandlingBtn) {
+      const presetId = state.handlingPreset ?? 'baseline';
+      const preset = HANDLING_PRESETS[presetId];
+      this.hudHandlingBtn.textContent = `[K] ${preset.shortLabel}`;
+      this.hudHandlingBtn.dataset.preset = presetId;
+    }
+
     if (this.hudTechBrakeValEl) {
       this.hudTechBrakeValEl.textContent = `${Math.round(state.brakeTempC)}°C`;
       this.hudTechBrakeValEl.dataset.hot =
@@ -2551,6 +2576,42 @@ export class OverlayUI {
           : state.brakeTempC > 550
             ? 'warm'
             : 'cool';
+    }
+
+    if (this.hudTechGForceValEl) {
+      const latG = state.latG ?? 0;
+      const longG = state.longG ?? 0;
+      this.hudTechGForceValEl.textContent = `${Math.abs(latG).toFixed(1)}L ${longG >= 0 ? '+' : ''}${longG.toFixed(1)}G`;
+    }
+
+    if (this.hudTechSlipValEl) {
+      const driftDeg = Math.round(Math.abs(state.driftAngleDeg ?? 0));
+      const slipDeg = Math.round(state.slipAngleDeg ?? 0);
+      const isDrifting = Boolean(state.isDrifting);
+      this.hudTechSlipValEl.textContent = isDrifting
+        ? `${driftDeg}° DRIFT`
+        : slipDeg >= 4
+          ? `${slipDeg}° SLIP`
+          : '0° GRIP';
+      this.hudTechSlipValEl.dataset.drift = isDrifting
+        ? 'drift'
+        : slipDeg >= 6
+          ? 'slip'
+          : 'grip';
+    }
+
+    if (this.hudTechSurfaceValEl) {
+      const surface = state.surfaceType ?? 'asphalt';
+      const labels: Record<string, string> = {
+        asphalt: 'ASPHALT',
+        wet: 'WET',
+        snow: 'SNOW',
+        fog_damp: 'DAMP',
+        kerb: 'KERB',
+        shoulder: 'GRAVEL',
+      };
+      this.hudTechSurfaceValEl.textContent = labels[surface] ?? 'ASPHALT';
+      this.hudTechSurfaceValEl.dataset.surface = surface;
     }
   }
 
@@ -2661,6 +2722,9 @@ export class OverlayUI {
 
     if (state.absActive) {
       this.hudAssistEl.textContent = 'ABS';
+      this.hudAssistEl.dataset.tone = 'warn';
+    } else if (state.isDrifting) {
+      this.hudAssistEl.textContent = `DRIFT ${Math.round(Math.abs(state.driftAngleDeg ?? 0))}°`;
       this.hudAssistEl.dataset.tone = 'warn';
     } else if (state.revMatchBlipActive) {
       this.hudAssistEl.textContent = 'REV BLIP';

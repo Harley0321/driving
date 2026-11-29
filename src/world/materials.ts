@@ -3051,4 +3051,63 @@ export function createStudioCycloramaEnvMap(
   }
 }
 
+/**
+ * Generates a tileable tangent-space micro orange-peel normal map for automotive
+ * clearcoat finishes using pure seeded math (Node/SSR-safe, no DOM canvas needed).
+ */
+export function createCarPaintOrangePeelNormalMap(maxAnisotropy = 4): THREE.DataTexture {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  const heights = new Float32Array(size * size);
+
+  const tau = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const ny = y / size;
+    for (let x = 0; x < size; x++) {
+      const nx = x / size;
+      // Superposition of periodic ripples yields seamless tileable lacquer micro-undulation
+      const h =
+        Math.sin(tau * (nx * 7 + ny * 3)) * 0.34 +
+        Math.cos(tau * (nx * 5 - ny * 8) + 1.1) * 0.28 +
+        Math.sin(tau * (nx * 13 + ny * 11) + 2.4) * 0.22 +
+        Math.cos(tau * (nx * 17 - ny * 15) + 0.7) * 0.16;
+      heights[y * size + x] = h;
+    }
+  }
+
+  const strength = 0.22;
+  for (let y = 0; y < size; y++) {
+    const yPrev = (y - 1 + size) % size;
+    const yNext = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xPrev = (x - 1 + size) % size;
+      const xNext = (x + 1) % size;
+      const dx = (heights[y * size + xNext] - heights[y * size + xPrev]) * strength;
+      const dy = (heights[yNext * size + x] - heights[yPrev * size + x]) * strength;
+
+      const invLen = 1 / Math.hypot(-dx, -dy, 1.0);
+      const r = Math.round(((-dx * invLen) * 0.5 + 0.5) * 255);
+      const g = Math.round(((-dy * invLen) * 0.5 + 0.5) * 255);
+      const b = Math.round(((1.0 * invLen) * 0.5 + 0.5) * 255);
+
+      const idx = (y * size + x) * 4;
+      data[idx] = r;
+      data[idx + 1] = g;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.repeat.set(10, 10);
+  tex.needsUpdate = true;
+  return tex;
+}
 

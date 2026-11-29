@@ -11,6 +11,7 @@ import type {
   DriveModeId,
   DrivetrainState,
   Gear,
+  HandlingPresetId,
   WeatherPreset,
 } from '../types';
 import {
@@ -173,6 +174,7 @@ export function createInitialDrivetrainState(
     tireConditionPct: 100,
     tireTempC: INITIAL_TIRE_TEMP_C,
     driveMode: tech.defaultDriveMode,
+    handlingPreset: 'baseline',
     tcsEnabled: true,
     autoRevMatchEnabled: false,
     boostBar: 0,
@@ -184,6 +186,14 @@ export function createInitialDrivetrainState(
     brakeTempC: 28,
     tcsIntervening: false,
     revMatchBlipActive: false,
+    latG: 0,
+    longG: 0,
+    slipAngleDeg: 0,
+    driftAngleDeg: 0,
+    bodyRollRad: 0,
+    bodyPitchRad: 0,
+    surfaceType: 'asphalt',
+    isDrifting: false,
   };
 }
 
@@ -218,6 +228,13 @@ export function attemptIgnition(
   return {started: false, reason: 'clutch_required'};
 }
 
+export interface DrivetrainStepExtraOptions extends VehicleTechOptions {
+  handlingPreset?: HandlingPresetId;
+  driftSpeedScrubForceN?: number;
+  surfaceGripMultiplier?: number;
+  rollingResistanceMultiplier?: number;
+}
+
 export function stepDrivetrain(
   state: DrivetrainState,
   inputs: ControlInputs,
@@ -225,7 +242,7 @@ export function stepDrivetrain(
   roadGradeRad: number,
   rawDt: number,
   car: CarPreset = DEFAULT_CAR,
-  techOptions?: VehicleTechOptions
+  techOptions?: DrivetrainStepExtraOptions
 ): DrivetrainState {
   const dt = clamp(rawDt, 0.0001, 0.05);
   state.roadGradeRad = roadGradeRad;
@@ -234,6 +251,7 @@ export function stepDrivetrain(
   state.revMatchBlipActive = false;
 
   if (techOptions?.driveMode) state.driveMode = techOptions.driveMode;
+  if (techOptions?.handlingPreset) state.handlingPreset = techOptions.handlingPreset;
   if (techOptions?.tcsEnabled !== undefined) state.tcsEnabled = techOptions.tcsEnabled;
   if (techOptions?.autoRevMatchEnabled !== undefined) {
     state.autoRevMatchEnabled = techOptions.autoRevMatchEnabled;
@@ -434,11 +452,13 @@ export function stepDrivetrain(
     lastWheelTorque = rawWheelTorque;
     const rawDriveForce = rawWheelTorque / car.wheelRadiusM;
 
-    const aeroDownforceN = aeroStep.downforceKg * 9.81 * weather.gripMultiplier;
+    const surfaceGrip = techOptions?.surfaceGripMultiplier ?? 1.0;
+    const effectiveWeatherGrip = weather.gripMultiplier * surfaceGrip;
+    const aeroDownforceN = aeroStep.downforceKg * 9.81 * effectiveWeatherGrip;
     const maxTireForce =
       (car.massKg * 9.81 + aeroDownforceN) *
       car.tireGripCoeff *
-      weather.gripMultiplier *
+      effectiveWeatherGrip *
       tireCondition.gripFactor *
       tireTemp.gripFactor;
 
@@ -449,14 +469,14 @@ export function stepDrivetrain(
       profile,
       driveMode: state.driveMode,
       tcsEnabled: state.tcsEnabled,
-      weatherGripMultiplier: weather.gripMultiplier,
+      weatherGripMultiplier: effectiveWeatherGrip,
       speedMs: state.speedMs,
     });
     const driveForce = tractionRes.driveForceN;
     if (tractionRes.tractionSlip) tractionTriggered = true;
     if (tractionRes.tcsIntervening) tcsActive = true;
 
-    // Resistances: active hypercar aero drag + rolling resistance + road grade
+    // Resistances: active hypercar aero drag + rolling resistance + drift scrub + road grade
     const aeroDrag =
       -car.aeroDragCoeff *
       aeroStep.dragMultiplier *
@@ -464,12 +484,18 @@ export function stepDrivetrain(
       Math.abs(state.speedMs) *
       weather.dragMultiplier;
     const rollingResistance =
-      Math.abs(state.speedMs) > 0.05 ? -Math.sign(state.speedMs) * 210 : 0;
+      Math.abs(state.speedMs) > 0.05
+        ? -Math.sign(state.speedMs) * 210 * (techOptions?.rollingResistanceMultiplier ?? 1.0)
+        : 0;
+    const driftScrub =
+      Math.abs(state.speedMs) > 0.25 && (techOptions?.driftSpeedScrubForceN ?? 0) > 0
+        ? -Math.sign(state.speedMs) * (techOptions?.driftSpeedScrubForceN ?? 0)
+        : 0;
     const gradeForce = -car.massKg * 9.81 * Math.sin(roadGradeRad);
 
     // Carbon-ceramic / steel braking (foot brake + handbrake + hybrid regen)
     const brakeAmount = clamp01(inputs.brake);
-    const handbrakeForce = inputs.handbrake ? 7600 : 0;
+    const handbrakeForce = inputs.handbrake ? Math.min(4800, car.massKg * 3.1) : 0;
     const requestedBrakeMag =
       brakeAmount * car.brakeForceN * brakeThermal.brakeEfficiency +
       handbrakeForce +
@@ -481,7 +507,8 @@ export function stepDrivetrain(
       absTriggered = true;
     }
 
-    const netNonBrakeForce = driveForce + aeroDrag + rollingResistance + gradeForce;
+    const netNonBrakeForce =
+      driveForce + aeroDrag + rollingResistance + driftScrub + gradeForce;
 
     // Static hold when stopped with brake/handbrake or gentle idle
     if (

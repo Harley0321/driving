@@ -96,6 +96,8 @@ export class AudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private roadGain: GainNode | null = null;
   private roadFilter: BiquadFilterNode | null = null;
+  private skidGain: GainNode | null = null;
+  private skidFilter: BiquadFilterNode | null = null;
   private biteGain: GainNode | null = null;
   private muted = false;
   private unlocked = false;
@@ -378,6 +380,27 @@ export class AudioEngine {
       this.roadFilter = roadFilter;
       this.roadGain = roadGain;
 
+      // Tire lateral slip squeal / wet hydroplane hiss / gravel-snow crunch
+      const skidSrc = ctx.createBufferSource();
+      skidSrc.buffer = noiseBuffer;
+      skidSrc.loop = true;
+
+      const skidFilter = ctx.createBiquadFilter();
+      skidFilter.type = 'bandpass';
+      skidFilter.frequency.value = 1280;
+      skidFilter.Q.value = 5.2;
+
+      const skidGain = ctx.createGain();
+      skidGain.gain.value = 0;
+
+      skidSrc.connect(skidFilter);
+      skidFilter.connect(skidGain);
+      skidGain.connect(master);
+      skidSrc.start();
+
+      this.skidFilter = skidFilter;
+      this.skidGain = skidGain;
+
       // Subtle mechanical clutch slip whisper
       const biteSrc = ctx.createBufferSource();
       biteSrc.buffer = noiseBuffer;
@@ -435,6 +458,7 @@ export class AudioEngine {
       this.hybridGain?.gain.setTargetAtTime(0, now, 0.05);
       this.transGain?.gain.setTargetAtTime(0, now, 0.05);
       this.roadGain?.gain.setTargetAtTime(0, now, 0.05);
+      this.skidGain?.gain.setTargetAtTime(0, now, 0.05);
       this.biteGain?.gain.setTargetAtTime(0, now, 0.05);
       return;
     }
@@ -651,6 +675,35 @@ export class AudioEngine {
       const roadFreq = Math.max(120, baseRoadFreq * outsideIso.roadCutoffScale);
       this.roadFilter.frequency.setTargetAtTime(roadFreq, now, 0.08);
       this.roadGain.gain.setTargetAtTime(roadLevel, now, 0.08);
+    }
+
+    // Tire slip squeal / wet spray / gravel crunch
+    if (this.skidGain && this.skidFilter) {
+      const outsideIso = computeOutsideNoiseIsolation(spec.cabinIsolation);
+      const slipDeg = state.slipAngleDeg ?? 0;
+      const surface = state.surfaceType ?? 'asphalt';
+      const slipFromAngle = Math.max(0, Math.min(1, (slipDeg - 4.2) / 22));
+      const longitudinalSlip = state.absActive ? 0.55 : state.tractionSlip ? 0.48 : 0;
+      const driftBoost = state.isDrifting ? 0.25 : 0;
+      const speedGate = Math.min(1, Math.max(0, state.speedKmh / 18));
+      const slipIntensity = Math.min(1, Math.max(slipFromAngle, longitudinalSlip) + driftBoost) * speedGate;
+
+      const isWet = surface === 'wet' || weatherId === 'rain';
+      const isLoose = surface === 'shoulder' || surface === 'snow' || weatherId === 'snow';
+      const targetFreq = isLoose
+        ? 440 + slipIntensity * 260
+        : isWet
+          ? 2100 + slipIntensity * 950
+          : 1180 + slipIntensity * 380;
+      const targetQ = isLoose ? 1.4 : isWet ? 1.2 : 6.4;
+      const targetGain =
+        slipIntensity > 0.04
+          ? slipIntensity * (isWet ? 0.095 : isLoose ? 0.11 : 0.085) * outsideIso.roadLevelScale
+          : 0;
+
+      this.skidFilter.frequency.setTargetAtTime(targetFreq, now, 0.045);
+      this.skidFilter.Q.setTargetAtTime(targetQ, now, 0.05);
+      this.skidGain.gain.setTargetAtTime(targetGain, now, 0.04);
     }
 
     // Clutch slip friction whisper

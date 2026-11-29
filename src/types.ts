@@ -199,6 +199,16 @@ export type GameState = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type DriveModeId = 'comfort' | 'sport' | 'track';
 
+export type HandlingPresetId = 'baseline' | 'street' | 'grip' | 'drift' | 'rally';
+
+export type SurfaceType =
+  | 'asphalt'
+  | 'wet'
+  | 'snow'
+  | 'fog_damp'
+  | 'kerb'
+  | 'shoulder';
+
 export type ActiveAeroMode =
   | 'STOWED'
   | 'ACTIVE'
@@ -270,6 +280,8 @@ export interface DrivetrainState {
   tireTempC: number;
   /** Active chassis & powertrain calibration mode */
   driveMode: DriveModeId;
+  /** Active handling & suspension physics preset */
+  handlingPreset: HandlingPresetId;
   /** Traction Control System enabled state */
   tcsEnabled: boolean;
   /** Auto Rev-Match downshift throttle blip enabled state */
@@ -292,6 +304,22 @@ export interface DrivetrainState {
   tcsIntervening: boolean;
   /** True during an active auto rev-match downshift blip */
   revMatchBlipActive: boolean;
+  /** Instantaneous lateral acceleration in G (+ right turn load, - left turn load) */
+  latG: number;
+  /** Instantaneous longitudinal acceleration in G (+ accel, - braking) */
+  longG: number;
+  /** Peak tire slip angle magnitude in degrees */
+  slipAngleDeg: number;
+  /** Signed vehicle sideslip / drift angle in degrees */
+  driftAngleDeg: number;
+  /** Suspension body roll angle in radians */
+  bodyRollRad: number;
+  /** Suspension body pitch angle in radians (+ squat, - brake dive) */
+  bodyPitchRad: number;
+  /** Active surface patch under tires */
+  surfaceType: SurfaceType;
+  /** True when rear slip exceeds drift threshold with sustained yaw/countersteer */
+  isDrifting: boolean;
 }
 
 export interface WeatherPreset {

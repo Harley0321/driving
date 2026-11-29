@@ -37,6 +37,10 @@ import {
   getNextDriveMode,
   getVehicleTechProfile,
 } from './sim/vehicleTech';
+import {
+  HANDLING_PRESETS,
+  getNextHandlingPreset,
+} from './sim/vehicleDynamics';
 import {getCarInteriorSpec} from './world/cockpitSpecs';
 import {AudioEngine} from './systems/AudioEngine';
 import {HapticsManager} from './systems/HapticsManager';
@@ -49,6 +53,7 @@ import type {
   DrivetrainState,
   GameState,
   Gear,
+  HandlingPresetId,
   RaceOpponentClass,
   RaceTrackId,
   ScenarioId,
@@ -84,8 +89,8 @@ import {
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
-const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 0.88, 4.65);
-const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.38, -4.35);
+const SHOWROOM_EYE_POS = new THREE.Vector3(0.0, 0.94, 6.05);
+const SHOWROOM_LOOK_AT = new THREE.Vector3(0.0, 0.26, -4.35);
 
 export class DrivingSimApp extends xb.Script {
   private gameState: GameState = 'title';
@@ -101,6 +106,7 @@ export class DrivingSimApp extends xb.Script {
   private trafficVehicleCount = DEFAULT_TRAFFIC_COUNT;
   private hapticsIntensityPct = loadHapticIntensityPercent();
   private driveMode: DriveModeId = getVehicleTechProfile(DEFAULT_CAR_ID).defaultDriveMode;
+  private handlingPreset: HandlingPresetId = 'baseline';
   private tcsEnabled = true;
   private autoRevMatchEnabled = false;
 
@@ -207,6 +213,7 @@ export class DrivingSimApp extends xb.Script {
     this.input.onCycleDriveMode = () => this.cycleDriveMode();
     this.input.onToggleTcs = () => this.toggleTcs();
     this.input.onToggleAutoRevMatch = () => this.toggleAutoRevMatch();
+    this.input.onCycleHandlingPreset = () => this.cycleHandlingPreset();
 
     this.cockpit = new CockpitRig({
       onIgnitionClick: () => this.handleIgnition(),
@@ -333,6 +340,7 @@ export class DrivingSimApp extends xb.Script {
       onCycleDriveMode: () => this.cycleDriveMode(),
       onToggleTcs: () => this.toggleTcs(),
       onToggleAutoRevMatch: () => this.toggleAutoRevMatch(),
+      onCycleHandlingPreset: () => this.cycleHandlingPreset(),
       onToggleCabinGlance: () => this.toggleRearCabinGlance(),
     });
 
@@ -666,6 +674,7 @@ export class DrivingSimApp extends xb.Script {
         this.scenarioId !== 'tutorial' || this.tutorialProgress.stepIndex >= 1;
       this.drivetrain = createInitialDrivetrainState(keepRunning, car);
       this.drivetrain.driveMode = this.driveMode;
+      this.drivetrain.handlingPreset = this.handlingPreset;
       this.drivetrain.tcsEnabled = this.tcsEnabled;
       this.drivetrain.autoRevMatchEnabled = this.autoRevMatchEnabled;
       this.drivetrain.distanceM = prevDistanceM;
@@ -740,6 +749,17 @@ export class DrivingSimApp extends xb.Script {
         : 'Auto Rev-Match OFF — manual heel-and-toe control.',
       'info'
     );
+  }
+
+  private cycleHandlingPreset(): void {
+    if (this.gameState !== 'playing') return;
+    this.handlingPreset = getNextHandlingPreset(this.handlingPreset);
+    this.drivetrain.handlingPreset = this.handlingPreset;
+    this.world.setHandlingPreset(this.handlingPreset);
+    this.ui.syncVehicleTechControls(this.drivetrain, this.getActiveCar());
+    this.haptics.triggerImpulse('shift');
+    const profile = HANDLING_PRESETS[this.handlingPreset];
+    this.showToast(`Handling: ${profile.label} — ${profile.description}`, 'info');
   }
 
   private getScenarioMatchedBackground(id: ScenarioId): BackgroundId {
@@ -1012,6 +1032,7 @@ export class DrivingSimApp extends xb.Script {
     this.driveMode = getVehicleTechProfile(car.id).defaultDriveMode;
     this.drivetrain = createInitialDrivetrainState(engineStartsRunning, car);
     this.drivetrain.driveMode = this.driveMode;
+    this.drivetrain.handlingPreset = this.handlingPreset;
     this.drivetrain.tcsEnabled = this.tcsEnabled;
     this.drivetrain.autoRevMatchEnabled = this.autoRevMatchEnabled;
     this.prevStalled = false;
@@ -1028,6 +1049,7 @@ export class DrivingSimApp extends xb.Script {
     this.tutorialProgress = createTutorialProgress();
     this.analytics.reset(this.scenarioId, this.weatherId, this.carId);
     this.world.setVehicleTechState(car.id, this.driveMode);
+    this.world.setHandlingPreset(this.handlingPreset);
     this.world.setRaceConfig(
       this.raceTrackId,
       this.raceOpponentClass,
@@ -1365,6 +1387,7 @@ export class DrivingSimApp extends xb.Script {
       }
 
       // 2. Step realistic manual drivetrain physics
+      const surfaceMods = this.world.getSurfaceModifiers();
       stepDrivetrain(
         this.drivetrain,
         inputs,
@@ -1374,8 +1397,12 @@ export class DrivingSimApp extends xb.Script {
         car,
         {
           driveMode: this.driveMode,
+          handlingPreset: this.handlingPreset,
           tcsEnabled: this.tcsEnabled,
           autoRevMatchEnabled: this.autoRevMatchEnabled,
+          driftSpeedScrubForceN: surfaceMods.driftSpeedScrubForceN,
+          surfaceGripMultiplier: surfaceMods.surfaceGripMultiplier,
+          rollingResistanceMultiplier: surfaceMods.rollingResistanceMultiplier,
         }
       );
       // Sync requestedGear back if a grind rejected engagement
@@ -1480,7 +1507,10 @@ export class DrivingSimApp extends xb.Script {
         true,
         inputs.brake > 0.1 || inputs.handbrake,
         inputs.turnSignal,
-        this.userHonkTimer > 0
+        this.userHonkTimer > 0,
+        this.drivetrain,
+        inputs,
+        this.handlingPreset
       );
 
       raceSnap = this.world.getRaceSnapshot();
