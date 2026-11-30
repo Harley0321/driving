@@ -10,8 +10,8 @@ import {
   computeRidgeHeight,
 } from './backgrounds';
 
-test('all 6 realistic backgrounds have valid sun directions, colors, and distinct profiles', () => {
-  assert.equal(BACKGROUND_ORDER.length, 6);
+test('all 8 realistic backgrounds have valid sun directions, colors, and distinct profiles', () => {
+  assert.equal(BACKGROUND_ORDER.length, 8);
   const labels = new Set<string>();
   for (const id of BACKGROUND_ORDER) {
     const bg = BACKGROUND_PRESETS[id];
@@ -27,7 +27,7 @@ test('all 6 realistic backgrounds have valid sun directions, colors, and distinc
   }
 });
 
-test('effective atmosphere blends cleanly across all 24 background x weather pairs', () => {
+test('effective atmosphere blends cleanly across all 32 background x weather pairs', () => {
   const weathers: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
   for (const bgId of BACKGROUND_ORDER) {
     const bg = BACKGROUND_PRESETS[bgId];
@@ -56,11 +56,21 @@ test('effective atmosphere blends cleanly across all 24 background x weather pai
   assert.ok(nightAtm.streetlampGlow > alpineAtm.streetlampGlow);
 });
 
-test('horizon ridge generator creates realistic mountains, canyon mesas, and coastal ocean opening', () => {
+test('horizon ridge generator creates realistic mountains, cliffs, snow peaks, canyon mesas, and coastal ocean opening', () => {
   const alpineHeights = Array.from({length: 16}, (_, i) =>
     computeRidgeHeight((i / 16) * Math.PI * 2, 'alpine', 'outer')
   );
   assert.ok(Math.max(...alpineHeights) > 30, 'alpine outer peaks reach > 30m');
+
+  const mountainCliffHeights = Array.from({length: 16}, (_, i) =>
+    computeRidgeHeight((i / 16) * Math.PI * 2, 'mountain_cliff', 'outer')
+  );
+  assert.ok(Math.max(...mountainCliffHeights) > 36, 'mountain cliffs reach > 36m');
+
+  const snowHeights = Array.from({length: 16}, (_, i) =>
+    computeRidgeHeight((i / 16) * Math.PI * 2, 'snow_alpine', 'outer')
+  );
+  assert.ok(Math.max(...snowHeights) > 38, 'snow alpine peaks reach > 38m');
 
   // Coastal ocean opens up along positive sin(angleRad) (right/east side of coastal road)
   const eastOcean = computeRidgeHeight(Math.PI * 0.5, 'coastal_ocean', 'inner');
@@ -69,7 +79,16 @@ test('horizon ridge generator creates realistic mountains, canyon mesas, and coa
   assert.ok(westCliff > 5, 'landward side forms coastal cliffs');
 
   // Ridge vertex colors stay within [0, 1] RGB
-  for (const mode of ['alpine', 'sunset_ridge', 'coastal_ocean', 'skyline', 'canyon', 'misty_ridge'] as const) {
+  for (const mode of [
+    'alpine',
+    'mountain_cliff',
+    'snow_alpine',
+    'sunset_ridge',
+    'coastal_ocean',
+    'skyline',
+    'canyon',
+    'misty_ridge',
+  ] as const) {
     for (const h of [0, 0.5, 1]) {
       const [r, g, b] = computeRidgeColor(h, mode, false);
       assert.ok(r >= 0 && r <= 1 && g >= 0 && g <= 1 && b >= 0 && b <= 1, `${mode} RGB in [0,1]`);

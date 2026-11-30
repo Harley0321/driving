@@ -57,36 +57,33 @@ export function getGrassPalette(
   weatherId: WeatherId,
   isUrbanSidewalkMode: boolean
 ): GrassBiomePalette {
-  if (isUrbanSidewalkMode) {
+  if (
+    isUrbanSidewalkMode ||
+    weatherId === 'snow' ||
+    backgroundId === 'snow_peaks' ||
+    backgroundId === 'desert_canyon'
+  ) {
     return {
       visible: false,
-      bladeTint: 0x5c7f43,
-      flowerTint: 0xe2e8f0,
+      bladeTint: backgroundId === 'desert_canyon' ? 0xc8a878 : 0xdbe6ef,
+      flowerTint: 0xdbe6ef,
       densityScale: 0,
     };
   }
-  if (weatherId === 'snow') {
-    return {
-      visible: true,
-      bladeTint: backgroundId === 'night_city' ? 0x6f8494 : 0xb8cad6,
-      flowerTint: 0xdbe6ef,
-      densityScale: 0.45,
-    };
-  }
   switch (backgroundId) {
-    case 'desert_canyon':
+    case 'mountain_pass':
       return {
         visible: true,
-        bladeTint: 0xb6995b,
-        flowerTint: 0xd9b36c,
-        densityScale: 0.38,
+        bladeTint: weatherId === 'rain' || weatherId === 'fog' ? 0x5c6e46 : 0x6f824e,
+        flowerTint: 0xe2e8f0,
+        densityScale: 0.42,
       };
     case 'coastal_pacific':
       return {
         visible: true,
-        bladeTint: weatherId === 'rain' || weatherId === 'fog' ? 0x7a935e : 0x9ab368,
+        bladeTint: weatherId === 'rain' || weatherId === 'fog' ? 0x76915c : 0x92ae64,
         flowerTint: 0xfef3c7,
-        densityScale: 0.85,
+        densityScale: 0.78,
       };
     case 'golden_sunset':
       return {
@@ -98,9 +95,9 @@ export function getGrassPalette(
     case 'misty_valley':
       return {
         visible: true,
-        bladeTint: 0x6b9154,
+        bladeTint: 0x64854f,
         flowerTint: 0xe2e8f0,
-        densityScale: 1.0,
+        densityScale: 0.62,
       };
     case 'night_city':
       return {

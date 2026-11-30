@@ -3010,7 +3010,7 @@ export class OverlayUI {
           ? state.recommendedGear
           : null;
 
-    this.dockHGateShifter.syncState(0.04, state.gear, suggestedGear, clutchReady);
+    this.dockHGateShifter.syncState(0.04, state.gear, suggestedGear, inputs.clutchDepressed >= 0.58);
     this.touchDriverCockpit.update(0.04, state, inputs, suggestedGear, car);
 
     if (inputs.clutchDepressed < 0.05 && this.clutchHoldActive) {

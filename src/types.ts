@@ -75,11 +75,13 @@ export type WeatherId = 'clear' | 'rain' | 'snow' | 'fog';
 
 export type BackgroundId =
   | 'alpine_day'
-  | 'golden_sunset'
+  | 'mountain_pass'
   | 'coastal_pacific'
-  | 'night_city'
+  | 'snow_peaks'
   | 'desert_canyon'
-  | 'misty_valley';
+  | 'golden_sunset'
+  | 'misty_valley'
+  | 'night_city';
 
 export type TimeOfDayId =
   | 'auto'
@@ -101,15 +103,23 @@ export interface TimeOfDayPreset {
   previewGradient: string;
 }
 
-export type TerrainMode = 'grass' | 'desert' | 'coastal' | 'urban';
+export type TerrainMode =
+  | 'grass'
+  | 'mountain'
+  | 'coastal'
+  | 'snow'
+  | 'desert'
+  | 'urban';
 
 export type HorizonMode =
   | 'alpine'
-  | 'sunset_ridge'
+  | 'mountain_cliff'
   | 'coastal_ocean'
-  | 'skyline'
+  | 'snow_alpine'
   | 'canyon'
-  | 'misty_ridge';
+  | 'sunset_ridge'
+  | 'misty_ridge'
+  | 'skyline';
 
 export type CarId =
   | 'pagani'

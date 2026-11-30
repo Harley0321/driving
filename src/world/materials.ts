@@ -403,7 +403,14 @@ export function createLandmarkBannerTexture(
   return tex;
 }
 
-export type TerrainTextureKind = 'grass' | 'snow' | 'desert' | 'coastal' | 'urban';
+export type TerrainTextureKind =
+  | 'grass'
+  | 'mountain'
+  | 'beach_sand'
+  | 'snow'
+  | 'desert'
+  | 'coastal'
+  | 'urban';
 
 function seededRand(seedInit: number): () => number {
   let s = seedInit >>> 0;
@@ -445,20 +452,34 @@ export function createTerrainTexture(
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const rand = seededRand(
-    mode === 'grass' ? 11 : mode === 'snow' ? 22 : mode === 'desert' ? 33 : mode === 'coastal' ? 44 : 55
+    mode === 'grass'
+      ? 11
+      : mode === 'snow'
+        ? 22
+        : mode === 'desert'
+          ? 33
+          : mode === 'coastal'
+            ? 44
+            : mode === 'mountain'
+              ? 66
+              : mode === 'beach_sand'
+                ? 77
+                : 55
   );
 
   const baseColors: Record<TerrainTextureKind, string> = {
     grass: '#4a6b36',
-    snow: '#d7e2ec',
-    desert: '#ad7648',
+    mountain: '#5c6066',
+    beach_sand: '#d4ba8b',
+    snow: '#dce7f2',
+    desert: '#c28852',
     coastal: '#747a50',
     urban: '#353e49',
   };
   ctx.fillStyle = baseColors[mode];
   ctx.fillRect(0, 0, size, size);
 
-  // Soft seamless macro soil / turf / drift / sand variation patches
+  // Soft seamless macro variation patches
   for (let i = 0; i < 160; i++) {
     const x = rand() * size;
     const y = rand() * size;
@@ -467,23 +488,37 @@ export function createTerrainTexture(
       const pick = rand();
       ctx.fillStyle =
         pick < 0.22
-          ? 'rgba(84, 68, 42, 0.18)' // warm loam earth
+          ? 'rgba(84, 68, 42, 0.18)'
           : pick < 0.65
-            ? 'rgba(96, 138, 56, 0.24)' // sunlit meadow patch
-            : 'rgba(46, 82, 34, 0.22)'; // deep clover turf
+            ? 'rgba(96, 138, 56, 0.24)'
+            : 'rgba(46, 82, 34, 0.22)';
+    } else if (mode === 'mountain') {
+      const pick = rand();
+      ctx.fillStyle =
+        pick < 0.35
+          ? 'rgba(72, 76, 82, 0.26)'
+          : pick < 0.72
+            ? 'rgba(112, 108, 100, 0.22)'
+            : 'rgba(52, 56, 62, 0.26)';
+    } else if (mode === 'beach_sand') {
+      ctx.fillStyle =
+        rand() > 0.45 ? 'rgba(232, 210, 166, 0.26)' : 'rgba(182, 152, 108, 0.22)';
     } else if (mode === 'snow') {
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(241, 247, 253, 0.28)' : 'rgba(186, 204, 222, 0.24)';
+      ctx.fillStyle =
+        rand() > 0.5 ? 'rgba(246, 250, 255, 0.32)' : 'rgba(190, 210, 230, 0.22)';
     } else if (mode === 'desert') {
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(189, 126, 74, 0.24)' : 'rgba(128, 79, 44, 0.22)';
+      ctx.fillStyle =
+        rand() > 0.5 ? 'rgba(216, 154, 96, 0.26)' : 'rgba(148, 92, 50, 0.22)';
     } else if (mode === 'coastal') {
-      ctx.fillStyle = rand() > 0.45 ? 'rgba(156, 144, 102, 0.24)' : 'rgba(76, 98, 56, 0.22)';
+      ctx.fillStyle =
+        rand() > 0.45 ? 'rgba(156, 144, 102, 0.24)' : 'rgba(76, 98, 56, 0.22)';
     } else {
       ctx.fillStyle = rand() > 0.5 ? 'rgba(56, 65, 78, 0.24)' : 'rgba(34, 40, 50, 0.24)';
     }
     drawWrappedCircle(ctx, x, y, r, size);
   }
 
-  // Fine organic micro-detail: grass blades, sand ripples, snow crystals, or aggregate
+  // Fine organic micro-detail per biome
   if (mode === 'grass' || mode === 'coastal') {
     ctx.lineCap = 'round';
     const bladeCount = mode === 'grass' ? 5600 : 3200;
@@ -502,7 +537,6 @@ export function createTerrainTexture(
       ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
       ctx.stroke();
     }
-    // Occasional tiny clover/pebble accents
     for (let i = 0; i < 240; i++) {
       ctx.fillStyle =
         mode === 'grass' && rand() > 0.72
@@ -510,27 +544,67 @@ export function createTerrainTexture(
           : 'rgba(92, 82, 64, 0.35)';
       ctx.fillRect(rand() * size, rand() * size, 2.2, 2.2);
     }
-  } else if (mode === 'desert') {
-    // Wind-rippled sandstone & desert gravel
-    for (let y = 0; y < size; y += 6) {
-      ctx.strokeStyle = y % 12 === 0 ? 'rgba(214, 154, 102, 0.16)' : 'rgba(110, 64, 34, 0.16)';
-      ctx.lineWidth = 2.5;
+  } else if (mode === 'mountain') {
+    // Granite strata cracks, scree pebbles, and pale quartz mineral veins (no green turf)
+    ctx.strokeStyle = 'rgba(34, 37, 42, 0.32)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 42; i++) {
+      let cx = rand() * size;
+      let cy = rand() * size;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      for (let seg = 0; seg < 4; seg++) {
+        cx += 18 + rand() * 26;
+        cy += (rand() - 0.5) * 16;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+    }
+    for (let i = 0; i < 3200; i++) {
+      const v = 64 + Math.floor(rand() * 88);
+      const warm = rand() > 0.65 ? 10 : 0;
+      ctx.fillStyle = `rgba(${v + warm},${v + Math.floor(warm * 0.6)},${v},0.55)`;
+      ctx.fillRect(rand() * size, rand() * size, 1.5 + rand() * 3.2, 1.5 + rand() * 2.8);
+    }
+  } else if (mode === 'beach_sand') {
+    // Wind/wave-combed coastal sand ripples + fine shell & granite grit
+    for (let y = 0; y < size; y += 7) {
+      ctx.strokeStyle = y % 14 === 0 ? 'rgba(245, 232, 200, 0.22)' : 'rgba(166, 140, 100, 0.16)';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       for (let x = 0; x <= size; x += 16) {
-        const wy = y + Math.sin((x / size) * Math.PI * 4 + y * 0.05) * 2.5;
+        const wy = y + Math.sin((x / size) * Math.PI * 4 + y * 0.04) * 2.2;
         if (x === 0) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
       }
       ctx.stroke();
     }
-    for (let i = 0; i < 1600; i++) {
-      const c = 110 + Math.floor(rand() * 80);
-      ctx.fillStyle = `rgba(${c},${Math.floor(c * 0.72)},${Math.floor(c * 0.48)},0.45)`;
+    for (let i = 0; i < 2400; i++) {
+      const c = 165 + Math.floor(rand() * 72);
+      ctx.fillStyle = `rgba(${c},${Math.floor(c * 0.88)},${Math.floor(c * 0.68)},0.48)`;
+      ctx.fillRect(rand() * size, rand() * size, 1.5 + rand() * 2.2, 1.5 + rand() * 2);
+    }
+  } else if (mode === 'desert') {
+    // Wind-rippled sandstone dunes & desert grit
+    for (let y = 0; y < size; y += 6) {
+      ctx.strokeStyle = y % 12 === 0 ? 'rgba(234, 178, 122, 0.22)' : 'rgba(128, 76, 38, 0.18)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let x = 0; x <= size; x += 16) {
+        const wy = y + Math.sin((x / size) * Math.PI * 4 + y * 0.05) * 2.6;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
+    }
+    for (let i = 0; i < 1800; i++) {
+      const c = 130 + Math.floor(rand() * 82);
+      ctx.fillStyle = `rgba(${c},${Math.floor(c * 0.74)},${Math.floor(c * 0.48)},0.46)`;
       ctx.fillRect(rand() * size, rand() * size, 1.5 + rand() * 2.5, 1.5 + rand() * 2);
     }
   } else if (mode === 'snow') {
     for (let y = 0; y < size; y += 8) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
       ctx.lineWidth = 3;
       ctx.beginPath();
       for (let x = 0; x <= size; x += 24) {
@@ -540,9 +614,9 @@ export function createTerrainTexture(
       }
       ctx.stroke();
     }
-    for (let i = 0; i < 1400; i++) {
-      const v = 215 + Math.floor(rand() * 40);
-      ctx.fillStyle = `rgba(${v},${v + 2},255,0.45)`;
+    for (let i = 0; i < 1600; i++) {
+      const v = 220 + Math.floor(rand() * 35);
+      ctx.fillStyle = `rgba(${v},${v + 2},255,0.5)`;
       ctx.fillRect(rand() * size, rand() * size, 2, 2);
     }
   } else {
@@ -559,6 +633,70 @@ export function createTerrainTexture(
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 1);
   tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
+export function createRockTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(8801);
+
+  ctx.fillStyle = '#c8cdd4';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 95; i++) {
+    const v = 165 + Math.floor(rand() * 68);
+    ctx.fillStyle = `rgba(${v + 4},${v},${v - 4},0.28)`;
+    drawWrappedCircle(ctx, rand() * size, rand() * size, 8 + rand() * 24, size);
+  }
+  // Sedimentary/granite fissure striations (moderate contrast without black crush)
+  ctx.strokeStyle = 'rgba(110, 115, 124, 0.34)';
+  ctx.lineWidth = 2;
+  for (let y = 12; y < size; y += 22) {
+    ctx.beginPath();
+    for (let x = 0; x <= size; x += 24) {
+      const sy = y + (rand() - 0.5) * 10;
+      if (x === 0) ctx.moveTo(x, sy);
+      else ctx.lineTo(x, sy);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 1600; i++) {
+    const v = 148 + Math.floor(rand() * 92);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.42)`;
+    ctx.fillRect(rand() * size, rand() * size, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = Math.min(6, maxAnisotropy);
+  return tex;
+}
+
+export function createRockBumpTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(8802);
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 120; i++) {
+    const v = 50 + Math.floor(rand() * 155);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.34)`;
+    drawWrappedCircle(ctx, rand() * size, rand() * size, 5 + rand() * 16, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = Math.min(4, maxAnisotropy);
   return tex;
 }
 
@@ -992,6 +1130,134 @@ export function createOceanWaterTexture(maxAnisotropy: number): THREE.CanvasText
   return tex;
 }
 
+/**
+ * Animated coastal ocean GLSL shader with multi-wave swell displacement,
+ * shallow turquoise-to-deep Pacific water absorption, shoreline breaking surf foam,
+ * sky Fresnel reflection, solar glitter, and matched horizon fog.
+ */
+export function createOceanShaderMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: {value: 0},
+      uZenithColor: {value: new THREE.Color(0x1f6fb8)},
+      uHorizonColor: {value: new THREE.Color(0xbce4f7)},
+      uFogColor: {value: new THREE.Color(0xbbe0f4)},
+      uFogDensity: {value: 0.0045},
+      uSunDir: {value: new THREE.Vector3(0.45, 0.56, -0.68).normalize()},
+      uSunColor: {value: new THREE.Color(0xfff4dc)},
+      uSunIntensity: {value: 2.5},
+      uShorelineX: {value: 14.5},
+      uWaterTint: {value: new THREE.Color(0xffffff)},
+      uWeatherRoughness: {value: 0.25},
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uShorelineX;
+      uniform float uWeatherRoughness;
+      varying vec3 vWorldPos;
+      varying vec3 vNormalW;
+      varying float vShoreDist;
+
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        float shoreDist = max(0.0, worldPos.x - uShorelineX);
+        float swellAmp = mix(0.04, 0.34 + uWeatherRoughness * 0.24, smoothstep(0.0, 26.0, shoreDist));
+
+        float w1 = sin(worldPos.x * 0.28 - uTime * 1.45 + worldPos.z * 0.06);
+        float w2 = cos(worldPos.z * 0.14 + uTime * 1.1 - worldPos.x * 0.12);
+        float w3 = sin((worldPos.x + worldPos.z) * 0.42 - uTime * 2.1);
+
+        float dispY = (w1 * 0.52 + w2 * 0.32 + w3 * 0.16) * swellAmp;
+        worldPos.y += dispY;
+
+        float dHx = (0.28 * cos(worldPos.x * 0.28 - uTime * 1.45 + worldPos.z * 0.06) * 0.52
+                   + 0.12 * sin(worldPos.z * 0.14 + uTime * 1.1 - worldPos.x * 0.12) * 0.32
+                   + 0.42 * cos((worldPos.x + worldPos.z) * 0.42 - uTime * 2.1) * 0.16) * swellAmp;
+        float dHz = (0.06 * cos(worldPos.x * 0.28 - uTime * 1.45 + worldPos.z * 0.06) * 0.52
+                   - 0.14 * sin(worldPos.z * 0.14 + uTime * 1.1 - worldPos.x * 0.12) * 0.32
+                   + 0.42 * cos((worldPos.x + worldPos.z) * 0.42 - uTime * 2.1) * 0.16) * swellAmp;
+
+        vNormalW = normalize(vec3(-dHx, 1.0, -dHz));
+        vWorldPos = worldPos.xyz;
+        vShoreDist = shoreDist;
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uZenithColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform float uSunIntensity;
+      uniform vec3 uWaterTint;
+      uniform float uWeatherRoughness;
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormalW;
+      varying float vShoreDist;
+
+      float waveRipple(vec2 p, float t) {
+        return sin(p.x * 1.8 - t * 1.9 + sin(p.y * 0.7)) * 0.5
+             + cos(p.y * 1.3 + t * 1.4) * 0.5;
+      }
+
+      void main() {
+        vec3 viewVec = cameraPosition - vWorldPos;
+        float dist = length(viewVec);
+        vec3 V = viewVec / max(0.001, dist);
+
+        // Micro surface normal chop for realistic specular glitter
+        float r1 = waveRipple(vWorldPos.xz * 0.65, uTime);
+        float r2 = waveRipple(vWorldPos.zx * 1.25 + 4.2, uTime * 1.3);
+        vec3 N = normalize(vNormalW + vec3(r1 * 0.11, 0.0, r2 * 0.11));
+
+        float fresnel = pow(1.0 - max(0.0, dot(N, V)), 4.2);
+        fresnel = clamp(0.04 + fresnel * 0.92, 0.04, 0.96);
+
+        // Depth absorption: coastal jade-turquoise near shore -> rich Pacific navy offshore
+        float depthT = smoothstep(0.0, 26.0, vShoreDist);
+        vec3 shallowColor = vec3(0.09, 0.56, 0.58);
+        vec3 deepColor = vec3(0.02, 0.14, 0.28);
+        vec3 waterBody = mix(shallowColor, deepColor, depthT) * uWaterTint;
+
+        // Sky reflection tint
+        vec3 R = reflect(-V, N);
+        float skyT = pow(clamp(R.y, 0.0, 1.0), 0.55);
+        vec3 skyRefl = mix(uHorizonColor, uZenithColor, skyT);
+        vec3 color = mix(waterBody, skyRefl, fresnel * 0.78);
+
+        // Solar / lunar glitter path
+        vec3 L = normalize(uSunDir);
+        vec3 H = normalize(L + V);
+        float specExp = mix(190.0, 52.0, clamp(uWeatherRoughness, 0.0, 1.0));
+        float spec = pow(max(0.0, dot(N, H)), specExp);
+        float broadSpec = pow(max(0.0, dot(N, H)), 26.0) * 0.2;
+        color += uSunColor * (spec * 1.95 + broadSpec) * clamp(uSunIntensity * 0.48, 0.15, 1.5);
+
+        // Animated shoreline breaking surf foam & offshore wave crest whitecaps
+        float surfWave = sin(vShoreDist * 0.92 - uTime * 2.25 + sin(vWorldPos.z * 0.16) * 1.6);
+        float shoreLineFoam = smoothstep(4.6, 0.0, vShoreDist) * (0.62 + 0.38 * surfWave);
+        float surfBand = smoothstep(0.42, 0.92, surfWave) * smoothstep(12.0, 1.2, vShoreDist);
+        float crestFoam = smoothstep(0.18, 0.34, vNormalW.x * 0.6 + abs(vNormalW.z) * 0.4) * smoothstep(4.0, 18.0, vShoreDist) * 0.45;
+        float whitecap = smoothstep(0.72, 0.96, r1 * 0.55 + r2 * 0.45) * (0.18 + uWeatherRoughness * 0.32);
+        float foam = clamp(shoreLineFoam + surfBand * 0.68 + crestFoam + whitecap, 0.0, 0.95);
+        vec3 foamColor = mix(uHorizonColor, vec3(0.97, 0.99, 1.0), 0.8);
+        color = mix(color, foamColor, foam);
+
+        // Exponential squared fog matching scene.fog
+        float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+        color = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+    fog: false,
+  });
+}
+
 export function createHighwayGantryTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1090,7 +1356,14 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export type BarkTextureKind = 'pine' | 'broadleaf' | 'palm' | 'desert';
+export type BarkTextureKind =
+  | 'pine'
+  | 'broadleaf'
+  | 'palm'
+  | 'desert'
+  | 'snow_pine'
+  | 'winter_bare'
+  | 'saguaro';
 
 export function createBarkTexture(
   kind: BarkTextureKind,
@@ -1102,7 +1375,17 @@ export function createBarkTexture(
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const rand = seededRand(
-    kind === 'pine' ? 1101 : kind === 'broadleaf' ? 2202 : kind === 'palm' ? 3303 : 4404
+    kind === 'pine'
+      ? 1101
+      : kind === 'broadleaf'
+        ? 2202
+        : kind === 'palm'
+          ? 3303
+          : kind === 'saguaro'
+            ? 5505
+            : kind === 'snow_pine' || kind === 'winter_bare'
+              ? 6606
+              : 4404
   );
 
   const baseFill: Record<BarkTextureKind, string> = {
@@ -1110,11 +1393,32 @@ export function createBarkTexture(
     broadleaf: '#6e6051',
     palm: '#826e5a',
     desert: '#7b6754',
+    snow_pine: '#625852',
+    winter_bare: '#6b6866',
+    saguaro: '#567844',
   };
   ctx.fillStyle = baseFill[kind];
   ctx.fillRect(0, 0, size, size);
 
-  if (kind === 'palm') {
+  if (kind === 'saguaro') {
+    // Vertical pleated cactus ribs & subtle areole spine flecks
+    const ribs = 16;
+    const ribW = size / ribs;
+    for (let r = 0; r < ribs; r++) {
+      const rx = r * ribW;
+      const g = ctx.createLinearGradient(rx, 0, rx + ribW, 0);
+      g.addColorStop(0, '#3a542d');
+      g.addColorStop(0.48, '#6e9455');
+      g.addColorStop(1, '#3a542d');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, 0, ribW, size);
+
+      ctx.fillStyle = 'rgba(232, 224, 190, 0.7)';
+      for (let y = 14 + (r % 2) * 16; y < size; y += 34) {
+        ctx.fillRect(rx + ribW * 0.48, y, 2.5, 4);
+      }
+    }
+  } else if (kind === 'palm') {
     for (let y = 0; y < size; y += 22) {
       ctx.fillStyle = 'rgba(30, 20, 12, 0.5)';
       ctx.fillRect(0, y, size, 6);
@@ -1127,7 +1431,6 @@ export function createBarkTexture(
       ctx.fillRect(rand() * size, rand() * size, 7, 2.5);
     }
   } else {
-    // Deep vertical bark furrows, overlapping bark plates & subtle moss/lichen highlights
     for (let i = 0; i < 1100; i++) {
       const x = rand() * size;
       const y = rand() * size;
@@ -1139,6 +1442,9 @@ export function createBarkTexture(
       } else if (kind === 'pine') {
         ctx.fillStyle =
           i % 5 === 0 ? 'rgba(124, 78, 48, 0.38)' : 'rgba(88, 56, 36, 0.34)';
+      } else if (kind === 'snow_pine' || kind === 'winter_bare') {
+        ctx.fillStyle =
+          i % 4 === 0 ? 'rgba(218, 228, 240, 0.38)' : 'rgba(116, 120, 126, 0.32)';
       } else if (kind === 'desert') {
         ctx.fillStyle = 'rgba(154, 132, 108, 0.36)';
       } else {
@@ -1147,8 +1453,7 @@ export function createBarkTexture(
       }
       ctx.fillRect(x, y, w, h);
     }
-    // Fine horizontal lenticels on broadleaf / birch-like bark
-    if (kind === 'broadleaf') {
+    if (kind === 'broadleaf' || kind === 'winter_bare') {
       for (let i = 0; i < 260; i++) {
         ctx.fillStyle = 'rgba(30, 24, 18, 0.35)';
         ctx.fillRect(rand() * size, rand() * size, 10 + rand() * 18, 2);
@@ -1208,6 +1513,9 @@ export type FoliageTextureKind =
   | 'sakura'
   | 'palm'
   | 'desert'
+  | 'snow_pine'
+  | 'winter_bare'
+  | 'saguaro'
   | 'bush';
 
 export function createFoliageTexture(
@@ -1423,9 +1731,86 @@ export function createFoliageTexture(
         ctx.fill();
       }
     }
+  } else if (kind === 'snow_pine') {
+    // Dark charcoal winter twigs laden with heavy snow & pale ice needles (ZERO green)
+    const twigs = [
+      {x0: 256, y0: 496, x1: 256, y1: 36},
+      {x0: 256, y0: 405, x1: 72, y1: 248},
+      {x0: 256, y0: 405, x1: 440, y1: 248},
+      {x0: 256, y0: 300, x1: 78, y1: 152},
+      {x0: 256, y0: 300, x1: 434, y1: 152},
+      {x0: 256, y0: 196, x1: 120, y1: 78},
+      {x0: 256, y0: 196, x1: 392, y1: 78},
+    ];
+    ctx.lineCap = 'round';
+    for (const t of twigs) {
+      ctx.strokeStyle = '#3f3b38';
+      ctx.lineWidth = t.x0 === t.x1 ? 8 : 5;
+      ctx.beginPath();
+      ctx.moveTo(t.x0, t.y0);
+      ctx.lineTo(t.x1, t.y1);
+      ctx.stroke();
+
+      const steps = t.x0 === t.x1 ? 64 : 42;
+      const baseAngle = Math.atan2(t.y1 - t.y0, t.x1 - t.x0);
+      for (let i = 0; i < steps; i++) {
+        const frac = i / steps;
+        const bx = t.x0 + (t.x1 - t.x0) * frac;
+        const by = t.y0 + (t.y1 - t.y0) * frac;
+        for (const side of [-1, 1]) {
+          const nAngle = baseAngle + side * (0.4 + rand() * 0.52);
+          const len = (26 + rand() * 30) * (1.05 - frac * 0.34);
+          // Charcoal-slate shaded under-needle + bright frost snow needles on top
+          const isSnowLayer = rand() > 0.22;
+          const r = isSnowLayer ? 210 + Math.floor(rand() * 44) : 74 + Math.floor(rand() * 28);
+          const g = isSnowLayer ? 222 + Math.floor(rand() * 32) : 82 + Math.floor(rand() * 28);
+          const b = isSnowLayer ? 236 + Math.floor(rand() * 19) : 94 + Math.floor(rand() * 30);
+          ctx.strokeStyle = `rgb(${r},${g},${b})`;
+          ctx.lineWidth = isSnowLayer ? 4.2 : 3.0;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(nAngle) * len, by + Math.sin(nAngle) * len);
+          ctx.stroke();
+        }
+      }
+    }
+  } else if (kind === 'winter_bare') {
+    // Bare dark winter twigs dusted with crisp white rime frost (ZERO leaves or green)
+    ctx.strokeStyle = '#47423e';
+    ctx.lineCap = 'round';
+    const branches = [
+      [256, 496, 256, 110, 7],
+      [256, 390, 112, 220, 5],
+      [256, 360, 398, 198, 5],
+      [256, 250, 148, 102, 4],
+      [256, 230, 368, 92, 4],
+      [168, 285, 92, 168, 3],
+      [340, 265, 418, 152, 3],
+    ];
+    for (const [x0, y0, x1, y1, lw] of branches) {
+      ctx.strokeStyle = '#4a4542';
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+
+      // Thin snow/frost ribbon along top side of twig
+      ctx.strokeStyle = 'rgba(232, 242, 252, 0.85)';
+      ctx.lineWidth = Math.max(1.5, lw * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 - 2);
+      ctx.lineTo(x1, y1 - 2);
+      ctx.stroke();
+    }
+  } else if (kind === 'saguaro') {
+    ctx.fillStyle = '#5e7e46';
+    ctx.beginPath();
+    ctx.arc(256, 256, 200, 0, Math.PI * 2);
+    ctx.fill();
   } else {
-    // Desert juniper / scrub cluster: woody branches + dusty sage needle sprigs
-    ctx.strokeStyle = '#5c4b3b';
+    // Arid desert dry chaparral / creosote scrub: tan woody twigs + dusty ochre-khaki sprigs (NO forest green)
+    ctx.strokeStyle = '#63503e';
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -1437,21 +1822,22 @@ export function createFoliageTexture(
     ctx.lineTo(374, 174);
     ctx.stroke();
 
-    for (let i = 0; i < 250; i++) {
+    for (let i = 0; i < 240; i++) {
       const angle = rand() * Math.PI * 2;
-      const dist = Math.pow(rand(), 0.56) * 184;
+      const dist = Math.pow(rand(), 0.58) * 184;
       const cx = 256 + Math.cos(angle) * dist;
       const cy = 244 + Math.sin(angle) * dist * 0.88;
-      const r = 82 + Math.floor(rand() * 38);
-      const g = 96 + Math.floor(rand() * 44);
-      const b = 54 + Math.floor(rand() * 26);
+      const base = 132 + Math.floor(rand() * 48);
+      const r = base;
+      const g = Math.floor(base * 0.86);
+      const b = Math.floor(base * 0.56);
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.beginPath();
       ctx.ellipse(
         cx,
         cy,
-        9 + rand() * 11,
-        5 + rand() * 7,
+        8 + rand() * 10,
+        4 + rand() * 6,
         rand() * Math.PI,
         0,
         Math.PI * 2

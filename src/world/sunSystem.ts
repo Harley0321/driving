@@ -103,11 +103,13 @@ export const BACKGROUND_DEFAULT_TIMES: Record<
   ResolvedTimeOfDayId
 > = {
   alpine_day: 'morning',
-  golden_sunset: 'golden_hour',
+  mountain_pass: 'morning',
   coastal_pacific: 'noon',
-  night_city: 'night',
+  snow_peaks: 'morning',
   desert_canyon: 'noon',
+  golden_sunset: 'golden_hour',
   misty_valley: 'dawn',
+  night_city: 'night',
 };
 
 interface SolarPalettePreset {
@@ -388,10 +390,12 @@ export function computeDynamicSunState(params: {
     timePreset.azimuthDeg
   );
 
-  // Physical Kelvin blackbody hue, cooled slightly into silver-blue at night or warmed in desert air
+  // Physical Kelvin blackbody hue, cooled slightly into silver-blue at night or snow, warmed in desert air
   let sunHex = kelvinToHex(timePreset.kelvin);
   if (effectiveTimeId === 'night') {
     sunHex = mixHex(sunHex, 0xdbeafe, 0.38);
+  } else if (background.terrainMode === 'snow' && palette.nightFactor < 0.45) {
+    sunHex = mixHex(sunHex, 0xf0f7ff, 0.28);
   } else if (background.terrainMode === 'desert' && palette.nightFactor < 0.5) {
     sunHex = mixHex(sunHex, 0xffe4b5, 0.14);
   }
@@ -400,11 +404,13 @@ export function computeDynamicSunState(params: {
   const biomeSunScale =
     background.terrainMode === 'desert'
       ? 1.07
-      : background.horizonMode === 'misty_ridge'
-        ? 0.8
-        : background.terrainMode === 'coastal'
-          ? 1.02
-          : 1.0;
+      : background.terrainMode === 'snow'
+        ? 1.04
+        : background.horizonMode === 'misty_ridge'
+          ? 0.8
+          : background.terrainMode === 'coastal'
+            ? 1.02
+            : 1.0;
 
   const weatherAttenuation = weather.id === 'clear' ? 1.0 : 0.94;
   const sunIntensity = Number(
@@ -413,7 +419,11 @@ export function computeDynamicSunState(params: {
   const ambientIntensity = Number(
     (
       palette.baseAmbientIntensity *
-      (background.horizonMode === 'misty_ridge' ? 0.96 : 1.0)
+      (background.terrainMode === 'snow'
+        ? 1.12
+        : background.horizonMode === 'misty_ridge'
+          ? 0.96
+          : 1.0)
     ).toFixed(3)
   );
 
@@ -421,12 +431,16 @@ export function computeDynamicSunState(params: {
   const isMisty = background.horizonMode === 'misty_ridge';
   const zenithHex = isMisty
     ? mixHex(palette.zenithHex, 0x5c6d7e, 0.25 * (1 - palette.nightFactor))
-    : palette.zenithHex;
+    : background.terrainMode === 'snow' && palette.nightFactor < 0.35
+      ? mixHex(palette.zenithHex, 0x5d84b0, 0.22)
+      : palette.zenithHex;
   const horizonHex = isMisty
     ? mixHex(palette.horizonHex, 0xb6c5d1, 0.28 * (1 - palette.nightFactor))
     : background.terrainMode === 'desert' && palette.nightFactor < 0.35
       ? mixHex(palette.horizonHex, 0xf2cfa5, 0.28)
-      : palette.horizonHex;
+      : background.terrainMode === 'snow' && palette.nightFactor < 0.35
+        ? mixHex(palette.horizonHex, 0xdcebf7, 0.34)
+        : palette.horizonHex;
 
   const groundHex = mixHex(
     background.groundHex,
@@ -440,7 +454,9 @@ export function computeDynamicSunState(params: {
   );
   const hemiSkyHex = isMisty
     ? mixHex(palette.hemiSkyHex, 0xaabbc9, 0.25 * (1 - palette.nightFactor))
-    : palette.hemiSkyHex;
+    : background.terrainMode === 'snow' && palette.nightFactor < 0.35
+      ? mixHex(palette.hemiSkyHex, 0xdbeafe, 0.28)
+      : palette.hemiSkyHex;
 
   const fogBaseDensity = clamp(
     background.fogBaseDensity + palette.fogDensityOffset,

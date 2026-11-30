@@ -399,6 +399,16 @@ export class DrivingSimApp extends xb.Script {
       this.backgroundId = this.getScenarioMatchedBackground(this.scenarioId);
       this.analytics.setContext(this.scenarioId, this.weatherId, this.carId);
     }
+    const urlBackground = params.get('background') as BackgroundId | null;
+    if (urlBackground && BACKGROUND_PRESETS[urlBackground]) {
+      this.backgroundId = urlBackground;
+      this.backgroundLockedByUser = true;
+    }
+    const urlWeather = params.get('weather') as WeatherId | null;
+    if (urlWeather && WEATHER_PRESETS[urlWeather]) {
+      this.weatherId = urlWeather;
+      this.analytics.setContext(this.scenarioId, this.weatherId, this.carId);
+    }
     const urlTime = params.get('timeOfDay') as TimeOfDayId | null;
     if (urlTime && TIME_OF_DAY_ORDER.includes(urlTime)) {
       this.timeOfDayId = urlTime;
@@ -414,6 +424,7 @@ export class DrivingSimApp extends xb.Script {
       this.raceLapsOverride
     );
     this.world.applyScenario(this.scenarioId);
+    this.world.applyWeather(this.weatherId);
     this.world.applyBackground(this.backgroundId);
     this.world.applyTimeOfDay(this.timeOfDayId);
     this.world.setTrafficVehicleCount(this.trafficVehicleCount);

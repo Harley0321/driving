@@ -153,3 +153,19 @@ test('reverse lockout blocks engaging Reverse while rolling forward fast and top
   assert.ok(Math.abs(shifter.y) < 0.05);
   assert.ok(H_GATE_SLOT_Y > 0.7);
 });
+
+test('H-gate funnels slightly off-center diagonal swipes cleanly into target column without missing shifts', () => {
+  const shifter = createHGateShifterState(0);
+  shifter.dragging = true;
+
+  // Slightly off-center swipe toward 3rd (-0.43, -0.60) funnels into column 1 (-0.25) and engages 3rd
+  const res3 = moveHGateToward(shifter, -0.43, -0.60, {
+    clutchDepressed: 0.9,
+    engineRunning: true,
+    rpm: 1500,
+    speedMs: 8,
+    nowMs: 1000,
+  });
+  assert.equal(res3.gearChange, 3);
+  assert.equal(shifter.engagedGear, 3);
+});

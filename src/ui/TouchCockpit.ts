@@ -10,13 +10,17 @@ import {
   stepHGateSpring,
 } from '../sim/hGateShifter';
 import {
+  DEFAULT_SWIPE_SHIFTER_CONFIG,
+  type SwipeShifterConfig,
   type SwipeShifterState,
+  type SwipeStepOutcome,
   createSwipeShifterState,
   endSwipeGesture,
   evaluateQuickGearSelect,
   getSwipeStepLabels,
   startSwipeGesture,
   stepSwipeShifterSpring,
+  tryCompletePendingSwipeShift,
   updateSwipeGesture,
 } from '../sim/swipeShifter';
 import {evaluateShiftPromptLight} from '../sim/shiftPromptLight';
@@ -514,6 +518,7 @@ export class SwipeShifterWidget {
   private padEl: HTMLElement;
   private knobEl: HTMLElement;
   private knobGearEl: HTMLElement;
+  private knobHintEl: HTMLElement;
   private upHintEl: HTMLElement;
   private downHintEl: HTMLElement;
   private statusBadge: HTMLElement;
@@ -588,9 +593,9 @@ export class SwipeShifterWidget {
     this.knobEl.dataset.testid = 'touch-swipe-knob';
     this.knobGearEl = document.createElement('strong');
     this.knobGearEl.textContent = 'N';
-    const knobHint = document.createElement('small');
-    knobHint.textContent = 'SWIPE';
-    this.knobEl.append(this.knobGearEl, knobHint);
+    this.knobHintEl = document.createElement('small');
+    this.knobHintEl.textContent = 'SWIPE';
+    this.knobEl.append(this.knobGearEl, this.knobHintEl);
 
     this.downHintEl = document.createElement('div');
     this.downHintEl.className = 'cc-sshift-dir cc-sshift-dir-down';
@@ -629,8 +634,40 @@ export class SwipeShifterWidget {
     this.padEl.addEventListener('pointermove', this.handlePointerMove);
     this.padEl.addEventListener('pointerup', this.handlePointerUp);
     this.padEl.addEventListener('pointercancel', this.handlePointerUp);
+    this.padEl.addEventListener('lostpointercapture', this.handleLostPointerCapture);
 
     this.renderVisual();
+  }
+
+  private getEffectiveSwipeConfig(): SwipeShifterConfig {
+    const padH = this.padEl.clientHeight;
+    if (padH <= 0) return DEFAULT_SWIPE_SHIFTER_CONFIG;
+    const minDistancePx = Math.max(16, Math.min(22, Math.round(padH * 0.2)));
+    const flickMinDistancePx = Math.max(11, Math.min(14, Math.round(minDistancePx * 0.65)));
+    return {
+      ...DEFAULT_SWIPE_SHIFTER_CONFIG,
+      minDistancePx,
+      flickMinDistancePx,
+    };
+  }
+
+  private applySwipeOutcome(outcome: SwipeStepOutcome): void {
+    if (outcome.outcome === 'shift' && outcome.targetGear !== undefined) {
+      this.cachedDrivetrainGear = outcome.targetGear;
+      this.vibrate(outcome.targetGear === 0 ? 8 : 16);
+      this.callbacks.onGearChange(outcome.targetGear);
+      this.ensureAnimationLoop();
+    } else if (
+      outcome.outcome === 'blocked' &&
+      outcome.blockReason &&
+      outcome.blockReason !== 'none'
+    ) {
+      this.vibrate([24, 16, 30]);
+      this.callbacks.onGrind(outcome.blockReason);
+      this.ensureAnimationLoop();
+    } else if (outcome.outcome === 'rejected') {
+      this.ensureAnimationLoop();
+    }
   }
 
   private vibrate(pattern: number | number[]): void {
@@ -697,25 +734,11 @@ export class SwipeShifterWidget {
       ev.clientY,
       performance.now(),
       this.cachedDrivetrainGear,
-      ctx
+      ctx,
+      this.getEffectiveSwipeConfig()
     );
 
-    if (outcome.outcome === 'shift' && outcome.targetGear !== undefined) {
-      this.cachedDrivetrainGear = outcome.targetGear;
-      this.vibrate(outcome.targetGear === 0 ? 8 : 16);
-      this.callbacks.onGearChange(outcome.targetGear);
-      this.ensureAnimationLoop();
-    } else if (
-      outcome.outcome === 'blocked' &&
-      outcome.blockReason &&
-      outcome.blockReason !== 'none'
-    ) {
-      this.vibrate([24, 16, 30]);
-      this.callbacks.onGrind(outcome.blockReason);
-      this.ensureAnimationLoop();
-    } else if (outcome.outcome === 'rejected') {
-      this.ensureAnimationLoop();
-    }
+    this.applySwipeOutcome(outcome);
     this.renderVisual();
   };
 
@@ -731,6 +754,24 @@ export class SwipeShifterWidget {
       }
     } catch {
       // ignore
+    }
+    const outcome = endSwipeGesture(this.state, ev.pointerId, {
+      x: ev.clientX,
+      y: ev.clientY,
+      nowMs: performance.now(),
+      currentGear: this.cachedDrivetrainGear,
+      ctx: this.callbacks.getContext(),
+      config: this.getEffectiveSwipeConfig(),
+    });
+    this.applySwipeOutcome(outcome);
+    this.padEl.classList.remove('is-touching');
+    this.ensureAnimationLoop();
+    this.renderVisual();
+  };
+
+  private handleLostPointerCapture = (ev: PointerEvent): void => {
+    if (this.state.activePointerId === null || ev.pointerId !== this.state.activePointerId) {
+      return;
     }
     endSwipeGesture(this.state, ev.pointerId);
     this.padEl.classList.remove('is-touching');
@@ -769,6 +810,19 @@ export class SwipeShifterWidget {
     this.cachedSuggestedGear = suggestedGear;
     this.cachedClutchReady = clutchReady;
 
+    if (this.state.activePointerId !== null && this.state.pendingClutchRetryDir !== null) {
+      const retry = tryCompletePendingSwipeShift(
+        this.state,
+        performance.now(),
+        drivetrainGear,
+        this.callbacks.getContext(),
+        this.getEffectiveSwipeConfig()
+      );
+      if (retry.outcome === 'shift') {
+        this.applySwipeOutcome(retry);
+      }
+    }
+
     if (this.rafId === null) {
       stepSwipeShifterSpring(this.state, dt);
     }
@@ -784,9 +838,29 @@ export class SwipeShifterWidget {
       this.state.synchroBlockedReason !== 'none' && this.state.rattlePhase > 0
         ? Math.sin(this.state.rattlePhase) * 4.5
         : 0;
-    const tyPx = this.state.throwOffsetY * 18;
+    const padH = this.padEl.clientHeight;
+    const knobH = this.knobEl.clientHeight;
+    const maxTravelPx =
+      padH > 0 && knobH > 0 ? Math.max(15, Math.min(25, (padH - knobH) * 0.46)) : 22;
+    const tyPx = this.state.throwOffsetY * maxTravelPx;
     const xStr = rattleX.toFixed(1);
     const yStr = tyPx.toFixed(1);
+
+    const pullDir =
+      this.state.throwOffsetY < -0.18
+        ? 'up'
+        : this.state.throwOffsetY > 0.18
+          ? 'down'
+          : 'none';
+
+    const knobHintText =
+      this.state.synchroBlockedReason === 'clutch'
+        ? 'CLUTCH'
+        : this.state.synchroBlockedReason === 'direction'
+          ? 'SLOW <5'
+          : this.state.triggeredThisGesture
+            ? 'LATCHED'
+            : 'SWIPE';
 
     const suggestUp =
       this.cachedSuggestedGear !== null && this.cachedSuggestedGear > gear;
@@ -807,14 +881,16 @@ export class SwipeShifterWidget {
                 ? 'suggest'
                 : 'neutral';
 
-    const key = `${xStr}|${yStr}|${gearStr}|${labels.upLabel ?? 'x'}|${labels.downLabel ?? 'x'}|${this.state.feedbackTone}|${this.state.synchroBlockedReason}|${tone}|${suggestUp ? 1 : 0}|${suggestDown ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}|${this.cachedClutchReady ? 1 : 0}`;
+    const key = `${xStr}|${yStr}|${gearStr}|${labels.upLabel ?? 'x'}|${labels.downLabel ?? 'x'}|${this.state.feedbackTone}|${this.state.synchroBlockedReason}|${tone}|${pullDir}|${knobHintText}|${suggestUp ? 1 : 0}|${suggestDown ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}|${this.cachedClutchReady ? 1 : 0}`;
     if (key === this.lastRenderKey) return;
     this.lastRenderKey = key;
 
     this.knobEl.style.transform = `translate3d(${xStr}px, ${yStr}px, 0)`;
     this.knobGearEl.textContent = gearStr;
+    this.knobHintEl.textContent = knobHintText;
     this.padEl.dataset.tone = tone;
     this.padEl.dataset.flash = this.state.feedbackTone;
+    this.padEl.dataset.pull = pullDir;
     this.padEl.setAttribute('aria-valuenow', String(gear));
     this.padEl.setAttribute('aria-valuetext', `Gear ${gearStr}`);
 
@@ -824,8 +900,10 @@ export class SwipeShifterWidget {
     if (downText) downText.textContent = labels.downLabel ?? 'MIN';
     this.upHintEl.classList.toggle('is-disabled', labels.upGear === null);
     this.upHintEl.classList.toggle('is-suggested', suggestUp);
+    this.upHintEl.classList.toggle('is-pulled', pullDir === 'up' && labels.upGear !== null);
     this.downHintEl.classList.toggle('is-disabled', labels.downGear === null);
     this.downHintEl.classList.toggle('is-suggested', suggestDown);
+    this.downHintEl.classList.toggle('is-pulled', pullDir === 'down' && labels.downGear !== null);
 
     this.neutralBtn.classList.toggle('is-active', gear === 0);
     this.neutralBtn.setAttribute('aria-pressed', gear === 0 ? 'true' : 'false');
@@ -870,6 +948,7 @@ export class SwipeShifterWidget {
     this.padEl.removeEventListener('pointermove', this.handlePointerMove);
     this.padEl.removeEventListener('pointerup', this.handlePointerUp);
     this.padEl.removeEventListener('pointercancel', this.handlePointerUp);
+    this.padEl.removeEventListener('lostpointercapture', this.handleLostPointerCapture);
   }
 }
 

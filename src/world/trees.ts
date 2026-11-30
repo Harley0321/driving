@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BackgroundId, WeatherId} from '../types';
 
-export type TreeSpecies = 'pine' | 'broadleaf' | 'palm' | 'desert';
+export type TreeSpecies =
+  | 'pine'
+  | 'broadleaf'
+  | 'palm'
+  | 'desert'
+  | 'snow_pine'
+  | 'winter_bare'
+  | 'saguaro';
 
 export interface TreeArchetype {
   species: TreeSpecies;
@@ -25,27 +32,37 @@ export function mulberry32(seed: number): () => number {
 }
 
 /**
- * Selects realistic roadside tree species per biome & placement index.
+ * Selects realistic roadside tree species per biome, placement index, and weather.
+ * Snow biomes strictly yield frosted winter trees/bare trunks (zero green foliage).
+ * Desert biomes strictly yield saguaro cacti and dry desert scrub (zero green forest trees).
  */
 export function getTreeSpeciesForBiome(
   backgroundId: BackgroundId,
   index: number,
-  side: number
+  side: number,
+  weatherId: WeatherId = 'clear'
 ): TreeSpecies {
   const hash = Math.abs((index * 37 + (side > 0 ? 11 : 5)) % 20);
+  if (backgroundId === 'snow_peaks' || weatherId === 'snow') {
+    return hash < 15 ? 'snow_pine' : 'winter_bare';
+  }
   switch (backgroundId) {
+    case 'desert_canyon':
+      return hash < 11 ? 'saguaro' : 'desert';
     case 'coastal_pacific':
-      return hash < 16 ? 'palm' : 'broadleaf';
-    case 'alpine_day':
-      return hash < 16 ? 'pine' : 'broadleaf';
+      return hash < 15 ? 'palm' : 'broadleaf';
+    case 'mountain_pass':
+      return hash < 17 ? 'pine' : 'broadleaf';
     case 'misty_valley':
-      return hash < 13 ? 'pine' : 'broadleaf';
+      return hash < 14 ? 'pine' : 'broadleaf';
+    case 'alpine_day':
+      return hash < 12 ? 'pine' : 'broadleaf';
     case 'golden_sunset':
       return hash < 12 ? 'broadleaf' : 'pine';
     case 'night_city':
       return hash < 18 ? 'broadleaf' : 'palm';
-    case 'desert_canyon':
-      return 'desert';
+    default:
+      return hash < 13 ? 'pine' : 'broadleaf';
   }
 }
 
@@ -56,18 +73,19 @@ export function getFoliageSeasonTint(
   backgroundId: BackgroundId,
   weatherId: WeatherId
 ): number {
-  if (weatherId === 'snow') {
-    return backgroundId === 'night_city' ? 0x99b3cc : 0xe4f0fa;
+  if (weatherId === 'snow' || backgroundId === 'snow_peaks') {
+    return backgroundId === 'night_city' ? 0xb8cce0 : 0xf4f9ff;
   }
   switch (backgroundId) {
     case 'golden_sunset':
       return 0xf0c992;
     case 'night_city':
       return 0x7e94ab;
+    case 'mountain_pass':
     case 'misty_valley':
       return 0xb6c9c1;
     case 'desert_canyon':
-      return 0xd6cea8;
+      return 0xead8b5;
     case 'coastal_pacific':
       return weatherId === 'fog' || weatherId === 'rain' ? 0xb5cac6 : 0xf4fff6;
     case 'alpine_day':
@@ -765,8 +783,8 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
 
   const barkDark = new THREE.Color(0x6e5b49);
   const barkLight = new THREE.Color(0xc4b099);
-  const scrubDark = new THREE.Color(0x6d7452);
-  const scrubBright = new THREE.Color(0xe6ebc8);
+  const scrubDark = new THREE.Color(0x8e7c58);
+  const scrubBright = new THREE.Color(0xdac79c);
 
   const fork = new THREE.Vector3(variant === 0 ? 0.16 : -0.14, 1.18, 0.08);
   addSegment(
@@ -799,9 +817,9 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
     addVolumetricCrownCore(
       foliageParts,
       tip,
-      0.55,
-      0.42,
-      0.55,
+      0.52,
+      0.38,
+      0.52,
       scrubDark,
       scrubBright,
       5000 + variant * 41 + b * 17
@@ -809,8 +827,8 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
     addCrossFoliageCluster(
       foliageParts,
       tip,
-      1.52 + rand() * 0.3,
-      1.2 + rand() * 0.25,
+      1.45 + rand() * 0.3,
+      1.1 + rand() * 0.25,
       (rand() - 0.5) * 0.45,
       yaw,
       scrubDark,
@@ -819,8 +837,8 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
     addCrossFoliageCluster(
       foliageParts,
       elbow,
-      1.25,
-      0.98,
+      1.18,
+      0.92,
       0.2,
       yaw + 0.7,
       scrubDark,
@@ -851,12 +869,292 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
   };
 }
 
+/**
+ * Snow-laden alpine conifer with frosty ice-blue/white boughs and zero green leaves.
+ */
+export function buildSnowPineArchetype(variant: number): TreeArchetype {
+  const rand = mulberry32(5500 + variant * 97);
+  const barkParts: THREE.BufferGeometry[] = [];
+  const foliageParts: THREE.BufferGeometry[] = [];
+
+  const barkDark = new THREE.Color(0x63554b);
+  const barkLight = new THREE.Color(0xc4ccd4);
+  const frostInner = new THREE.Color(0x8899ad);
+  const frostOuter = new THREE.Color(0xf8fbff);
+
+  const totalH = variant === 0 ? 7.6 : 6.5;
+  const leanX = variant === 0 ? 0.1 : -0.14;
+  const leanZ = variant === 0 ? -0.06 : 0.09;
+
+  const rootFlange = new THREE.CylinderGeometry(0.24, 0.45, 0.72, 8, 1);
+  rootFlange.translate(0, 0.2, 0);
+  barkParts.push(preparePart(rootFlange, barkDark, barkLight, -0.15, 0.56));
+
+  const trunkSegs = 6;
+  let prev = new THREE.Vector3(0, -0.15, 0);
+  for (let s = 1; s <= trunkSegs; s++) {
+    const t = s / trunkSegs;
+    const next = new THREE.Vector3(
+      leanX * t * t + (rand() - 0.5) * 0.03,
+      -0.15 + t * totalH,
+      leanZ * t * t + (rand() - 0.5) * 0.03
+    );
+    const rB = 0.25 * (1 - (s - 1) / trunkSegs) + 0.04;
+    const rT = 0.25 * (1 - t) + 0.03;
+    addSegment(barkParts, prev, next, rB, rT, 7, barkDark, barkLight);
+    prev = next;
+  }
+
+  for (let c = 0; c < 3; c++) {
+    const frac = c / 2;
+    const cy = 2.4 + frac * (totalH - 3.3);
+    const spineX = leanX * Math.pow(cy / totalH, 2);
+    const spineZ = leanZ * Math.pow(cy / totalH, 2);
+    const rad = (1 - frac * 0.56) * 0.88;
+    addVolumetricCrownCore(
+      foliageParts,
+      new THREE.Vector3(spineX, cy, spineZ),
+      rad,
+      0.9 - frac * 0.18,
+      rad,
+      frostInner,
+      frostInner.clone().lerp(frostOuter, 0.68),
+      5600 + variant * 31 + c * 17
+    );
+  }
+
+  const tiers = 9;
+  for (let tier = 0; tier < tiers; tier++) {
+    const frac = tier / (tiers - 1);
+    const y = 1.45 + frac * (totalH - 1.85);
+    const spineX = leanX * Math.pow(y / totalH, 2);
+    const spineZ = leanZ * Math.pow(y / totalH, 2);
+    const tierRadius = (1 - frac * 0.82) * 2.0;
+    const boughsInTier = tier < 4 ? 5 : tier < 7 ? 4 : 3;
+
+    for (let b = 0; b < boughsInTier; b++) {
+      const yaw = (b / boughsInTier) * Math.PI * 2 + tier * 0.72 + (rand() - 0.5) * 0.28;
+      const dx = Math.cos(yaw);
+      const dz = Math.sin(yaw);
+      const branchLen = tierRadius * (0.85 + rand() * 0.25);
+      const droop = -0.44 + frac * 0.52;
+
+      const bStart = new THREE.Vector3(spineX, y, spineZ);
+      const bEnd = new THREE.Vector3(
+        spineX + dx * branchLen * 0.86,
+        y + droop * 0.58,
+        spineZ + dz * branchLen * 0.86
+      );
+      addSegment(
+        barkParts,
+        bStart,
+        bEnd,
+        0.052 * (1 - frac * 0.5),
+        0.018,
+        5,
+        barkDark,
+        barkLight
+      );
+
+      const boughMid = new THREE.Vector3().lerpVectors(bStart, bEnd, 0.58);
+      const boughW = 1.48 * (1 - frac * 0.52) + 0.34;
+      const boughH = 1.24 * (1 - frac * 0.44) + 0.32;
+      addCrossFoliageCluster(
+        foliageParts,
+        boughMid,
+        boughW,
+        boughH,
+        -0.58 + frac * 0.34,
+        yaw,
+        frostInner,
+        frostOuter
+      );
+    }
+  }
+
+  addCrossFoliageCluster(
+    foliageParts,
+    new THREE.Vector3(leanX, totalH - 0.08, leanZ),
+    0.8,
+    1.28,
+    0.04,
+    rand() * Math.PI,
+    frostInner,
+    frostOuter
+  );
+
+  const lodFoliageParts: THREE.BufferGeometry[] = [];
+  addLodCrossCard(
+    lodFoliageParts,
+    totalH * 0.48,
+    3.0,
+    totalH * 0.56,
+    frostInner,
+    frostOuter,
+    leanX * 0.35,
+    leanZ * 0.35
+  );
+
+  return {
+    species: 'snow_pine',
+    variant,
+    barkGeo: mergeSafe(barkParts),
+    foliageGeo: mergeSafe(foliageParts),
+    barkLodGeo: buildSingleTrunkLod(
+      totalH * 0.88,
+      0.25,
+      0.06,
+      leanX * 0.85,
+      leanZ * 0.85,
+      barkDark,
+      barkLight
+    ),
+    foliageLodGeo: mergeSafe(lodFoliageParts),
+  };
+}
+
+/**
+ * Leafless winter birch/oak branches with delicate frost tips (zero green foliage).
+ */
+export function buildWinterBareArchetype(variant: number): TreeArchetype {
+  const rand = mulberry32(6100 + variant * 113);
+  const barkParts: THREE.BufferGeometry[] = [];
+  const foliageParts: THREE.BufferGeometry[] = [];
+
+  const barkDark = new THREE.Color(0x524c48);
+  const barkLight = new THREE.Color(0xc9d2dc);
+  const frostDark = new THREE.Color(0xa6b8cc);
+  const frostLight = new THREE.Color(0xf4f8fc);
+
+  const collar = new THREE.CylinderGeometry(0.24, 0.42, 0.65, 8, 1);
+  collar.translate(0, 0.16, 0);
+  barkParts.push(preparePart(collar, barkDark, barkLight, -0.15, 0.5));
+
+  const fork = new THREE.Vector3(variant === 0 ? 0.08 : -0.1, 2.2, 0.04);
+  addSegment(barkParts, new THREE.Vector3(0, -0.15, 0), fork, 0.25, 0.15, 7, barkDark, barkLight);
+
+  const limbs = 5;
+  for (let l = 0; l < limbs; l++) {
+    const yaw = (l / limbs) * Math.PI * 2 + variant * 0.6;
+    const limbEnd = new THREE.Vector3(
+      fork.x + Math.cos(yaw) * (1.25 + rand() * 0.45),
+      fork.y + 1.35 + rand() * 0.65,
+      fork.z + Math.sin(yaw) * (1.25 + rand() * 0.45)
+    );
+    addSegment(barkParts, fork, limbEnd, 0.11, 0.045, 5, barkDark, barkLight);
+
+    for (const subOff of [-0.5, 0.5]) {
+      const sy = yaw + subOff;
+      const tip = new THREE.Vector3(
+        limbEnd.x + Math.cos(sy) * (0.85 + rand() * 0.35),
+        limbEnd.y + 0.72 + rand() * 0.48,
+        limbEnd.z + Math.sin(sy) * (0.85 + rand() * 0.35)
+      );
+      addSegment(barkParts, limbEnd, tip, 0.042, 0.014, 4, barkDark, barkLight);
+      addCrossFoliageCluster(
+        foliageParts,
+        tip,
+        0.9,
+        0.72,
+        (rand() - 0.5) * 0.4,
+        sy,
+        frostDark,
+        frostLight
+      );
+    }
+  }
+
+  const lodFoliageParts: THREE.BufferGeometry[] = [];
+  addLodCrossCard(lodFoliageParts, fork.y + 1.4, 2.6, 2.1, frostDark, frostLight, fork.x, fork.z);
+
+  return {
+    species: 'winter_bare',
+    variant,
+    barkGeo: mergeSafe(barkParts),
+    foliageGeo: mergeSafe(foliageParts),
+    barkLodGeo: buildSingleTrunkLod(fork.y + 0.8, 0.25, 0.12, fork.x, fork.z, barkDark, barkLight),
+    foliageLodGeo: mergeSafe(lodFoliageParts),
+  };
+}
+
+/**
+ * Multi-arm pleated desert Saguaro cactus silhouette.
+ */
+export function buildSaguaroArchetype(variant: number): TreeArchetype {
+  const rand = mulberry32(6700 + variant * 73);
+  const cactusParts: THREE.BufferGeometry[] = [];
+  const capParts: THREE.BufferGeometry[] = [];
+
+  const cactusDark = new THREE.Color(0x3f5e36);
+  const cactusLight = new THREE.Color(0x7c985a);
+  const tipTint = new THREE.Color(0x8aa364);
+
+  const mainH = variant === 0 ? 4.6 : 3.9;
+  const trunkR = 0.25;
+
+  // Main column + rounded top dome
+  const mainCol = new THREE.CylinderGeometry(trunkR * 0.88, trunkR, mainH, 10, 1);
+  mainCol.translate(0, mainH * 0.5 - 0.18, 0);
+  cactusParts.push(preparePart(mainCol, cactusDark, cactusLight, -0.18, mainH));
+
+  const mainCap = new THREE.SphereGeometry(trunkR * 0.88, 10, 6);
+  mainCap.translate(0, mainH - 0.18, 0);
+  cactusParts.push(preparePart(mainCap, cactusLight, tipTint, mainH - 0.5, mainH + 0.2));
+
+  const armCount = variant === 0 ? 3 : 2;
+  for (let a = 0; a < armCount; a++) {
+    const yaw = a * ((Math.PI * 2) / armCount) + variant * 0.9 + (rand() - 0.5) * 0.3;
+    const dx = Math.cos(yaw);
+    const dz = Math.sin(yaw);
+    const attachY = 1.45 + a * 0.58;
+    const outDist = 0.72 + rand() * 0.24;
+    const armRise = 1.15 + rand() * 0.55;
+    const rArm = 0.17;
+
+    const p0 = new THREE.Vector3(dx * 0.1, attachY, dz * 0.1);
+    const p1 = new THREE.Vector3(dx * outDist, attachY + 0.14, dz * outDist);
+    const p2 = new THREE.Vector3(dx * (outDist + 0.06), attachY + armRise, dz * (outDist + 0.06));
+
+    addSegment(cactusParts, p0, p1, rArm, rArm * 0.96, 8, cactusDark, cactusLight);
+    addSegment(cactusParts, p1, p2, rArm * 0.96, rArm * 0.88, 8, cactusDark, cactusLight);
+
+    const elbowCap = new THREE.SphereGeometry(rArm * 0.96, 8, 5);
+    elbowCap.translate(p1.x, p1.y, p1.z);
+    cactusParts.push(preparePart(elbowCap, cactusDark, cactusLight, p1.y - 0.2, p1.y + 0.2));
+
+    const topCap = new THREE.SphereGeometry(rArm * 0.88, 8, 5);
+    topCap.translate(p2.x, p2.y, p2.z);
+    cactusParts.push(preparePart(topCap, cactusLight, tipTint, p2.y - 0.2, p2.y + 0.2));
+  }
+
+  // Tiny tiny bloom crown accent at cactus crest (kept minimal so saguaro reads cleanly)
+  const crest = new THREE.CylinderGeometry(0.14, 0.2, 0.16, 6, 1);
+  crest.translate(0, mainH - 0.02, 0);
+  capParts.push(preparePart(crest, cactusLight, tipTint, mainH - 0.1, mainH + 0.1));
+
+  const lodTrunk = buildSingleTrunkLod(mainH, trunkR, trunkR * 0.85, 0, 0, cactusDark, cactusLight);
+  const lodCap = new THREE.CylinderGeometry(0.16, 0.22, 0.2, 6, 1);
+  lodCap.translate(0, mainH * 0.9, 0);
+
+  return {
+    species: 'saguaro',
+    variant,
+    barkGeo: mergeSafe(cactusParts),
+    foliageGeo: mergeSafe(capParts),
+    barkLodGeo: lodTrunk,
+    foliageLodGeo: preparePart(lodCap, cactusLight, tipTint, 0, mainH),
+  };
+}
+
 export function buildAllTreeArchetypes(): Record<TreeSpecies, TreeArchetype[]> {
   return {
     pine: [buildPineArchetype(0), buildPineArchetype(1)],
     broadleaf: [buildBroadleafArchetype(0), buildBroadleafArchetype(1)],
     palm: [buildPalmArchetype(0), buildPalmArchetype(1)],
     desert: [buildDesertArchetype(0), buildDesertArchetype(1)],
+    snow_pine: [buildSnowPineArchetype(0), buildSnowPineArchetype(1)],
+    winter_bare: [buildWinterBareArchetype(0), buildWinterBareArchetype(1)],
+    saguaro: [buildSaguaroArchetype(0), buildSaguaroArchetype(1)],
   };
 }
 

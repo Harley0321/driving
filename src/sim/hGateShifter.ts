@@ -19,9 +19,9 @@ export const H_GATE_COLUMNS: readonly HGateColumn[] = [
 export const H_GATE_NEUTRAL_REST_X = -0.25;
 export const H_GATE_NEUTRAL_HALF_Y = 0.22;
 export const H_GATE_SLOT_Y = 0.82;
-export const H_GATE_ENGAGE_Y = 0.58;
-export const H_GATE_DISENGAGE_Y = 0.36;
-export const H_GATE_ALIGN_TOLERANCE_X = 0.16;
+export const H_GATE_ENGAGE_Y = 0.50;
+export const H_GATE_DISENGAGE_Y = 0.32;
+export const H_GATE_ALIGN_TOLERANCE_X = 0.23;
 export const H_GATE_SYNCHRO_BLOCK_Y = 0.44;
 const GRIND_COOLDOWN_MS = 380;
 

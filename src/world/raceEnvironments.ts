@@ -325,13 +325,19 @@ export function resolveRaceBackgroundPreset(
   // sky/sun/terrain/horizon colors from env while keeping biome lighting physics aligned.
   const userChoseDifferentBiome = selectedBackgroundId !== env.backgroundId;
   const base = userChoseDifferentBiome ? selected : biomeBase;
-  const keepUserNightSky = userChoseDifferentBiome && base.nightFactor >= 0.25;
+  const keepUserBiome =
+    userChoseDifferentBiome &&
+    (base.nightFactor >= 0.25 ||
+      base.terrainMode === 'snow' ||
+      base.terrainMode === 'desert' ||
+      base.terrainMode === 'coastal' ||
+      base.terrainMode === 'mountain');
 
   const merged: BackgroundPreset = {
     ...base,
-    terrainMode: env.terrainMode,
-    horizonMode: env.horizonMode,
-    ...(keepUserNightSky
+    terrainMode: keepUserBiome ? base.terrainMode : env.terrainMode,
+    horizonMode: keepUserBiome ? base.horizonMode : env.horizonMode,
+    ...(keepUserBiome
       ? {}
       : {
           zenithHex: env.zenithHex,

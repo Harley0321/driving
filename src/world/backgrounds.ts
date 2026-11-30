@@ -14,8 +14,8 @@ import {
 export const BACKGROUND_PRESETS: Record<BackgroundId, BackgroundPreset> = {
   alpine_day: {
     id: 'alpine_day',
-    label: 'Alpine Valley',
-    subtitle: 'Crisp Daylight · Snow Peaks',
+    label: 'Grass & Forest',
+    subtitle: 'Lush Meadows · Hills & Pines',
     zenithHex: 0x2563a8,
     horizonHex: 0xbfe0f7,
     groundHex: 0x455f43,
@@ -35,6 +35,102 @@ export const BACKGROUND_PRESETS: Record<BackgroundId, BackgroundPreset> = {
     headlightDemand: 0.35,
     streetlampGlow: 0.0,
     previewGradient: 'linear-gradient(180deg, #2563a8 0%, #9ad0f5 58%, #3c5b3a 100%)',
+  },
+  mountain_pass: {
+    id: 'mountain_pass',
+    label: 'Mountain Cliffs',
+    subtitle: 'Rocky Peaks · Sparse Pines',
+    zenithHex: 0x1e4f8a,
+    horizonHex: 0xb7d1e5,
+    groundHex: 0x4c5258,
+    sunHex: 0xfff3d8,
+    cloudHex: 0xf1f5f9,
+    sunDirection: [0.48, 0.5, -0.72],
+    sunIntensity: 2.65,
+    ambientIntensity: 1.32,
+    hemiSkyHex: 0xa2c6e8,
+    hemiGroundHex: 0x3f434a,
+    fogColorHex: 0xbdcfde,
+    fogBaseDensity: 0.0022,
+    nightFactor: 0.0,
+    cloudDensity: 0.36,
+    terrainMode: 'mountain',
+    horizonMode: 'mountain_cliff',
+    headlightDemand: 0.4,
+    streetlampGlow: 0.0,
+    previewGradient: 'linear-gradient(180deg, #1e4f8a 0%, #9ec1de 54%, #575d63 82%, #34383d 100%)',
+  },
+  coastal_pacific: {
+    id: 'coastal_pacific',
+    label: 'Sea & Coast',
+    subtitle: 'Ocean Waves · Beach & Cliffs',
+    zenithHex: 0x1d70ad,
+    horizonHex: 0xc2eaf4,
+    groundHex: 0x155e72,
+    sunHex: 0xfff8e6,
+    cloudHex: 0xffffff,
+    sunDirection: [0.58, 0.46, -0.67],
+    sunIntensity: 2.75,
+    ambientIntensity: 1.48,
+    hemiSkyHex: 0xb6e6f5,
+    hemiGroundHex: 0x2b5e6b,
+    fogColorHex: 0xbfe6ef,
+    fogBaseDensity: 0.0019,
+    nightFactor: 0.0,
+    cloudDensity: 0.32,
+    terrainMode: 'coastal',
+    horizonMode: 'coastal_ocean',
+    headlightDemand: 0.3,
+    streetlampGlow: 0.0,
+    previewGradient: 'linear-gradient(180deg, #1d70ad 0%, #9ee0ec 52%, #d9be8b 78%, #126173 100%)',
+  },
+  snow_peaks: {
+    id: 'snow_peaks',
+    label: 'Snow & Ice',
+    subtitle: 'Snowy Peaks · Frozen Terrain',
+    zenithHex: 0x4876a8,
+    horizonHex: 0xd9e8f5,
+    groundHex: 0xcbd8e6,
+    sunHex: 0xf4f8ff,
+    cloudHex: 0xf8fbff,
+    sunDirection: [0.36, 0.44, -0.82],
+    sunIntensity: 2.45,
+    ambientIntensity: 1.62,
+    hemiSkyHex: 0xd2e7fa,
+    hemiGroundHex: 0x8ea4ba,
+    fogColorHex: 0xd8e6f2,
+    fogBaseDensity: 0.0028,
+    nightFactor: 0.0,
+    cloudDensity: 0.56,
+    terrainMode: 'snow',
+    horizonMode: 'snow_alpine',
+    headlightDemand: 0.85,
+    streetlampGlow: 0.12,
+    previewGradient: 'linear-gradient(180deg, #4876a8 0%, #c8dff2 56%, #eef6fc 100%)',
+  },
+  desert_canyon: {
+    id: 'desert_canyon',
+    label: 'Desert Dunes',
+    subtitle: 'Sand Dunes · Cacti & Mesas',
+    zenithHex: 0x226cb5,
+    horizonHex: 0xf4cfa3,
+    groundHex: 0xa46d40,
+    sunHex: 0xffe4b5,
+    cloudHex: 0xfff0db,
+    sunDirection: [0.46, 0.52, -0.72],
+    sunIntensity: 2.95,
+    ambientIntensity: 1.36,
+    hemiSkyHex: 0x99d1ff,
+    hemiGroundHex: 0x965e38,
+    fogColorHex: 0xebd0ad,
+    fogBaseDensity: 0.0021,
+    nightFactor: 0.0,
+    cloudDensity: 0.14,
+    terrainMode: 'desert',
+    horizonMode: 'canyon',
+    headlightDemand: 0.25,
+    streetlampGlow: 0.0,
+    previewGradient: 'linear-gradient(180deg, #226cb5 0%, #f4cfa3 60%, #b87844 100%)',
   },
   golden_sunset: {
     id: 'golden_sunset',
@@ -60,29 +156,29 @@ export const BACKGROUND_PRESETS: Record<BackgroundId, BackgroundPreset> = {
     streetlampGlow: 0.65,
     previewGradient: 'linear-gradient(180deg, #1d3461 0%, #c0567a 44%, #f58b4c 82%, #2c1e28 100%)',
   },
-  coastal_pacific: {
-    id: 'coastal_pacific',
-    label: 'Coastal Pacific',
-    subtitle: 'Ocean Horizon · Sea Cliffs',
-    zenithHex: 0x2176ae,
-    horizonHex: 0xc4eaf2,
-    groundHex: 0x176273,
-    sunHex: 0xfff8e6,
-    cloudHex: 0xffffff,
-    sunDirection: [0.58, 0.46, -0.67],
-    sunIntensity: 2.65,
-    ambientIntensity: 1.45,
-    hemiSkyHex: 0xb6e6f5,
-    hemiGroundHex: 0x2b5e6b,
-    fogColorHex: 0xbfe6ef,
-    fogBaseDensity: 0.002,
-    nightFactor: 0.0,
-    cloudDensity: 0.34,
-    terrainMode: 'coastal',
-    horizonMode: 'coastal_ocean',
-    headlightDemand: 0.3,
-    streetlampGlow: 0.0,
-    previewGradient: 'linear-gradient(180deg, #2176ae 0%, #9ee0ec 55%, #126173 100%)',
+  misty_valley: {
+    id: 'misty_valley',
+    label: 'Misty Highlands',
+    subtitle: 'Overcast Dawn · Pine Ridges',
+    zenithHex: 0x52677d,
+    horizonHex: 0xb6c5d1,
+    groundHex: 0x3b4546,
+    sunHex: 0xe6eef5,
+    cloudHex: 0xd0dbe3,
+    sunDirection: [0.18, 0.36, -0.92],
+    sunIntensity: 1.38,
+    ambientIntensity: 1.28,
+    hemiSkyHex: 0xaabbc9,
+    hemiGroundHex: 0x343d3e,
+    fogColorHex: 0xaebcc7,
+    fogBaseDensity: 0.005,
+    nightFactor: 0.05,
+    cloudDensity: 0.72,
+    terrainMode: 'mountain',
+    horizonMode: 'misty_ridge',
+    headlightDemand: 1.8,
+    streetlampGlow: 0.35,
+    previewGradient: 'linear-gradient(180deg, #52677d 0%, #b6c5d1 60%, #374244 100%)',
   },
   night_city: {
     id: 'night_city',
@@ -108,63 +204,17 @@ export const BACKGROUND_PRESETS: Record<BackgroundId, BackgroundPreset> = {
     streetlampGlow: 1.0,
     previewGradient: 'linear-gradient(180deg, #050a18 0%, #182b4d 68%, #f59e0b 88%, #0c121e 100%)',
   },
-  desert_canyon: {
-    id: 'desert_canyon',
-    label: 'Desert Canyon',
-    subtitle: 'Red Mesas · Arid Horizon',
-    zenithHex: 0x246eb9,
-    horizonHex: 0xf4cfa3,
-    groundHex: 0x8f5d38,
-    sunHex: 0xffe4b5,
-    cloudHex: 0xfff0db,
-    sunDirection: [0.46, 0.52, -0.72],
-    sunIntensity: 2.9,
-    ambientIntensity: 1.32,
-    hemiSkyHex: 0x99d1ff,
-    hemiGroundHex: 0x8a5434,
-    fogColorHex: 0xebd0ad,
-    fogBaseDensity: 0.0021,
-    nightFactor: 0.0,
-    cloudDensity: 0.16,
-    terrainMode: 'desert',
-    horizonMode: 'canyon',
-    headlightDemand: 0.25,
-    streetlampGlow: 0.0,
-    previewGradient: 'linear-gradient(180deg, #246eb9 0%, #f4cfa3 62%, #8f4f2f 100%)',
-  },
-  misty_valley: {
-    id: 'misty_valley',
-    label: 'Misty Highlands',
-    subtitle: 'Overcast Dawn · Pine Ridges',
-    zenithHex: 0x52677d,
-    horizonHex: 0xb6c5d1,
-    groundHex: 0x304238,
-    sunHex: 0xe6eef5,
-    cloudHex: 0xd0dbe3,
-    sunDirection: [0.18, 0.36, -0.92],
-    sunIntensity: 1.35,
-    ambientIntensity: 1.28,
-    hemiSkyHex: 0xaabbc9,
-    hemiGroundHex: 0x2e3b33,
-    fogColorHex: 0xaebcc7,
-    fogBaseDensity: 0.0052,
-    nightFactor: 0.05,
-    cloudDensity: 0.72,
-    terrainMode: 'grass',
-    horizonMode: 'misty_ridge',
-    headlightDemand: 1.8,
-    streetlampGlow: 0.35,
-    previewGradient: 'linear-gradient(180deg, #52677d 0%, #b6c5d1 60%, #2f4237 100%)',
-  },
 };
 
 export const BACKGROUND_ORDER: BackgroundId[] = [
   'alpine_day',
-  'golden_sunset',
+  'mountain_pass',
   'coastal_pacific',
-  'night_city',
+  'snow_peaks',
   'desert_canyon',
+  'golden_sunset',
   'misty_valley',
+  'night_city',
 ];
 
 export const SCENARIO_DEFAULT_BACKGROUNDS: Record<ScenarioId, BackgroundId> = {
@@ -373,6 +423,26 @@ export function computeRidgeHeight(
     return Math.max(2, hills * (tier === 'outer' ? 1.2 : 0.85));
   }
 
+  if (mode === 'mountain_cliff') {
+    const crag =
+      Math.abs(Math.sin(a * 4 + 0.18)) * 24 +
+      Math.abs(Math.cos(a * 7 - 0.5)) * 13 +
+      Math.abs(Math.sin(a * 13 + 0.8)) * 5.2 +
+      Math.cos(a * 23) * 2.2;
+    const scale = tier === 'outer' ? 1.42 : 0.96;
+    return Math.max(5, (8 + crag) * scale);
+  }
+
+  if (mode === 'snow_alpine') {
+    const peak =
+      Math.abs(Math.sin(a * 3.5 + 0.35)) * 22 +
+      Math.abs(Math.cos(a * 6 - 0.45)) * 13 +
+      Math.sin(a * 12 + 1.2) * 4.6 +
+      Math.cos(a * 21) * 2.0;
+    const scale = tier === 'outer' ? 1.48 : 0.98;
+    return Math.max(4, (7 + peak) * scale);
+  }
+
   // Alpine, sunset_ridge, misty_ridge: dramatic multi-harmonic mountain ranges
   const basePeak =
     Math.abs(Math.sin(a * 3 + 0.25)) * 18 +
@@ -390,8 +460,8 @@ export function computeRidgeHeight(
           ? 1.1
           : 0.72
         : tier === 'outer'
-          ? 1.0
-          : 0.68;
+          ? 1.05
+          : 0.72;
 
   return Math.max(3, (6 + basePeak) * scale);
 }
@@ -406,10 +476,10 @@ export function computeRidgeColor(
 ): [number, number, number] {
   const h = Math.max(0, Math.min(1, heightNorm));
   if (mode === 'canyon') {
-    // Layered terracotta sandstone strata
-    const r = 0.52 + h * 0.24;
-    const g = 0.27 + h * 0.16;
-    const b = 0.16 + h * 0.1;
+    // Layered terracotta sandstone strata (even under snow weather, keep arid redrock unless snow weather explicitly blankets)
+    const r = 0.56 + h * 0.26;
+    const g = 0.31 + h * 0.16;
+    const b = 0.18 + h * 0.09;
     return [r, g, b];
   }
   if (mode === 'sunset_ridge') {
@@ -422,10 +492,27 @@ export function computeRidgeColor(
     return [0.07 + h * 0.04, 0.1 + h * 0.05, 0.16 + h * 0.08];
   }
   if (mode === 'coastal_ocean') {
-    return [0.22 + h * 0.16, 0.31 + h * 0.14, 0.26 + h * 0.1];
+    return [0.24 + h * 0.16, 0.33 + h * 0.14, 0.27 + h * 0.1];
+  }
+  if (mode === 'snow_alpine' || snowyWeather) {
+    // Glacial granite bases quickly transitioning into crisp snow-blanketed peaks
+    const snowBlend = Math.min(1, Math.max(0, (h - 0.12) / 0.36));
+    return [
+      0.38 + snowBlend * 0.56,
+      0.44 + snowBlend * 0.52,
+      0.52 + snowBlend * 0.46,
+    ];
+  }
+  if (mode === 'mountain_cliff') {
+    // Granite slate cliffs with subtle high-altitude frost rims
+    if (h > 0.76) {
+      const frost = Math.min(1, (h - 0.76) / 0.24);
+      return [0.42 + frost * 0.38, 0.44 + frost * 0.38, 0.48 + frost * 0.38];
+    }
+    return [0.24 + h * 0.2, 0.26 + h * 0.19, 0.29 + h * 0.19];
   }
   // Alpine & misty ridges: forested foothills -> granite -> snow caps
-  const snowThreshold = snowyWeather ? 0.32 : mode === 'alpine' ? 0.64 : 0.78;
+  const snowThreshold = mode === 'alpine' ? 0.64 : 0.78;
   if (h > snowThreshold) {
     const blend = Math.min(1, (h - snowThreshold) / 0.18);
     return [
@@ -434,5 +521,5 @@ export function computeRidgeColor(
       0.42 + blend * 0.54,
     ];
   }
-  return [0.16 + h * 0.18, 0.24 + h * 0.15, 0.21 + h * 0.18];
+  return [0.16 + h * 0.18, 0.25 + h * 0.15, 0.2 + h * 0.17];
 }

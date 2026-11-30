@@ -4226,6 +4226,12 @@ xb-blocks-loading-spinner {
   color: #fbbf24;
 }
 
+.cc-sshift-dir.is-pulled,
+.cc-sshift-dir.is-pulled strong {
+  color: #34d399;
+  transform: scale(1.08);
+}
+
 .cc-sshift-dir.is-disabled {
   opacity: 0.35;
 }

@@ -64,14 +64,28 @@ test('verge ground offset produces drainage dip & berm in rural mode and raised 
   assert.ok(coastalSlope < -0.2, 'coastal right verge slopes toward ocean');
 });
 
-test('grass biome palette hides meadow grass on urban sidewalks and tints snow/sunset/alpine', () => {
+test('grass biome palette strips grass completely in snow, desert, and urban modes', () => {
   const urban = getGrassPalette('night_city', 'clear', true);
   assert.equal(urban.visible, false);
+  assert.equal(urban.densityScale, 0);
+
+  const snowWeather = getGrassPalette('alpine_day', 'snow', false);
+  assert.equal(snowWeather.visible, false);
+  assert.equal(snowWeather.densityScale, 0);
+
+  const snowTheme = getGrassPalette('snow_peaks', 'clear', false);
+  assert.equal(snowTheme.visible, false);
+  assert.equal(snowTheme.densityScale, 0);
+
+  const desert = getGrassPalette('desert_canyon', 'clear', false);
+  assert.equal(desert.visible, false);
+  assert.equal(desert.densityScale, 0);
 
   const alpine = getGrassPalette('alpine_day', 'clear', false);
   const sunset = getGrassPalette('golden_sunset', 'clear', false);
-  const snow = getGrassPalette('alpine_day', 'snow', false);
+  const mountain = getGrassPalette('mountain_pass', 'clear', false);
   assert.equal(alpine.visible, true);
+  assert.equal(mountain.visible, true);
+  assert.ok(mountain.densityScale < alpine.densityScale);
   assert.notEqual(alpine.bladeTint, sunset.bladeTint);
-  assert.notEqual(alpine.bladeTint, snow.bladeTint);
 });

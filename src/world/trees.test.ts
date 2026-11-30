@@ -8,9 +8,17 @@ import {
   getTreeSpeciesForBiome,
 } from './trees';
 
-test('all 4 botanical tree species generate valid multi-part bark & foliage BufferGeometries with UVs and vertex colors', () => {
+test('all 7 botanical tree species generate valid multi-part bark & foliage BufferGeometries with UVs and vertex colors', () => {
   const archetypes = buildAllTreeArchetypes();
-  const speciesList = ['pine', 'broadleaf', 'palm', 'desert'] as const;
+  const speciesList = [
+    'pine',
+    'broadleaf',
+    'palm',
+    'desert',
+    'snow_pine',
+    'winter_bare',
+    'saguaro',
+  ] as const;
 
   for (const species of speciesList) {
     assert.equal(archetypes[species].length, 2, `${species} should have 2 variants`);
@@ -25,7 +33,7 @@ test('all 4 botanical tree species generate valid multi-part bark & foliage Buff
       assert.ok(barkPos && barkPos.count > 100, `${species} v${arch.variant} bark should have rich geometry`);
       assert.ok(barkUv && barkUv.count === barkPos.count);
       assert.ok(barkCol && barkCol.count === barkPos.count);
-      assert.ok(folPos && folPos.count > 60, `${species} v${arch.variant} foliage should have layered cards`);
+      assert.ok(folPos && folPos.count > 60, `${species} v${arch.variant} foliage should have layered geometry`);
       assert.ok(folUv && folUv.count === folPos.count);
       assert.ok(folCol && folCol.count === folPos.count);
 
@@ -43,7 +51,7 @@ test('all 4 botanical tree species generate valid multi-part bark & foliage Buff
   }
 });
 
-test('biome species selection matches coastal palms, alpine pines, city broadleaf, and desert scrub', () => {
+test('biome species selection matches coastal palms, alpine pines, mountain pines, snow winter trees, and desert cacti/scrub', () => {
   const coastalSpecies = new Set(
     Array.from({length: 20}, (_, i) => getTreeSpeciesForBiome('coastal_pacific', i, -1))
   );
@@ -54,12 +62,47 @@ test('biome species selection matches coastal palms, alpine pines, city broadlea
   );
   assert.ok(alpineSpecies.has('pine'));
 
+  const mountainSpecies = new Set(
+    Array.from({length: 20}, (_, i) => getTreeSpeciesForBiome('mountain_pass', i, 1))
+  );
+  assert.ok(mountainSpecies.has('pine'));
+
+  const snowThemeSpecies = new Set(
+    Array.from({length: 24}, (_, i) => getTreeSpeciesForBiome('snow_peaks', i, 1))
+  );
+  for (const sp of snowThemeSpecies) {
+    assert.ok(
+      sp === 'snow_pine' || sp === 'winter_bare',
+      `snow_peaks must never spawn green ${sp}`
+    );
+  }
+  assert.ok(snowThemeSpecies.has('snow_pine') && snowThemeSpecies.has('winter_bare'));
+
+  const snowWeatherSpecies = new Set(
+    Array.from({length: 24}, (_, i) => getTreeSpeciesForBiome('alpine_day', i, -1, 'snow'))
+  );
+  for (const sp of snowWeatherSpecies) {
+    assert.ok(
+      sp === 'snow_pine' || sp === 'winter_bare',
+      `snow weather must replace green trees with winter species, got ${sp}`
+    );
+  }
+
+  const desertSpecies = new Set(
+    Array.from({length: 24}, (_, i) => getTreeSpeciesForBiome('desert_canyon', i, 1))
+  );
+  for (const sp of desertSpecies) {
+    assert.ok(
+      sp === 'saguaro' || sp === 'desert',
+      `desert_canyon must never spawn forest tree ${sp}`
+    );
+  }
+  assert.ok(desertSpecies.has('saguaro') && desertSpecies.has('desert'));
+
   const citySpecies = new Set(
     Array.from({length: 20}, (_, i) => getTreeSpeciesForBiome('night_city', i, 1))
   );
   assert.ok(citySpecies.has('broadleaf'));
-
-  assert.equal(getTreeSpeciesForBiome('desert_canyon', 0, 1), 'desert');
 });
 
 test('foliage season tint and wind sway respond to weather and time', () => {
