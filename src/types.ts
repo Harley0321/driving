@@ -174,6 +174,9 @@ export type EngineSoundProfile =
 
 export interface CarPreset {
   id: CarId;
+  make: string;
+  model: string;
+  year: number;
   name: string;
   shortName: string;
   category: 'Hypercar' | 'Supercar' | 'Luxury';
@@ -184,6 +187,19 @@ export interface CarPreset {
   topSpeedKmh: number;
   zeroToHundredSec: number;
   massKg: number;
+  frontMassShare: number;
+  cgHeightM: number;
+  lengthM: number;
+  widthM: number;
+  heightM: number;
+  wheelbaseM: number;
+  frontTrackM: number;
+  rearTrackM: number;
+  groundClearanceM: number;
+  frontWheelRadiusM: number;
+  rearWheelRadiusM: number;
+  frontWheelWidthM: number;
+  rearWheelWidthM: number;
   engineInertia: number;
   wheelRadiusM: number;
   finalDriveRatio: number;
@@ -201,6 +217,7 @@ export interface CarPreset {
   tireGripCoeff: number;
   brakeForceN: number;
   paintHex: number;
+  paintName: string;
   accentHex: string;
   summary: string;
 }

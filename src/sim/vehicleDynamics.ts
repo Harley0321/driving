@@ -251,13 +251,28 @@ export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDyn
     car.id === 'porsche_panamera';
   const isTrackHyper = car.category === 'Hypercar';
 
-  const wheelbaseM = isSuv ? 3.12 : isSaloon ? 3.18 : isTrackHyper ? 2.74 : 2.68;
-  const trackWidthM = isSuv ? 1.72 : isTrackHyper ? 1.68 : 1.62;
-  const cgHeightM = isSuv ? 0.64 : isSaloon ? 0.52 : isTrackHyper ? 0.39 : 0.44;
-  const tech = getVehicleTechProfile(car.id);
-  const frontMassShare =
-    tech.layout === 'AWD' ? 0.47 : isSaloon || isSuv ? 0.52 : 0.43;
-  const yawInertiaKgM2 = car.massKg * (wheelbaseM * wheelbaseM * 0.24 + trackWidthM * trackWidthM * 0.18);
+  const wheelbaseM = car.wheelbaseM;
+  const trackWidthM = (car.frontTrackM + car.rearTrackM) * 0.5;
+  const cgHeightM = car.cgHeightM;
+  const frontMassShare = car.frontMassShare;
+  const yawInertiaKgM2 =
+    car.massKg * (wheelbaseM * wheelbaseM * 0.24 + trackWidthM * trackWidthM * 0.18);
+
+  const hasRws = getVehicleTechProfile(car.id).rearWheelSteerDeg > 0;
+  const maxSteerRad = isTrackHyper
+    ? 0.58
+    : isSaloon || isSuv
+      ? hasRws
+        ? 0.65
+        : 0.61
+      : 0.62;
+  const peakSlipAngleRad = isTrackHyper
+    ? 0.126
+    : isSuv
+      ? 0.146
+      : isSaloon
+        ? 0.142
+        : 0.136;
 
   return {
     wheelbaseM,
@@ -265,8 +280,8 @@ export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDyn
     cgHeightM,
     frontMassShare,
     yawInertiaKgM2,
-    maxSteerRad: isTrackHyper ? 0.58 : 0.62,
-    peakSlipAngleRad: isTrackHyper ? 0.128 : 0.138,
+    maxSteerRad,
+    peakSlipAngleRad,
   };
 }
 
