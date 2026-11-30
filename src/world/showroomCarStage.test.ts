@@ -129,9 +129,81 @@ test('all 34 showroom vehicles map to valid, style-accurate 3D exterior specs an
   const aureliaShowroom = buildShowroomCarGeometries(aureliaSpec);
   assert.ok(aureliaShowroom.forgedCarbonGeo && aureliaShowroom.forgedCarbonGeo.getAttribute('position').count > 20);
   assert.ok(aureliaShowroom.brushedAluminumGeo && aureliaShowroom.brushedAluminumGeo.getAttribute('position').count > 20);
+  aureliaShowroom.geoSet.bodyGeo.computeBoundingBox();
+  aureliaShowroom.forgedCarbonGeo?.computeBoundingBox();
+  const aureliaFrontZ = -aureliaSpec.lengthM * 0.5;
+  assert.ok(
+    (aureliaShowroom.geoSet.bodyGeo.boundingBox?.min.z ?? -99) >= aureliaFrontZ + 0.004,
+    'aurelia_gt painted frontCap must remain recessed behind frontZ so its forged-carbon grille stays visible'
+  );
+  const fcPos = aureliaShowroom.forgedCarbonGeo!.getAttribute('position');
+  const aureliaTrimPos = aureliaShowroom.geoSet.trimGeo.getAttribute('position');
+  let hasAureliaFrontGrille = false;
+  let maxAureliaGrilleY = 0;
+  for (let i = 0; i < fcPos.count; i++) {
+    if (
+      fcPos.getZ(i) < aureliaFrontZ - 0.005 &&
+      fcPos.getY(i) > aureliaSpec.groundClearanceM + 0.06 &&
+      Math.abs(fcPos.getX(i)) < 0.45
+    ) {
+      hasAureliaFrontGrille = true;
+      maxAureliaGrilleY = Math.max(maxAureliaGrilleY, fcPos.getY(i));
+    }
+  }
+  let hasAureliaDarkBacking = false;
+  for (let i = 0; i < aureliaTrimPos.count; i++) {
+    if (
+      aureliaTrimPos.getZ(i) < aureliaFrontZ - 0.005 &&
+      aureliaTrimPos.getY(i) > aureliaSpec.groundClearanceM + 0.24 &&
+      Math.abs(aureliaTrimPos.getX(i)) < 0.45
+    ) {
+      hasAureliaDarkBacking = true;
+      break;
+    }
+  }
+  assert.ok(hasAureliaFrontGrille, 'aurelia_gt forgedCarbonGeo must include unoccluded front grille blades ahead of frontCap');
+  assert.ok(maxAureliaGrilleY > aureliaSpec.groundClearanceM + 0.28, 'aurelia_gt front grille must sit cleanly in the upper nose');
+  assert.ok(hasAureliaDarkBacking, 'aurelia_gt trimGeo must expose a dark recessed grille mouth backing');
   Object.values(aureliaShowroom.geoSet).forEach((g) => g.dispose());
   aureliaShowroom.forgedCarbonGeo?.dispose();
   aureliaShowroom.brushedAluminumGeo?.dispose();
+
+  for (const id of ['bugatti', 'gt3rs', 'bmw_m8', 'rolls_phantom', 'aston_db12', 'lexus_lc500'] as const) {
+    const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
+    const geoSet = buildTrafficCarGeometries(spec);
+    geoSet.bodyGeo.computeBoundingBox();
+    geoSet.headlightGeo.computeBoundingBox();
+    const noseZ = -spec.lengthM * 0.5;
+    assert.ok(
+      (geoSet.bodyGeo.boundingBox?.min.z ?? -99) >= noseZ + 0.004,
+      `${id} painted bodyGeo must not protrude ahead of front nose plane`
+    );
+    assert.ok(
+      (geoSet.headlightGeo.boundingBox?.min.z ?? 0) < spec.frontAxleZ,
+      `${id} headlights must sit forward of front axle`
+    );
+    assert.ok(
+      (geoSet.headlightGeo.boundingBox?.min.y ?? 0) > spec.groundClearanceM + 0.10,
+      `${id} headlights must sit cleanly above ground splitter clearance`
+    );
+    Object.values(geoSet).forEach((g) => g.dispose());
+  }
+
+  for (const id of ['mclaren', 'ferrari', 'lamborghini'] as const) {
+    const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
+    const geoSet = buildTrafficCarGeometries(spec);
+    geoSet.headlightGeo.computeBoundingBox();
+    assert.ok(
+      (geoSet.headlightGeo.boundingBox?.min.z ?? 0) < spec.frontAxleZ,
+      `${id} headlights must sit forward of front axle`
+    );
+    assert.ok(
+      (geoSet.headlightGeo.boundingBox?.min.y ?? 0) > spec.groundClearanceM + 0.10,
+      `${id} headlights must sit cleanly above ground splitter clearance`
+    );
+    Object.values(geoSet).forEach((g) => g.dispose());
+  }
+
   assert.equal(stylesSeen.has('supercar'), true);
   assert.equal(stylesSeen.has('coupe'), true);
   assert.equal(stylesSeen.has('sedan'), true);

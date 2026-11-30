@@ -115,7 +115,7 @@ const CAR_DIMENSION_OVERRIDES: Partial<
 > = {
   pagani: {lengthM: 4.67, widthM: 2.06, heightM: 1.16, cabinShiftZ: -0.18, wheelStyle: 'aero_turbine', wingStyle: 'none'},
   koenigsegg: {lengthM: 4.84, widthM: 2.03, heightM: 1.21, rearAxleZ: 1.32, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'twin_fins'},
-  bugatti: {lengthM: 4.67, widthM: 2.05, heightM: 1.18, cabinShiftZ: -0.14, wheelStyle: 'aero_turbine', wingStyle: 'ducktail'},
+  bugatti: {lengthM: 4.67, widthM: 2.05, heightM: 1.18, frontAxleZ: -1.44, rearAxleZ: 1.38, cabinShiftZ: -0.14, wheelStyle: 'aero_turbine', wingStyle: 'ducktail'},
   lamborghini: {lengthM: 4.94, widthM: 2.04, heightM: 1.15, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
   valkyrie: {lengthM: 4.50, widthM: 1.98, heightM: 1.07, groundClearanceM: 0.10, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'swan_neck'},
   gma_t50: {lengthM: 4.42, widthM: 1.88, heightM: 1.16, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
@@ -125,13 +125,13 @@ const CAR_DIMENSION_OVERRIDES: Partial<
   venom_f5: {lengthM: 4.67, widthM: 1.98, heightM: 1.13, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
   ferrari: {lengthM: 4.69, widthM: 2.05, heightM: 1.14, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
   mclaren: {lengthM: 4.57, widthM: 1.94, heightM: 1.19, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
-  gt3rs: {lengthM: 4.57, widthM: 1.92, heightM: 1.30, cabinShiftZ: -0.02, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  gt3rs: {lengthM: 4.57, widthM: 1.92, heightM: 1.30, frontAxleZ: -1.39, rearAxleZ: 1.34, cabinShiftZ: -0.02, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
   carreragt: {lengthM: 4.61, widthM: 1.94, heightM: 1.17, cabinShiftZ: -0.12, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
   lfa: {lengthM: 4.52, widthM: 1.91, heightM: 1.22, cabinShiftZ: 0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
   huracan_sto: {lengthM: 4.55, widthM: 1.96, heightM: 1.18, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
   ford_gt: {lengthM: 4.76, widthM: 2.01, heightM: 1.11, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
   corvette_z06: {lengthM: 4.69, widthM: 2.03, heightM: 1.22, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  amg_gt_black: {lengthM: 4.60, widthM: 1.99, heightM: 1.27, cabinShiftZ: 0.22, wheelStyle: 'forged_y_spoke', wingStyle: 'dual_tier'},
+  amg_gt_black: {lengthM: 4.60, widthM: 1.99, heightM: 1.27, frontAxleZ: -1.46, rearAxleZ: 1.36, cabinShiftZ: 0.22, wheelStyle: 'forged_y_spoke', wingStyle: 'dual_tier'},
   maserati_mc20: {lengthM: 4.67, widthM: 1.97, heightM: 1.21, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
   rolls_phantom: {lengthM: 5.20, widthM: 2.02, heightM: 1.58, frontAxleZ: -1.62, rearAxleZ: 1.60, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
   rolls_ghost: {lengthM: 5.12, widthM: 1.98, heightM: 1.54, frontAxleZ: -1.58, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
@@ -140,12 +140,12 @@ const CAR_DIMENSION_OVERRIDES: Partial<
   maybach_gls600: {lengthM: 5.16, widthM: 2.02, heightM: 1.81, groundClearanceM: 0.23, frontAxleZ: -1.58, rearAxleZ: 1.56, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
   bentley_flying_spur: {lengthM: 5.12, widthM: 1.98, heightM: 1.48, frontAxleZ: -1.56, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
   bentley_bentayga: {lengthM: 5.12, widthM: 2.00, heightM: 1.74, groundClearanceM: 0.21, frontAxleZ: -1.56, rearAxleZ: 1.54, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bentley_continental: {lengthM: 4.85, widthM: 1.97, heightM: 1.38, cabinShiftZ: 0.14, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  aston_db12: {lengthM: 4.73, widthM: 1.98, heightM: 1.30, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  ferrari_roma: {lengthM: 4.66, widthM: 1.97, heightM: 1.30, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  bentley_continental: {lengthM: 4.85, widthM: 1.97, heightM: 1.38, frontAxleZ: -1.52, rearAxleZ: 1.44, cabinShiftZ: 0.14, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  aston_db12: {lengthM: 4.73, widthM: 1.98, heightM: 1.30, frontAxleZ: -1.48, rearAxleZ: 1.40, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  ferrari_roma: {lengthM: 4.66, widthM: 1.97, heightM: 1.30, frontAxleZ: -1.46, rearAxleZ: 1.38, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
   porsche_panamera: {lengthM: 5.05, widthM: 1.95, heightM: 1.42, frontAxleZ: -1.54, rearAxleZ: 1.54, cabinShiftZ: 0.02, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bmw_m8: {lengthM: 4.87, widthM: 1.92, heightM: 1.35, cabinShiftZ: 0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  lexus_lc500: {lengthM: 4.77, widthM: 1.93, heightM: 1.34, cabinShiftZ: 0.16, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  bmw_m8: {lengthM: 4.87, widthM: 1.92, heightM: 1.35, frontAxleZ: -1.54, rearAxleZ: 1.46, cabinShiftZ: 0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  lexus_lc500: {lengthM: 4.77, widthM: 1.93, heightM: 1.34, frontAxleZ: -1.48, rearAxleZ: 1.40, cabinShiftZ: 0.16, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
   aurelia_gt: {
     lengthM: 4.82,
     widthM: 2.02,
@@ -398,6 +398,10 @@ export class ShowroomCarStage extends THREE.Group {
   private ringMat!: THREE.MeshStandardMaterial;
   private studioKeyLight!: THREE.DirectionalLight;
   private studioRimLight!: THREE.PointLight;
+  private rearRightRimLight!: THREE.PointLight;
+  private softFillLight!: THREE.PointLight;
+  private lowWheelFillLight!: THREE.PointLight;
+  private lowFrontBounceLight!: THREE.PointLight;
 
   // Dynamic overhead volumetric spotlight rig
   private overheadSpotLight!: THREE.SpotLight;
@@ -415,6 +419,7 @@ export class ShowroomCarStage extends THREE.Group {
   private plinthFloorShadowTex: THREE.CanvasTexture | null = null;
   private floorLightPoolTex: THREE.CanvasTexture | null = null;
   private carShadowPlaneGeo!: THREE.PlaneGeometry;
+  private beamConeGeo!: THREE.PlaneGeometry;
   private carShadowMat!: THREE.MeshBasicMaterial;
   private currentShadowScaleX = 2.8;
   private currentShadowScaleZ = 5.8;
@@ -607,6 +612,8 @@ export class ShowroomCarStage extends THREE.Group {
     this.carContactShadowTex = createCarContactShadowTexture();
     this.carShadowPlaneGeo = this.trackStaticGeo(new THREE.PlaneGeometry(1, 1));
     this.carShadowPlaneGeo.rotateX(-Math.PI / 2);
+    this.beamConeGeo = this.trackStaticGeo(new THREE.PlaneGeometry(2.6, 3.2));
+    this.beamConeGeo.rotateX(-Math.PI / 2);
     this.carShadowMat = this.trackStaticMat(
       new THREE.MeshBasicMaterial({
         map: this.carContactShadowTex,
@@ -632,23 +639,23 @@ export class ShowroomCarStage extends THREE.Group {
     this.studioRimLight.position.set(-2.95, 1.85, -3.15);
     this.add(this.studioRimLight);
 
-    const rearRightRim = new THREE.PointLight(0x93c5fd, 5.2, 14, 1.35);
-    rearRightRim.position.set(3.05, 1.72, -2.95);
-    this.add(rearRightRim);
+    this.rearRightRimLight = new THREE.PointLight(0x93c5fd, 5.2, 14, 1.35);
+    this.rearRightRimLight.position.set(3.05, 1.72, -2.95);
+    this.add(this.rearRightRimLight);
 
     // Overhead softbox fill & low front-wheel accent fill (reveals concave spokes & forged carbon splitter)
-    const softFillLight = new THREE.PointLight(0xf1f5f9, 3.4, 12, 1.3);
-    softFillLight.position.set(2.35, 3.15, 2.25);
-    this.add(softFillLight);
+    this.softFillLight = new THREE.PointLight(0xf1f5f9, 3.4, 12, 1.3);
+    this.softFillLight.position.set(2.35, 3.15, 2.25);
+    this.add(this.softFillLight);
 
-    const lowWheelFill = new THREE.PointLight(0xdbeafe, 2.5, 10.0, 1.4);
-    lowWheelFill.position.set(-2.45, 0.72, 2.75);
-    this.add(lowWheelFill);
+    this.lowWheelFillLight = new THREE.PointLight(0xdbeafe, 2.5, 10.0, 1.4);
+    this.lowWheelFillLight.position.set(-2.45, 0.72, 2.75);
+    this.add(this.lowWheelFillLight);
 
     // Subtle low front bounce light carving the minimalist grille bezel & forged-carbon splitter
-    const lowFrontBounce = new THREE.PointLight(0xe2e8f0, 2.2, 8.5, 1.35);
-    lowFrontBounce.position.set(0.45, 0.46, 3.15);
-    this.add(lowFrontBounce);
+    this.lowFrontBounceLight = new THREE.PointLight(0xe2e8f0, 2.2, 8.5, 1.35);
+    this.lowFrontBounceLight.position.set(0.45, 0.46, 3.15);
+    this.add(this.lowFrontBounceLight);
 
     // Architectural overhead softbox diffuser bank (high at y=4.45..4.65 outside camera FOV for pure bodywork reflections)
     const softboxGeo = this.trackStaticGeo(new THREE.BoxGeometry(3.8, 0.03, 0.62));
@@ -777,9 +784,11 @@ export class ShowroomCarStage extends THREE.Group {
             float verticalFalloff = pow(vUv.y, 1.15) * 0.72 + 0.12;
             float bottomFeather = smoothstep(0.0, 0.18, vUv.y);
 
-            float angle = atan(vLocalPos.z, vLocalPos.x);
-            float shaftA = 0.5 + 0.5 * sin(angle * 7.0 + uTime * 0.45);
-            float shaftB = 0.5 + 0.5 * sin(angle * 13.0 - uTime * 0.72 + vUv.y * 2.5);
+            vec2 dirXZ = normalize(vLocalPos.xz + vec2(1e-5, 0.0));
+            float c = dirXZ.x;
+            float s = dirXZ.y;
+            float shaftA = 0.5 + 0.5 * sin(c * 4.2 + s * 3.1 + uTime * 0.45);
+            float shaftB = 0.5 + 0.5 * cos(s * 6.5 - c * 5.2 - uTime * 0.72 + vUv.y * 2.5);
             float shimmer = 0.82 + 0.18 * (shaftA * 0.6 + shaftB * 0.4);
 
             vec3 beamCol = mix(uAccentColor, uColor, smoothstep(0.08, 0.88, vUv.y));
@@ -967,8 +976,6 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: 0.48,
     });
 
-    const beamConeGeo = new THREE.PlaneGeometry(2.6, 3.2);
-    beamConeGeo.rotateX(-Math.PI / 2);
     const beamConeMat = new THREE.MeshBasicMaterial({
       map: this.floorLightPoolTex,
       color: 0xe0f2fe,
@@ -996,7 +1003,7 @@ export class ShowroomCarStage extends THREE.Group {
     const carGroup = new THREE.Group();
     carGroup.position.y = 0.109;
 
-    const frontBeamPool = new THREE.Mesh(beamConeGeo, beamConeMat);
+    const frontBeamPool = new THREE.Mesh(this.beamConeGeo, beamConeMat);
     frontBeamPool.position.set(0, 0.003, -spec.lengthM * 0.5 - 1.35);
     frontBeamPool.renderOrder = 3;
     carGroup.add(frontBeamPool);
@@ -1030,22 +1037,22 @@ export class ShowroomCarStage extends THREE.Group {
     if (forgedCarbonGeo) {
       const forgedCarbonMat = this.isSoftwareGl
         ? new THREE.MeshStandardMaterial({
-            color: 0x9aa6b8,
+            color: 0x3b424d,
+            map: this.forgedCarbonTex,
+            roughnessMap: this.forgedCarbonTex,
+            roughness: 0.30,
+            metalness: 0.28,
+            envMapIntensity: 1.18,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color: 0x3b424d,
             map: this.forgedCarbonTex,
             roughnessMap: this.forgedCarbonTex,
             roughness: 0.28,
-            metalness: 0.34,
-            envMapIntensity: 1.55,
-          })
-        : new THREE.MeshPhysicalMaterial({
-            color: 0x9aa6b8,
-            map: this.forgedCarbonTex,
-            roughnessMap: this.forgedCarbonTex,
-            roughness: 0.26,
-            metalness: 0.32,
-            clearcoat: 0.92,
-            clearcoatRoughness: 0.09,
-            envMapIntensity: 1.6,
+            metalness: 0.26,
+            clearcoat: 0.88,
+            clearcoatRoughness: 0.11,
+            envMapIntensity: 1.22,
           });
       this.activeMaterials.push(forgedCarbonMat);
       const forgedCarbonMesh = new THREE.Mesh(forgedCarbonGeo, forgedCarbonMat);
@@ -1196,15 +1203,21 @@ export class ShowroomCarStage extends THREE.Group {
     this.turntable.rotation.y = this.turntableAngle;
   }
 
+  setGraphicsProfile(tier: 'low' | 'medium' | 'high'): void {
+    const fullLights = tier === 'high';
+    if (this.softFillLight) this.softFillLight.visible = fullLights;
+    if (this.lowFrontBounceLight) this.lowFrontBounceLight.visible = fullLights;
+    if (this.rearRightRimLight) {
+      this.rearRightRimLight.intensity = fullLights ? 5.2 : 5.9;
+    }
+    if (this.lowWheelFillLight) {
+      this.lowWheelFillLight.intensity = fullLights ? 2.5 : 3.4;
+    }
+  }
+
   private clearActiveCarMeshes(): void {
     this.activeHeadMat = null;
     this.headBeamConeMat = null;
-    // Dispose any dynamically created beamConeGeo inside carMount
-    this.carMount.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.geometry instanceof THREE.PlaneGeometry && child.geometry !== this.carShadowPlaneGeo) {
-        child.geometry.dispose();
-      }
-    });
     this.carMount.clear();
     for (const mat of this.activeMaterials) {
       mat.dispose();

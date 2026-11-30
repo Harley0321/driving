@@ -24,6 +24,14 @@ export interface ResolvedGraphicsConfig {
   enableBumpMaps: boolean;
   envSwayThrottleFrames: number;
   dashRedrawIntervalMs: number;
+  shadowDistanceM: number;
+  propLodDistanceM: number;
+  trafficLodDistanceM: number;
+  farCullDistanceM: number;
+  skyCloudOctaves: number;
+  maxAnisotropyCap: number;
+  trafficUseClearcoat: boolean;
+  cockpitLightBudget: 'balanced' | 'full';
 }
 
 export const DRIVING_SETTINGS_STORAGE_KEY = 'clutchcraft_xr_driving_settings_v1';
@@ -161,6 +169,14 @@ export function resolveGraphicsConfig(
       enableBumpMaps: false,
       envSwayThrottleFrames: 4,
       dashRedrawIntervalMs: 85,
+      shadowDistanceM: 20,
+      propLodDistanceM: 42,
+      trafficLodDistanceM: 40,
+      farCullDistanceM: 105,
+      skyCloudOctaves: 2,
+      maxAnisotropyCap: 2,
+      trafficUseClearcoat: false,
+      cockpitLightBudget: 'balanced',
     };
   }
 
@@ -171,7 +187,8 @@ export function resolveGraphicsConfig(
       hint.hardwareConcurrency ??
       (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency ?? 8 : 8);
     if (mobile) {
-      tier = cores <= 4 ? 'low' : 'medium';
+      // Preserve shadows, reflections, and foreground richness on all phones/tablets via LODs
+      tier = 'medium';
     } else {
       tier = cores <= 2 ? 'medium' : 'high';
     }
@@ -193,20 +210,36 @@ export function resolveGraphicsConfig(
         enableBumpMaps: false,
         envSwayThrottleFrames: 3,
         dashRedrawIntervalMs: 75,
+        shadowDistanceM: 20,
+        propLodDistanceM: 42,
+        trafficLodDistanceM: 40,
+        farCullDistanceM: 105,
+        skyCloudOctaves: 2,
+        maxAnisotropyCap: 2,
+        trafficUseClearcoat: false,
+        cockpitLightBudget: 'balanced',
       };
     case 'medium':
       return {
         requested: quality,
         tier: 'medium',
-        dprCap: Math.min(nativeDpr, 1.25),
+        dprCap: Math.min(nativeDpr, 1.5),
         shadowsEnabled: true,
         shadowMapSize: 1024,
-        grassCount: 380,
-        flowerCount: 90,
-        weatherParticleRatio: 0.68,
+        grassCount: 440,
+        flowerCount: 100,
+        weatherParticleRatio: 0.72,
         enableBumpMaps: true,
         envSwayThrottleFrames: 2,
         dashRedrawIntervalMs: 56,
+        shadowDistanceM: 34,
+        propLodDistanceM: 62,
+        trafficLodDistanceM: 60,
+        farCullDistanceM: 145,
+        skyCloudOctaves: 3,
+        maxAnisotropyCap: 4,
+        trafficUseClearcoat: false,
+        cockpitLightBudget: 'balanced',
       };
     case 'high':
       return {
@@ -221,6 +254,14 @@ export function resolveGraphicsConfig(
         enableBumpMaps: true,
         envSwayThrottleFrames: 1,
         dashRedrawIntervalMs: 42,
+        shadowDistanceM: 54,
+        propLodDistanceM: 95,
+        trafficLodDistanceM: 92,
+        farCullDistanceM: 260,
+        skyCloudOctaves: 4,
+        maxAnisotropyCap: 8,
+        trafficUseClearcoat: true,
+        cockpitLightBudget: 'full',
       };
   }
 }

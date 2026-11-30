@@ -127,6 +127,7 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
       uNightFactor: {value: 0.0},
       uFogBlend: {value: 0.08},
       uTime: {value: 0.0},
+      uCloudOctaves: {value: 4.0},
     },
     vertexShader: /* glsl */ `
       varying vec3 vLocalDir;
@@ -148,6 +149,7 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
       uniform float uNightFactor;
       uniform float uFogBlend;
       uniform float uTime;
+      uniform float uCloudOctaves;
 
       varying vec3 vLocalDir;
 
@@ -172,6 +174,7 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
         float v = 0.0;
         float amp = 0.5;
         for (int i = 0; i < 4; i++) {
+          if (float(i) >= uCloudOctaves) break;
           v += amp * valueNoise(p);
           p *= 2.04;
           amp *= 0.5;

@@ -138,6 +138,7 @@ import {
 } from './trees';
 import type {TrackMapSnapshot} from './trackMap';
 import {computeSunShadowLightConfig} from './shadowLighting';
+import {evaluateObjectLod, nextFastRandom} from './performanceLod';
 
 const LOOP_LENGTH_M = TRAFFIC_LOOP_LENGTH_M;
 const ROAD_HALF_WIDTH = 4.2;
@@ -149,17 +150,22 @@ const NUM_SPARK_PARTICLES = 48;
 const NUM_TIRE_SMOKE_PUFFS = 72;
 const NUM_SKIDMARK_SEGMENTS = 96;
 const RIDGE_SEGMENTS = 96;
+const GRASS_CORRIDOR_M = 80;
+const GRASS_BEHIND_M = 16;
 
 interface TrafficCar {
   group: THREE.Group;
   spec: TrafficCarSpec;
   agent: TrafficAgentState;
+  bodyMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
   headMat: THREE.MeshStandardMaterial;
   brakeMat: THREE.MeshStandardMaterial;
   leftSigMat: THREE.MeshStandardMaterial;
   rightSigMat: THREE.MeshStandardMaterial;
   headlightPool: THREE.Mesh;
   wheels: THREE.Group[];
+  detailMeshes: THREE.Object3D[];
+  shadowCasters: THREE.Mesh[];
   wheelRadius: number;
   prevLaneX: number;
   collisionCooldown: number;
@@ -328,12 +334,16 @@ export class RoadWorld extends THREE.Group {
     group: THREE.Group;
     barkMesh: THREE.Mesh;
     foliageMesh: THREE.Mesh;
+    groundShadow: THREE.Mesh;
+    species: TreeSpecies;
+    variant: number;
     index: number;
     side: number;
     swayPhase: number;
     isDeep: boolean;
     isCityBuildingRow: boolean;
     isPrimary: boolean;
+    baseVisible: boolean;
     ruralPos: THREE.Vector3;
     ruralScale: number;
     urbanPlanter?: THREE.Group;
@@ -342,6 +352,7 @@ export class RoadWorld extends THREE.Group {
     mesh: THREE.Mesh;
     side: number;
     isCityBuildingRow: boolean;
+    baseVisible: boolean;
     ruralPos: THREE.Vector3;
     urbanPos?: THREE.Vector3;
     urbanPlanter?: THREE.Group;
@@ -356,10 +367,13 @@ export class RoadWorld extends THREE.Group {
     group: THREE.Group;
     car: CarPreset;
     spec: TrafficCarSpec;
+    bodyMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
     headMat: THREE.MeshStandardMaterial;
     brakeMat: THREE.MeshStandardMaterial;
     headlightPool: THREE.Mesh;
     wheels: THREE.Group[];
+    detailMeshes: THREE.Object3D[];
+    shadowCasters: THREE.Mesh[];
     wheelRadius: number;
     prevLaneX: number;
     collisionCooldown: number;
@@ -452,8 +466,19 @@ export class RoadWorld extends THREE.Group {
   private shadowMapResolution = 0;
   private shadowMapSizeOverride: number | undefined = undefined;
   private activeGraphicsTier: ResolvedGraphicsConfig['tier'] = 'high';
+  private shadowDistanceM = 54;
+  private propLodDistanceM = 95;
+  private trafficLodDistanceM = 92;
+  private farCullDistanceM = 260;
+  private trafficUseClearcoat = true;
+  private trafficShowHeadlightPools = false;
+  private foliageMatrixDirty = true;
   private envSwayThrottleFrames = 1;
   private frameCounter = 0;
+  private fastRandState = 0x13579bdf;
+  private activeTrafficScratch: TrafficCar[] = [];
+  private activeAgentsScratch: TrafficAgentState[] = [];
+  private stopZonesScratch: Array<{s: number}> = [];
   private tireVfxWasActive = false;
   private raceLutBaseS = Number.NaN;
   private raceLutTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
@@ -845,14 +870,16 @@ export class RoadWorld extends THREE.Group {
       for (const arch of this.treeArchetypes[sp]) {
         this.trackGeo(arch.barkGeo);
         this.trackGeo(arch.foliageGeo);
+        this.trackGeo(arch.barkLodGeo);
+        this.trackGeo(arch.foliageLodGeo);
       }
     }
 
-    // Instanced 3D roadside grass tufts & meadow wildflowers (160m wrapping corridor divides 480m evenly)
+    // Instanced 3D roadside grass tufts & meadow wildflowers (80m wrapping corridor divides 480m evenly)
     const grassCount = this.softwareGl ? 580 : 1200;
     const flowerCount = this.softwareGl ? 100 : 260;
-    this.grassPlacements = computeGrassPlacements(grassCount, 160, 1.52, 11.0);
-    this.flowerPlacements = computeGrassPlacements(flowerCount, 160, 1.85, 10.0);
+    this.grassPlacements = computeGrassPlacements(grassCount, GRASS_CORRIDOR_M, 1.52, 11.0);
+    this.flowerPlacements = computeGrassPlacements(flowerCount, GRASS_CORRIDOR_M, 1.85, 10.0);
 
     const grassGeo = this.trackGeo(buildGrassClumpGeometry());
     this.grassMat = this.trackMat(
@@ -966,11 +993,35 @@ export class RoadWorld extends THREE.Group {
     this.outerRidgeMesh.xb = {pointerEvents: 'none'};
     this.horizonGroup.add(this.outerRidgeMesh, this.innerRidgeMesh);
 
-    // 3. Distant city skyline silhouette ring (varied stepped towers; reflective in day, lit at night)
+    // 3. Distant city skyline silhouette ring (varied stepped towers; 2 shared materials to minimize shader clones)
     this.skylineGroup.name = 'Distant Skyline';
     const skylineGeos = [0, 1, 2, 3].map((v) =>
       this.trackGeo(buildSkylineTowerGeometry(v))
     );
+    const skylineCoolMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: this.facadeDayTex,
+        emissive: new THREE.Color(0x93c5fd),
+        emissiveMap: this.facadeNightTex,
+        emissiveIntensity: 0.0,
+        roughness: 0.35,
+        metalness: 0.48,
+      })
+    );
+    const skylineWarmMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: this.facadeDayTex,
+        emissive: new THREE.Color(0xfbbf24),
+        emissiveMap: this.facadeNightTex,
+        emissiveIntensity: 0.0,
+        roughness: 0.35,
+        metalness: 0.48,
+      })
+    );
+    this.skylineTowerMats.push(skylineCoolMat, skylineWarmMat);
+
     const count = 42;
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2;
@@ -980,19 +1031,7 @@ export class RoadWorld extends THREE.Group {
       const h = 18 + ((i * 19) % 7) * 7.8;
       const w = 7.5 + (i % 3) * 3.5;
 
-      const mat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          map: this.facadeDayTex,
-          emissive: new THREE.Color(i % 3 === 0 ? 0x93c5fd : 0xfbbf24),
-          emissiveMap: this.facadeNightTex,
-          emissiveIntensity: 0.0,
-          roughness: 0.35,
-          metalness: 0.48,
-        })
-      );
-      this.skylineTowerMats.push(mat);
-
+      const mat = i % 3 === 0 ? skylineCoolMat : skylineWarmMat;
       const tower = new THREE.Mesh(skylineGeos[i % skylineGeos.length], mat);
       tower.scale.set(w, h, w);
       tower.position.set(
@@ -1852,7 +1891,7 @@ export class RoadWorld extends THREE.Group {
               color: car.paintHex,
               roughness: 0.2,
               metalness: 0.48,
-              clearcoat: 0.95,
+              clearcoat: this.trafficUseClearcoat ? 0.95 : 0,
               clearcoatRoughness: 0.08,
             })
       );
@@ -1886,6 +1925,9 @@ export class RoadWorld extends THREE.Group {
       headlightPool.visible = this.headlightPoolMat.opacity > 0.02;
       group.add(headlightPool);
 
+      const detailMeshes: THREE.Object3D[] = [];
+      const shadowCasters: THREE.Mesh[] = [];
+
       const rBodyMesh = new THREE.Mesh(cached.geoSet.bodyGeo, bodyMat);
       rBodyMesh.castShadow = true;
       rBodyMesh.receiveShadow = true;
@@ -1898,6 +1940,8 @@ export class RoadWorld extends THREE.Group {
       const rChromeMesh = new THREE.Mesh(cached.geoSet.chromeGeo, mats.chromeMat);
       rChromeMesh.castShadow = true;
       rChromeMesh.receiveShadow = true;
+      detailMeshes.push(rChromeMesh);
+      shadowCasters.push(rBodyMesh, rGlassMesh, rTrimMesh, rChromeMesh);
 
       group.add(
         rBodyMesh,
@@ -1908,7 +1952,9 @@ export class RoadWorld extends THREE.Group {
         new THREE.Mesh(cached.geoSet.taillightGeo, brakeMat)
       );
       if (cached.mergedPlates) {
-        group.add(new THREE.Mesh(cached.mergedPlates, mats.plateMat));
+        const plateMesh = new THREE.Mesh(cached.mergedPlates, mats.plateMat);
+        detailMeshes.push(plateMesh);
+        group.add(plateMesh);
       }
 
       const wheels: THREE.Group[] = [];
@@ -1924,16 +1970,21 @@ export class RoadWorld extends THREE.Group {
           rim.position.x = side * 0.015;
           rim.castShadow = true;
           rim.receiveShadow = true;
+          shadowCasters.push(tire, rim);
           wg.add(tire, rim);
           group.add(wg);
           wheels.push(wg);
         }
       }
       if (cached.mergedRotors) {
-        group.add(new THREE.Mesh(cached.mergedRotors, mats.rotorMat));
+        const rotorMesh = new THREE.Mesh(cached.mergedRotors, mats.rotorMat);
+        detailMeshes.push(rotorMesh);
+        group.add(rotorMesh);
       }
       if (cached.mergedCalipers) {
-        group.add(new THREE.Mesh(cached.mergedCalipers, caliperMat));
+        const calMesh = new THREE.Mesh(cached.mergedCalipers, caliperMat);
+        detailMeshes.push(calMesh);
+        group.add(calMesh);
       }
 
       this.raceGridGroup.add(group);
@@ -1941,10 +1992,13 @@ export class RoadWorld extends THREE.Group {
         group,
         car,
         spec,
+        bodyMat,
         headMat,
         brakeMat,
         headlightPool,
         wheels,
+        detailMeshes,
+        shadowCasters,
         wheelRadius: spec.wheelRadiusM,
         prevLaneX: opponent.laneX,
         collisionCooldown: 0,
@@ -2088,12 +2142,16 @@ export class RoadWorld extends THREE.Group {
       group,
       barkMesh,
       foliageMesh,
+      groundShadow,
+      species,
+      variant,
       index,
       side,
       swayPhase: index * 1.37 + (isDeep ? 0.9 : 0) + (side > 0 ? 2.4 : 0),
       isDeep,
       isCityBuildingRow,
       isPrimary,
+      baseVisible: true,
       ruralPos: ruralPos.clone(),
       ruralScale: scaleBase,
       urbanPlanter,
@@ -2313,6 +2371,7 @@ export class RoadWorld extends THREE.Group {
             mesh: bushMesh,
             side,
             isCityBuildingRow: b === 1 || isCityBuildingRow,
+            baseVisible: true,
             ruralPos,
             urbanPos,
             urbanPlanter,
@@ -2328,6 +2387,7 @@ export class RoadWorld extends THREE.Group {
         rock.receiveShadow = true;
         rock.visible = false;
         prop.userData.boulderMesh = rock;
+        prop.userData.boulderVisible = false;
         prop.add(rock);
 
         // Multi-part architectural building grounded cleanly behind the urban sidewalk
@@ -2369,6 +2429,11 @@ export class RoadWorld extends THREE.Group {
           bldg.rotation.y = side > 0 ? 0 : Math.PI;
           bldg.position.set(side * (3.25 + bundle.widthX * 0.5), 0.1, 0);
           prop.userData.buildingGroup = bldg;
+          prop.userData.facadeMesh = facadeMesh;
+          prop.userData.storeMesh = storeMesh;
+          prop.userData.trimMesh = trimMesh;
+          prop.userData.roofMesh = roofMesh;
+          prop.userData.bldgVisible = false;
           prop.add(bldg);
         }
 
@@ -2548,7 +2613,7 @@ export class RoadWorld extends THREE.Group {
               color: paintHex,
               roughness: 0.22,
               metalness: 0.45,
-              clearcoat: 0.94,
+              clearcoat: this.trafficUseClearcoat ? 0.94 : 0,
               clearcoatRoughness: 0.08,
             })
       );
@@ -2602,6 +2667,9 @@ export class RoadWorld extends THREE.Group {
       headlightPool.visible = false;
       group.add(headlightPool);
 
+      const detailMeshes: THREE.Object3D[] = [];
+      const shadowCasters: THREE.Mesh[] = [];
+
       const bodyMesh = new THREE.Mesh(geoSet.bodyGeo, bodyMat);
       bodyMesh.castShadow = true;
       bodyMesh.receiveShadow = true;
@@ -2614,6 +2682,9 @@ export class RoadWorld extends THREE.Group {
       const chromeMesh = new THREE.Mesh(geoSet.chromeGeo, chromeMat);
       chromeMesh.castShadow = true;
       chromeMesh.receiveShadow = true;
+      detailMeshes.push(chromeMesh);
+      shadowCasters.push(bodyMesh, glassMesh, trimMesh, chromeMesh);
+
       const headMesh = new THREE.Mesh(geoSet.headlightGeo, headMat);
       const tailMesh = new THREE.Mesh(geoSet.taillightGeo, brakeMat);
       const leftSigMesh = new THREE.Mesh(geoSet.leftSignalGeo, leftSigMat);
@@ -2630,7 +2701,9 @@ export class RoadWorld extends THREE.Group {
       );
 
       if (mergedPlates) {
-        group.add(new THREE.Mesh(mergedPlates, plateMat));
+        const plateMesh = new THREE.Mesh(mergedPlates, plateMat);
+        detailMeshes.push(plateMesh);
+        group.add(plateMesh);
       }
 
       const wheels: THREE.Group[] = [];
@@ -2647,16 +2720,21 @@ export class RoadWorld extends THREE.Group {
           rim.position.x = side * 0.015;
           rim.castShadow = true;
           rim.receiveShadow = true;
+          shadowCasters.push(tire, rim);
           wheelSpinGroup.add(tire, rim);
           group.add(wheelSpinGroup);
           wheels.push(wheelSpinGroup);
         }
       }
       if (mergedRotors) {
-        group.add(new THREE.Mesh(mergedRotors, rotorMat));
+        const rotorMesh = new THREE.Mesh(mergedRotors, rotorMat);
+        detailMeshes.push(rotorMesh);
+        group.add(rotorMesh);
       }
       if (mergedCalipers) {
-        group.add(new THREE.Mesh(mergedCalipers, caliperMat));
+        const calMesh = new THREE.Mesh(mergedCalipers, caliperMat);
+        detailMeshes.push(calMesh);
+        group.add(calMesh);
       }
 
       const agent = initialAgents[i];
@@ -2671,12 +2749,15 @@ export class RoadWorld extends THREE.Group {
         group,
         spec,
         agent,
+        bodyMat,
         headMat,
         brakeMat,
         leftSigMat,
         rightSigMat,
         headlightPool,
         wheels,
+        detailMeshes,
+        shadowCasters,
         wheelRadius: spec.wheelRadiusM,
         prevLaneX: agent.laneX,
         collisionCooldown: 0,
@@ -3314,7 +3395,17 @@ export class RoadWorld extends THREE.Group {
     this.activeGraphicsTier = cfg.tier;
     this.shadowsEnabled = cfg.shadowsEnabled;
     this.shadowMapSizeOverride = cfg.shadowsEnabled ? cfg.shadowMapSize : 0;
+    this.shadowDistanceM = cfg.shadowDistanceM;
+    this.propLodDistanceM = cfg.propLodDistanceM;
+    this.trafficLodDistanceM = cfg.trafficLodDistanceM;
+    this.farCullDistanceM = cfg.farCullDistanceM;
+    this.trafficUseClearcoat = cfg.trafficUseClearcoat;
     this.envSwayThrottleFrames = Math.max(1, cfg.envSwayThrottleFrames);
+    this.foliageMatrixDirty = true;
+
+    if (this.skyShaderMat?.uniforms?.uCloudOctaves) {
+      this.skyShaderMat.uniforms.uCloudOctaves.value = cfg.skyCloudOctaves;
+    }
 
     if (this.grassInstancedMesh) {
       const targetGrass =
@@ -3356,6 +3447,23 @@ export class RoadWorld extends THREE.Group {
       inst.foliageMesh.castShadow = castShadow;
       inst.barkMesh.receiveShadow = cfg.shadowsEnabled && cfg.tier === 'high';
       inst.foliageMesh.receiveShadow = cfg.shadowsEnabled && cfg.tier === 'high';
+    }
+    const wantClearcoat = cfg.trafficUseClearcoat ? 0.94 : 0;
+    for (const car of this.trafficCars) {
+      if (car.bodyMat instanceof THREE.MeshPhysicalMaterial) {
+        const had = car.bodyMat.clearcoat > 0.01;
+        const want = wantClearcoat > 0.01;
+        car.bodyMat.clearcoat = wantClearcoat;
+        if (had !== want) car.bodyMat.needsUpdate = true;
+      }
+    }
+    for (const rc of this.raceCars) {
+      if (rc.bodyMat instanceof THREE.MeshPhysicalMaterial) {
+        const had = rc.bodyMat.clearcoat > 0.01;
+        const want = wantClearcoat > 0.01;
+        rc.bodyMat.clearcoat = cfg.trafficUseClearcoat ? 0.95 : 0;
+        if (had !== want) rc.bodyMat.needsUpdate = true;
+      }
     }
     const {bg} = this.getEffectiveBackgroundPreset();
     this.updateSunShadowConfig(this.activeAtmosphere, bg.id);
@@ -3529,10 +3637,12 @@ export class RoadWorld extends THREE.Group {
       : bg.horizonMode === 'skyline' || this.scenarioId === 'city';
     this.skylineGroup.visible = showSkyline;
     const skylineLight = computeSkylineLighting(atm.nightFactor, bg.id);
+    const desiredSkylineMap = skylineLight.litNight ? this.facadeNightTex : this.facadeDayTex;
     for (const mat of this.skylineTowerMats) {
-      mat.map = skylineLight.litNight ? this.facadeNightTex : this.facadeDayTex;
+      const mapChanged = mat.map !== desiredSkylineMap;
+      mat.map = desiredSkylineMap;
       mat.emissiveIntensity = skylineLight.emissiveIntensity;
-      mat.needsUpdate = true;
+      if (mapChanged) mat.needsUpdate = true;
     }
 
     const isCoastal = raceEnv ? raceEnv.showLake : bg.horizonMode === 'coastal_ocean';
@@ -3610,11 +3720,13 @@ export class RoadWorld extends THREE.Group {
         : seasonFoliageTint
     );
 
+    this.foliageMatrixDirty = true;
     for (const inst of this.treeInstances) {
       const blockedByOcean = isCoastal && inst.side > 0;
       const blockedByBuilding =
         showBuildings && (inst.isCityBuildingRow && !inst.isPrimary);
       const visible = !blockedByOcean && !blockedByBuilding;
+      inst.baseVisible = visible;
       inst.group.visible = visible;
       if (inst.urbanPlanter) {
         inst.urbanPlanter.visible = visible && showBuildings && inst.isPrimary;
@@ -3635,6 +3747,8 @@ export class RoadWorld extends THREE.Group {
         ? getRaceTreeSpecies(raceEnv.trackId, inst.index, inst.side)
         : getTreeSpeciesForBiome(this.backgroundId, inst.index, inst.side);
       const variant = (inst.index + (inst.isDeep ? 1 : 0)) % 2;
+      inst.species = species;
+      inst.variant = variant;
       const arch = this.treeArchetypes[species][variant];
       if (inst.barkMesh.geometry !== arch.barkGeo) {
         inst.barkMesh.geometry = arch.barkGeo;
@@ -3650,6 +3764,7 @@ export class RoadWorld extends THREE.Group {
       const blockedByOcean = isCoastal && bush.side > 0;
       const blockedByUrban = showBuildings && !bush.urbanPos;
       const visible = !blockedByOcean && !blockedByUrban;
+      bush.baseVisible = visible;
       bush.mesh.visible = visible;
       if (bush.urbanPlanter) {
         bush.urbanPlanter.visible = visible && showBuildings;
@@ -3671,6 +3786,12 @@ export class RoadWorld extends THREE.Group {
       const railGroup = prop.userData.guardrailGroup as THREE.Group | undefined;
       const lampGroup = prop.userData.lampGroup as THREE.Group | undefined;
 
+      prop.userData.railVisible = !showBuildings;
+      prop.userData.lampVisible = showLamps;
+      prop.userData.boulderVisible = isDesert;
+      const bldgVis = showBuildings && !(isCoastal && side > 0);
+      prop.userData.bldgVisible = bldgVis;
+
       if (railGroup) {
         railGroup.visible = !showBuildings;
       }
@@ -3681,7 +3802,7 @@ export class RoadWorld extends THREE.Group {
         boulder.visible = isDesert;
       }
       if (bldg) {
-        bldg.visible = showBuildings && !(isCoastal && side > 0);
+        bldg.visible = bldgVis;
       }
     }
 
@@ -3696,6 +3817,7 @@ export class RoadWorld extends THREE.Group {
     this.trafficActiveBrakeEmissive = trafficLights.taillightBrakeEmissive;
     this.headlightPoolMat.opacity = trafficLights.headlightPoolOpacity;
     const showPools = trafficLights.headlightPoolOpacity > 0.02;
+    this.trafficShowHeadlightPools = showPools;
     for (const car of this.trafficCars) {
       car.headMat.emissiveIntensity = trafficLights.headlightEmissive;
       car.headlightPool.visible = showPools;
@@ -3779,19 +3901,6 @@ export class RoadWorld extends THREE.Group {
     if (this.oceanMesh.visible) {
       this.oceanTex.offset.y = (this.skyClock * 0.06) % 1;
       this.oceanTex.offset.x = Math.sin(this.skyClock * 0.25) * 0.04;
-    }
-
-    if (this.frameCounter % this.envSwayThrottleFrames === 0) {
-      for (const inst of this.treeInstances) {
-        if (!inst.group.visible) continue;
-        const sway = computeTreeWindSway(
-          this.skyClock,
-          inst.swayPhase,
-          this.weatherId
-        );
-        inst.group.rotation.z = sway.rotZ;
-        inst.group.rotation.x = sway.rotX;
-      }
     }
 
     const isRace = this.scenarioId === 'race';
@@ -3957,11 +4066,14 @@ export class RoadWorld extends THREE.Group {
       }
     }
 
-    // Wrap 3D grass clumps & meadow wildflowers smoothly along 160m corridor verges (divides 480m evenly)
+    // Wrap 3D grass clumps & meadow wildflowers smoothly along focused 80m corridor verges (divides 480m evenly)
     const activeGrassCount = this.grassInstancedMesh.count;
     const shouldAnimateFoliage =
-      Math.abs(speedMs) >= 0.25 || this.frameCounter % this.envSwayThrottleFrames === 0;
+      this.foliageMatrixDirty ||
+      Math.abs(speedMs) >= 0.25 ||
+      this.frameCounter % this.envSwayThrottleFrames === 0;
     if (this.grassInstancedMesh.visible && activeGrassCount > 0 && shouldAnimateFoliage) {
+      this.foliageMatrixDirty = false;
       const grassWindAmp = this.weatherId === 'rain' ? 0.16 : 0.07;
       for (let i = 0; i < activeGrassCount; i++) {
         const p = this.grassPlacements[i];
@@ -3971,7 +4083,10 @@ export class RoadWorld extends THREE.Group {
           this.grassInstancedMesh.setMatrixAt(i, _dummy.matrix);
           continue;
         }
-        const rel = (((p.relS - wrappedS + 32) % 160) + 160) % 160 - 32;
+        const rel =
+          (((p.relS - wrappedS + GRASS_BEHIND_M) % GRASS_CORRIDOR_M) + GRASS_CORRIDOR_M) %
+            GRASS_CORRIDOR_M -
+          GRASS_BEHIND_M;
         const worldS = wrappedS + rel;
         const absLat = activeRoadHalfWidth + p.lateralDist;
         const vergeY = evaluateVergeGroundOffset(absLat, activeRoadHalfWidth, false, false);
@@ -4015,7 +4130,10 @@ export class RoadWorld extends THREE.Group {
           this.flowerInstancedMesh.setMatrixAt(i, _dummy.matrix);
           continue;
         }
-        const rel = (((p.relS - wrappedS + 32) % 160) + 160) % 160 - 32;
+        const rel =
+          (((p.relS - wrappedS + GRASS_BEHIND_M) % GRASS_CORRIDOR_M) + GRASS_CORRIDOR_M) %
+            GRASS_CORRIDOR_M -
+          GRASS_BEHIND_M;
         const worldS = wrappedS + rel;
         const absLat = activeRoadHalfWidth + p.lateralDist;
         const vergeY = evaluateVergeGroundOffset(absLat, activeRoadHalfWidth, false, false);
@@ -4040,7 +4158,7 @@ export class RoadWorld extends THREE.Group {
       this.flowerInstancedMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // Wrap scenery props & highway gantries in same corridor window
+    // Wrap scenery props & apply multi-tier distance LOD + shadow-caster culling
     for (const prop of this.propGroups) {
       const baseZ = prop.userData.baseZ as number;
       const rel = isRace
@@ -4051,6 +4169,20 @@ export class RoadWorld extends THREE.Group {
             if (r > LOOP_LENGTH_M - 80) r -= LOOP_LENGTH_M;
             return r;
           })();
+      prop.userData.currentRel = rel;
+
+      const lod = evaluateObjectLod({
+        relS: rel,
+        behindCullM: 28,
+        shadowBehindM: 16,
+        shadowDistanceM: this.shadowDistanceM,
+        lodDistanceM: this.propLodDistanceM,
+        cullDistanceM: this.farCullDistanceM,
+        shadowsAllowed: this.shadowsEnabled,
+      });
+      prop.visible = lod.visible;
+      if (!lod.visible) continue;
+
       const worldS = wrappedS + rel;
       const side = prop.userData.side as number;
       const lat = side * (activeRoadHalfWidth + 3.2);
@@ -4065,6 +4197,98 @@ export class RoadWorld extends THREE.Group {
       } else {
         prop.position.set(lat, this.roadHeightAt(worldS), -worldS);
         prop.rotation.y = 0;
+      }
+
+      const bldg = prop.userData.buildingGroup as THREE.Group | undefined;
+      if (bldg && prop.userData.bldgVisible) {
+        const trimMesh = prop.userData.trimMesh as THREE.Mesh | undefined;
+        const roofMesh = prop.userData.roofMesh as THREE.Mesh | undefined;
+        const facadeMesh = prop.userData.facadeMesh as THREE.Mesh | undefined;
+        const storeMesh = prop.userData.storeMesh as THREE.Mesh | undefined;
+        const isNearProp = lod.detail === 'near';
+        if (trimMesh) {
+          trimMesh.visible = isNearProp;
+          trimMesh.castShadow = lod.castShadow && isNearProp;
+        }
+        if (roofMesh) {
+          roofMesh.visible = isNearProp;
+          roofMesh.castShadow = lod.castShadow && isNearProp;
+        }
+        if (facadeMesh) facadeMesh.castShadow = lod.castShadow;
+        if (storeMesh) storeMesh.castShadow = lod.castShadow;
+      }
+      const boulder = prop.userData.boulderMesh as THREE.Mesh | undefined;
+      if (boulder && prop.userData.boulderVisible) {
+        boulder.castShadow = lod.castShadow;
+      }
+      const railGroup = prop.userData.guardrailGroup as THREE.Group | undefined;
+      if (railGroup && prop.userData.railVisible) {
+        for (const child of railGroup.children) {
+          if (child instanceof THREE.Mesh) child.castShadow = lod.castShadow;
+        }
+      }
+      const lampGroup = prop.userData.lampGroup as THREE.Group | undefined;
+      if (lampGroup && prop.userData.lampVisible) {
+        for (const child of lampGroup.children) {
+          if (child instanceof THREE.Mesh) child.castShadow = lod.castShadow;
+        }
+      }
+    }
+
+    // Apply distance LOD + shadow-caster culling + throttled wind sway on roadside trees & bushes
+    const runTreeSway = this.frameCounter % this.envSwayThrottleFrames === 0;
+    for (const inst of this.treeInstances) {
+      if (!inst.baseVisible) {
+        inst.group.visible = false;
+        continue;
+      }
+      const parentProp = inst.group.parent;
+      const rel = (parentProp?.userData?.currentRel as number | undefined) ?? 0;
+      const lod = evaluateObjectLod({
+        relS: rel,
+        behindCullM: 28,
+        shadowBehindM: 14,
+        shadowDistanceM: this.shadowDistanceM,
+        lodDistanceM: this.propLodDistanceM,
+        cullDistanceM: this.farCullDistanceM,
+        shadowsAllowed: this.shadowsEnabled,
+      });
+      inst.group.visible = lod.visible;
+      if (!lod.visible) continue;
+
+      const arch = this.treeArchetypes[inst.species][inst.variant];
+      const wantBark = lod.detail === 'lod1' ? arch.barkLodGeo : arch.barkGeo;
+      const wantFol = lod.detail === 'lod1' ? arch.foliageLodGeo : arch.foliageGeo;
+      if (inst.barkMesh.geometry !== wantBark) {
+        inst.barkMesh.geometry = wantBark;
+      }
+      if (inst.foliageMesh.geometry !== wantFol) {
+        inst.foliageMesh.geometry = wantFol;
+      }
+      inst.groundShadow.visible = lod.detail === 'near';
+      const castShadow = lod.castShadow && (!inst.isDeep || this.activeGraphicsTier === 'high');
+      inst.barkMesh.castShadow = castShadow;
+      inst.foliageMesh.castShadow = castShadow;
+
+      if (runTreeSway && lod.animateDetail) {
+        const sway = computeTreeWindSway(this.skyClock, inst.swayPhase, this.weatherId);
+        inst.group.rotation.z = sway.rotZ;
+        inst.group.rotation.x = sway.rotX;
+      }
+    }
+
+    const bushMaxDist = this.propLodDistanceM * 1.15;
+    for (const bush of this.bushInstances) {
+      if (!bush.baseVisible) {
+        bush.mesh.visible = false;
+        continue;
+      }
+      const parentProp = bush.mesh.parent;
+      const rel = (parentProp?.userData?.currentRel as number | undefined) ?? 0;
+      const visible = rel >= -22 && rel <= bushMaxDist;
+      bush.mesh.visible = visible;
+      if (visible) {
+        bush.mesh.castShadow = this.shadowsEnabled && rel >= -12 && rel <= this.shadowDistanceM;
       }
     }
 
@@ -4197,7 +4421,7 @@ export class RoadWorld extends THREE.Group {
         this.sparkMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // Position & animate each AI race competitor
+      // Position & animate each AI race competitor with distance LOD & shadow culling
       for (let i = 0; i < this.raceCars.length; i++) {
         const rc = this.raceCars[i];
         const agent = this.raceState.opponents[i];
@@ -4208,17 +4432,36 @@ export class RoadWorld extends THREE.Group {
         rc.collisionCooldown = Math.max(0, rc.collisionCooldown - dt);
 
         const renderRel = signedWrappedDelta(agent.s, wrappedS, loopLen);
-        const visible = renderRel >= -70 && renderRel <= 360;
-        rc.group.visible = visible;
-        if (!visible) continue;
+        const carLod = evaluateObjectLod({
+          relS: renderRel,
+          behindCullM: 22,
+          shadowBehindM: 12,
+          shadowDistanceM: this.shadowDistanceM,
+          lodDistanceM: this.trafficLodDistanceM,
+          cullDistanceM: this.farCullDistanceM,
+          shadowsAllowed: this.shadowsEnabled,
+        });
+        rc.group.visible = carLod.visible;
+        if (!carLod.visible) continue;
+
+        const isNearCar = carLod.detail === 'near';
+        for (const dm of rc.detailMeshes) {
+          dm.visible = isNearCar;
+        }
+        for (const sc of rc.shadowCasters) {
+          sc.castShadow = carLod.castShadow;
+        }
+        rc.headlightPool.visible = this.trafficShowHeadlightPools && renderRel <= 75;
 
         rc.brakeMat.emissiveIntensity = agent.braking
           ? this.trafficActiveBrakeEmissive
           : this.trafficIdleBrakeEmissive;
 
-        const spinDelta = -(agent.currentSpeedMs * dt) / rc.wheelRadius;
-        for (const w of rc.wheels) {
-          w.rotation.x += spinDelta;
+        if (carLod.animateDetail) {
+          const spinDelta = -(agent.currentSpeedMs * dt) / rc.wheelRadius;
+          for (const w of rc.wheels) {
+            w.rotation.x += spinDelta;
+          }
         }
 
         const frame = this.evaluateRaceCurveFrame(renderRel, wrappedS);
@@ -4315,20 +4558,33 @@ export class RoadWorld extends THREE.Group {
       }
     }
 
-    // 4. Update AI Rule-Following & Reactive Traffic Flow (non-race scenarios)
+    // 4. Update AI Rule-Following & Reactive Traffic Flow (non-race scenarios, zero-GC scratch buffers)
     if (
       !isRace &&
       !this.showroomMode &&
       scenarioRules.hasTraffic &&
       this.trafficVehicleCount > 0
     ) {
-      const activeCars = this.trafficCars.slice(0, this.trafficVehicleCount);
-      const agents = activeCars.map((c) => c.agent);
-      const stopZones = this.stopSigns.map((s) => ({s: s.tracker.s}));
+      const activeCars = this.activeTrafficScratch;
+      const agents = this.activeAgentsScratch;
+      activeCars.length = 0;
+      agents.length = 0;
+      const limit = Math.min(this.trafficVehicleCount, this.trafficCars.length);
+      for (let i = 0; i < limit; i++) {
+        const c = this.trafficCars[i];
+        activeCars.push(c);
+        agents.push(c.agent);
+      }
+      if (this.stopZonesScratch.length !== this.stopSigns.length) {
+        this.stopZonesScratch.length = 0;
+        for (const s of this.stopSigns) {
+          this.stopZonesScratch.push({s: s.tracker.s});
+        }
+      }
       stepTrafficFlow(
         agents,
         this.trafficSignals,
-        stopZones,
+        this.stopZonesScratch,
         {
           s: wrappedS,
           lateral: this.carLateral,
@@ -4378,6 +4634,31 @@ export class RoadWorld extends THREE.Group {
           }
         }
 
+        let renderRel = agent.s - wrappedS;
+        if (renderRel < -80) renderRel += LOOP_LENGTH_M;
+        if (renderRel > LOOP_LENGTH_M - 80) renderRel -= LOOP_LENGTH_M;
+
+        const carLod = evaluateObjectLod({
+          relS: renderRel,
+          behindCullM: 22,
+          shadowBehindM: 12,
+          shadowDistanceM: this.shadowDistanceM,
+          lodDistanceM: this.trafficLodDistanceM,
+          cullDistanceM: this.farCullDistanceM,
+          shadowsAllowed: this.shadowsEnabled,
+        });
+        car.group.visible = carLod.visible;
+        if (!carLod.visible) continue;
+
+        const isNearCar = carLod.detail === 'near';
+        for (const dm of car.detailMeshes) {
+          dm.visible = isNearCar;
+        }
+        for (const sc of car.shadowCasters) {
+          sc.castShadow = carLod.castShadow;
+        }
+        car.headlightPool.visible = this.trafficShowHeadlightPools && renderRel <= 75;
+
         // Dynamic brake lights, high-beam warning flash & amber turn/hazard signals
         car.brakeMat.emissiveIntensity = agent.braking
           ? this.trafficActiveBrakeEmissive
@@ -4396,15 +4677,14 @@ export class RoadWorld extends THREE.Group {
         car.leftSigMat.emissiveIntensity = leftBlink ? 3.2 : 0.0;
         car.rightSigMat.emissiveIntensity = rightBlink ? 3.2 : 0.0;
 
-        // Spin multi-spoke alloy wheels matching forward travel speed
-        const spinDelta = -(agent.currentSpeedMs * dt) / car.wheelRadius;
-        for (const w of car.wheels) {
-          w.rotation.x += spinDelta;
+        // Spin multi-spoke alloy wheels matching forward travel speed (only for near vehicles)
+        if (carLod.animateDetail) {
+          const spinDelta = -(agent.currentSpeedMs * dt) / car.wheelRadius;
+          for (const w of car.wheels) {
+            w.rotation.x += spinDelta;
+          }
         }
 
-        let renderRel = agent.s - wrappedS;
-        if (renderRel < -80) renderRel += LOOP_LENGTH_M;
-        if (renderRel > LOOP_LENGTH_M - 80) renderRel -= LOOP_LENGTH_M;
         const worldS = wrappedS + renderRel;
         car.group.position.set(
           agent.laneX,
@@ -4436,14 +4716,19 @@ export class RoadWorld extends THREE.Group {
     if (this.weatherId === 'rain') {
       const tilt = clamp(speedMs * 0.03, -0.45, 0.65);
       const rainCount = this.rainMesh.count;
+      let rngState = this.fastRandState;
       for (let i = 0; i < rainCount; i++) {
         const idx = i * 3;
         this.rainOffsets[idx + 1] -= 18 * dt;
         this.rainOffsets[idx + 2] += (4 + speedMs * 0.7) * dt;
         if (this.rainOffsets[idx + 1] < 0) {
-          this.rainOffsets[idx + 1] = 8 + Math.random() * 3;
-          this.rainOffsets[idx] = (Math.random() - 0.5) * 24;
-          this.rainOffsets[idx + 2] = -24 + Math.random() * 24;
+          const r1 = nextFastRandom(rngState);
+          const r2 = nextFastRandom(r1.nextState);
+          const r3 = nextFastRandom(r2.nextState);
+          rngState = r3.nextState;
+          this.rainOffsets[idx + 1] = 8 + r1.value * 3;
+          this.rainOffsets[idx] = (r2.value - 0.5) * 24;
+          this.rainOffsets[idx + 2] = -24 + r3.value * 24;
         }
         if (this.rainOffsets[idx + 2] > 2) {
           this.rainOffsets[idx + 2] -= 26;
@@ -4457,9 +4742,11 @@ export class RoadWorld extends THREE.Group {
         _dummy.updateMatrix();
         this.rainMesh.setMatrixAt(i, _dummy.matrix);
       }
+      this.fastRandState = rngState;
       this.rainMesh.instanceMatrix.needsUpdate = true;
     } else if (this.weatherId === 'snow') {
       const snowCount = this.snowMesh.count;
+      let rngState = this.fastRandState;
       for (let i = 0; i < snowCount; i++) {
         const idx = i * 4;
         const phase = this.snowOffsets[idx + 3] + dt * 1.8;
@@ -4469,9 +4756,13 @@ export class RoadWorld extends THREE.Group {
         this.snowOffsets[idx + 2] += speedMs * 0.55 * dt;
 
         if (this.snowOffsets[idx + 1] < 0) {
-          this.snowOffsets[idx + 1] = 8 + Math.random() * 3;
-          this.snowOffsets[idx] = (Math.random() - 0.5) * 26;
-          this.snowOffsets[idx + 2] = -26 + Math.random() * 26;
+          const r1 = nextFastRandom(rngState);
+          const r2 = nextFastRandom(r1.nextState);
+          const r3 = nextFastRandom(r2.nextState);
+          rngState = r3.nextState;
+          this.snowOffsets[idx + 1] = 8 + r1.value * 3;
+          this.snowOffsets[idx] = (r2.value - 0.5) * 26;
+          this.snowOffsets[idx + 2] = -26 + r3.value * 26;
         }
         if (this.snowOffsets[idx + 2] > 2) {
           this.snowOffsets[idx + 2] -= 28;
@@ -4485,6 +4776,7 @@ export class RoadWorld extends THREE.Group {
         _dummy.updateMatrix();
         this.snowMesh.setMatrixAt(i, _dummy.matrix);
       }
+      this.fastRandState = rngState;
       this.snowMesh.instanceMatrix.needsUpdate = true;
     }
 
@@ -4544,11 +4836,16 @@ export class RoadWorld extends THREE.Group {
         for (const wheelSide of [-0.82, 0.82]) {
           const base = this.tireSmokeCursor * 6;
           this.tireSmokeCursor = (this.tireSmokeCursor + 1) % NUM_TIRE_SMOKE_PUFFS;
-          this.tireSmokeState[base] = wheelSide + (Math.random() - 0.5) * 0.16;
+          const r1 = nextFastRandom(this.fastRandState);
+          const r2 = nextFastRandom(r1.nextState);
+          const r3 = nextFastRandom(r2.nextState);
+          const r4 = nextFastRandom(r3.nextState);
+          this.fastRandState = r4.nextState;
+          this.tireSmokeState[base] = wheelSide + (r1.value - 0.5) * 0.16;
           this.tireSmokeState[base + 1] = 0.14;
-          this.tireSmokeState[base + 2] = 1.65 + Math.random() * 0.3;
-          this.tireSmokeState[base + 3] = (Math.random() - 0.5) * 1.1 - this.vehicleDyn.latVelMs * 0.22;
-          this.tireSmokeState[base + 4] = 0.7 + Math.random() * 0.7;
+          this.tireSmokeState[base + 2] = 1.65 + r2.value * 0.3;
+          this.tireSmokeState[base + 3] = (r3.value - 0.5) * 1.1 - this.vehicleDyn.latVelMs * 0.22;
+          this.tireSmokeState[base + 4] = 0.7 + r4.value * 0.7;
           this.tireSmokeState[base + 5] = 0.01;
         }
       }

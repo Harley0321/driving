@@ -65,6 +65,9 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
   assert.equal(desktopAuto.shadowMapSize, 2048);
   assert.equal(desktopAuto.grassCount, 1200);
   assert.equal(desktopAuto.dprCap, 1.75);
+  assert.equal(desktopAuto.propLodDistanceM, 95);
+  assert.equal(desktopAuto.trafficUseClearcoat, true);
+  assert.equal(desktopAuto.cockpitLightBudget, 'full');
 
   const tabletAuto = resolveGraphicsConfig('auto', {
     isSoftwareGl: false,
@@ -73,10 +76,27 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
     devicePixelRatio: 3,
   });
   assert.equal(tabletAuto.tier, 'medium');
-  assert.equal(tabletAuto.dprCap, 1.25);
+  assert.equal(tabletAuto.dprCap, 1.5);
+  assert.equal(tabletAuto.shadowsEnabled, true);
+  assert.equal(tabletAuto.enableBumpMaps, true);
   assert.equal(tabletAuto.shadowMapSize, 1024);
-  assert.equal(tabletAuto.grassCount, 380);
-  assert.equal(tabletAuto.flowerCount, 90);
+  assert.equal(tabletAuto.grassCount, 440);
+  assert.equal(tabletAuto.flowerCount, 100);
+  assert.equal(tabletAuto.propLodDistanceM, 62);
+  assert.equal(tabletAuto.skyCloudOctaves, 3);
+  assert.equal(tabletAuto.trafficUseClearcoat, false);
+  assert.equal(tabletAuto.cockpitLightBudget, 'balanced');
+
+  const quadCorePhoneAuto = resolveGraphicsConfig('auto', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 4,
+    devicePixelRatio: 2.5,
+  });
+  assert.equal(quadCorePhoneAuto.tier, 'medium');
+  assert.equal(quadCorePhoneAuto.shadowsEnabled, true);
+  assert.equal(quadCorePhoneAuto.enableBumpMaps, true);
+  assert.equal(quadCorePhoneAuto.dprCap, 1.5);
 
   const lowExplicit = resolveGraphicsConfig('low', {
     isSoftwareGl: false,
@@ -88,4 +108,5 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
   assert.equal(lowExplicit.grassCount, 0);
   assert.equal(lowExplicit.enableBumpMaps, false);
   assert.equal(lowExplicit.dprCap, 1.0);
+  assert.equal(lowExplicit.skyCloudOctaves, 2);
 });

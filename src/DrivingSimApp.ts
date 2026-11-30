@@ -15,6 +15,7 @@ import {
   saveDrivingSettings,
   type DrivingSettings,
   type GraphicsQuality,
+  type ResolvedGraphicsConfig,
 } from './sim/drivingSettings';
 import {
   attemptIgnition,
@@ -94,6 +95,7 @@ import {
   getShowroomOrbitPose,
   type ShowroomCameraPreset,
 } from './world/showroomCamera';
+import {EnvironmentMapCache, RollingPerfTracker} from './world/performanceLod';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
@@ -140,7 +142,11 @@ export class DrivingSimApp extends xb.Script {
   private world!: RoadWorld;
   private ui!: OverlayUI;
 
-  private envTex: THREE.Texture | null = null;
+  private envCache = new EnvironmentMapCache<THREE.Texture>(10);
+  private perfTracker = new RollingPerfTracker(60);
+  private activeGfxConfig: ResolvedGraphicsConfig | null = null;
+  private lastPerfFrameMs = 0;
+  private lastPerfPublishMs = 0;
   private isSoftwareGl = false;
   private alertTimerSec = 0;
   private prevStalled = false;
@@ -240,10 +246,14 @@ export class DrivingSimApp extends xb.Script {
     this.showroomStage = new ShowroomCarStage(this.isSoftwareGl);
     this.add(this.showroomStage);
 
-    const maxAnisotropy =
+    const rawMaxAnisotropy =
       renderer instanceof THREE.WebGLRenderer
         ? (renderer.capabilities.getMaxAnisotropy?.() ?? 4)
         : 4;
+    const initialGfx = resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    const maxAnisotropy = Math.min(rawMaxAnisotropy, initialGfx.maxAnisotropyCap);
     this.world = new RoadWorld(
       {
         onRedLightViolation: () => {
@@ -960,6 +970,7 @@ export class DrivingSimApp extends xb.Script {
     const gfx = resolveGraphicsConfig(clamped.graphicsQuality, {
       isSoftwareGl: this.isSoftwareGl,
     });
+    this.activeGfxConfig = gfx;
     const renderer = xb.core?.renderer;
     if (renderer instanceof THREE.WebGLRenderer) {
       renderer.setPixelRatio(gfx.dprCap);
@@ -967,8 +978,10 @@ export class DrivingSimApp extends xb.Script {
       renderer.shadowMap.needsUpdate = true;
     }
 
+    this.showroomStage?.setGraphicsProfile(gfx.tier);
     this.world?.applyGraphicsConfig(gfx);
     this.cockpit?.setRedrawIntervalMs(gfx.dashRedrawIntervalMs);
+    this.cockpit?.setGraphicsProfile(gfx.cockpitLightBudget);
     this.world?.setPhysicsTuning(
       clamped.tireGripMultiplier,
       clamped.driftStrength,
@@ -1036,6 +1049,17 @@ export class DrivingSimApp extends xb.Script {
     const renderer = xb.core?.renderer;
     const scene = xb.core?.scene;
     if (!(renderer instanceof THREE.WebGLRenderer) || !scene) return;
+
+    const cacheKey =
+      this.gameState === 'title'
+        ? 'studio'
+        : `${atm.zenithHex}_${atm.horizonHex}_${atm.groundHex}_${atm.sunHex}_${atm.nightFactor.toFixed(2)}`;
+    const cached = this.envCache.get(cacheKey);
+    if (cached) {
+      scene.environment = cached;
+      return;
+    }
+
     const nextEnv =
       this.gameState === 'title'
         ? createStudioCycloramaEnvMap(renderer, scene)
@@ -1049,10 +1073,7 @@ export class DrivingSimApp extends xb.Script {
             atm.nightFactor
           );
     if (nextEnv) {
-      if (this.envTex && this.envTex !== nextEnv) {
-        this.envTex.dispose();
-      }
-      this.envTex = nextEnv;
+      this.envCache.set(cacheKey, nextEnv);
     }
   }
 
@@ -1382,6 +1403,37 @@ export class DrivingSimApp extends xb.Script {
   }
 
   update(): void {
+    const frameNow = performance.now();
+    if (this.lastPerfFrameMs > 0) {
+      this.perfTracker.recordFrame(frameNow - this.lastPerfFrameMs);
+    }
+    this.lastPerfFrameMs = frameNow;
+    if (frameNow - this.lastPerfPublishMs >= 150) {
+      this.lastPerfPublishMs = frameNow;
+      const snap = this.perfTracker.getSnapshot();
+      const renderer = xb.core?.renderer;
+      const isWebGl = renderer instanceof THREE.WebGLRenderer;
+      (window as unknown as {__CLUTCHCRAFT_PERF__?: unknown}).__CLUTCHCRAFT_PERF__ = {
+        ...snap,
+        tier: this.activeGfxConfig?.tier ?? 'high',
+        dpr: isWebGl ? renderer.getPixelRatio() : 1,
+        gameState: this.gameState,
+        scenario: this.scenarioId,
+        render: isWebGl
+          ? {
+              calls: renderer.info.render.calls,
+              triangles: renderer.info.render.triangles,
+            }
+          : null,
+        memory: isWebGl
+          ? {
+              geometries: renderer.info.memory.geometries,
+              textures: renderer.info.memory.textures,
+            }
+          : null,
+      };
+    }
+
     if (this.isSoftwareGl && !this.softwareLoopActive) {
       window.setTimeout(() => this.scheduleSoftwarePacedLoop(), 0);
     }
@@ -1661,6 +1713,6 @@ export class DrivingSimApp extends xb.Script {
     this.showroomStage?.dispose();
     this.world?.dispose();
     this.ui?.dispose();
-    this.envTex?.dispose();
+    this.envCache.dispose();
   }
 }

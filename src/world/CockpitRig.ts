@@ -242,8 +242,12 @@ export class CockpitRig extends xb.Script {
   private phudAccentHexStr = '#38bdf8';
 
   private lastDashDrawMs = 0;
+  private lastDashForceDrawMs = 0;
+  private lastDashDrawKey = '';
+  private pendingSecondaryFlush = 0;
   private dashRedrawIntervalMs = 42;
   private dashRedrawStep = 0;
+  private lightBudgetMode: 'balanced' | 'full' = 'full';
   private activeCar: CarPreset = DEFAULT_CAR;
   private activeSpec: CarInteriorSpec = getCarInteriorSpec(DEFAULT_CAR);
 
@@ -268,6 +272,15 @@ export class CockpitRig extends xb.Script {
 
   public setRedrawIntervalMs(ms: number): void {
     this.dashRedrawIntervalMs = Math.max(33, Math.min(120, Math.round(ms)));
+    this.lastDashDrawKey = '';
+  }
+
+  public setGraphicsProfile(budget: 'balanced' | 'full'): void {
+    this.lightBudgetMode = budget;
+    if (this.cabinAmbientFillLight) {
+      this.cabinAmbientFillLight.visible = budget === 'full';
+    }
+    this.lastDashDrawKey = '';
   }
 
   public triggerShiftKick(
@@ -4666,6 +4679,12 @@ export class CockpitRig extends xb.Script {
     this.rearPrivacyGlassMat.needsUpdate = true;
 
     this.lastDashDrawMs = 0;
+    this.lastDashForceDrawMs = 0;
+    this.lastDashDrawKey = '';
+    this.pendingSecondaryFlush = 0;
+    if (this.cabinAmbientFillLight) {
+      this.cabinAmbientFillLight.visible = this.lightBudgetMode === 'full';
+    }
   }
 
   onObjectManipulate(event: xb.ManipulationEvent): void {
@@ -4870,15 +4889,6 @@ export class CockpitRig extends xb.Script {
       dt
     );
 
-    this.targetColorTmp.setHex(cabinLighting.dashBounceColorHex);
-    this.dashBounceLight.color.lerp(this.targetColorTmp, lightBlend);
-    this.dashBounceLight.intensity = THREE.MathUtils.damp(
-      this.dashBounceLight.intensity,
-      cabinLighting.dashBounceIntensity,
-      8.5,
-      dt
-    );
-
     if (state.lastShiftQuality === 'grind') {
       this.gearGrindTimer = Math.max(this.gearGrindTimer, 0.55);
     } else {
@@ -4903,14 +4913,31 @@ export class CockpitRig extends xb.Script {
     });
     this.phudAccentHexStr = `#${functionalCue.phudAccentHex.toString(16).padStart(6, '0')}`;
 
-    this.targetColorTmp.setHex(functionalCue.fillColorHex);
-    this.cabinAmbientFillLight.color.lerp(this.targetColorTmp, lightBlend);
-    this.cabinAmbientFillLight.intensity = THREE.MathUtils.damp(
-      this.cabinAmbientFillLight.intensity,
-      functionalCue.fillIntensity,
+    this.targetColorTmp.setHex(cabinLighting.dashBounceColorHex);
+    this.dashBounceLight.color.lerp(this.targetColorTmp, lightBlend);
+    const dashBounceTarget =
+      cabinLighting.dashBounceIntensity +
+      (this.lightBudgetMode === 'balanced' ? functionalCue.fillIntensity * 0.45 : 0);
+    this.dashBounceLight.intensity = THREE.MathUtils.damp(
+      this.dashBounceLight.intensity,
+      dashBounceTarget,
       8.5,
       dt
     );
+
+    if (this.lightBudgetMode === 'full') {
+      this.cabinAmbientFillLight.visible = true;
+      this.targetColorTmp.setHex(functionalCue.fillColorHex);
+      this.cabinAmbientFillLight.color.lerp(this.targetColorTmp, lightBlend);
+      this.cabinAmbientFillLight.intensity = THREE.MathUtils.damp(
+        this.cabinAmbientFillLight.intensity,
+        functionalCue.fillIntensity,
+        8.5,
+        dt
+      );
+    } else {
+      this.cabinAmbientFillLight.visible = false;
+    }
 
     this.clusterScreenMat.emissiveIntensity = THREE.MathUtils.damp(
       this.clusterScreenMat.emissiveIntensity,
@@ -5073,18 +5100,34 @@ export class CockpitRig extends xb.Script {
     const now = performance.now();
     if (now - this.lastDashDrawMs >= this.dashRedrawIntervalMs) {
       this.lastDashDrawMs = now;
-      this.dashRedrawStep++;
-      this.drawInstrumentCluster(state, inputs, car);
-      this.drawPanoramicHud(state, inputs, car);
       const staggerSecondary = this.dashRedrawIntervalMs >= 55;
-      if (!staggerSecondary || this.dashRedrawStep % 2 === 0) {
-        this.drawInfotainmentScreen(state, inputs, weatherId, car);
+      const dashKey = `${car.id}|${state.gear}|${Math.round(state.speedKmh)}|${Math.round(state.rpm / 25)}|${Math.round(inputs.throttle * 20)}|${Math.round(inputs.brake * 20)}|${Math.round(inputs.clutchDepressed * 20)}|${Math.round(inputs.steer * 20)}|${inputs.turnSignal}|${turnBlinkOn ? 1 : 0}|${inputs.handbrake ? 1 : 0}|${state.engineRunning ? 1 : 0}|${state.stalled ? 1 : 0}|${this.gearGrindTimer > 0 ? 1 : 0}|${weatherId}|${scenarioId}|${tutorialStep?.stepNumber ?? 0}|${this.phudAccentHexStr}|${this.pendingGrindVisual ? 1 : 0}`;
+      const stateChanged = dashKey !== this.lastDashDrawKey;
+      const forcePeriodic = now - this.lastDashForceDrawMs >= 340;
+      if (stateChanged) {
+        this.lastDashDrawKey = dashKey;
+        this.pendingSecondaryFlush = staggerSecondary ? 3 : 0;
+      } else if (this.pendingSecondaryFlush > 0) {
+        this.pendingSecondaryFlush--;
       }
-      if (this.activeSpec.hasPassengerDisplay && (!staggerSecondary || this.dashRedrawStep % 3 === 0)) {
-        this.drawPassengerDisplay(state, inputs, car);
-      }
-      if (!staggerSecondary || this.dashRedrawStep % 2 === 1) {
-        this.drawChronometer(state);
+
+      if (stateChanged || this.pendingSecondaryFlush > 0 || forcePeriodic) {
+        this.lastDashForceDrawMs = now;
+        this.dashRedrawStep++;
+        this.drawInstrumentCluster(state, inputs, car);
+        this.drawPanoramicHud(state, inputs, car);
+        if (!staggerSecondary || this.dashRedrawStep % 2 === 0) {
+          this.drawInfotainmentScreen(state, inputs, weatherId, car);
+        }
+        if (
+          this.activeSpec.hasPassengerDisplay &&
+          (!staggerSecondary || this.dashRedrawStep % 3 === 0)
+        ) {
+          this.drawPassengerDisplay(state, inputs, car);
+        }
+        if (!staggerSecondary || this.dashRedrawStep % 2 === 1) {
+          this.drawChronometer(state);
+        }
       }
     }
   }

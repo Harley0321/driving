@@ -9,6 +9,8 @@ export interface TreeArchetype {
   variant: number;
   barkGeo: THREE.BufferGeometry;
   foliageGeo: THREE.BufferGeometry;
+  barkLodGeo: THREE.BufferGeometry;
+  foliageLodGeo: THREE.BufferGeometry;
 }
 
 export function mulberry32(seed: number): () => number {
@@ -233,6 +235,56 @@ function addVolumetricCrownCore(
   );
 }
 
+function addLodCrossCard(
+  parts: THREE.BufferGeometry[],
+  centerY: number,
+  width: number,
+  height: number,
+  aoDark: THREE.Color,
+  aoBright: THREE.Color,
+  offsetX = 0,
+  offsetZ = 0,
+  rotations = [0, Math.PI * 0.5]
+): void {
+  for (const angle of rotations) {
+    const card = new THREE.PlaneGeometry(width, height, 1, 1);
+    card.rotateY(angle);
+    card.translate(offsetX, centerY, offsetZ);
+    parts.push(
+      preparePart(
+        card,
+        aoDark,
+        aoBright,
+        centerY - height * 0.5,
+        centerY + height * 0.5
+      )
+    );
+  }
+}
+
+function buildSingleTrunkLod(
+  height: number,
+  rBottom: number,
+  rTop: number,
+  topX: number,
+  topZ: number,
+  barkDark: THREE.Color,
+  barkLight: THREE.Color
+): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  addSegment(
+    parts,
+    new THREE.Vector3(0, -0.15, 0),
+    new THREE.Vector3(topX, height, topZ),
+    rBottom,
+    rTop,
+    5,
+    barkDark,
+    barkLight
+  );
+  return mergeSafe(parts);
+}
+
 export function buildPineArchetype(variant: number): TreeArchetype {
   const rand = mulberry32(1400 + variant * 97);
   const barkParts: THREE.BufferGeometry[] = [];
@@ -362,11 +414,43 @@ export function buildPineArchetype(variant: number): TreeArchetype {
     needleOuter
   );
 
+  const lodFoliageParts: THREE.BufferGeometry[] = [];
+  addLodCrossCard(
+    lodFoliageParts,
+    totalH * 0.48,
+    3.1,
+    totalH * 0.58,
+    needleInner,
+    needleOuter,
+    leanX * 0.35,
+    leanZ * 0.35
+  );
+  addLodCrossCard(
+    lodFoliageParts,
+    totalH * 0.78,
+    1.85,
+    totalH * 0.36,
+    needleInner,
+    needleOuter,
+    leanX * 0.8,
+    leanZ * 0.8
+  );
+
   return {
     species: 'pine',
     variant,
     barkGeo: mergeSafe(barkParts),
     foliageGeo: mergeSafe(foliageParts),
+    barkLodGeo: buildSingleTrunkLod(
+      totalH * 0.88,
+      0.26,
+      0.06,
+      leanX * 0.85,
+      leanZ * 0.85,
+      barkDark,
+      barkLight
+    ),
+    foliageLodGeo: mergeSafe(lodFoliageParts),
   };
 }
 
@@ -495,11 +579,34 @@ export function buildBroadleafArchetype(variant: number): TreeArchetype {
     leafBright
   );
 
+  const lodFoliageParts: THREE.BufferGeometry[] = [];
+  addLodCrossCard(
+    lodFoliageParts,
+    forkPos.y + 1.55,
+    4.6,
+    3.85,
+    leafDark,
+    leafBright,
+    forkPos.x,
+    forkPos.z,
+    [0, Math.PI / 3, (Math.PI * 2) / 3]
+  );
+
   return {
     species: 'broadleaf',
     variant,
     barkGeo: mergeSafe(barkParts),
     foliageGeo: mergeSafe(foliageParts),
+    barkLodGeo: buildSingleTrunkLod(
+      forkPos.y + 0.65,
+      0.32,
+      0.16,
+      forkPos.x,
+      forkPos.z,
+      barkDark,
+      barkLight
+    ),
+    foliageLodGeo: mergeSafe(lodFoliageParts),
   };
 }
 
@@ -620,11 +727,34 @@ export function buildPalmArchetype(variant: number): TreeArchetype {
     foliageParts.push(frond);
   }
 
+  const lodFoliageParts: THREE.BufferGeometry[] = [];
+  addLodCrossCard(
+    lodFoliageParts,
+    crownOrigin.y + 0.15,
+    4.6,
+    2.1,
+    frondDark,
+    frondBright,
+    crownOrigin.x,
+    crownOrigin.z,
+    [0, Math.PI / 3, (Math.PI * 2) / 3]
+  );
+
   return {
     species: 'palm',
     variant,
     barkGeo: mergeSafe(barkParts),
     foliageGeo: mergeSafe(foliageParts),
+    barkLodGeo: buildSingleTrunkLod(
+      crownOrigin.y,
+      0.24,
+      0.13,
+      crownOrigin.x,
+      crownOrigin.z,
+      barkDark,
+      barkLight
+    ),
+    foliageLodGeo: mergeSafe(lodFoliageParts),
   };
 }
 
@@ -698,11 +828,26 @@ export function buildDesertArchetype(variant: number): TreeArchetype {
     );
   }
 
+  const lodFoliageParts: THREE.BufferGeometry[] = [];
+  addLodCrossCard(
+    lodFoliageParts,
+    2.25,
+    3.1,
+    1.85,
+    scrubDark,
+    scrubBright,
+    fork.x,
+    fork.z,
+    [0, Math.PI * 0.5]
+  );
+
   return {
     species: 'desert',
     variant,
     barkGeo: mergeSafe(barkParts),
     foliageGeo: mergeSafe(foliageParts),
+    barkLodGeo: buildSingleTrunkLod(1.9, 0.22, 0.08, fork.x, fork.z, barkDark, barkLight),
+    foliageLodGeo: mergeSafe(lodFoliageParts),
   };
 }
 
