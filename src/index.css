@@ -1138,6 +1138,71 @@ xb-blocks-loading-spinner {
   transition: box-shadow 220ms var(--cc-ease);
 }
 
+.cc-tuning-card {
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--cc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cc-tuning-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-tuning-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--cc-text);
+  letter-spacing: 0.02em;
+}
+
+.cc-tuning-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+}
+
+.cc-tuning-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-gfx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-gfx-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1;
+}
+
+.cc-hud-tuning-block {
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--cc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cc-hud-tuning-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .cc-title-haptics-row {
   width: 100%;
   padding-top: 5px;
@@ -2244,7 +2309,7 @@ xb-blocks-loading-spinner {
   top: 14px;
   left: 332px;
   transform: none;
-  width: clamp(240px, calc(100vw - 1068px), 420px);
+  width: clamp(256px, calc(100vw - 1030px), 440px);
   background: var(--cc-surface);
   border: 1px solid rgba(16, 185, 129, 0.42);
   border-radius: 14px;
@@ -2276,7 +2341,7 @@ xb-blocks-loading-spinner {
 
 .cc-race-track-name {
   font-family: var(--cc-font-display);
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -2872,7 +2937,9 @@ xb-blocks-loading-spinner {
 }
 
 .cc-quick-switchers {
-  width: 288px;
+  width: 304px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2913,10 +2980,17 @@ xb-blocks-loading-spinner {
 }
 
 .cc-time-mini-btn {
-  padding: 4px 4px;
-  font-size: 0.67rem;
+  padding: 4px 3px;
+  font-size: 0.66rem;
   text-align: center;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-quick-group-5 .cc-time-mini-btn {
+  padding: 4px 2px;
+  font-size: 0.62rem;
 }
 
 .cc-time-mini-btn.is-active {
@@ -5028,31 +5102,40 @@ body[data-state='gameover'] .cc-report-modal {
   .cc-hud-topleft {
     top: 6px;
     left: 8px;
-    width: 214px;
+    width: 196px;
+    max-height: calc(100vh - 196px);
+    overflow-y: auto;
   }
   .cc-telemetry-card {
     padding: 6px 9px;
   }
   .cc-hud[data-touch-cockpit='1'] .cc-car-select-row,
-  .cc-hud[data-touch-cockpit='1'] .cc-meta-row {
+  .cc-hud[data-touch-cockpit='1'] .cc-meta-row,
+  .cc-hud[data-touch-cockpit='1'] .cc-tech-controls,
+  .cc-hud[data-touch-cockpit='1'] .cc-tech-strip,
+  .cc-hud[data-touch-cockpit='1'] .cc-lap-timer-card {
     display: none;
+  }
+  .cc-rpm-head {
+    white-space: nowrap;
+    font-size: 0.62rem;
   }
   .cc-speed-gear-row {
     margin-bottom: 4px;
   }
   .cc-speed-val,
   .cc-gear-val {
-    font-size: 1.55rem;
+    font-size: 1.48rem;
   }
   .cc-tire-grid {
-    gap: 6px;
+    gap: 5px;
     margin-top: 4px;
     padding-top: 4px;
   }
   .cc-hud-topright-wrap {
     top: 6px;
     right: 8px;
-    max-width: calc(100vw - 236px);
+    max-width: calc(100vw - 220px);
     gap: 4px;
   }
   .cc-hud-topright {
@@ -5120,6 +5203,16 @@ body[data-state='gameover'] .cc-report-modal {
   }
   .cc-tpedal {
     width: 48px;
+  }
+  .cc-tpedal-clutch {
+    width: 66px;
+  }
+  .cc-tpedal-clutch .cc-tpedal-label {
+    font-size: 0.54rem;
+  }
+  .cc-tpedal-clutch .cc-tpedal-lock {
+    padding: 1px 4px;
+    font-size: 0.5rem;
   }
   .cc-tpedal-track {
     height: 82px;

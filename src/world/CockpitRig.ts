@@ -242,6 +242,8 @@ export class CockpitRig extends xb.Script {
   private phudAccentHexStr = '#38bdf8';
 
   private lastDashDrawMs = 0;
+  private dashRedrawIntervalMs = 42;
+  private dashRedrawStep = 0;
   private activeCar: CarPreset = DEFAULT_CAR;
   private activeSpec: CarInteriorSpec = getCarInteriorSpec(DEFAULT_CAR);
 
@@ -263,6 +265,10 @@ export class CockpitRig extends xb.Script {
   private disposableGeometries: THREE.BufferGeometry[] = [];
   private disposableMaterials: THREE.Material[] = [];
   private disposableTextures: THREE.Texture[] = [];
+
+  public setRedrawIntervalMs(ms: number): void {
+    this.dashRedrawIntervalMs = Math.max(33, Math.min(120, Math.round(ms)));
+  }
 
   public triggerShiftKick(
     rpmIntensity: number,
@@ -5063,17 +5069,23 @@ export class CockpitRig extends xb.Script {
       }
     }
 
-    // 7. Redraw recessed curved P-OLED cluster, PHUD, infotainment screen, co-pilot OLED & chronometer (~24 Hz)
+    // 7. Redraw recessed curved P-OLED cluster, PHUD, infotainment screen, co-pilot OLED & chronometer
     const now = performance.now();
-    if (now - this.lastDashDrawMs >= 42) {
+    if (now - this.lastDashDrawMs >= this.dashRedrawIntervalMs) {
       this.lastDashDrawMs = now;
+      this.dashRedrawStep++;
       this.drawInstrumentCluster(state, inputs, car);
       this.drawPanoramicHud(state, inputs, car);
-      this.drawInfotainmentScreen(state, inputs, weatherId, car);
-      if (this.activeSpec.hasPassengerDisplay) {
+      const staggerSecondary = this.dashRedrawIntervalMs >= 55;
+      if (!staggerSecondary || this.dashRedrawStep % 2 === 0) {
+        this.drawInfotainmentScreen(state, inputs, weatherId, car);
+      }
+      if (this.activeSpec.hasPassengerDisplay && (!staggerSecondary || this.dashRedrawStep % 3 === 0)) {
         this.drawPassengerDisplay(state, inputs, car);
       }
-      this.drawChronometer(state);
+      if (!staggerSecondary || this.dashRedrawStep % 2 === 1) {
+        this.drawChronometer(state);
+      }
     }
   }
 

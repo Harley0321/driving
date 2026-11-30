@@ -13,6 +13,14 @@ import {
   resetGearIndicatorAlertTracker,
 } from '../sim/gearIndicatorAlert';
 import {
+  DEFAULT_DRIVING_SETTINGS,
+  GRAPHICS_QUALITY_LABELS,
+  GRAPHICS_QUALITY_ORDER,
+  clampDrivingSettings,
+  type DrivingSettings,
+  type GraphicsQuality,
+} from '../sim/drivingSettings';
+import {
   DEFAULT_HAPTIC_INTENSITY_PCT,
   clampHapticIntensityPercent,
   formatHapticHudBadge,
@@ -125,6 +133,7 @@ export interface OverlayActions {
   onToggleAutoRevMatch: () => void;
   onCycleHandlingPreset: () => void;
   onToggleCabinGlance: () => void;
+  onDrivingSettingsChange: (settings: DrivingSettings) => void;
 }
 
 export class OverlayUI {
@@ -200,6 +209,22 @@ export class OverlayUI {
   private hudHapticsValEl!: HTMLElement;
   private hudHapticsPillEl!: HTMLElement;
   private currentHapticsIntensityPct = DEFAULT_HAPTIC_INTENSITY_PCT;
+  private currentDrivingSettings: DrivingSettings = {...DEFAULT_DRIVING_SETTINGS};
+  private titleSteerSensSlider!: HTMLInputElement;
+  private titleSteerSensValEl!: HTMLElement;
+  private titleGripSlider!: HTMLInputElement;
+  private titleGripValEl!: HTMLElement;
+  private titleDriftSlider!: HTMLInputElement;
+  private titleDriftValEl!: HTMLElement;
+  private titleGfxButtons = new Map<GraphicsQuality, HTMLButtonElement>();
+  private hudSteerSensSlider!: HTMLInputElement;
+  private hudSteerSensValEl!: HTMLElement;
+  private hudGripSlider!: HTMLInputElement;
+  private hudGripValEl!: HTMLElement;
+  private hudDriftSlider!: HTMLInputElement;
+  private hudDriftValEl!: HTMLElement;
+  private hudGfxButtons = new Map<GraphicsQuality, HTMLButtonElement>();
+  private hudDomCache = new Map<string, string>();
   private hudWorldDrawerEl!: HTMLElement;
   private hudWorldToggleBtn!: HTMLButtonElement;
   private worldDrawerOpen = false;
@@ -983,37 +1008,91 @@ export class OverlayUI {
     hintLine.innerHTML =
       '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code>/<code>Scroll</code> Bite · <code>1–6/E/R/V</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>M</code> Mode · <code>T</code> TCS · <code>G</code> Rev';
 
-    const titleHapticsRow = document.createElement('div');
-    titleHapticsRow.className = 'cc-title-haptics-row';
-    titleHapticsRow.innerHTML = `
-      <div class="cc-traffic-slider-head">
-        <label class="cc-traffic-label" for="cc-title-haptics-slider">Shift &amp; Collision Haptics</label>
-        <span class="cc-traffic-val" data-ref="titleHapticsVal">${DEFAULT_HAPTIC_INTENSITY_PCT}%</span>
+    const titleTuningCard = document.createElement('div');
+    titleTuningCard.className = 'cc-tuning-card';
+    titleTuningCard.setAttribute('data-testid', 'title-driving-tuning');
+    titleTuningCard.innerHTML = `
+      <div class="cc-tuning-head">
+        <span class="cc-tuning-title">Handling, Drift &amp; Performance</span>
+        <button type="button" class="cc-mini-btn" data-testid="title-reset-tuning" data-ref="titleResetTuning" title="Reset steering, grip, drift, and graphics quality to defaults">Reset</button>
       </div>
-      <input
-        id="cc-title-haptics-slider"
-        type="range"
-        class="cc-traffic-range"
-        min="0"
-        max="100"
-        step="5"
-        value="${DEFAULT_HAPTIC_INTENSITY_PCT}"
-        aria-label="Haptic feedback intensity for gear shifts and collisions"
-        data-ref="titleHapticsSlider"
-      />
+      <div class="cc-tuning-grid">
+        <div class="cc-tuning-item">
+          <div class="cc-traffic-slider-head">
+            <label class="cc-traffic-label" for="cc-title-steer-sens">Steer Sens</label>
+            <span class="cc-traffic-val" data-ref="titleSteerSensVal">100%</span>
+          </div>
+          <input id="cc-title-steer-sens" data-testid="title-steer-sens" data-ref="titleSteerSens" type="range" class="cc-traffic-range" min="0.50" max="2.00" step="0.05" value="1.00" aria-label="Steering sensitivity" />
+        </div>
+        <div class="cc-tuning-item">
+          <div class="cc-traffic-slider-head">
+            <label class="cc-traffic-label" for="cc-title-tire-grip">Tire Grip</label>
+            <span class="cc-traffic-val" data-ref="titleGripVal">100%</span>
+          </div>
+          <input id="cc-title-tire-grip" data-testid="title-tire-grip" data-ref="titleGrip" type="range" class="cc-traffic-range" min="0.65" max="1.35" step="0.05" value="1.00" aria-label="Tire grip multiplier" />
+        </div>
+        <div class="cc-tuning-item">
+          <div class="cc-traffic-slider-head">
+            <label class="cc-traffic-label" for="cc-title-drift-strength">Drift</label>
+            <span class="cc-traffic-val" data-ref="titleDriftVal">100%</span>
+          </div>
+          <input id="cc-title-drift-strength" data-testid="title-drift-strength" data-ref="titleDrift" type="range" class="cc-traffic-range" min="0.40" max="1.60" step="0.05" value="1.00" aria-label="Drift slip strength" />
+        </div>
+        <div class="cc-tuning-item">
+          <div class="cc-traffic-slider-head">
+            <label class="cc-traffic-label" for="cc-title-haptics-slider">Haptics</label>
+            <span class="cc-traffic-val" data-ref="titleHapticsVal">${DEFAULT_HAPTIC_INTENSITY_PCT}%</span>
+          </div>
+          <input id="cc-title-haptics-slider" type="range" class="cc-traffic-range" min="0" max="100" step="5" value="${DEFAULT_HAPTIC_INTENSITY_PCT}" aria-label="Haptic feedback intensity for gear shifts and collisions" data-ref="titleHapticsSlider" />
+        </div>
+      </div>
+      <div class="cc-gfx-row">
+        <span class="cc-traffic-label">Graphics</span>
+        <div class="cc-gfx-group" role="group" aria-label="Graphics quality preset" data-ref="titleGfxGroup"></div>
+      </div>
     `;
-    this.titleHapticsSlider = titleHapticsRow.querySelector(
-      '[data-ref="titleHapticsSlider"]'
-    )!;
-    this.titleHapticsValEl = titleHapticsRow.querySelector(
-      '[data-ref="titleHapticsVal"]'
-    )!;
+
+    this.titleSteerSensSlider = titleTuningCard.querySelector('[data-ref="titleSteerSens"]')!;
+    this.titleSteerSensValEl = titleTuningCard.querySelector('[data-ref="titleSteerSensVal"]')!;
+    this.titleGripSlider = titleTuningCard.querySelector('[data-ref="titleGrip"]')!;
+    this.titleGripValEl = titleTuningCard.querySelector('[data-ref="titleGripVal"]')!;
+    this.titleDriftSlider = titleTuningCard.querySelector('[data-ref="titleDrift"]')!;
+    this.titleDriftValEl = titleTuningCard.querySelector('[data-ref="titleDriftVal"]')!;
+    this.titleHapticsSlider = titleTuningCard.querySelector('[data-ref="titleHapticsSlider"]')!;
+    this.titleHapticsValEl = titleTuningCard.querySelector('[data-ref="titleHapticsVal"]')!;
+
+    const titleGfxGroup = titleTuningCard.querySelector('[data-ref="titleGfxGroup"]')!;
+    GRAPHICS_QUALITY_ORDER.forEach((q) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-mini-btn';
+      btn.dataset.testid = `title-gfx-${q}`;
+      btn.textContent = q === 'low' ? 'Low 60' : q === 'medium' ? 'Med' : GRAPHICS_QUALITY_LABELS[q];
+      btn.title = GRAPHICS_QUALITY_LABELS[q];
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', () => this.emitDrivingSettings({graphicsQuality: q}));
+      titleGfxGroup.appendChild(btn);
+      this.titleGfxButtons.set(q, btn);
+    });
+
+    this.titleSteerSensSlider.addEventListener('input', () => {
+      this.emitDrivingSettings({steeringSensitivity: Number(this.titleSteerSensSlider.value)});
+    });
+    this.titleGripSlider.addEventListener('input', () => {
+      this.emitDrivingSettings({tireGripMultiplier: Number(this.titleGripSlider.value)});
+    });
+    this.titleDriftSlider.addEventListener('input', () => {
+      this.emitDrivingSettings({driftStrength: Number(this.titleDriftSlider.value)});
+    });
     this.titleHapticsSlider.addEventListener('input', () => {
       const next = clampHapticIntensityPercent(
         Number(this.titleHapticsSlider.value)
       );
       this.setHapticsIntensity(next);
       this.actions.onHapticsIntensityChange(next);
+    });
+    titleTuningCard.querySelector('[data-ref="titleResetTuning"]')!.addEventListener('click', () => {
+      this.emitDrivingSettings({...DEFAULT_DRIVING_SETTINGS});
     });
 
     const secondaryActions = document.createElement('div');
@@ -1040,7 +1119,7 @@ export class OverlayUI {
     this.vrButtonTitle.addEventListener('click', () => this.actions.onEnterVR());
 
     secondaryActions.append(launchBtnSecondary, calBtn, this.vrButtonTitle);
-    controlsFooter.append(hintLine, titleHapticsRow, secondaryActions);
+    controlsFooter.append(hintLine, titleTuningCard, secondaryActions);
     configCol.appendChild(controlsFooter);
 
     showroomSplit.append(garageCol, stageCol, configCol);
@@ -1668,6 +1747,79 @@ export class OverlayUI {
       this.hudHapticsSlider.blur();
     });
 
+    const hudTuningBlock = document.createElement('div');
+    hudTuningBlock.className = 'cc-hud-tuning-block';
+    hudTuningBlock.setAttribute('data-testid', 'hud-driving-tuning');
+    hudTuningBlock.innerHTML = `
+      <div class="cc-tuning-head">
+        <span class="cc-traffic-label">Handling, Drift &amp; Graphics</span>
+        <button type="button" class="cc-mini-btn" data-testid="hud-reset-tuning" data-ref="hudResetTuning">Reset</button>
+      </div>
+      <div class="cc-hud-tuning-sliders">
+        <div class="cc-tuning-item">
+          <div class="cc-traffic-slider-head">
+            <label class="cc-traffic-label" for="cc-hud-steer-sens">Steer Sens</label>
+            <span class="cc-traffic-val" data-ref="hudSteerSensVal">100%</span>
+          </div>
+          <input id="cc-hud-steer-sens" data-testid="hud-steer-sens" data-ref="hudSteerSens" type="range" class="cc-traffic-range" min="0.50" max="2.00" step="0.05" value="1.00" aria-label="Steering sensitivity" />
+        </div>
+        <div class="cc-tuning-item">
+          <div class="cc-traffic-slider-head">
+            <label class="cc-traffic-label" for="cc-hud-tire-grip">Tire Grip</label>
+            <span class="cc-traffic-val" data-ref="hudGripVal">100%</span>
+          </div>
+          <input id="cc-hud-tire-grip" data-testid="hud-tire-grip" data-ref="hudGrip" type="range" class="cc-traffic-range" min="0.65" max="1.35" step="0.05" value="1.00" aria-label="Tire grip multiplier" />
+        </div>
+        <div class="cc-tuning-item">
+          <div class="cc-traffic-slider-head">
+            <label class="cc-traffic-label" for="cc-hud-drift-strength">Drift Strength</label>
+            <span class="cc-traffic-val" data-ref="hudDriftVal">100%</span>
+          </div>
+          <input id="cc-hud-drift-strength" data-testid="hud-drift-strength" data-ref="hudDrift" type="range" class="cc-traffic-range" min="0.40" max="1.60" step="0.05" value="1.00" aria-label="Drift slip strength" />
+        </div>
+      </div>
+      <div class="cc-quick-group cc-gfx-group" role="group" aria-label="Graphics quality preset" data-ref="hudGfxGroup"></div>
+    `;
+    this.hudSteerSensSlider = hudTuningBlock.querySelector('[data-ref="hudSteerSens"]')!;
+    this.hudSteerSensValEl = hudTuningBlock.querySelector('[data-ref="hudSteerSensVal"]')!;
+    this.hudGripSlider = hudTuningBlock.querySelector('[data-ref="hudGrip"]')!;
+    this.hudGripValEl = hudTuningBlock.querySelector('[data-ref="hudGripVal"]')!;
+    this.hudDriftSlider = hudTuningBlock.querySelector('[data-ref="hudDrift"]')!;
+    this.hudDriftValEl = hudTuningBlock.querySelector('[data-ref="hudDriftVal"]')!;
+
+    const hudGfxGroup = hudTuningBlock.querySelector('[data-ref="hudGfxGroup"]')!;
+    GRAPHICS_QUALITY_ORDER.forEach((q) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-mini-btn';
+      btn.dataset.testid = `hud-gfx-${q}`;
+      btn.textContent = q === 'low' ? 'Low' : q === 'medium' ? 'Med' : GRAPHICS_QUALITY_LABELS[q];
+      btn.title = GRAPHICS_QUALITY_LABELS[q];
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', () => {
+        this.emitDrivingSettings({graphicsQuality: q});
+        btn.blur();
+      });
+      hudGfxGroup.appendChild(btn);
+      this.hudGfxButtons.set(q, btn);
+    });
+
+    this.hudSteerSensSlider.addEventListener('input', () => {
+      this.emitDrivingSettings({steeringSensitivity: Number(this.hudSteerSensSlider.value)});
+    });
+    this.hudSteerSensSlider.addEventListener('change', () => this.hudSteerSensSlider.blur());
+    this.hudGripSlider.addEventListener('input', () => {
+      this.emitDrivingSettings({tireGripMultiplier: Number(this.hudGripSlider.value)});
+    });
+    this.hudGripSlider.addEventListener('change', () => this.hudGripSlider.blur());
+    this.hudDriftSlider.addEventListener('input', () => {
+      this.emitDrivingSettings({driftStrength: Number(this.hudDriftSlider.value)});
+    });
+    this.hudDriftSlider.addEventListener('change', () => this.hudDriftSlider.blur());
+    hudTuningBlock.querySelector('[data-ref="hudResetTuning"]')!.addEventListener('click', () => {
+      this.emitDrivingSettings({...DEFAULT_DRIVING_SETTINGS});
+    });
+
     this.hudTrafficRowEl = trafficRow;
     quickBar.append(
       scenStrip,
@@ -1675,6 +1827,7 @@ export class OverlayUI {
       weatherStrip,
       bgSelectRow,
       timeHudBlock,
+      hudTuningBlock,
       trafficRow,
       hapticsRow
     );
@@ -2491,6 +2644,73 @@ export class OverlayUI {
     }
   }
 
+  private emitDrivingSettings(patch: Partial<DrivingSettings>): void {
+    const next = clampDrivingSettings({
+      ...this.currentDrivingSettings,
+      ...patch,
+    });
+    this.setDrivingSettings(next);
+    this.actions.onDrivingSettingsChange(next);
+  }
+
+  setDrivingSettings(settings: DrivingSettings): void {
+    const clamped = clampDrivingSettings(settings);
+    this.currentDrivingSettings = clamped;
+
+    const sensLabel = `${Math.round(clamped.steeringSensitivity * 100)}%`;
+    const gripLabel = `${Math.round(clamped.tireGripMultiplier * 100)}%`;
+    const driftLabel = `${Math.round(clamped.driftStrength * 100)}%`;
+    const sensStr = clamped.steeringSensitivity.toFixed(2);
+    const gripStr = clamped.tireGripMultiplier.toFixed(2);
+    const driftStr = clamped.driftStrength.toFixed(2);
+
+    if (this.titleSteerSensSlider && document.activeElement !== this.titleSteerSensSlider) {
+      this.titleSteerSensSlider.value = sensStr;
+    }
+    if (this.titleSteerSensValEl) this.titleSteerSensValEl.textContent = sensLabel;
+    if (this.titleGripSlider && document.activeElement !== this.titleGripSlider) {
+      this.titleGripSlider.value = gripStr;
+    }
+    if (this.titleGripValEl) this.titleGripValEl.textContent = gripLabel;
+    if (this.titleDriftSlider && document.activeElement !== this.titleDriftSlider) {
+      this.titleDriftSlider.value = driftStr;
+    }
+    if (this.titleDriftValEl) this.titleDriftValEl.textContent = driftLabel;
+
+    if (this.hudSteerSensSlider && document.activeElement !== this.hudSteerSensSlider) {
+      this.hudSteerSensSlider.value = sensStr;
+    }
+    if (this.hudSteerSensValEl) this.hudSteerSensValEl.textContent = sensLabel;
+    if (this.hudGripSlider && document.activeElement !== this.hudGripSlider) {
+      this.hudGripSlider.value = gripStr;
+    }
+    if (this.hudGripValEl) this.hudGripValEl.textContent = gripLabel;
+    if (this.hudDriftSlider && document.activeElement !== this.hudDriftSlider) {
+      this.hudDriftSlider.value = driftStr;
+    }
+    if (this.hudDriftValEl) this.hudDriftValEl.textContent = driftLabel;
+
+    this.titleGfxButtons.forEach((btn, q) => {
+      const active = q === clamped.graphicsQuality;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    this.hudGfxButtons.forEach((btn, q) => {
+      const active = q === clamped.graphicsQuality;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    this.touchDriverCockpit?.setSteeringSensitivity(clamped.steeringSensitivity);
+  }
+
+  private setTextCached(key: string, el: HTMLElement | undefined | null, val: string): void {
+    if (!el) return;
+    if (this.hudDomCache.get(key) === val) return;
+    this.hudDomCache.set(key, val);
+    el.textContent = val;
+  }
+
   setMuted(muted: boolean): void {
     this.hudMuteBtn.textContent = muted ? 'Audio Off' : 'Audio On';
   }
@@ -2660,8 +2880,8 @@ export class OverlayUI {
     if (now - this.lastHudUpdateMs < 40) return; // ~25Hz crisp telemetry DOM update
     this.lastHudUpdateMs = now;
 
-    this.hudSpeedEl.textContent = String(Math.round(state.speedKmh));
-    this.hudGearEl.textContent = GEAR_LABELS[state.gear];
+    this.setTextCached('speed', this.hudSpeedEl, String(Math.round(state.speedKmh)));
+    this.setTextCached('gear', this.hudGearEl, GEAR_LABELS[state.gear]);
     this.hudGearEl.dataset.stalled = state.stalled ? '1' : '0';
     this.hudGearEl.dataset.gearAlert = gearAlert.alertKind;
     this.hudGearEl.dataset.gearTone = gearAlert.tone;
@@ -2673,14 +2893,15 @@ export class OverlayUI {
     } else {
       delete this.hudGearEl.dataset.engagePulse;
     }
-    this.hudShiftArrowEl.textContent =
+    const shiftArrowStr =
       state.shiftSuggestion === 'up'
         ? `▲${GEAR_LABELS[state.recommendedGear]}`
         : state.shiftSuggestion === 'down'
           ? `▼${GEAR_LABELS[state.recommendedGear]}`
           : '';
+    this.setTextCached('shiftArrow', this.hudShiftArrowEl, shiftArrowStr);
 
-    this.hudRpmEl.textContent = String(Math.round(state.rpm));
+    this.setTextCached('rpm', this.hudRpmEl, String(Math.round(state.rpm)));
     const rpmPct = Math.min(100, (state.rpm / car.maxRpm) * 100);
     const ecoLeft = (car.optimalRpmLow / car.maxRpm) * 100;
     const ecoWidth = ((car.optimalRpmHigh - car.optimalRpmLow) / car.maxRpm) * 100;

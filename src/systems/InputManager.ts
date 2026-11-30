@@ -64,6 +64,8 @@ export class InputManager {
   private kbSteer = 0;
   private hwSteer = 0;
   private touchSmoothedSteer = 0;
+  private touchReleaseActive = false;
+  private steeringSensitivity = 1.0;
   private lastSteerAuthorityPct = 100;
   private lastSteerSource: SteeringInputSource = 'keyboard';
   private kbThrottle = 0;
@@ -118,6 +120,7 @@ export class InputManager {
     this.kbSteer = 0;
     this.hwSteer = 0;
     this.touchSmoothedSteer = 0;
+    this.touchReleaseActive = false;
     this.lastSteerAuthorityPct = 100;
     this.kbThrottle = 0;
     this.kbBrake = 0;
@@ -131,6 +134,16 @@ export class InputManager {
     this.touchThrottle = null;
     this.touchBrake = null;
     this.touchClutch = null;
+  }
+
+  setSteeringSensitivity(sensitivity: number): void {
+    this.steeringSensitivity = Number.isFinite(sensitivity)
+      ? clamp(sensitivity, 0.5, 2.0)
+      : 1.0;
+  }
+
+  getSteeringSensitivity(): number {
+    return this.steeringSensitivity;
   }
 
   getSteerAuthorityInfo(): {authorityPct: number; source: SteeringInputSource} {
@@ -183,7 +196,15 @@ export class InputManager {
   }
 
   setTouchSteer(steer: number | null): void {
-    this.touchSteer = steer === null ? null : clamp(steer, -1, 1);
+    if (steer === null) {
+      if (this.touchSteer !== null && Math.abs(this.touchSmoothedSteer) > 0.008) {
+        this.touchReleaseActive = true;
+      }
+      this.touchSteer = null;
+      return;
+    }
+    this.touchReleaseActive = false;
+    this.touchSteer = clamp(steer, -1, 1);
   }
 
   setTouchThrottle(val: number | null): void {
@@ -433,8 +454,12 @@ export class InputManager {
       topSpeedKmh,
       enabled: speedAssistEnabled,
       assistStrength,
+      sensitivity: this.steeringSensitivity,
     });
     this.kbSteer = kbResult.steer;
+    if (rawSteerDir !== 0) {
+      this.touchReleaseActive = false;
+    }
     let activeAuthorityPct = Math.round(kbResult.profile.maxSteerScale * 100);
     let activeSource: SteeringInputSource = 'keyboard';
 
@@ -491,6 +516,7 @@ export class InputManager {
           source: wheelResult.source,
           enabled: speedAssistEnabled,
           assistStrength,
+          sensitivity: this.steeringSensitivity,
         });
         this.hwSteer = shaped.steer;
         if (Math.abs(wheelResult.steerRaw) > this.calibration.steerDeadzone || Math.abs(this.hwSteer) > 0.005) {
@@ -498,6 +524,7 @@ export class InputManager {
             steer = this.hwSteer;
             activeAuthorityPct = Math.round(shaped.profile.maxSteerScale * 100);
             activeSource = wheelResult.source;
+            this.touchReleaseActive = false;
           }
         }
         if (wheelResult.throttle > 0.02) throttle = wheelResult.throttle;
@@ -526,17 +553,19 @@ export class InputManager {
         source: 'xr',
         enabled: speedAssistEnabled,
         assistStrength,
+        sensitivity: this.steeringSensitivity,
       });
       steer = xrShaped.steer;
       activeAuthorityPct = Math.round(xrShaped.profile.maxSteerScale * 100);
       activeSource = 'xr';
+      this.touchReleaseActive = false;
     }
 
     // 4. Multi-touch driver cockpit pedals & wheel
     if (this.touchSteer !== null) {
       const touchShaped = shapeAnalogSteering({
         rawAxis: this.touchSteer,
-        deadzone: 0.01,
+        deadzone: 0.008,
         previousSteer: this.touchSmoothedSteer,
         dt,
         speedKmh,
@@ -544,12 +573,35 @@ export class InputManager {
         source: 'touch',
         enabled: speedAssistEnabled,
         assistStrength,
+        sensitivity: this.steeringSensitivity,
       });
       this.touchSmoothedSteer = touchShaped.steer;
       steer = touchShaped.steer;
       activeAuthorityPct = Math.round(touchShaped.profile.maxSteerScale * 100);
       activeSource = 'touch';
+    } else if (this.touchReleaseActive && rawSteerDir === 0) {
+      const decayShaped = shapeAnalogSteering({
+        rawAxis: 0,
+        deadzone: 0.008,
+        previousSteer: this.touchSmoothedSteer,
+        dt,
+        speedKmh,
+        topSpeedKmh,
+        source: 'touch',
+        enabled: speedAssistEnabled,
+        assistStrength,
+        sensitivity: this.steeringSensitivity,
+      });
+      this.touchSmoothedSteer = decayShaped.steer;
+      steer = decayShaped.steer;
+      activeAuthorityPct = Math.round(decayShaped.profile.maxSteerScale * 100);
+      activeSource = 'touch';
+      if (Math.abs(this.touchSmoothedSteer) < 0.008) {
+        this.touchSmoothedSteer = 0;
+        this.touchReleaseActive = false;
+      }
     } else {
+      this.touchReleaseActive = false;
       this.touchSmoothedSteer = steer;
     }
     if (this.touchThrottle !== null) {

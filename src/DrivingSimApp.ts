@@ -9,6 +9,14 @@ import {
 } from './constants';
 import {SessionAnalytics} from './sim/analytics';
 import {
+  clampDrivingSettings,
+  loadDrivingSettings,
+  resolveGraphicsConfig,
+  saveDrivingSettings,
+  type DrivingSettings,
+  type GraphicsQuality,
+} from './sim/drivingSettings';
+import {
   attemptIgnition,
   createInitialDrivetrainState,
   stepDrivetrain,
@@ -105,6 +113,7 @@ export class DrivingSimApp extends xb.Script {
   private backgroundLockedByUser = false;
   private trafficVehicleCount = DEFAULT_TRAFFIC_COUNT;
   private hapticsIntensityPct = loadHapticIntensityPercent();
+  private drivingSettings: DrivingSettings = loadDrivingSettings();
   private driveMode: DriveModeId = getVehicleTechProfile(DEFAULT_CAR_ID).defaultDriveMode;
   private handlingPreset: HandlingPresetId = 'baseline';
   private tcsEnabled = true;
@@ -161,6 +170,8 @@ export class DrivingSimApp extends xb.Script {
   private driverDragLastX = 0;
   private driverDragLastY = 0;
   private driverLookCanvas: HTMLCanvasElement | null = null;
+  private readonly _tmpLookDir = new THREE.Vector3();
+  private readonly _tmpLookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   constructor(isSoftwareGl: boolean) {
     super();
@@ -342,6 +353,7 @@ export class DrivingSimApp extends xb.Script {
       onToggleAutoRevMatch: () => this.toggleAutoRevMatch(),
       onCycleHandlingPreset: () => this.cycleHandlingPreset(),
       onToggleCabinGlance: () => this.toggleRearCabinGlance(),
+      onDrivingSettingsChange: (next) => this.setDrivingSettings(next, true),
     });
 
     const params = new URLSearchParams(window.location.search);
@@ -423,6 +435,28 @@ export class DrivingSimApp extends xb.Script {
       window.addEventListener('pointerup', this.handleDriverLookEnd);
       window.addEventListener('pointercancel', this.handleDriverLookEnd);
       this.driverLookCanvas.addEventListener('dblclick', this.handleDriverLookReset);
+    }
+
+    const urlQuality = params.get('quality') as GraphicsQuality | null;
+    if (
+      urlQuality === 'auto' ||
+      urlQuality === 'low' ||
+      urlQuality === 'medium' ||
+      urlQuality === 'high'
+    ) {
+      this.drivingSettings = clampDrivingSettings({
+        ...this.drivingSettings,
+        graphicsQuality: urlQuality,
+      });
+    }
+    this.setDrivingSettings(this.drivingSettings, false);
+
+    if (!this.isSoftwareGl && renderer instanceof THREE.WebGLRenderer) {
+      try {
+        renderer.compile(scene, camera);
+      } catch {
+        // non-fatal pre-warm fallback
+      }
     }
 
     // Support ?autostart=1 for automated testing or instant launch
@@ -917,6 +951,33 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setHapticsIntensity(next);
   }
 
+  private setDrivingSettings(next: DrivingSettings, persist = true): void {
+    const clamped = persist
+      ? saveDrivingSettings(next)
+      : clampDrivingSettings(next);
+    this.drivingSettings = clamped;
+
+    const gfx = resolveGraphicsConfig(clamped.graphicsQuality, {
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    const renderer = xb.core?.renderer;
+    if (renderer instanceof THREE.WebGLRenderer) {
+      renderer.setPixelRatio(gfx.dprCap);
+      renderer.shadowMap.enabled = gfx.shadowsEnabled;
+      renderer.shadowMap.needsUpdate = true;
+    }
+
+    this.world?.applyGraphicsConfig(gfx);
+    this.cockpit?.setRedrawIntervalMs(gfx.dashRedrawIntervalMs);
+    this.world?.setPhysicsTuning(
+      clamped.tireGripMultiplier,
+      clamped.driftStrength,
+      clamped.steeringSensitivity
+    );
+    this.input?.setSteeringSensitivity(clamped.steeringSensitivity);
+    this.ui?.setDrivingSettings(clamped);
+  }
+
   private scheduleSoftwarePacedLoop(): void {
     if (!this.isSoftwareGl || this.softwareLoopActive || this.isDisposed) return;
     this.softwareLoopActive = true;
@@ -1304,18 +1365,19 @@ export class DrivingSimApp extends xb.Script {
         this.cameraInitialized = true;
         this.cameraMode = 'driver';
       }
-      const baseLookDir = new THREE.Vector3(0.02, 0.78, -3.5)
+      this._tmpLookDir
+        .set(0.02, 0.78, -3.5)
         .sub(DRIVER_EYE_POS)
         .normalize();
-      const basePitch = Math.asin(baseLookDir.y);
-      const baseYaw = Math.atan2(-baseLookDir.x, -baseLookDir.z);
-      const lookEuler = new THREE.Euler(
+      const basePitch = Math.asin(this._tmpLookDir.y);
+      const baseYaw = Math.atan2(-this._tmpLookDir.x, -this._tmpLookDir.z);
+      this._tmpLookEuler.set(
         THREE.MathUtils.clamp(basePitch + this.driverLookPitch, -1.15, 1.05),
         baseYaw + this.driverLookYaw,
         0,
         'YXZ'
       );
-      cam.quaternion.setFromEuler(lookEuler);
+      cam.quaternion.setFromEuler(this._tmpLookEuler);
     }
   }
 
@@ -1402,6 +1464,7 @@ export class DrivingSimApp extends xb.Script {
           autoRevMatchEnabled: this.autoRevMatchEnabled,
           driftSpeedScrubForceN: surfaceMods.driftSpeedScrubForceN,
           surfaceGripMultiplier: surfaceMods.surfaceGripMultiplier,
+          tireGripMultiplier: this.drivingSettings.tireGripMultiplier,
           rollingResistanceMultiplier: surfaceMods.rollingResistanceMultiplier,
         }
       );

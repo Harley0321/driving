@@ -376,16 +376,23 @@ export class HGateShifterWidget {
       stepHGateSpring(this.state, dt, drivetrainGear);
     }
 
-    for (const [gearVal, g] of this.slotGroups.entries()) {
-      g.classList.toggle('is-current', gearVal === drivetrainGear);
-      g.classList.toggle(
-        'is-suggested',
-        suggestedGear !== null && gearVal === suggestedGear && gearVal !== drivetrainGear
-      );
+    const slotKey = `${drivetrainGear}:${suggestedGear ?? 'x'}`;
+    if (slotKey !== this.lastSlotStatesKey) {
+      this.lastSlotStatesKey = slotKey;
+      for (const [gearVal, g] of this.slotGroups.entries()) {
+        g.classList.toggle('is-current', gearVal === drivetrainGear);
+        g.classList.toggle(
+          'is-suggested',
+          suggestedGear !== null && gearVal === suggestedGear && gearVal !== drivetrainGear
+        );
+      }
     }
 
     this.renderKnobTransform();
   }
+
+  private lastKnobRenderKey = '';
+  private lastSlotStatesKey = '';
 
   private renderKnobTransform(): void {
     const rattleX =
@@ -397,12 +404,8 @@ export class HGateShifterWidget {
         ? Math.cos(this.state.rattlePhase * 1.3) * 2.2
         : 0;
 
-    const px = normToSvgX(this.state.x) + rattleX;
-    const py = normToSvgY(this.state.y) + rattleY;
-
-    this.stalkLine.setAttribute('x2', px.toFixed(1));
-    this.stalkLine.setAttribute('y2', py.toFixed(1));
-    this.knobGroup.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)})`);
+    const px = (normToSvgX(this.state.x) + rattleX).toFixed(1);
+    const py = (normToSvgY(this.state.y) + rattleY).toFixed(1);
 
     const gearDisplay =
       this.state.engagedGear !== 0
@@ -410,7 +413,6 @@ export class HGateShifterWidget {
         : Math.abs(this.state.y) <= H_GATE_NEUTRAL_HALF_Y
           ? 'N'
           : '·';
-    this.knobGearText.textContent = gearDisplay;
 
     const ringColor =
       this.state.synchroBlockedReason !== 'none'
@@ -422,6 +424,15 @@ export class HGateShifterWidget {
             : this.cachedClutchReady
               ? '#38bdf8'
               : '#94a3b8';
+
+    const renderKey = `${px}|${py}|${gearDisplay}|${ringColor}|${this.state.synchroBlockedReason}|${this.state.engagedGear}|${this.cachedClutchReady ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}`;
+    if (renderKey === this.lastKnobRenderKey) return;
+    this.lastKnobRenderKey = renderKey;
+
+    this.stalkLine.setAttribute('x2', px);
+    this.stalkLine.setAttribute('y2', py);
+    this.knobGroup.setAttribute('transform', `translate(${px} ${py})`);
+    this.knobGearText.textContent = gearDisplay;
     this.knobRing.setAttribute('stroke', ringColor);
 
     if (this.state.synchroBlockedReason === 'clutch') {
@@ -448,6 +459,8 @@ export class HGateShifterWidget {
   reset(gear: Gear = 0): void {
     this.state = createHGateShifterState(gear);
     this.cachedDrivetrainGear = gear;
+    this.lastKnobRenderKey = '';
+    this.lastSlotStatesKey = '';
     this.renderKnobTransform();
   }
 
@@ -481,6 +494,8 @@ export class TouchPedalControl {
   private lockBtn: HTMLButtonElement | null = null;
   private kind: 'clutch' | 'brake' | 'throttle';
   private onChange: (value: number | null) => void;
+  private lastRenderedPct = -1;
+  private lastRenderedState = '';
 
   constructor(opts: TouchPedalOptions) {
     this.kind = opts.kind;
@@ -553,8 +568,8 @@ export class TouchPedalControl {
     const padPx = 14;
     const usable = Math.max(24, rect.height - padPx * 2);
     const norm = (clientY - (rect.top + padPx)) / usable;
-    // Allow natural depression down to 100% cleanly; touching top band lightly engages
-    return Math.max(0.06, Math.min(1, norm));
+    // Responsive travel from 2% light modulation down to 100% full depression
+    return Math.max(0.02, Math.min(1, norm));
   }
 
   private handlePointerDown = (ev: PointerEvent): void => {
@@ -599,12 +614,7 @@ export class TouchPedalControl {
   updateVisual(value: number): void {
     const clamped = Math.max(0, Math.min(1, value));
     const pct = Math.round(clamped * 100);
-    this.pctEl.textContent = `${pct}%`;
-    this.trackEl.setAttribute('aria-valuenow', String(pct));
-    this.fillEl.style.height = `${pct}%`;
-    const travelPx = clamped * 44;
-    this.padEl.style.transform = `translateY(${travelPx.toFixed(1)}px)`;
-    this.element.dataset.state =
+    const nextState =
       this.kind === 'clutch'
         ? clamped >= 0.65
           ? 'full'
@@ -614,6 +624,19 @@ export class TouchPedalControl {
         : clamped > 0.08
           ? 'active'
           : 'idle';
+
+    if (pct !== this.lastRenderedPct) {
+      this.lastRenderedPct = pct;
+      this.pctEl.textContent = `${pct}%`;
+      this.trackEl.setAttribute('aria-valuenow', String(pct));
+      this.fillEl.style.height = `${pct}%`;
+      const travelPx = (pct * 0.44).toFixed(1);
+      this.padEl.style.transform = `translateY(${travelPx}px)`;
+    }
+    if (nextState !== this.lastRenderedState) {
+      this.lastRenderedState = nextState;
+      this.element.dataset.state = nextState;
+    }
     if (this.locked && clamped < 0.05) {
       this.locked = false;
       this.lockBtn?.classList.remove('is-active');
@@ -624,6 +647,8 @@ export class TouchPedalControl {
     this.activePointerId = null;
     this.locked = false;
     this.lockBtn?.classList.remove('is-active');
+    this.lastRenderedPct = -1;
+    this.lastRenderedState = '';
     this.updateVisual(0);
   }
 
@@ -643,6 +668,8 @@ export class TouchSteeringWheel {
   private startX = 0;
   private startSteer = 0;
   private currentSteer = 0;
+  private sensitivity = 1.0;
+  private lastRenderedDeg = Number.NaN;
   private onChange: (steer: number | null) => void;
 
   constructor(onChange: (steer: number | null) => void) {
@@ -697,11 +724,18 @@ export class TouchSteeringWheel {
     this.element.classList.add('is-grabbed');
   };
 
+  setSensitivity(sensitivity: number): void {
+    this.sensitivity = Number.isFinite(sensitivity)
+      ? Math.max(0.5, Math.min(2.0, sensitivity))
+      : 1.0;
+  }
+
   private handlePointerMove = (ev: PointerEvent): void => {
     if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
     ev.preventDefault();
     const dx = ev.clientX - this.startX;
-    const next = Math.max(-1, Math.min(1, this.startSteer + dx / 58));
+    const pxForFullLock = 56 / this.sensitivity;
+    const next = Math.max(-1, Math.min(1, this.startSteer + dx / pxForFullLock));
     this.currentSteer = next;
     this.onChange(next);
     this.updateVisual(next);
@@ -726,6 +760,8 @@ export class TouchSteeringWheel {
   updateVisual(steer: number): void {
     this.currentSteer = steer;
     const deg = Math.round(steer * 420);
+    if (deg === this.lastRenderedDeg) return;
+    this.lastRenderedDeg = deg;
     this.wheelRotor.style.transform = `rotate(${deg}deg)`;
     this.angleBadge.textContent =
       Math.abs(deg) < 4 ? '0°' : deg < 0 ? `L ${Math.abs(deg)}°` : `R ${deg}°`;
@@ -734,6 +770,7 @@ export class TouchSteeringWheel {
   reset(): void {
     this.activePointerId = null;
     this.currentSteer = 0;
+    this.lastRenderedDeg = Number.NaN;
     this.element.classList.remove('is-grabbed');
     this.updateVisual(0);
   }
@@ -777,6 +814,14 @@ export class TouchDriverCockpit {
   private centerShiftWrapEl: HTMLElement;
   private centerShiftLeds: HTMLElement[];
   private centerShiftLabelEl: HTMLElement;
+  private lastIgnKey = '';
+  private lastParkKey = '';
+  private lastCenterGear = '';
+  private lastCenterSpeed = -1;
+  private lastCenterClutch = -1;
+  private lastRpmPctStr = '';
+  private lastPhilosophy = '';
+  private lastShiftKey = '';
 
   constructor(callbacks: TouchDriverCockpitCallbacks) {
     this.element = document.createElement('div');
@@ -921,6 +966,10 @@ export class TouchDriverCockpit {
     this.element.hidden = !visible;
   }
 
+  setSteeringSensitivity(sensitivity: number): void {
+    this.wheel.setSensitivity(sensitivity);
+  }
+
   update(
     dt: number,
     state: DrivetrainState,
@@ -935,39 +984,75 @@ export class TouchDriverCockpit {
     this.throttlePedal.updateVisual(inputs.throttle);
     this.shifter.syncState(dt, state.gear, suggestedGear, inputs.clutchDepressed >= 0.58);
 
-    this.ignBtn.textContent = state.engineRunning
+    const ignText = state.engineRunning
       ? 'ENG ON'
       : state.stalled
         ? 'STALL'
         : 'IGN';
-    this.ignBtn.dataset.running = state.engineRunning ? '1' : '0';
-    this.parkBtn.textContent = inputs.handbrake ? 'PARK ON' : 'PARK';
-    this.parkBtn.dataset.on = inputs.handbrake ? '1' : '0';
+    const ignRunning = state.engineRunning ? '1' : '0';
+    const ignKey = `${ignText}:${ignRunning}`;
+    if (ignKey !== this.lastIgnKey) {
+      this.lastIgnKey = ignKey;
+      this.ignBtn.textContent = ignText;
+      this.ignBtn.dataset.running = ignRunning;
+    }
 
-    this.centerGearEl.textContent = GEAR_LABELS[state.gear] ?? 'N';
-    this.centerSpeedEl.textContent = `${Math.round(state.speedKmh)} km/h`;
-    this.centerClutchEl.textContent = `${Math.round(inputs.clutchDepressed * 100)}%`;
+    const parkText = inputs.handbrake ? 'PARK ON' : 'PARK';
+    const parkOn = inputs.handbrake ? '1' : '0';
+    const parkKey = `${parkText}:${parkOn}`;
+    if (parkKey !== this.lastParkKey) {
+      this.lastParkKey = parkKey;
+      this.parkBtn.textContent = parkText;
+      this.parkBtn.dataset.on = parkOn;
+    }
+
+    const gearLbl = GEAR_LABELS[state.gear] ?? 'N';
+    if (gearLbl !== this.lastCenterGear) {
+      this.lastCenterGear = gearLbl;
+      this.centerGearEl.textContent = gearLbl;
+    }
+    const speedRounded = Math.round(state.speedKmh);
+    if (speedRounded !== this.lastCenterSpeed) {
+      this.lastCenterSpeed = speedRounded;
+      this.centerSpeedEl.textContent = `${speedRounded} km/h`;
+    }
+    const clutchPct = Math.round(inputs.clutchDepressed * 100);
+    if (clutchPct !== this.lastCenterClutch) {
+      this.lastCenterClutch = clutchPct;
+      this.centerClutchEl.textContent = `${clutchPct}%`;
+    }
     const rpmRatio = Math.max(0, Math.min(1, state.rpm / Math.max(1000, car.maxRpm)));
-    this.centerRpmBarEl.style.width = `${(rpmRatio * 100).toFixed(1)}%`;
+    const rpmPctStr = `${(rpmRatio * 100).toFixed(1)}%`;
+    if (rpmPctStr !== this.lastRpmPctStr) {
+      this.lastRpmPctStr = rpmPctStr;
+      this.centerRpmBarEl.style.width = rpmPctStr;
+    }
 
     const interior = getCarInteriorSpec(car);
-    this.element.dataset.philosophy = interior.cabinPhilosophy;
-    this.centerBadgeEl.textContent =
-      interior.cabinPhilosophy === 'hypercar'
-        ? 'MONOCOQUE · HOROLOGY'
-        : interior.cabinPhilosophy === 'luxury'
-          ? `REAR LOUNGE · -${interior.acousticIsolationDb}DB ISOL`
-          : 'DRIVER LINE-OF-SIGHT';
+    if (interior.cabinPhilosophy !== this.lastPhilosophy) {
+      this.lastPhilosophy = interior.cabinPhilosophy;
+      this.element.dataset.philosophy = interior.cabinPhilosophy;
+      this.centerBadgeEl.textContent =
+        interior.cabinPhilosophy === 'hypercar'
+          ? 'MONOCOQUE · HOROLOGY'
+          : interior.cabinPhilosophy === 'luxury'
+            ? `REAR LOUNGE · -${interior.acousticIsolationDb}DB ISOL`
+            : 'DRIVER LINE-OF-SIGHT';
+    }
 
     const shiftPrompt = evaluateShiftPromptLight(state, car);
-    this.centerShiftWrapEl.dataset.phase = shiftPrompt.phase;
-    this.centerShiftWrapEl.dataset.tone = shiftPrompt.tone;
-    this.centerShiftWrapEl.dataset.pulse = shiftPrompt.pulse ? '1' : '0';
-    this.centerShiftWrapEl.dataset.lit = String(shiftPrompt.litCount);
-    for (let i = 0; i < this.centerShiftLeds.length; i++) {
-      this.centerShiftLeds[i].classList.toggle('is-lit', i < shiftPrompt.litCount);
+    const shiftKey = `${shiftPrompt.phase}|${shiftPrompt.tone}|${shiftPrompt.pulse ? 1 : 0}|${shiftPrompt.litCount}|${shiftPrompt.label}`;
+    if (shiftKey !== this.lastShiftKey) {
+      this.lastShiftKey = shiftKey;
+      this.centerShiftWrapEl.dataset.phase = shiftPrompt.phase;
+      this.centerShiftWrapEl.dataset.tone = shiftPrompt.tone;
+      this.centerShiftWrapEl.dataset.pulse = shiftPrompt.pulse ? '1' : '0';
+      this.centerShiftWrapEl.dataset.lit = String(shiftPrompt.litCount);
+      for (let i = 0; i < this.centerShiftLeds.length; i++) {
+        this.centerShiftLeds[i].classList.toggle('is-lit', i < shiftPrompt.litCount);
+      }
+      this.centerShiftLabelEl.textContent = shiftPrompt.label;
     }
-    this.centerShiftLabelEl.textContent = shiftPrompt.label;
   }
 
   reset(): void {
@@ -976,6 +1061,14 @@ export class TouchDriverCockpit {
     this.brakePedal.reset();
     this.throttlePedal.reset();
     this.shifter.reset(0);
+    this.lastIgnKey = '';
+    this.lastParkKey = '';
+    this.lastCenterGear = '';
+    this.lastCenterSpeed = -1;
+    this.lastCenterClutch = -1;
+    this.lastRpmPctStr = '';
+    this.lastPhilosophy = '';
+    this.lastShiftKey = '';
     delete this.element.dataset.philosophy;
     this.centerBadgeEl.textContent = 'COCKPIT CONSOLE';
     this.centerGearEl.textContent = 'N';

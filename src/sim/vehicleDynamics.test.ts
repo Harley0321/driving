@@ -247,3 +247,103 @@ test('resolveTrackSurface detects asphalt, race kerbs, gravel shoulders, rain, a
   assert.ok(snow.gripMultiplier < 0.6);
   assert.ok(HANDLING_PRESETS.grip.gripScale > HANDLING_PRESETS.drift.gripScale);
 });
+
+test('tireGripScale and driftStrength customize cornering hold and sustained drift angle', () => {
+  const car = CAR_PRESETS.aurelia_gt;
+  const highGripDyn = createInitialVehicleDynamicsState(car);
+  const driftDyn = createInitialVehicleDynamicsState(car);
+  highGripDyn.prevSpeedMs = 28;
+  driftDyn.prevSpeedMs = 28;
+
+  for (let i = 0; i < 42; i++) {
+    stepVehicleDynamics(highGripDyn, {
+      car,
+      carId: car.id,
+      driveMode: 'track',
+      handlingPreset: 'baseline',
+      weatherId: 'clear',
+      speedMs: 28,
+      steer: -0.7,
+      throttle: 0.8,
+      brake: 0,
+      handbrake: i < 8,
+      wheelTorqueNm: 1850,
+      tcsEnabled: false,
+      carLateral: 1.0,
+      roadHalfWidth: 6.5,
+      isRace: true,
+      tireGripScale: 1.35,
+      driftStrength: 0.45,
+      dt: 0.02,
+    });
+    stepVehicleDynamics(driftDyn, {
+      car,
+      carId: car.id,
+      driveMode: 'track',
+      handlingPreset: 'baseline',
+      weatherId: 'clear',
+      speedMs: 28,
+      steer: -0.7,
+      throttle: 0.8,
+      brake: 0,
+      handbrake: i < 8,
+      wheelTorqueNm: 1850,
+      tcsEnabled: false,
+      carLateral: 1.0,
+      roadHalfWidth: 6.5,
+      isRace: true,
+      tireGripScale: 0.75,
+      driftStrength: 1.55,
+      dt: 0.02,
+    });
+  }
+
+  assert.ok(
+    driftDyn.isDrifting && Math.abs(driftDyn.driftAngleDeg) > Math.abs(highGripDyn.driftAngleDeg) + 4,
+    `higher driftStrength & lower grip should sustain a much wider drift (${driftDyn.driftAngleDeg} vs ${highGripDyn.driftAngleDeg})`
+  );
+  assert.ok(
+    Math.abs(highGripDyn.latG) > 0.7,
+    `high grip car should generate crisp cornering lateral G (${highGripDyn.latG})`
+  );
+});
+
+test('high-speed driving at 320 km/h stays stable and settles micro-yaw oscillation', () => {
+  const car = CAR_PRESETS.koenigsegg;
+  const dyn = createInitialVehicleDynamicsState(car);
+  dyn.prevSpeedMs = 88.9;
+  dyn.yawRateRadSec = 0.22;
+  dyn.latVelMs = 1.6;
+
+  for (let i = 0; i < 60; i++) {
+    stepVehicleDynamics(dyn, {
+      car,
+      carId: car.id,
+      driveMode: 'track',
+      handlingPreset: 'baseline',
+      weatherId: 'clear',
+      speedMs: 88.9,
+      steer: 0,
+      throttle: 0.85,
+      brake: 0,
+      handbrake: false,
+      wheelTorqueNm: 1200,
+      downforceKg: 420,
+      carLateral: 0,
+      roadHalfWidth: 6.5,
+      isRace: true,
+      speedSensitiveSteering: true,
+      dt: 0.016,
+    });
+  }
+
+  assert.ok(
+    Math.abs(dyn.yawRateRadSec) < 0.04,
+    `high-speed disturbance must damp cleanly (got yawRate=${dyn.yawRateRadSec})`
+  );
+  assert.ok(
+    Math.abs(dyn.driftAngleDeg) < 1.5,
+    `high-speed slip angle should settle back to straight (got ${dyn.driftAngleDeg} deg)`
+  );
+});
+

@@ -64,6 +64,7 @@ export function computeSunShadowLightConfig(params: {
   solarElevationDeg?: number;
   isShowroomMode: boolean;
   isSoftwareGl: boolean;
+  shadowMapSizeOverride?: number;
 }): SunShadowLightConfig {
   const bg = BACKGROUND_PRESETS[params.backgroundId];
   const rawDir = params.sunDirection ?? bg.sunDirection;
@@ -101,12 +102,19 @@ export function computeSunShadowLightConfig(params: {
   else if (params.weatherId === 'fog') shadowRadius += 1.4;
   shadowRadius = Math.max(2.6, Math.min(6.2, Number(shadowRadius.toFixed(2))));
 
+  const mapSize =
+    params.shadowMapSizeOverride !== undefined
+      ? params.shadowMapSizeOverride
+      : params.isSoftwareGl
+        ? 512
+        : 2048;
+
   return {
     direction: dir,
     position,
     target,
     castShadow,
-    mapSize: params.isSoftwareGl ? 512 : 2048,
+    mapSize,
     frustumHalfWidth,
     frustumHalfHeight,
     near,

@@ -233,6 +233,7 @@ export interface DrivetrainStepExtraOptions extends VehicleTechOptions {
   driftSpeedScrubForceN?: number;
   surfaceGripMultiplier?: number;
   rollingResistanceMultiplier?: number;
+  tireGripMultiplier?: number;
 }
 
 export function stepDrivetrain(
@@ -453,11 +454,13 @@ export function stepDrivetrain(
     const rawDriveForce = rawWheelTorque / car.wheelRadiusM;
 
     const surfaceGrip = techOptions?.surfaceGripMultiplier ?? 1.0;
+    const userTireGrip = clamp(techOptions?.tireGripMultiplier ?? 1.0, 0.65, 1.35);
     const effectiveWeatherGrip = weather.gripMultiplier * surfaceGrip;
     const aeroDownforceN = aeroStep.downforceKg * 9.81 * effectiveWeatherGrip;
     const maxTireForce =
       (car.massKg * 9.81 + aeroDownforceN) *
       car.tireGripCoeff *
+      userTireGrip *
       effectiveWeatherGrip *
       tireCondition.gripFactor *
       tireTemp.gripFactor;
@@ -493,14 +496,15 @@ export function stepDrivetrain(
         : 0;
     const gradeForce = -car.massKg * 9.81 * Math.sin(roadGradeRad);
 
-    // Carbon-ceramic / steel braking (foot brake + handbrake + hybrid regen)
-    const brakeAmount = clamp01(inputs.brake);
+    // Carbon-ceramic / steel braking with progressive light-pedal modulation (foot brake + handbrake + hybrid regen)
+    const rawBrakeAmount = clamp01(inputs.brake);
+    const brakeAmount = rawBrakeAmount > 0 ? Math.pow(rawBrakeAmount, 1.06) : 0;
     const handbrakeForce = inputs.handbrake ? Math.min(4800, car.massKg * 3.1) : 0;
     const requestedBrakeMag =
       brakeAmount * car.brakeForceN * brakeThermal.brakeEfficiency +
       handbrakeForce +
       hybrid.regenBrakeForceN;
-    const maxBrakeGrip = maxTireForce * 0.98;
+    const maxBrakeGrip = maxTireForce * 0.985;
     let effectiveBrakeMag = requestedBrakeMag;
     if (requestedBrakeMag > maxBrakeGrip && Math.abs(state.speedMs) > 1.8) {
       effectiveBrakeMag = maxBrakeGrip;

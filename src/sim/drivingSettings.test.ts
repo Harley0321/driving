@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_DRIVING_SETTINGS,
+  clampDrivingSettings,
+  detectMobileOrTabletDevice,
+  resolveGraphicsConfig,
+} from './drivingSettings';
+
+test('clampDrivingSettings clamps all numeric ranges and validates graphics quality', () => {
+  const clamped = clampDrivingSettings({
+    steeringSensitivity: 5.0,
+    tireGripMultiplier: 0.1,
+    driftStrength: 9.0,
+    graphicsQuality: 'invalid' as 'auto',
+  });
+  assert.equal(clamped.steeringSensitivity, 2.0);
+  assert.equal(clamped.tireGripMultiplier, 0.65);
+  assert.equal(clamped.driftStrength, 1.6);
+  assert.equal(clamped.graphicsQuality, 'auto');
+
+  const defaults = clampDrivingSettings(undefined);
+  assert.deepEqual(defaults, DEFAULT_DRIVING_SETTINGS);
+});
+
+test('detectMobileOrTabletDevice identifies touch phones and tablets cleanly', () => {
+  assert.equal(
+    detectMobileOrTabletDevice({
+      maxTouchPoints: 5,
+      viewportWidth: 390,
+      coarsePointer: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)',
+    }),
+    true
+  );
+  assert.equal(
+    detectMobileOrTabletDevice({
+      maxTouchPoints: 5,
+      viewportWidth: 1024,
+      coarsePointer: true,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+    }),
+    true
+  );
+  assert.equal(
+    detectMobileOrTabletDevice({
+      maxTouchPoints: 0,
+      viewportWidth: 1440,
+      coarsePointer: false,
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
+    }),
+    false
+  );
+});
+
+test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per device tier', () => {
+  const desktopAuto = resolveGraphicsConfig('auto', {
+    isSoftwareGl: false,
+    isMobileOrTablet: false,
+    hardwareConcurrency: 8,
+    devicePixelRatio: 2,
+  });
+  assert.equal(desktopAuto.tier, 'high');
+  assert.equal(desktopAuto.shadowsEnabled, true);
+  assert.equal(desktopAuto.shadowMapSize, 2048);
+  assert.equal(desktopAuto.grassCount, 1200);
+  assert.equal(desktopAuto.dprCap, 1.75);
+
+  const tabletAuto = resolveGraphicsConfig('auto', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 8,
+    devicePixelRatio: 3,
+  });
+  assert.equal(tabletAuto.tier, 'medium');
+  assert.equal(tabletAuto.dprCap, 1.25);
+  assert.equal(tabletAuto.shadowMapSize, 1024);
+  assert.equal(tabletAuto.grassCount, 380);
+  assert.equal(tabletAuto.flowerCount, 90);
+
+  const lowExplicit = resolveGraphicsConfig('low', {
+    isSoftwareGl: false,
+    isMobileOrTablet: false,
+    devicePixelRatio: 2,
+  });
+  assert.equal(lowExplicit.tier, 'low');
+  assert.equal(lowExplicit.shadowsEnabled, false);
+  assert.equal(lowExplicit.grassCount, 0);
+  assert.equal(lowExplicit.enableBumpMaps, false);
+  assert.equal(lowExplicit.dprCap, 1.0);
+});
