@@ -38,11 +38,42 @@ test('all 34 showroom vehicles map to valid, style-accurate 3D exterior specs an
     const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
     geoSet.bodyGeo.computeBoundingBox();
     geoSet.glassGeo.computeBoundingBox();
+    geoSet.headlightGeo.computeBoundingBox();
+    geoSet.trimGeo.computeBoundingBox();
+    geoSet.chromeGeo.computeBoundingBox();
     const bodyWidth =
       (geoSet.bodyGeo.boundingBox?.max.x ?? 0) - (geoSet.bodyGeo.boundingBox?.min.x ?? 0);
     const glassWidth =
       (geoSet.glassGeo.boundingBox?.max.x ?? 0) - (geoSet.glassGeo.boundingBox?.min.x ?? 0);
     assert.ok(bodyWidth > glassWidth, `${car.id} lower body must flare wider than cabin glass`);
+    assert.ok(
+      (geoSet.headlightGeo.boundingBox?.min.z ?? 0) < -spec.lengthM * 0.35,
+      `${car.id} headlights must sit on the front nose`
+    );
+    assert.ok(
+      (geoSet.headlightGeo.boundingBox?.max.y ?? 99) <= (geoSet.bodyGeo.boundingBox?.max.y ?? 0) + 0.01,
+      `${car.id} headlights must not sit above the roof`
+    );
+    const frontNoseMinZ = Math.min(
+      geoSet.trimGeo.boundingBox?.min.z ?? 0,
+      geoSet.chromeGeo.boundingBox?.min.z ?? 0
+    );
+    assert.ok(
+      frontNoseMinZ < -spec.lengthM * 0.5 - 0.005,
+      `${car.id} front grille/splitter trim must protrude ahead of painted frontCap (-lengthM/2)`
+    );
+    if (car.id === 'bmw_m8') {
+      const trimPos = geoSet.trimGeo.getAttribute('position');
+      let hasLeftFront = false;
+      let hasRightFront = false;
+      for (let i = 0; i < trimPos.count; i++) {
+        if (trimPos.getZ(i) < -spec.lengthM * 0.5 - 0.01 && trimPos.getY(i) > 0.25) {
+          if (trimPos.getX(i) < -0.1) hasLeftFront = true;
+          if (trimPos.getX(i) > 0.1) hasRightFront = true;
+        }
+      }
+      assert.ok(hasLeftFront && hasRightFront, 'bmw_m8 must have both left and right kidney grilles on front nose');
+    }
     assert.ok(geoSet.bodyGeo.getAttribute('position').count > 20);
     assert.ok(geoSet.glassGeo.getAttribute('position').count > 12);
     assert.ok(geoSet.headlightGeo.getAttribute('position').count > 12);

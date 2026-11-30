@@ -543,21 +543,23 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
                 : 0.83;
   const noseH = isRolls
     ? 0.77
-    : isMaybach
-      ? 0.64
-      : isBentley
-        ? 0.60
-        : isSuv
-          ? 0.73
+    : isSuv
+      ? (isMaybach ? 0.74 : isBentley ? 0.72 : 0.73)
+      : isMaybach
+        ? 0.64
+        : isBentley
+          ? (isSaloon ? 0.60 : 0.54)
           : isSaloon
             ? 0.56
             : isValkyrie
               ? 0.32
-              : isMidEngine
-                ? 0.36
-                : isAurelia
-                  ? 0.50
-                  : 0.48;
+              : arch === 'hyper_bugatti'
+                ? 0.395
+                : isMidEngine
+                  ? 0.36
+                  : isAurelia
+                    ? 0.50
+                    : 0.48;
   const tailH = isSuv
     ? 1.0
     : isRolls
@@ -1423,92 +1425,156 @@ function buildCarGeometriesDetailed(
     }
   }
 
-  const grilleY = isSuv
-    ? 0.57
-    : isRolls
-      ? 0.48
+  const fNose = stations[0];
+  const addPodPart = (
+    geo: THREE.BufferGeometry,
+    target: THREE.BufferGeometry[],
+    lx: number,
+    ly: number,
+    lz: number,
+    pose: {x: number; y: number; z: number; rx?: number; ry?: number; rz?: number}
+  ) => {
+    geo.translate(lx, ly, lz);
+    if (pose.rx) geo.rotateX(pose.rx);
+    if (pose.ry) geo.rotateY(pose.ry);
+    if (pose.rz) geo.rotateZ(pose.rz);
+    geo.translate(pose.x, pose.y, pose.z);
+    target.push(geo);
+  };
+  const frontCornerZ = (xAbs: number, scale = 0.48) => {
+    const u = Math.min(1, xAbs / Math.max(0.2, fNose.halfW));
+    return frontZ + fNose.cornerPullZ * (u * u * scale);
+  };
+
+  const grilleY = isRolls
+    ? (isSuv ? 0.56 : 0.54)
+    : isSuv
+      ? 0.53
       : isMaybach
         ? 0.44
         : isBentley
-          ? 0.43
-          : isMid
-            ? 0.28
-            : isAurelia
-              ? spec.groundClearanceM + 0.195
-              : 0.39;
+          ? (spec.style === 'sedan' ? 0.43 : 0.38)
+          : isAurelia
+            ? spec.groundClearanceM + 0.195
+            : arch === 'hyper_bugatti'
+              ? 0.275
+              : isMid
+                ? 0.255
+                : 0.35;
+
   if (arch === 'hyper_bugatti') {
-    const {frame, backing} = buildArchedGrilleFrame(0.38, 0.30, 'horseshoe', 0.055);
-    frame.translate(0, grilleY + 0.04, frontZ + 0.012);
-    backing.translate(0, grilleY + 0.04, frontZ + 0.012);
+    // Bugatti Tourbillon iconic compact horseshoe arch grille + lower split wing intakes
+    const {frame, backing} = buildArchedGrilleFrame(0.36, 0.22, 'horseshoe', 0.060);
+    frame.translate(0, grilleY, frontZ - 0.015);
+    backing.translate(0, grilleY, frontZ - 0.015);
     chromeParts.push(frame);
     trimParts.push(backing);
 
-    // Twin wide corner air intakes flanking horseshoe
+    // Center Bugatti spine bar & oval red/silver EB nose crest at upper arch
+    const ebCrest = new THREE.CylinderGeometry(0.026, 0.026, 0.016, 14);
+    ebCrest.rotateX(Math.PI / 2);
+    ebCrest.scale(1.4, 0.85, 1.0);
+    ebCrest.translate(0, grilleY + 0.098, frontZ - 0.042);
+    chromeParts.push(ebCrest);
+
     for (const side of [-1, 1]) {
-      const wingMouth = new THREE.BoxGeometry(frontLipSt.halfW * 0.48, 0.14, 0.06);
-      wingMouth.rotateY(side * -0.16);
-      wingMouth.translate(side * (frontLipSt.halfW * 0.56), grilleY + 0.01, frontZ + 0.055);
+      const ix = side * (frontLipSt.halfW * 0.55);
+      const iz = frontCornerZ(Math.abs(ix), 0.72) - 0.008;
+      const wingMouth = new THREE.BoxGeometry(frontLipSt.halfW * 0.48, 0.105, 0.052);
+      wingMouth.rotateY(side * -0.22);
+      wingMouth.translate(ix, grilleY - 0.015, iz);
       trimParts.push(wingMouth);
+
+      const wingBlade = new THREE.BoxGeometry(frontLipSt.halfW * 0.44, 0.014, 0.058);
+      wingBlade.rotateY(side * -0.22);
+      wingBlade.translate(ix, grilleY - 0.015, iz - 0.004);
+      targetForgedCarbon.push(wingBlade);
     }
   } else if (isRolls || isMaybach) {
-    const gw = isRolls ? 0.66 : 0.74;
-    const gh = isRolls ? 0.38 : 0.30;
-    const {frame, backing} = buildArchedGrilleFrame(gw, gh, 'pantheon', 0.055);
-    frame.translate(0, grilleY + 0.02, frontZ + 0.014);
-    backing.translate(0, grilleY + 0.02, frontZ + 0.014);
+    const gw = isRolls ? 0.68 : 0.72;
+    const gh = isRolls ? (isSuv ? 0.44 : 0.42) : (isSuv ? 0.30 : 0.28);
+    const {frame, backing} = buildArchedGrilleFrame(gw, gh, 'pantheon', 0.062);
+    frame.translate(0, grilleY, frontZ - 0.015);
+    backing.translate(0, grilleY, frontZ - 0.015);
     chromeParts.push(frame);
     trimParts.push(backing);
 
-    const slatCount = isMaybach ? 13 : 11;
+    const slatCount = isMaybach ? 15 : 13;
     for (let s = 0; s < slatCount; s++) {
       const sx = -gw * 0.42 + (s / (slatCount - 1)) * (gw * 0.84);
-      const slat = new THREE.CylinderGeometry(0.007, 0.007, gh * 0.86, 6);
-      slat.translate(sx, grilleY + 0.02, frontZ + 0.008);
+      const slat = new THREE.CylinderGeometry(0.0075, 0.0075, gh * 0.86, 6);
+      slat.translate(sx, grilleY, frontZ - 0.036);
       chromeParts.push(slat);
     }
 
+    // Lower front bumper intake dam + chrome horizontal finisher
+    const lowerDam = new THREE.BoxGeometry(frontLipSt.halfW * 1.38, 0.072, 0.048);
+    lowerDam.translate(0, fNose.sillY + 0.052, frontZ - 0.004);
+    trimParts.push(lowerDam);
+
+    const lowerBar = new THREE.BoxGeometry(frontLipSt.halfW * (isMaybach ? 1.44 : 1.24), 0.016, 0.046);
+    lowerBar.translate(0, fNose.sillY + (isMaybach ? 0.068 : 0.028), frontZ - 0.020);
+    chromeParts.push(lowerBar);
+
     if (isMaybach) {
-      // Lower wide chrome lattice bumper air dam
-      const lowerBar = new THREE.BoxGeometry(frontLipSt.halfW * 1.48, 0.018, 0.05);
-      lowerBar.translate(0, spec.groundClearanceM + 0.09, frontZ + 0.045);
-      chromeParts.push(lowerBar);
+      // Engraved top Maybach chrome header & standing three-pointed star hood ring
+      const headerStrip = new THREE.BoxGeometry(gw * 0.86, 0.024, 0.044);
+      headerStrip.translate(0, grilleY + gh * 0.46, frontZ - 0.024);
+      chromeParts.push(headerStrip);
+
+      const starStem = new THREE.CylinderGeometry(0.005, 0.007, 0.020, 8);
+      starStem.translate(0, fNose.crownY + 0.012, frontZ + 0.026);
+      chromeParts.push(starStem);
+
+      const starRing = new THREE.TorusGeometry(0.023, 0.0038, 6, 18);
+      starRing.translate(0, fNose.crownY + 0.038, frontZ + 0.026);
+      chromeParts.push(starRing);
     }
 
     if (isRolls) {
-      // Sculpted Spirit of Ecstasy pedestal & swept winged ornament
-      const plinth = new THREE.CylinderGeometry(0.026, 0.032, 0.028, 12);
-      plinth.translate(0, grilleY + 0.23, frontZ + 0.055);
+      // Sculpted Spirit of Ecstasy perched prominently atop the front radiator prow
+      const plinth = new THREE.CylinderGeometry(0.026, 0.032, 0.022, 12);
+      plinth.translate(0, fNose.crownY + 0.012, frontZ - 0.002);
       chromeParts.push(plinth);
 
       const mascot = new THREE.Shape();
-      mascot.moveTo(-0.008, 0);
-      mascot.lineTo(0.008, 0);
-      mascot.lineTo(0.038, 0.052);
-      mascot.lineTo(0.016, 0.058);
-      mascot.lineTo(0, 0.042);
-      mascot.lineTo(-0.012, 0.068);
-      mascot.lineTo(-0.024, 0.046);
+      mascot.moveTo(-0.010, 0);
+      mascot.lineTo(0.010, 0);
+      mascot.lineTo(0.044, 0.060);
+      mascot.lineTo(0.018, 0.068);
+      mascot.lineTo(0, 0.048);
+      mascot.lineTo(-0.016, 0.078);
+      mascot.lineTo(-0.030, 0.052);
       mascot.closePath();
-      const spirit = extrudeSideProfile(mascot, 0.016, 0.002, 6);
-      spirit.translate(0, grilleY + 0.24, frontZ + 0.055);
+      const spirit = extrudeSideProfile(mascot, 0.018, 0.002, 6);
+      spirit.translate(0, fNose.crownY + 0.022, frontZ - 0.002);
       chromeParts.push(spirit);
     }
   } else if (isBentley) {
-    const {frame, backing} = buildArchedGrilleFrame(0.68, 0.27, 'bentley', 0.055);
-    frame.translate(0, grilleY + 0.01, frontZ + 0.018);
-    backing.translate(0, grilleY + 0.01, frontZ + 0.018);
+    const gh = isSuv ? 0.28 : 0.24;
+    const {frame, backing} = buildArchedGrilleFrame(0.66, gh, 'bentley', 0.058);
+    frame.translate(0, grilleY, frontZ - 0.012);
+    backing.translate(0, grilleY, frontZ - 0.012);
     chromeParts.push(frame);
     trimParts.push(backing);
 
-    // Bentley diamond matrix crossbar accent + hood mascot
-    const centerBar = new THREE.BoxGeometry(0.60, 0.014, 0.06);
-    centerBar.translate(0, grilleY + 0.01, frontZ + 0.015);
+    // Bentley horizontal diamond matrix crossbar accent + sculpted Flying B hood badge
+    const centerBar = new THREE.BoxGeometry(0.58, 0.013, 0.046);
+    centerBar.translate(0, grilleY, frontZ - 0.026);
     chromeParts.push(centerBar);
 
-    const emblem = new THREE.CylinderGeometry(0.024, 0.016, 0.014, 12);
-    emblem.rotateX(Math.PI / 2 - 0.5);
-    emblem.translate(0, grilleY + 0.17, frontZ + 0.08);
-    chromeParts.push(emblem);
+    const lowerBumper = new THREE.BoxGeometry(frontLipSt.halfW * 1.42, 0.072, 0.048);
+    lowerBumper.translate(0, fNose.sillY + 0.048, frontZ - 0.002);
+    trimParts.push(lowerBumper);
+
+    const emblemBase = new THREE.CylinderGeometry(0.022, 0.016, 0.012, 12);
+    emblemBase.rotateX(Math.PI / 2 - 0.52);
+    emblemBase.translate(0, fNose.crownY + 0.008, frontZ + 0.024);
+    chromeParts.push(emblemBase);
+
+    const wingEmblem = new THREE.BoxGeometry(0.076, 0.014, 0.012);
+    wingEmblem.translate(0, fNose.crownY + 0.016, frontZ + 0.022);
+    chromeParts.push(wingEmblem);
   } else if (arch === 'luxury_aurelia') {
     // Minimalist wide low recessed satin-black grille aperture framed in forged carbon above the splitter
     const gw = frontLipSt.halfW * 1.18;
@@ -1524,185 +1590,378 @@ function buildCarGeometriesDetailed(
     innerBlade.translate(0, grilleY, frontZ - 0.036);
     targetForgedCarbon.push(innerBlade);
   } else if (arch === 'luxury_aston') {
-    const gw = frontLipSt.halfW * 1.18;
-    const {frame, backing} = buildArchedGrilleFrame(gw, 0.22, 'aston', 0.05);
-    frame.translate(0, grilleY, frontZ + 0.020);
-    backing.translate(0, grilleY, frontZ + 0.020);
+    const gw = frontLipSt.halfW * 1.16;
+    const {frame, backing} = buildArchedGrilleFrame(gw, 0.21, 'aston', 0.056);
+    frame.translate(0, grilleY, frontZ - 0.012);
+    backing.translate(0, grilleY, frontZ - 0.012);
     chromeParts.push(frame);
     trimParts.push(backing);
 
-    for (const dy of [-0.05, 0, 0.05]) {
-      const vane = new THREE.BoxGeometry(gw * 0.86, 0.012, 0.056);
-      vane.translate(0, grilleY + dy, frontZ + 0.016);
+    for (const dy of [-0.052, -0.017, 0.017, 0.052]) {
+      const vane = new THREE.BoxGeometry(gw * 0.86, 0.010, 0.044);
+      vane.translate(0, grilleY + dy, frontZ - 0.028);
       chromeParts.push(vane);
     }
   } else if (arch === 'luxury_roma') {
     // Ferrari Roma body-matched perforated shark-nose grille
-    const gw = frontLipSt.halfW * 1.06;
-    const baseDark = new THREE.BoxGeometry(gw, 0.16, 0.05);
-    baseDark.translate(0, grilleY, frontZ + 0.022);
+    const gw = frontLipSt.halfW * 1.04;
+    const baseDark = new THREE.BoxGeometry(gw, 0.15, 0.046);
+    baseDark.translate(0, grilleY, frontZ - 0.008);
     trimParts.push(baseDark);
 
-    for (const dy of [-0.04, 0, 0.04]) {
-      const bodyBar = new THREE.BoxGeometry(gw * 0.94, 0.018, 0.062);
-      bodyBar.translate(0, grilleY + dy, frontZ + 0.015);
+    for (const dy of [-0.042, 0, 0.042]) {
+      const bodyBar = new THREE.BoxGeometry(gw * 0.95, 0.018, 0.048);
+      bodyBar.translate(0, grilleY + dy, frontZ - 0.018);
       bodyParts.push(bodyBar);
     }
   } else if (arch === 'luxury_bmw') {
+    // Twin side-by-side forward-facing BMW kidney grilles with vertical M double-slats + tri M apron
     for (const side of [-1, 1]) {
-      const {frame, backing} = buildArchedGrilleFrame(0.30, 0.21, 'kidney', 0.05);
-      frame.translate(side * 0.175, grilleY + 0.015, frontZ + 0.018);
-      backing.translate(side * 0.175, grilleY + 0.015, frontZ + 0.018);
+      const kx = side * 0.185;
+      const ky = grilleY + 0.015;
+      const kz = frontZ - 0.012;
+      const {frame, backing} = buildArchedGrilleFrame(0.31, 0.20, 'kidney', 0.056);
       if (side < 0) {
         frame.rotateY(Math.PI);
         backing.rotateY(Math.PI);
+        backing.translate(0, 0, 0.056 * 0.24);
       }
-      chromeParts.push(frame);
-      trimParts.push(backing);
+      frame.translate(kx, ky, kz);
+      backing.translate(kx, ky, kz);
+      trimParts.push(frame, backing);
+
+      for (const sx of [-0.075, -0.025, 0.025, 0.075]) {
+        const slat = new THREE.BoxGeometry(0.012, 0.15, 0.036);
+        slat.translate(kx + sx, ky, kz - 0.018);
+        trimParts.push(slat);
+      }
+
+      // Lower M outer bumper air curtain intake
+      const airX = side * (frontLipSt.halfW * 0.62);
+      const airIntake = new THREE.BoxGeometry(0.28, 0.095, 0.048);
+      airIntake.rotateY(side * -0.22);
+      airIntake.translate(airX, fNose.sillY + 0.058, frontCornerZ(Math.abs(airX), 0.72) - 0.005);
+      trimParts.push(airIntake);
     }
+
+    const centerLower = new THREE.BoxGeometry(0.62, 0.088, 0.046);
+    centerLower.translate(0, fNose.sillY + 0.052, frontZ - 0.006);
+    trimParts.push(centerLower);
   } else if (arch === 'luxury_lexus') {
-    const {frame, backing} = buildArchedGrilleFrame(frontLipSt.halfW * 1.05, 0.31, 'spindle', 0.052);
-    frame.translate(0, grilleY, frontZ + 0.020);
-    backing.translate(0, grilleY, frontZ + 0.020);
+    const gw = frontLipSt.halfW * 1.02;
+    const {frame, backing} = buildArchedGrilleFrame(gw, 0.28, 'spindle', 0.056);
+    frame.translate(0, grilleY, frontZ - 0.012);
+    backing.translate(0, grilleY, frontZ - 0.012);
     chromeParts.push(frame);
     trimParts.push(backing);
 
-    for (const dy of [-0.08, -0.02, 0.04, 0.09]) {
-      const bar = new THREE.BoxGeometry(frontLipSt.halfW * 0.72, 0.010, 0.058);
-      bar.translate(0, grilleY + dy, frontZ + 0.015);
+    for (const dy of [-0.08, -0.03, 0.02, 0.07]) {
+      const bar = new THREE.BoxGeometry(gw * 0.68, 0.010, 0.046);
+      bar.translate(0, grilleY + dy, frontZ - 0.026);
       trimParts.push(bar);
     }
   } else if (arch === 'track_amg_gt') {
-    const gw = frontLipSt.halfW * 1.16;
-    const {frame, backing} = buildArchedGrilleFrame(gw, 0.21, 'panamericana', 0.055);
-    frame.translate(0, grilleY + 0.01, frontZ + 0.020);
-    backing.translate(0, grilleY + 0.01, frontZ + 0.020);
+    const gw = frontLipSt.halfW * 1.18;
+    const {frame, backing} = buildArchedGrilleFrame(gw, 0.21, 'panamericana', 0.056);
+    frame.translate(0, grilleY - 0.01, frontZ - 0.012);
+    backing.translate(0, grilleY - 0.01, frontZ - 0.012);
     trimParts.push(frame, backing);
 
-    for (let s = -5; s <= 5; s++) {
-      const slat = new THREE.CylinderGeometry(0.007, 0.007, 0.17, 6);
-      slat.translate(s * 0.068, grilleY + 0.01, frontZ + 0.014);
+    for (let s = -6; s <= 6; s++) {
+      const slat = new THREE.CylinderGeometry(0.007, 0.007, 0.165, 6);
+      slat.translate(s * 0.062, grilleY - 0.01, frontZ - 0.030);
       chromeParts.push(slat);
+    }
+  } else if (arch === 'hyper_pagani') {
+    // Pagani Utopia wide curved carbon mouth with central brushed-titanium vane + split corner winglets
+    const gw = frontLipSt.halfW * 1.16;
+    const {frame, backing} = buildArchedGrilleFrame(gw, 0.16, 'panamericana', 0.054);
+    frame.translate(0, grilleY, frontZ - 0.012);
+    backing.translate(0, grilleY, frontZ - 0.012);
+    targetForgedCarbon.push(frame);
+    trimParts.push(backing);
+
+    const centerVane = new THREE.BoxGeometry(0.022, 0.125, 0.048);
+    centerVane.translate(0, grilleY, frontZ - 0.026);
+    chromeParts.push(centerVane);
+
+    const crossBar = new THREE.BoxGeometry(gw * 0.88, 0.012, 0.044);
+    crossBar.translate(0, grilleY, frontZ - 0.026);
+    targetForgedCarbon.push(crossBar);
+  } else if (arch === 'super_mc20') {
+    // Maserati MC20 wide low shark-mouth grille + vertical central Trident bar
+    const gw = frontLipSt.halfW * 1.12;
+    const {frame, backing} = buildArchedGrilleFrame(gw, 0.155, 'aston', 0.054);
+    frame.translate(0, grilleY, frontZ - 0.012);
+    backing.translate(0, grilleY, frontZ - 0.012);
+    trimParts.push(frame, backing);
+
+    const tridentSpine = new THREE.BoxGeometry(0.022, 0.11, 0.046);
+    tridentSpine.translate(0, grilleY, frontZ - 0.028);
+    chromeParts.push(tridentSpine);
+  } else if (arch === 'super_lfa') {
+    // Lexus LFA iconic narrow upper hood nose slot + trapezoidal lower radiator intake + twin corner ducts
+    const noseSlot = new THREE.BoxGeometry(0.46, 0.024, 0.046);
+    noseSlot.translate(0, fNose.beltY - 0.026, frontZ - 0.010);
+    trimParts.push(noseSlot);
+
+    const lowerCenter = new THREE.BoxGeometry(frontLipSt.halfW * 0.84, 0.12, 0.048);
+    lowerCenter.translate(0, grilleY - 0.03, frontZ - 0.008);
+    trimParts.push(lowerCenter);
+
+    for (const side of [-1, 1]) {
+      const ix = side * (frontLipSt.halfW * 0.62);
+      const duct = new THREE.BoxGeometry(0.24, 0.105, 0.046);
+      duct.rotateY(side * -0.22);
+      duct.translate(ix, grilleY - 0.02, frontCornerZ(Math.abs(ix), 0.72) - 0.006);
+      trimParts.push(duct);
+    }
+  } else if (arch === 'super_daytona') {
+    // Ferrari Daytona SP3 wide front bumper blade + flanking corner splitters + chrome prancing badge
+    const lowerMouth = new THREE.BoxGeometry(frontLipSt.halfW * 1.34, 0.11, 0.052);
+    lowerMouth.translate(0, grilleY - 0.01, frontZ - 0.008);
+    trimParts.push(lowerMouth);
+
+    const blade = new THREE.BoxGeometry(frontLipSt.halfW * 1.42, 0.016, 0.056);
+    blade.translate(0, grilleY - 0.01, frontZ - 0.018);
+    bodyParts.push(blade);
+  } else if (isPorscheNose(arch)) {
+    // Sculpted low-slung 3-duct Porsche front apron (recessed center radiator + flanking cooling ducts)
+    const ductY = fNose.sillY + 0.052;
+    const centerDuct = new THREE.BoxGeometry(frontLipSt.halfW * 0.72, 0.088, 0.044);
+    centerDuct.translate(0, ductY, frontZ - 0.006);
+    trimParts.push(centerDuct);
+
+    const centerLouvre = new THREE.BoxGeometry(frontLipSt.halfW * 0.66, 0.012, 0.046);
+    centerLouvre.translate(0, ductY, frontZ - 0.012);
+    targetForgedCarbon.push(centerLouvre);
+
+    for (const side of [-1, 1]) {
+      const ix = side * (frontLipSt.halfW * 0.60);
+      const iz = frontCornerZ(Math.abs(ix), 0.72) - 0.006;
+      const sideDuct = new THREE.BoxGeometry(frontLipSt.halfW * 0.38, 0.082, 0.044);
+      sideDuct.rotateY(side * -0.24);
+      sideDuct.translate(ix, ductY, iz);
+      trimParts.push(sideDuct);
+
+      if (arch === 'porsche_panamera') {
+        const drlStrip = new THREE.BoxGeometry(frontLipSt.halfW * 0.32, 0.011, 0.042);
+        drlStrip.rotateY(side * -0.24);
+        drlStrip.translate(ix, ductY + 0.018, iz - 0.010);
+        headParts.push(drlStrip);
+      }
+    }
+  } else if (arch === 'hyper_wedge' || arch === 'super_corvette') {
+    // Lamborghini Revuelto / Huracan STO & Corvette Z06 twin sharp angled nose intake channels
+    for (const side of [-1, 1]) {
+      const ix = side * (frontLipSt.halfW * 0.50);
+      const iz = frontCornerZ(Math.abs(ix), 0.70) - 0.008;
+      const intake = new THREE.BoxGeometry(frontLipSt.halfW * 0.58, 0.11, 0.054);
+      intake.rotateY(side * -0.20);
+      intake.translate(ix, grilleY - 0.015, iz);
+      trimParts.push(intake);
+
+      const fang = new THREE.BoxGeometry(0.022, 0.115, 0.058);
+      fang.rotateZ(side * 0.24);
+      fang.translate(side * (frontLipSt.halfW * 0.26), grilleY - 0.015, frontZ - 0.014);
+      bodyParts.push(fang);
     }
   } else {
     // Sculpted split front aero intakes + central nose pylon on F1/supercars
-    const lowerMouth = new THREE.BoxGeometry(frontLipSt.halfW * 1.24, 0.14, 0.08);
-    lowerMouth.translate(0, grilleY, frontZ + 0.036);
+    const lowerMouth = new THREE.BoxGeometry(frontLipSt.halfW * 1.18, 0.12, 0.054);
+    lowerMouth.translate(0, grilleY, frontZ - 0.008);
     trimParts.push(lowerMouth);
 
     if (arch === 'hyper_ferrari' || arch === 'hyper_valkyrie' || arch === 'hyper_mclaren') {
-      const nosePylon = new THREE.BoxGeometry(0.08, 0.14, 0.10);
-      nosePylon.translate(0, grilleY + 0.01, frontZ + 0.030);
+      const nosePylon = new THREE.BoxGeometry(0.09, 0.13, 0.068);
+      nosePylon.translate(0, grilleY + 0.01, frontZ - 0.014);
       bodyParts.push(nosePylon);
     }
-    if (isSuv || arch === 'super_lfa') {
-      const bar = new THREE.BoxGeometry(frontLipSt.halfW * 0.96, 0.020, 0.085);
-      bar.translate(0, grilleY + 0.02, frontZ + 0.025);
+    if (isSuv || arch === 'sedan_sport') {
+      const {frame, backing} = buildArchedGrilleFrame(frontLipSt.halfW * 0.96, 0.19, 'bentley', 0.052);
+      frame.translate(0, grilleY + 0.07, frontZ - 0.012);
+      backing.translate(0, grilleY + 0.07, frontZ - 0.012);
+      chromeParts.push(frame);
+      trimParts.push(backing);
+
+      const bar = new THREE.BoxGeometry(frontLipSt.halfW * 0.82, 0.016, 0.044);
+      bar.translate(0, grilleY + 0.07, frontZ - 0.026);
       chromeParts.push(bar);
     }
   }
 
-  // 7. Multi-Layer Optical Headlights (recessed bucket + chrome projector ring + LED DRL signature)
-  const fNose = stations[0];
-  const hlY = isSuv ? 0.69 : isRolls ? 0.59 : isMaybach || isBentley ? 0.55 : isMid ? 0.41 : 0.52;
-  const hlX = fNose.halfW * 0.66;
-  const hlZ = fNose.z + fNose.cornerPullZ * 0.68 + 0.025;
+  // 7. Multi-Layer Optical Headlights (rigid local-pod assemblies seated cleanly on front nose contour)
+  const hlY = isRolls
+    ? grilleY + 0.125
+    : isSuv
+      ? grilleY + 0.115
+      : isMaybach || isBentley
+        ? fNose.beltY - 0.042
+        : isMid
+          ? fNose.beltY - 0.032
+          : fNose.beltY - 0.042;
+  const hlX = fNose.halfW * 0.65;
+  const hlZ = frontCornerZ(hlX, 0.62);
 
   for (const side of [-1, 1]) {
     if (isPorscheNose(arch)) {
       const fenderSt = sampleBodyStation(frontZ + 0.25);
-      const podX = side * (fenderSt.halfW * 0.65);
-      const podY = fenderSt.beltY - 0.035;
-      const podZ = frontZ + 0.22;
+      const podPose = {
+        x: side * (fenderSt.halfW * 0.66),
+        y: fenderSt.beltY + 0.008,
+        z: frontZ + 0.22,
+        rx: -(Math.PI / 2 - 0.46),
+        ry: side * -0.14,
+      };
 
-      const bezel = new THREE.CylinderGeometry(0.095, 0.105, 0.060, 18);
-      bezel.rotateX(Math.PI / 2 - 0.48);
-      bezel.rotateZ(side * -0.12);
-      bezel.translate(podX, podY, podZ);
-      trimParts.push(bezel);
+      const bezel = new THREE.CylinderGeometry(0.088, 0.096, 0.044, 20);
+      bezel.scale(0.92, 1.0, 1.24);
+      addPodPart(bezel, trimParts, 0, 0, 0, podPose);
 
-      const chromeBowl = new THREE.TorusGeometry(0.078, 0.010, 8, 20);
-      chromeBowl.rotateX(-0.48);
-      chromeBowl.rotateY(side * -0.15);
-      chromeBowl.translate(podX, podY + 0.008, podZ - 0.022);
-      chromeParts.push(chromeBowl);
+      const chromeBowl = new THREE.TorusGeometry(0.072, 0.009, 8, 20);
+      chromeBowl.rotateX(Math.PI / 2);
+      chromeBowl.scale(0.92, 1.0, 1.22);
+      addPodPart(chromeBowl, chromeParts, 0, 0.023, 0, podPose);
 
-      const mainLens = new THREE.CylinderGeometry(0.036, 0.036, 0.038, 14);
-      mainLens.rotateX(Math.PI / 2 - 0.48);
-      mainLens.translate(podX, podY + 0.008, podZ - 0.022);
-      headParts.push(mainLens);
+      const mainLens = new THREE.CylinderGeometry(0.033, 0.033, 0.026, 14);
+      addPodPart(mainLens, headParts, 0, 0.024, 0, podPose);
 
-      // 4-point PDLS LED matrix signature
-      for (const [dx, dy] of [[-0.034, 0.028], [0.034, 0.028], [-0.034, -0.028], [0.034, -0.028]]) {
-        const dot = new THREE.CylinderGeometry(0.011, 0.011, 0.034, 8);
-        dot.rotateX(Math.PI / 2 - 0.48);
-        dot.translate(podX + dx, podY + 0.008 + dy, podZ - 0.024);
-        headParts.push(dot);
+      // 4-point PDLS LED matrix dots facing forward-upward on the lens plane
+      for (const [dx, dz] of [[-0.033, -0.035], [0.033, -0.035], [-0.033, 0.035], [0.033, 0.035]]) {
+        const dot = new THREE.CylinderGeometry(0.010, 0.010, 0.024, 8);
+        addPodPart(dot, headParts, dx, 0.026, dz, podPose);
+      }
+    } else if (isRolls) {
+      // Iconic Rolls-Royce rectangular halo Laserlight housings flanking the upper Pantheon arch
+      const pose = {x: side * (fNose.halfW * 0.64), y: hlY, z: hlZ, ry: side * -0.06};
+      const housingW = Math.min(0.28, fNose.halfW * 0.32);
+      const housingH = 0.082;
+      const housing = new THREE.BoxGeometry(housingW, housingH, 0.060);
+      addPodPart(housing, trimParts, 0, 0, 0.010, pose);
+
+      const topBar = new THREE.BoxGeometry(housingW * 0.94, 0.012, 0.036);
+      addPodPart(topBar, headParts, 0, housingH * 0.36, -0.020, pose);
+
+      const botBar = new THREE.BoxGeometry(housingW * 0.94, 0.010, 0.036);
+      addPodPart(botBar, headParts, 0, -housingH * 0.36, -0.020, pose);
+
+      for (const sx of [-housingW * 0.44, housingW * 0.44]) {
+        const sideBar = new THREE.BoxGeometry(0.011, housingH * 0.80, 0.036);
+        addPodPart(sideBar, headParts, sx, 0, -0.020, pose);
+      }
+      for (const px of [-0.048, 0.048]) {
+        const proj = new THREE.CylinderGeometry(0.016, 0.016, 0.034, 12);
+        proj.rotateX(Math.PI / 2);
+        addPodPart(proj, headParts, px, 0, -0.018, pose);
       }
     } else if (isBentley) {
-      const bucket = new THREE.CylinderGeometry(0.095, 0.10, 0.055, 16);
+      const pose = {x: side * hlX, y: hlY, z: hlZ, ry: side * -0.20};
+      const bucket = new THREE.CylinderGeometry(0.088, 0.094, 0.056, 18);
       bucket.rotateX(Math.PI / 2);
-      bucket.scale(1.6, 0.72, 1.0);
-      bucket.rotateY(side * -0.18);
-      bucket.translate(side * hlX, hlY + 0.01, hlZ + 0.01);
-      trimParts.push(bucket);
+      bucket.scale(1.62, 0.68, 1.0);
+      addPodPart(bucket, trimParts, 0, 0, 0.010, pose);
 
-      for (const offset of [-0.068, 0.072]) {
-        const r = offset < 0 ? 0.054 : 0.035;
-        const crystalRing = new THREE.TorusGeometry(r, 0.009, 8, 18);
-        crystalRing.rotateY(side * -0.18);
-        crystalRing.translate(side * (hlX + offset * 0.85), hlY + 0.01, hlZ - 0.020);
-        headParts.push(crystalRing);
+      // Large inner lamp + smaller outer jewel lamp on both sides
+      for (const [offset, rad] of [[-side * 0.062, 0.048], [side * 0.068, 0.032]] as Array<[number, number]>) {
+        const crystalRing = new THREE.TorusGeometry(rad, 0.0085, 8, 18);
+        addPodPart(crystalRing, headParts, offset, 0, -0.020, pose);
 
-        const core = new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.032, 12);
+        const core = new THREE.CylinderGeometry(rad * 0.56, rad * 0.56, 0.030, 12);
         core.rotateX(Math.PI / 2);
-        core.rotateY(side * -0.18);
-        core.translate(side * (hlX + offset * 0.85), hlY + 0.01, hlZ - 0.018);
-        chromeParts.push(core);
+        addPodPart(core, chromeParts, offset, 0, -0.018, pose);
       }
-    } else if (arch === 'hyper_wedge') {
-      // Lamborghini Y-shaped DRL + recessed angular pod
-      const pod = new THREE.BoxGeometry(0.24, 0.085, 0.065);
-      pod.rotateY(side * -0.26);
-      pod.translate(side * hlX, hlY, hlZ + 0.012);
-      trimParts.push(pod);
+    } else if (arch === 'hyper_bugatti') {
+      // Bugatti Tourbillon slim quad-LED horizontal bar headlamp pod
+      const pose = {x: side * (fNose.halfW * 0.66), y: hlY + 0.005, z: hlZ, ry: side * -0.24, rz: side * 0.06};
+      const housing = new THREE.BoxGeometry(0.24, 0.044, 0.058);
+      addPodPart(housing, trimParts, 0, 0, 0.008, pose);
 
-      const yLed = buildYLightSignature(0.15, 0.036);
+      for (const lx of [-0.072, -0.024, 0.024, 0.072]) {
+        const microLed = new THREE.BoxGeometry(0.032, 0.014, 0.034);
+        addPodPart(microLed, headParts, lx, 0.003, -0.020, pose);
+      }
+      const drlBar = new THREE.BoxGeometry(0.21, 0.008, 0.032);
+      addPodPart(drlBar, headParts, 0, -0.013, -0.022, pose);
+    } else if (arch === 'hyper_wedge') {
+      // Lamborghini Revuelto Y-shaped DRL + sharp recessed angular wedge pod
+      const pose = {x: side * hlX, y: hlY, z: hlZ, ry: side * -0.26};
+      const pod = new THREE.BoxGeometry(0.24, 0.076, 0.060);
+      addPodPart(pod, trimParts, 0, 0, 0.010, pose);
+
+      const yLed = buildYLightSignature(0.145, 0.032);
       if (side < 0) yLed.rotateY(Math.PI);
-      yLed.rotateY(side * -0.26);
-      yLed.translate(side * hlX, hlY, hlZ - 0.020);
-      headParts.push(yLed);
+      addPodPart(yLed, headParts, 0, 0, -0.022, pose);
     } else if (arch === 'hyper_mclaren') {
       // McLaren eye-socket crescent boomerang LED blade
-      const socket = new THREE.BoxGeometry(0.25, 0.11, 0.075);
-      socket.rotateY(side * -0.28);
-      socket.translate(side * hlX, hlY - 0.005, hlZ + 0.015);
-      trimParts.push(socket);
+      const pose = {x: side * hlX, y: hlY, z: hlZ, ry: side * -0.28};
+      const socket = new THREE.BoxGeometry(0.24, 0.095, 0.065);
+      addPodPart(socket, trimParts, 0, -0.004, 0.012, pose);
 
-      const blade = buildBoomerangLightGeo(0.21, 0.10, 0.02, 0.036);
+      const blade = buildBoomerangLightGeo(0.20, 0.092, 0.020, 0.034);
       if (side < 0) blade.rotateY(Math.PI);
-      blade.rotateY(side * -0.28);
-      blade.translate(side * hlX, hlY, hlZ - 0.020);
-      headParts.push(blade);
+      addPodPart(blade, headParts, 0, 0, -0.022, pose);
     } else if (arch === 'hyper_pagani') {
-      // Pagani Utopia twin round headlights in teardrop carbon pocket
-      const pod = new THREE.BoxGeometry(0.22, 0.085, 0.065);
-      pod.rotateY(side * -0.22);
-      pod.translate(side * hlX, hlY + 0.01, hlZ + 0.015);
-      trimParts.push(pod);
+      // Pagani Utopia twin round headlights seated flush in smoked carbon pod
+      const pose = {x: side * hlX, y: hlY, z: hlZ, ry: side * -0.24};
+      const pod = new THREE.BoxGeometry(0.22, 0.078, 0.058);
+      addPodPart(pod, trimParts, 0, 0, 0.010, pose);
 
-      for (const dx of [-0.045, 0.045]) {
-        const ring = new THREE.TorusGeometry(0.028, 0.007, 8, 16);
-        ring.rotateY(side * -0.22);
-        ring.translate(side * (hlX + dx * 0.8), hlY + 0.01, hlZ - 0.018);
-        chromeParts.push(ring);
+      for (const lx of [-0.048, 0.048]) {
+        const ring = new THREE.TorusGeometry(0.026, 0.0065, 8, 16);
+        addPodPart(ring, chromeParts, lx, 0, -0.020, pose);
 
-        const bulb = new THREE.CylinderGeometry(0.020, 0.020, 0.036, 12);
+        const bulb = new THREE.CylinderGeometry(0.019, 0.019, 0.032, 12);
         bulb.rotateX(Math.PI / 2);
-        bulb.rotateY(side * -0.22);
-        bulb.translate(side * (hlX + dx * 0.8), hlY + 0.01, hlZ - 0.016);
-        headParts.push(bulb);
+        addPodPart(bulb, headParts, lx, 0, -0.018, pose);
       }
+    } else if (arch === 'luxury_bmw') {
+      // Swept BMW M8 twin-L Laserlight housing flanking the kidney grilles
+      const pose = {x: side * (fNose.halfW * 0.67), y: hlY, z: hlZ, ry: side * -0.22, rz: side * 0.06};
+      const housing = new THREE.BoxGeometry(0.30, 0.064, 0.062);
+      addPodPart(housing, trimParts, 0, 0, 0.010, pose);
+
+      for (const lx of [-0.062, 0.062]) {
+        const proj = new THREE.CylinderGeometry(0.016, 0.016, 0.036, 12);
+        proj.rotateX(Math.PI / 2);
+        addPodPart(proj, headParts, lx, 0.006, -0.020, pose);
+
+        const uBar = new THREE.BoxGeometry(0.095, 0.010, 0.034);
+        addPodPart(uBar, headParts, lx, -0.018, -0.022, pose);
+      }
+      const outerWing = new THREE.BoxGeometry(0.012, 0.038, 0.034);
+      addPodPart(outerWing, headParts, side * 0.115, -0.004, -0.022, pose);
+    } else if (arch === 'luxury_roma') {
+      // Ferrari Roma clean horizontal LED light blade slicing through swept dark housing
+      const pose = {x: side * hlX, y: hlY, z: hlZ, ry: side * -0.24, rz: side * 0.05};
+      const housing = new THREE.BoxGeometry(0.28, 0.058, 0.058);
+      addPodPart(housing, trimParts, 0, 0, 0.010, pose);
+
+      const midBlade = new THREE.BoxGeometry(0.27, 0.013, 0.038);
+      addPodPart(midBlade, headParts, 0, 0, -0.020, pose);
+
+      const proj = new THREE.CylinderGeometry(0.015, 0.015, 0.034, 12);
+      proj.rotateX(Math.PI / 2);
+      addPodPart(proj, headParts, -side * 0.05, 0.012, -0.018, pose);
+    } else if (arch === 'super_daytona') {
+      // Ferrari Daytona SP3 slotted retracting eyelid + thin horizontal LED blade
+      const pose = {x: side * hlX, y: hlY + 0.004, z: hlZ, ry: side * -0.22};
+      const eyelid = new THREE.BoxGeometry(0.26, 0.044, 0.056);
+      addPodPart(eyelid, trimParts, 0, 0.014, 0.008, pose);
+
+      const ledStrip = new THREE.BoxGeometry(0.25, 0.015, 0.042);
+      addPodPart(ledStrip, headParts, 0, -0.012, -0.018, pose);
+    } else if (arch === 'luxury_lexus') {
+      // Lexus LC 500 triple-LED stacked housing + iconic L-checkmark DRL
+      const pose = {x: side * hlX, y: hlY, z: hlZ, ry: side * -0.24};
+      const housing = new THREE.BoxGeometry(0.24, 0.072, 0.060);
+      addPodPart(housing, trimParts, 0, 0, 0.010, pose);
+
+      for (const lx of [-0.048, 0, 0.048]) {
+        const triLed = new THREE.BoxGeometry(0.024, 0.018, 0.034);
+        addPodPart(triLed, headParts, lx, 0.010, -0.020, pose);
+      }
+      const checkDrl = new THREE.BoxGeometry(0.22, 0.011, 0.034);
+      addPodPart(checkDrl, headParts, 0, -0.020, -0.022, pose);
     } else if (isAurelia) {
       // Razor-sharp swept horizontal LED DRL blades + recessed smoked optical housing flush with nose contour
       const housingW = Math.min(0.36, fNose.halfW * 0.42);
@@ -1739,38 +1998,28 @@ function buildCarGeometriesDetailed(
         headParts.push(proj);
       }
     } else {
-      const housingW = Math.min(0.30, fNose.halfW * 0.35);
-      const yaw = isRolls ? side * -0.05 : side * -0.22;
-      const housing = new THREE.BoxGeometry(housingW, 0.092, 0.072);
-      housing.rotateY(yaw);
-      housing.translate(side * hlX, hlY, hlZ + 0.012);
-      trimParts.push(housing);
+      const housingW = Math.min(0.30, fNose.halfW * 0.34);
+      const housingH = isRolls ? 0.078 : 0.072;
+      const yaw = isRolls ? side * -0.06 : side * -0.22;
+      const pose = {x: side * hlX, y: hlY, z: hlZ, ry: yaw, rz: isRolls ? 0 : side * 0.05};
 
-      for (const px of [-0.054, 0.046]) {
-        const shroud = new THREE.TorusGeometry(0.025, 0.006, 6, 14);
-        shroud.rotateY(yaw);
-        shroud.translate(side * (hlX + px * 0.82), hlY + 0.008, hlZ - 0.018);
-        chromeParts.push(shroud);
+      const housing = new THREE.BoxGeometry(housingW, housingH, 0.062);
+      addPodPart(housing, trimParts, 0, 0, 0.010, pose);
 
-        const proj = new THREE.CylinderGeometry(0.019, 0.019, 0.044, 12);
+      for (const px of [-0.050, 0.050]) {
+        const shroud = new THREE.TorusGeometry(0.022, 0.0055, 6, 14);
+        addPodPart(shroud, chromeParts, px, 0, -0.020, pose);
+
+        const proj = new THREE.CylinderGeometry(0.017, 0.017, 0.036, 12);
         proj.rotateX(Math.PI / 2);
-        proj.rotateY(yaw);
-        proj.translate(side * (hlX + px * 0.82), hlY + 0.008, hlZ - 0.020);
-        headParts.push(proj);
+        addPodPart(proj, headParts, px, 0, -0.018, pose);
       }
 
-      // Upper laser matrix brow + lower sculpted DRL light guide
-      const upperBrow = new THREE.BoxGeometry(housingW * 0.86, 0.011, 0.036);
-      upperBrow.rotateY(yaw);
-      upperBrow.rotateZ(side * -0.06);
-      upperBrow.translate(side * hlX, hlY + 0.033, hlZ - 0.021);
-      headParts.push(upperBrow);
+      const upperBrow = new THREE.BoxGeometry(housingW * 0.88, 0.010, 0.036);
+      addPodPart(upperBrow, headParts, 0, housingH * 0.34, -0.021, pose);
 
-      const drl = new THREE.BoxGeometry(housingW * 0.92, 0.016, 0.042);
-      drl.rotateY(yaw);
-      drl.rotateZ(side * 0.08);
-      drl.translate(side * hlX, hlY - 0.030, hlZ - 0.022);
-      headParts.push(drl);
+      const drl = new THREE.BoxGeometry(housingW * 0.92, 0.013, 0.038);
+      addPodPart(drl, headParts, 0, -housingH * 0.34, -0.022, pose);
     }
   }
 
@@ -2057,9 +2306,13 @@ function buildCarGeometriesDetailed(
 
   // 12. Amber Turn Indicators (Left = -X, Right = +X)
   for (const side of [-1, 1]) {
-    const frontSig = new THREE.BoxGeometry(0.088, 0.020, 0.044);
+    const frontSig = new THREE.BoxGeometry(0.088, 0.016, 0.040);
     frontSig.rotateY(side * -0.24);
-    frontSig.translate(side * (fNose.halfW * 0.82), hlY - 0.036, hlZ + 0.012);
+    frontSig.translate(
+      side * (fNose.halfW * 0.80),
+      isAurelia ? fNose.beltY - 0.072 : hlY - 0.034,
+      hlZ + 0.004
+    );
 
     const rearSig = new THREE.BoxGeometry(0.095, 0.022, 0.044);
     rearSig.rotateY(side * 0.24);
