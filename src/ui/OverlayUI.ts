@@ -3723,7 +3723,6 @@ export class OverlayUI {
 }
 
 const SVG_WINGED_IDS = new Set<CarId>([
-  'koenigsegg',
   'valkyrie',
   'gt3rs',
   'huracan_sto',

@@ -243,3 +243,21 @@ test('brake thermal heats under sustained braking and carbon-carbon resists fade
   assert.equal(getNextDriveMode('sport'), 'track');
   assert.equal(getNextDriveMode('track'), 'comfort');
 });
+
+test('real-world drivetrain layouts and factory specs match official production data', () => {
+  // Rolls-Royce Phantom VIII is RWD; Ghost Series II BB & Cullinan BB are AWD
+  assert.equal(getVehicleTechProfile('rolls_phantom').layout, 'RWD');
+  assert.equal(getVehicleTechProfile('rolls_ghost').layout, 'AWD');
+  assert.equal(getVehicleTechProfile('rolls_cullinan').layout, 'AWD');
+
+  // Pagani Utopia 6.0L AMG M158 Twin-Turbo V12 official specs
+  assert.equal(CAR_PRESETS.pagani.peakTorqueNm, 1100);
+  assert.equal(CAR_PRESETS.pagani.redlineRpm, 6700);
+  assert.equal(CAR_PRESETS.pagani.topSpeedKmh, 350);
+
+  // Bugatti Tourbillon, Lamborghini Revuelto, and 2025 Bentley Flying Spur Speed official specs
+  assert.equal(CAR_PRESETS.bugatti.massKg, 1995);
+  assert.equal(CAR_PRESETS.lamborghini.massKg, 1772);
+  assert.equal(CAR_PRESETS.bentley_flying_spur.topSpeedKmh, 285);
+});
+

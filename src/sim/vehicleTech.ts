@@ -535,7 +535,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
   },
   rolls_phantom: {
     id: 'rolls_phantom',
-    layout: 'AWD',
+    layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '6.75L N74 TT V12',
     maxBoostBar: 1.05,
