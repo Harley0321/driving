@@ -627,7 +627,9 @@ export function buildWheelArchetypeWithStyle(
   caliperGeo: THREE.BufferGeometry;
 } {
   const isConcaveRim = wheelStyle === 'forged_concave';
-  const rimR = radius * (isConcaveRim ? 0.755 : 0.71);
+  const isForgedSports =
+    wheelStyle === 'forged_y_spoke' || wheelStyle === 'aero_turbine';
+  const rimR = radius * (isConcaveRim ? 0.755 : isForgedSports ? 0.735 : 0.715);
   const hw = width * 0.5;
 
   // 1. Profiled Performance Rubber Tire (rim protector lip + sculpted shoulder)
@@ -699,6 +701,12 @@ export function buildWheelArchetypeWithStyle(
     centerLock.rotateZ(Math.PI / 2);
     centerLock.translate(width * (isConcave ? 0.17 : 0.27), 0, 0);
     faceParts.push(centerLock);
+
+    // Subtle TPMS valve stem near inner barrel edge
+    const valve = new THREE.CylinderGeometry(0.0045, 0.0055, 0.024, 6);
+    valve.rotateX(Math.PI * 0.25);
+    valve.translate(width * 0.34, rimR * 0.90, 0.012);
+    faceParts.push(valve);
 
     if (wheelStyle === 'luxury_multispoke' || wheelStyle === 'luxury_monoblock') {
       const boltRingR = radius * 0.125;
@@ -845,8 +853,8 @@ export function buildWheelArchetypeWithStyle(
     rimParts.push(m);
   }
 
-  // 3. Vented Performance Brake Rotor (steel disc + concentric UV faces + rotor hat)
-  const rotorOuterR = radius * 0.57;
+  // 3. Vented Performance Brake Rotor (steel disc + concentric UV faces + rotor hat + cooling bobbins)
+  const rotorOuterR = radius * 0.59;
   const rotorInnerR = radius * 0.24;
   const rotorDisc = new THREE.CylinderGeometry(rotorOuterR, rotorOuterR, width * 0.10, 28);
   rotorDisc.rotateZ(Math.PI / 2);
@@ -871,7 +879,16 @@ export function buildWheelArchetypeWithStyle(
 
   const rotorHat = new THREE.CylinderGeometry(radius * 0.26, radius * 0.28, width * 0.20, 20);
   rotorHat.rotateZ(Math.PI / 2);
-  const brakeGeo = mergeCarParts([rotorDisc, rotorFacePos, rotorFaceNeg, rotorHat]);
+  const rotorParts: THREE.BufferGeometry[] = [rotorDisc, rotorFacePos, rotorFaceNeg, rotorHat];
+  const bobbinRingR = radius * 0.255;
+  for (let bi = 0; bi < 8; bi++) {
+    const ba = (bi / 8) * Math.PI * 2;
+    const bobbin = new THREE.CylinderGeometry(0.0055, 0.0055, width * 0.13, 6);
+    bobbin.rotateZ(Math.PI / 2);
+    bobbin.translate(0, Math.sin(ba) * bobbinRingR, Math.cos(ba) * bobbinRingR);
+    rotorParts.push(bobbin);
+  }
+  const brakeGeo = mergeCarParts(rotorParts);
 
   // 4. Curved Multi-Piston Fixed Brake Caliper (arc wrapping rotor rim + bridge ribs)
   const calRIn = radius * 0.42;

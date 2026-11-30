@@ -10,6 +10,8 @@ import {
 import {
   buildShowroomCarGeometries,
   buildWheelArchetype,
+  computeWheelMountHalfTrack,
+  getAxleWheelDimensions,
   type CarVisualArchetype,
   type TrafficBodyGeometrySet,
   type TrafficBodyStyle,
@@ -58,19 +60,19 @@ const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   pagani: 'hyper_pagani',
   koenigsegg: 'hyper_koenigsegg',
   bugatti: 'hyper_bugatti',
-  lamborghini: 'hyper_wedge',
+  lamborghini: 'hyper_revuelto',
   ferrari: 'super_daytona',
-  mclaren: 'hyper_mclaren',
+  mclaren: 'super_750s',
   gt3rs: 'porsche_gt',
   valkyrie: 'hyper_valkyrie',
   gma_t50: 'hyper_t50',
   laferrari: 'hyper_ferrari',
-  p1: 'hyper_mclaren',
+  p1: 'hyper_p1',
   porsche918: 'hyper_918',
   venom_f5: 'hyper_venom',
   carreragt: 'porsche_cgt',
   lfa: 'super_lfa',
-  huracan_sto: 'hyper_wedge',
+  huracan_sto: 'super_huracan_sto',
   ford_gt: 'track_ford_gt',
   corvette_z06: 'super_corvette',
   amg_gt_black: 'track_amg_gt',
@@ -95,13 +97,8 @@ const CAR_DIMENSION_OVERRIDES: Partial<
   Record<
     CarId,
     {
-      lengthM?: number;
-      widthM?: number;
-      heightM?: number;
-      frontAxleZ?: number;
-      rearAxleZ?: number;
+      frontOverhangShare?: number;
       cabinShiftZ?: number;
-      groundClearanceM?: number;
       wheelStyle?:
         | 'forged_y_spoke'
         | 'forged_concave'
@@ -113,46 +110,41 @@ const CAR_DIMENSION_OVERRIDES: Partial<
     }
   >
 > = {
-  pagani: {lengthM: 4.67, widthM: 2.06, heightM: 1.16, cabinShiftZ: -0.18, wheelStyle: 'aero_turbine', wingStyle: 'none'},
-  koenigsegg: {lengthM: 4.84, widthM: 2.03, heightM: 1.21, rearAxleZ: 1.32, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'twin_fins'},
-  bugatti: {lengthM: 4.67, widthM: 2.05, heightM: 1.18, frontAxleZ: -1.44, rearAxleZ: 1.38, cabinShiftZ: -0.14, wheelStyle: 'aero_turbine', wingStyle: 'ducktail'},
-  lamborghini: {lengthM: 4.94, widthM: 2.04, heightM: 1.15, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  valkyrie: {lengthM: 4.50, widthM: 1.98, heightM: 1.07, groundClearanceM: 0.10, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'swan_neck'},
-  gma_t50: {lengthM: 4.42, widthM: 1.88, heightM: 1.16, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
-  laferrari: {lengthM: 4.70, widthM: 1.99, heightM: 1.12, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  p1: {lengthM: 4.59, widthM: 1.96, heightM: 1.18, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
-  porsche918: {lengthM: 4.64, widthM: 1.95, heightM: 1.17, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  venom_f5: {lengthM: 4.67, widthM: 1.98, heightM: 1.13, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  ferrari: {lengthM: 4.69, widthM: 2.05, heightM: 1.14, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
-  mclaren: {lengthM: 4.57, widthM: 1.94, heightM: 1.19, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
-  gt3rs: {lengthM: 4.57, widthM: 1.92, heightM: 1.30, frontAxleZ: -1.39, rearAxleZ: 1.34, cabinShiftZ: -0.02, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  carreragt: {lengthM: 4.61, widthM: 1.94, heightM: 1.17, cabinShiftZ: -0.12, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
-  lfa: {lengthM: 4.52, widthM: 1.91, heightM: 1.22, cabinShiftZ: 0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  huracan_sto: {lengthM: 4.55, widthM: 1.96, heightM: 1.18, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  ford_gt: {lengthM: 4.76, widthM: 2.01, heightM: 1.11, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
-  corvette_z06: {lengthM: 4.69, widthM: 2.03, heightM: 1.22, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  amg_gt_black: {lengthM: 4.60, widthM: 1.99, heightM: 1.27, frontAxleZ: -1.46, rearAxleZ: 1.36, cabinShiftZ: 0.22, wheelStyle: 'forged_y_spoke', wingStyle: 'dual_tier'},
-  maserati_mc20: {lengthM: 4.67, widthM: 1.97, heightM: 1.21, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  rolls_phantom: {lengthM: 5.20, widthM: 2.02, heightM: 1.58, frontAxleZ: -1.62, rearAxleZ: 1.60, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
-  rolls_ghost: {lengthM: 5.12, widthM: 1.98, heightM: 1.54, frontAxleZ: -1.58, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
-  rolls_cullinan: {lengthM: 5.18, widthM: 2.00, heightM: 1.82, groundClearanceM: 0.24, frontAxleZ: -1.60, rearAxleZ: 1.58, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
-  maybach_s680: {lengthM: 5.18, widthM: 1.95, heightM: 1.51, frontAxleZ: -1.60, rearAxleZ: 1.58, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
-  maybach_gls600: {lengthM: 5.16, widthM: 2.02, heightM: 1.81, groundClearanceM: 0.23, frontAxleZ: -1.58, rearAxleZ: 1.56, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
-  bentley_flying_spur: {lengthM: 5.12, widthM: 1.98, heightM: 1.48, frontAxleZ: -1.56, rearAxleZ: 1.56, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bentley_bentayga: {lengthM: 5.12, widthM: 2.00, heightM: 1.74, groundClearanceM: 0.21, frontAxleZ: -1.56, rearAxleZ: 1.54, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bentley_continental: {lengthM: 4.85, widthM: 1.97, heightM: 1.38, frontAxleZ: -1.52, rearAxleZ: 1.44, cabinShiftZ: 0.14, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  aston_db12: {lengthM: 4.73, widthM: 1.98, heightM: 1.30, frontAxleZ: -1.48, rearAxleZ: 1.40, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  ferrari_roma: {lengthM: 4.66, widthM: 1.97, heightM: 1.30, frontAxleZ: -1.46, rearAxleZ: 1.38, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  porsche_panamera: {lengthM: 5.05, widthM: 1.95, heightM: 1.42, frontAxleZ: -1.54, rearAxleZ: 1.54, cabinShiftZ: 0.02, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bmw_m8: {lengthM: 4.87, widthM: 1.92, heightM: 1.35, frontAxleZ: -1.54, rearAxleZ: 1.46, cabinShiftZ: 0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  lexus_lc500: {lengthM: 4.77, widthM: 1.93, heightM: 1.34, frontAxleZ: -1.48, rearAxleZ: 1.40, cabinShiftZ: 0.16, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  pagani: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'aero_turbine', wingStyle: 'none'},
+  koenigsegg: {frontOverhangShare: 0.47, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'twin_fins'},
+  bugatti: {frontOverhangShare: 0.48, cabinShiftZ: -0.14, wheelStyle: 'aero_turbine', wingStyle: 'ducktail'},
+  lamborghini: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  valkyrie: {frontOverhangShare: 0.49, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'swan_neck'},
+  gma_t50: {frontOverhangShare: 0.49, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
+  laferrari: {frontOverhangShare: 0.50, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  p1: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
+  porsche918: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  venom_f5: {frontOverhangShare: 0.48, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  ferrari: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
+  mclaren: {frontOverhangShare: 0.51, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
+  gt3rs: {frontOverhangShare: 0.485, cabinShiftZ: -0.02, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  carreragt: {frontOverhangShare: 0.50, cabinShiftZ: -0.12, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
+  lfa: {frontOverhangShare: 0.48, cabinShiftZ: 0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  huracan_sto: {frontOverhangShare: 0.50, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  ford_gt: {frontOverhangShare: 0.51, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
+  corvette_z06: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
+  amg_gt_black: {frontOverhangShare: 0.46, cabinShiftZ: 0.22, wheelStyle: 'forged_y_spoke', wingStyle: 'dual_tier'},
+  maserati_mc20: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  rolls_phantom: {frontOverhangShare: 0.43, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
+  rolls_ghost: {frontOverhangShare: 0.44, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
+  rolls_cullinan: {frontOverhangShare: 0.45, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
+  maybach_s680: {frontOverhangShare: 0.45, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
+  maybach_gls600: {frontOverhangShare: 0.46, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
+  bentley_flying_spur: {frontOverhangShare: 0.46, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
+  bentley_bentayga: {frontOverhangShare: 0.46, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
+  bentley_continental: {frontOverhangShare: 0.46, cabinShiftZ: 0.14, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  aston_db12: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  ferrari_roma: {frontOverhangShare: 0.48, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
+  porsche_panamera: {frontOverhangShare: 0.46, cabinShiftZ: 0.02, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
+  bmw_m8: {frontOverhangShare: 0.46, cabinShiftZ: 0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
+  lexus_lc500: {frontOverhangShare: 0.47, cabinShiftZ: 0.16, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
   aurelia_gt: {
-    lengthM: 4.82,
-    widthM: 2.02,
-    heightM: 1.27,
-    groundClearanceM: 0.105,
-    frontAxleZ: -1.66,
-    rearAxleZ: 1.46,
+    frontOverhangShare: 0.441176,
     cabinShiftZ: 0.30,
     wheelStyle: 'forged_concave',
     wingStyle: 'active_curved',
@@ -161,7 +153,8 @@ const CAR_DIMENSION_OVERRIDES: Partial<
 };
 
 /**
- * Derives a category-faithful, brand-accurate 3D exterior spec for any of the 33 showroom vehicles.
+ * Derives a true 1:1 scale, category-faithful, brand-accurate 3D exterior spec
+ * for any of the 34 showroom vehicles directly from real-world homologated dimensions.
  */
 export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
@@ -178,16 +171,20 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     style = 'supercar';
   }
 
-  const isHyper = car.category === 'Hypercar';
   const isSaloon = style === 'sedan';
   const isSuv = style === 'suv';
-  const isCoupe = style === 'coupe';
-  const isRolls =
-    car.id === 'rolls_phantom' || car.id === 'rolls_ghost' || car.id === 'rolls_cullinan';
   const ov = CAR_DIMENSION_OVERRIDES[car.id] ?? {};
+
+  const halfL = car.lengthM * 0.5;
+  const totalOverhang = Math.max(0.4, car.lengthM - car.wheelbaseM);
+  const frontOverhangShare = ov.frontOverhangShare ?? (isSaloon || isSuv ? 0.46 : 0.49);
+  const frontOverhang = totalOverhang * frontOverhangShare;
+  const frontAxleZ = Number((-halfL + frontOverhang).toFixed(4));
+  const rearAxleZ = Number((frontAxleZ + car.wheelbaseM).toFixed(4));
 
   return {
     id: `showroom_${car.id}`,
+    carId: car.id,
     style,
     archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_ferrari',
     wheelStyle: ov.wheelStyle,
@@ -203,14 +200,20 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     name: car.name,
     paintHex: car.paintHex,
     caliperHex,
-    lengthM: ov.lengthM ?? (isSuv ? 5.15 : isRolls ? 5.18 : isSaloon ? 5.05 : isCoupe ? 4.76 : isHyper ? 4.62 : 4.56),
-    widthM: ov.widthM ?? (isSuv ? 2.00 : isRolls ? 1.98 : isSaloon ? 1.94 : isCoupe ? 1.92 : isHyper ? 2.02 : 1.96),
-    heightM: ov.heightM ?? (isSuv ? 1.79 : isRolls ? 1.54 : isSaloon ? 1.46 : isCoupe ? 1.33 : isHyper ? 1.13 : 1.19),
-    wheelRadiusM: car.wheelRadiusM,
-    wheelWidthM: isSuv ? 0.285 : isSaloon ? 0.25 : 0.29,
-    frontAxleZ: ov.frontAxleZ ?? (isSaloon || isSuv ? -1.56 : -1.42),
-    rearAxleZ: ov.rearAxleZ ?? (isSaloon || isSuv ? 1.56 : 1.38),
-    groundClearanceM: ov.groundClearanceM ?? (isSuv ? 0.22 : isSaloon ? 0.16 : isCoupe ? 0.13 : 0.11),
+    lengthM: car.lengthM,
+    widthM: car.widthM,
+    heightM: car.heightM,
+    wheelRadiusM: car.frontWheelRadiusM,
+    wheelWidthM: car.rearWheelWidthM,
+    frontWheelRadiusM: car.frontWheelRadiusM,
+    rearWheelRadiusM: car.rearWheelRadiusM,
+    frontWheelWidthM: car.frontWheelWidthM,
+    rearWheelWidthM: car.rearWheelWidthM,
+    frontTrackM: car.frontTrackM,
+    rearTrackM: car.rearTrackM,
+    frontAxleZ,
+    rearAxleZ,
+    groundClearanceM: car.id === 'aurelia_gt' ? 0.105 : car.groundClearanceM,
     hasWing: WINGED_CAR_IDS.has(car.id),
     quadExhaust: (!isSaloon && !isSuv) || car.powerHp >= 600,
   };
@@ -453,10 +456,8 @@ export class ShowroomCarStage extends THREE.Group {
       geoSet: TrafficBodyGeometrySet;
       forgedCarbonGeo: THREE.BufferGeometry | null;
       brushedAluminumGeo: THREE.BufferGeometry | null;
-      tireGeo: THREE.BufferGeometry;
-      rimGeo: THREE.BufferGeometry;
-      brakeGeo: THREE.BufferGeometry;
-      caliperGeo: THREE.BufferGeometry;
+      frontWheelGeos: ReturnType<typeof buildWheelArchetype>;
+      rearWheelGeos: ReturnType<typeof buildWheelArchetype>;
     }
   >();
   private activeMaterials: THREE.Material[] = [];
@@ -544,7 +545,7 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   private buildTurntablePlinth(): void {
-    const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.75, 2.95, 0.085, 64));
+    const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(3.36, 3.56, 0.085, 64));
     const baseMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x090d14,
@@ -559,7 +560,7 @@ export class ShowroomCarStage extends THREE.Group {
     baseMesh.receiveShadow = true;
     this.turntable.add(baseMesh);
 
-    const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.58, 2.58, 0.018, 64));
+    const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(3.22, 3.22, 0.018, 64));
     const deckMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x101622,
@@ -573,7 +574,7 @@ export class ShowroomCarStage extends THREE.Group {
     deckMesh.receiveShadow = true;
     this.turntable.add(deckMesh);
 
-    const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(2.67, 0.013, 12, 96));
+    const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(3.30, 0.014, 12, 96));
     ringGeo.rotateX(Math.PI / 2);
     this.ringMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
@@ -591,7 +592,7 @@ export class ShowroomCarStage extends THREE.Group {
   private buildSoftShadows(): void {
     // 1. Soft garage floor shadow underneath the entire turntable plinth
     this.plinthFloorShadowTex = createPlinthFloorShadowTexture();
-    const plinthShadowGeo = this.trackStaticGeo(new THREE.PlaneGeometry(6.8, 6.8));
+    const plinthShadowGeo = this.trackStaticGeo(new THREE.PlaneGeometry(8.2, 8.2));
     plinthShadowGeo.rotateX(-Math.PI / 2);
     const plinthShadowMat = this.trackStaticMat(
       new THREE.MeshBasicMaterial({
@@ -741,7 +742,7 @@ export class ShowroomCarStage extends THREE.Group {
 
     const beamHeight = 4.35;
     const beamGeo = this.trackStaticGeo(
-      new THREE.CylinderGeometry(0.42, 2.55, beamHeight, 56, 1, true)
+      new THREE.CylinderGeometry(0.42, 3.05, beamHeight, 56, 1, true)
     );
     beamGeo.translate(0, -beamHeight * 0.5, 0);
 
@@ -814,7 +815,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.add(this.volumetricConeMesh);
 
     this.floorLightPoolTex = createFloorLightPoolTexture();
-    const poolGeo = this.trackStaticGeo(new THREE.CircleGeometry(2.55, 56));
+    const poolGeo = this.trackStaticGeo(new THREE.CircleGeometry(3.15, 56));
     poolGeo.rotateX(-Math.PI / 2);
     this.floorPoolMat = this.trackStaticMat(
       new THREE.MeshBasicMaterial({
@@ -873,15 +874,16 @@ export class ShowroomCarStage extends THREE.Group {
     let cached = this.cachedGeos.get(car.id);
     if (!cached) {
       const showroomGeos = buildShowroomCarGeometries(spec);
-      const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
+      const frontDim = getAxleWheelDimensions(spec, 'front');
+      const rearDim = getAxleWheelDimensions(spec, 'rear');
+      const frontWheelGeos = buildWheelArchetype(frontDim.radiusM, frontDim.widthM, spec.wheelStyle);
+      const rearWheelGeos = buildWheelArchetype(rearDim.radiusM, rearDim.widthM, spec.wheelStyle);
       cached = {
         geoSet: showroomGeos.geoSet,
         forgedCarbonGeo: showroomGeos.forgedCarbonGeo,
         brushedAluminumGeo: showroomGeos.brushedAluminumGeo,
-        tireGeo: wheelGeos.tireGeo,
-        rimGeo: wheelGeos.rimGeo,
-        brakeGeo: wheelGeos.brakeGeo,
-        caliperGeo: wheelGeos.caliperGeo,
+        frontWheelGeos,
+        rearWheelGeos,
       };
       this.cachedGeos.set(car.id, cached);
     }
@@ -1020,7 +1022,7 @@ export class ShowroomCarStage extends THREE.Group {
     carShadowMesh.renderOrder = 3;
     carGroup.add(carShadowMesh);
 
-    const {geoSet, forgedCarbonGeo, brushedAluminumGeo, tireGeo, rimGeo, brakeGeo, caliperGeo} = cached;
+    const {geoSet, forgedCarbonGeo, brushedAluminumGeo, frontWheelGeos, rearWheelGeos} = cached;
     const bodyMesh = new THREE.Mesh(geoSet.bodyGeo, bodyMat);
     const glassMesh = new THREE.Mesh(geoSet.glassGeo, glassMat);
     const trimMesh = new THREE.Mesh(geoSet.trimGeo, trimMat);
@@ -1085,23 +1087,26 @@ export class ShowroomCarStage extends THREE.Group {
     }
 
     const castWheelShadows = this.activeTier === 'high';
-    const trackHalf = spec.widthM * 0.5 - spec.wheelWidthM * 0.48;
     for (const side of [-1, 1]) {
-      for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
+      for (const axle of ['front', 'rear'] as const) {
+        const axleZ = axle === 'front' ? spec.frontAxleZ : spec.rearAxleZ;
+        const wheelDim = getAxleWheelDimensions(spec, axle);
+        const wheelGeos = axle === 'front' ? frontWheelGeos : rearWheelGeos;
+        const trackHalf = computeWheelMountHalfTrack(spec, axle);
         const wGroup = new THREE.Group();
-        wGroup.position.set(side * trackHalf, spec.wheelRadiusM, axleZ);
-        const tire = new THREE.Mesh(tireGeo, tireMat);
+        wGroup.position.set(side * trackHalf, wheelDim.radiusM, axleZ);
+        const tire = new THREE.Mesh(wheelGeos.tireGeo, tireMat);
         tire.castShadow = castWheelShadows;
         tire.receiveShadow = true;
-        const rim = new THREE.Mesh(rimGeo, rimMat);
+        const rim = new THREE.Mesh(wheelGeos.rimGeo, rimMat);
         rim.castShadow = castWheelShadows;
         rim.receiveShadow = true;
         this.wheelShadowMeshes.push(tire, rim);
-        const rotor = new THREE.Mesh(brakeGeo, rotorMat);
+        const rotor = new THREE.Mesh(wheelGeos.brakeGeo, rotorMat);
         rotor.position.x = -side * 0.025;
-        const caliper = new THREE.Mesh(caliperGeo, caliperMat);
+        const caliper = new THREE.Mesh(wheelGeos.caliperGeo, caliperMat);
         caliper.position.x = -side * 0.015;
-        if (axleZ > 0) caliper.rotation.x = -Math.PI * 0.35;
+        if (axle === 'rear') caliper.rotation.x = -Math.PI * 0.35;
         wGroup.add(tire, rim, rotor, caliper);
         carGroup.add(wGroup);
       }
@@ -1258,10 +1263,14 @@ export class ShowroomCarStage extends THREE.Group {
       entry.geoSet.rightSignalGeo.dispose();
       entry.forgedCarbonGeo?.dispose();
       entry.brushedAluminumGeo?.dispose();
-      entry.tireGeo.dispose();
-      entry.rimGeo.dispose();
-      entry.brakeGeo.dispose();
-      entry.caliperGeo.dispose();
+      entry.frontWheelGeos.tireGeo.dispose();
+      entry.frontWheelGeos.rimGeo.dispose();
+      entry.frontWheelGeos.brakeGeo.dispose();
+      entry.frontWheelGeos.caliperGeo.dispose();
+      entry.rearWheelGeos.tireGeo.dispose();
+      entry.rearWheelGeos.rimGeo.dispose();
+      entry.rearWheelGeos.brakeGeo.dispose();
+      entry.rearWheelGeos.caliperGeo.dispose();
     }
     this.cachedGeos.clear();
     for (const g of this.staticGeometries) g.dispose();

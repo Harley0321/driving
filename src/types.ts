@@ -185,6 +185,8 @@ export interface CarPreset {
   powerHp: number;
   peakTorqueNm: number;
   topSpeedKmh: number;
+  /** Optional factory electronic speed governor limit (km/h) */
+  speedLimiterKmh?: number;
   zeroToHundredSec: number;
   massKg: number;
   frontMassShare: number;

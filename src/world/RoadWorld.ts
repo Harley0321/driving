@@ -123,6 +123,8 @@ import {
   buildTrafficCarGeometries,
   buildWheelArchetype,
   computeTrafficLightingLevels,
+  computeWheelMountHalfTrack,
+  getAxleWheelDimensions,
   type TrafficBodyGeometrySet,
   type TrafficCarSpec,
 } from './trafficCars';
@@ -439,7 +441,8 @@ export class RoadWorld extends THREE.Group {
     CarId,
     {
       geoSet: TrafficBodyGeometrySet;
-      wheelGeos: ReturnType<typeof buildWheelArchetype>;
+      frontWheelGeos: ReturnType<typeof buildWheelArchetype>;
+      rearWheelGeos: ReturnType<typeof buildWheelArchetype>;
       mergedPlates: THREE.BufferGeometry | null;
       mergedRotors: THREE.BufferGeometry | null;
       mergedCalipers: THREE.BufferGeometry | null;
@@ -1946,9 +1949,14 @@ export class RoadWorld extends THREE.Group {
     this.trackGeo(geoSet.leftSignalGeo);
     this.trackGeo(geoSet.rightSignalGeo);
 
-    const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
-    this.trackGeo(wheelGeos.tireGeo);
-    this.trackGeo(wheelGeos.rimGeo);
+    const frontDim = getAxleWheelDimensions(spec, 'front');
+    const rearDim = getAxleWheelDimensions(spec, 'rear');
+    const frontWheelGeos = buildWheelArchetype(frontDim.radiusM, frontDim.widthM, spec.wheelStyle);
+    const rearWheelGeos = buildWheelArchetype(rearDim.radiusM, rearDim.widthM, spec.wheelStyle);
+    this.trackGeo(frontWheelGeos.tireGeo);
+    this.trackGeo(frontWheelGeos.rimGeo);
+    this.trackGeo(rearWheelGeos.tireGeo);
+    this.trackGeo(rearWheelGeos.rimGeo);
 
     const plateY = spec.style === 'supercar' ? 0.36 : 0.45;
     const rearPlateG = this.raceSharedMats.basePlateGeo
@@ -1965,30 +1973,35 @@ export class RoadWorld extends THREE.Group {
 
     const rotorParts: THREE.BufferGeometry[] = [];
     const caliperParts: THREE.BufferGeometry[] = [];
-    const trackHalf = spec.widthM * 0.5 - spec.wheelWidthM * 0.45;
     for (const side of [-1, 1]) {
-      for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
+      for (const axle of ['front', 'rear'] as const) {
+        const axleZ = axle === 'front' ? spec.frontAxleZ : spec.rearAxleZ;
+        const wheelDim = axle === 'front' ? frontDim : rearDim;
+        const wheelGeos = axle === 'front' ? frontWheelGeos : rearWheelGeos;
+        const trackHalf = computeWheelMountHalfTrack(spec, axle);
         rotorParts.push(
           wheelGeos.brakeGeo
             .clone()
             .translate(
-              side * (trackHalf - spec.wheelWidthM * 0.16),
-              spec.wheelRadiusM,
+              side * (trackHalf - wheelDim.widthM * 0.14),
+              wheelDim.radiusM,
               axleZ
             )
         );
         const calG = wheelGeos.caliperGeo.clone();
-        if (axleZ > 0) calG.rotateX(-Math.PI * 0.35);
+        if (axle === 'rear') calG.rotateX(-Math.PI * 0.35);
         calG.translate(
-          side * (trackHalf - spec.wheelWidthM * 0.08),
-          spec.wheelRadiusM,
+          side * (trackHalf - wheelDim.widthM * 0.06),
+          wheelDim.radiusM,
           axleZ
         );
         caliperParts.push(calG);
       }
     }
-    wheelGeos.brakeGeo.dispose();
-    wheelGeos.caliperGeo.dispose();
+    frontWheelGeos.brakeGeo.dispose();
+    frontWheelGeos.caliperGeo.dispose();
+    rearWheelGeos.brakeGeo.dispose();
+    rearWheelGeos.caliperGeo.dispose();
     const mergedRotors = mergeGeometries(rotorParts, false);
     const mergedCalipers = mergeGeometries(caliperParts, false);
     rotorParts.forEach((g) => g.dispose());
@@ -1996,7 +2009,7 @@ export class RoadWorld extends THREE.Group {
     if (mergedRotors) this.trackGeo(mergedRotors);
     if (mergedCalipers) this.trackGeo(mergedCalipers);
 
-    const bundle = {geoSet, wheelGeos, mergedPlates, mergedRotors, mergedCalipers};
+    const bundle = {geoSet, frontWheelGeos, rearWheelGeos, mergedPlates, mergedRotors, mergedCalipers};
     this.raceGeoCache.set(car.id, bundle);
     return bundle;
   }
@@ -2097,15 +2110,18 @@ export class RoadWorld extends THREE.Group {
       }
 
       const wheels: THREE.Group[] = [];
-      const trackHalf = spec.widthM * 0.5 - spec.wheelWidthM * 0.45;
       for (const side of [-1, 1]) {
-        for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
+        for (const axle of ['front', 'rear'] as const) {
+          const axleZ = axle === 'front' ? spec.frontAxleZ : spec.rearAxleZ;
+          const wheelDim = getAxleWheelDimensions(spec, axle);
+          const wheelGeos = axle === 'front' ? cached.frontWheelGeos : cached.rearWheelGeos;
+          const trackHalf = computeWheelMountHalfTrack(spec, axle);
           const wg = new THREE.Group();
-          wg.position.set(side * trackHalf, spec.wheelRadiusM, axleZ);
-          const tire = new THREE.Mesh(cached.wheelGeos.tireGeo, mats.tireMat);
+          wg.position.set(side * trackHalf, wheelDim.radiusM, axleZ);
+          const tire = new THREE.Mesh(wheelGeos.tireGeo, mats.tireMat);
           tire.castShadow = true;
           tire.receiveShadow = true;
-          const rim = new THREE.Mesh(cached.wheelGeos.rimGeo, mats.rimMat);
+          const rim = new THREE.Mesh(wheelGeos.rimGeo, mats.rimMat);
           rim.position.x = side * 0.015;
           rim.castShadow = true;
           rim.receiveShadow = true;

@@ -391,12 +391,20 @@ export function stepDrivetrain(
     let engineTorque = 0;
     if (state.engineRunning) {
       const peakTorque = lookupMaxEngineTorque(state.rpm, car) * turbo.torqueMultiplier;
-      // Soft rev limiter near max RPM
+      // Soft rev limiter near max RPM + optional factory electronic speed governor
       const limiterScale =
         state.rpm > car.redlineRpm
           ? clamp01(1 - (state.rpm - car.redlineRpm) / (car.maxRpm - car.redlineRpm))
           : 1;
-      engineTorque = (throttle * peakTorque + hybrid.eMotorTorqueNm) * limiterScale;
+      const speedKmhNow = Math.abs(state.speedMs) * 3.6;
+      const speedGovernorScale =
+        car.speedLimiterKmh && car.speedLimiterKmh > 0
+          ? clamp01(1 - Math.max(0, speedKmhNow - (car.speedLimiterKmh - 1.8)) / 3.0)
+          : 1;
+      engineTorque =
+        (throttle * peakTorque + hybrid.eMotorTorqueNm) *
+        limiterScale *
+        speedGovernorScale;
 
       // ECU idle air control (adds modest torque to keep idle steady and allow gentle bite creep)
       if (state.rpm < car.idleRpm + 70) {

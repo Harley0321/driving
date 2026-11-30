@@ -10,9 +10,11 @@ import {
   buildShowroomCarGeometries,
   buildTrafficCarGeometries,
   buildWheelArchetype,
+  computeWheelMountHalfTrack,
+  getAxleWheelDimensions,
 } from './trafficCars';
 
-test('all 34 showroom vehicles map to valid, style-accurate 3D exterior specs and geometries', () => {
+test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs and geometries', () => {
   assert.equal(CAR_ORDER.length, 34);
   const stylesSeen = new Set<string>();
   let wingedCount = 0;
@@ -24,8 +26,24 @@ test('all 34 showroom vehicles map to valid, style-accurate 3D exterior specs an
     if (spec.hasWing) wingedCount++;
 
     assert.equal(spec.paintHex, car.paintHex);
-    assert.ok(spec.lengthM >= 4.4 && spec.lengthM <= 5.2);
-    assert.ok(spec.widthM >= 1.85 && spec.widthM <= 2.1);
+    assert.equal(spec.lengthM, car.lengthM, `${car.id} lengthM must be 1:1 with CarPreset`);
+    assert.equal(spec.widthM, car.widthM, `${car.id} widthM must be 1:1 with CarPreset`);
+    assert.equal(spec.heightM, car.heightM, `${car.id} heightM must be 1:1 with CarPreset`);
+    assert.ok(spec.lengthM >= 4.30 && spec.lengthM <= 5.85);
+    assert.ok(spec.widthM >= 1.84 && spec.widthM <= 2.1);
+    assert.ok(
+      Math.abs(spec.rearAxleZ - spec.frontAxleZ - car.wheelbaseM) < 1e-3,
+      `${car.id} axle separation must equal real wheelbase (${car.wheelbaseM}m)`
+    );
+
+    for (const axle of ['front', 'rear'] as const) {
+      const wDim = getAxleWheelDimensions(spec, axle);
+      const halfTrack = computeWheelMountHalfTrack(spec, axle);
+      assert.ok(
+        halfTrack + wDim.widthM * 0.45 <= spec.widthM * 0.5 + 0.025,
+        `${car.id} ${axle} wheel outer edge must sit flush inside arch lip`
+      );
+    }
 
     const profile = computeShowroomLightingProfile(car, spec);
     assert.ok(profile.spotAngleRad >= 0.6 && profile.spotAngleRad <= 0.85);
@@ -35,7 +53,8 @@ test('all 34 showroom vehicles map to valid, style-accurate 3D exterior specs an
     assert.ok(profile.shadowScaleZ > spec.lengthM);
 
     const geoSet = buildTrafficCarGeometries(spec);
-    const wheelGeos = buildWheelArchetype(spec.wheelRadiusM, spec.wheelWidthM, spec.wheelStyle);
+    const frontDim = getAxleWheelDimensions(spec, 'front');
+    const wheelGeos = buildWheelArchetype(frontDim.radiusM, frontDim.widthM, spec.wheelStyle);
     geoSet.bodyGeo.computeBoundingBox();
     geoSet.glassGeo.computeBoundingBox();
     geoSet.headlightGeo.computeBoundingBox();
@@ -119,6 +138,10 @@ test('all 34 showroom vehicles map to valid, style-accurate 3D exterior specs an
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).archetype, 'porsche_panamera');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).style, 'sedan');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.ferrari).archetype, 'super_daytona');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.lamborghini).archetype, 'hyper_revuelto');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.huracan_sto).archetype, 'super_huracan_sto');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.p1).archetype, 'hyper_p1');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.mclaren).archetype, 'super_750s');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.ford_gt).archetype, 'track_ford_gt');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.amg_gt_black).archetype, 'track_amg_gt');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_ghost).darkChrome, true);

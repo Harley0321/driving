@@ -3,7 +3,7 @@ import type {CarPreset} from '../types';
 export type ShowroomCameraPreset = 'hero' | 'profile' | 'rear' | 'cabin';
 
 export const SHOWROOM_STAGE_Z = -4.35;
-export const SHOWROOM_ORBIT_RADIUS_M = 4.05;
+export const SHOWROOM_ORBIT_RADIUS_M = 4.35;
 export const SHOWROOM_ORBIT_SPEED_RAD_S = 0.62;
 
 export interface ShowroomCameraPose {
@@ -43,12 +43,13 @@ export function getShowroomCameraPose(
 ): ShowroomCameraPose {
   const stageZ = SHOWROOM_STAGE_Z;
   const heightBoost = getShowroomHeightBoost(car);
+  const lenExtra = Math.max(0, car.lengthM - 4.80);
 
   switch (preset) {
     case 'profile':
       return {
         preset,
-        position: [0.0, 1.0 + heightBoost * 0.4, 6.45],
+        position: [0.0, 1.0 + heightBoost * 0.4, 7.15 + lenExtra * 1.75],
         lookAt: [0.0, 0.30 + heightBoost * 0.35, stageZ],
         fovDeg: 43,
         // +90 deg turns -Z nose to -X (left) so full wheel, caliper & aero profile faces camera
@@ -58,7 +59,7 @@ export function getShowroomCameraPose(
     case 'rear':
       return {
         preset,
-        position: [0.0, 1.02 + heightBoost * 0.4, 5.75],
+        position: [0.0, 1.02 + heightBoost * 0.4, 5.85 + lenExtra * 0.65],
         lookAt: [0.0, 0.28 + heightBoost * 0.35, stageZ],
         fovDeg: 38,
         // +Z tail faces +Z camera with slight 3/4 yaw showing OLED lightbar, diffuser & haunches
@@ -78,7 +79,7 @@ export function getShowroomCameraPose(
     default:
       return {
         preset: 'hero',
-        position: [0.0, 0.94 + heightBoost * 0.25, 6.05],
+        position: [0.0, 0.94 + heightBoost * 0.25, 6.12 + lenExtra * 0.72],
         lookAt: [0.0, 0.26 + heightBoost * 0.25, stageZ],
         fovDeg: 38,
         turntableAngleRad: null,

@@ -289,7 +289,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     maxBoostBar: 0,
     hasAntiLagFill: true,
     hybridPeakKw: 210,
-    hybridPeakTorqueNm: 195,
+    hybridPeakTorqueNm: 180,
     hybridLabel: 'Dual-Motor e-AWD',
     aeroSystem: 'airbrake',
     aeroLabel: 'PAA Active Rear Wing',
