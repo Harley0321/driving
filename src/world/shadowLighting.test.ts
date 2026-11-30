@@ -91,3 +91,30 @@ test('dynamic sun direction and solar elevation adjust shadow light vector and p
   assert.ok(dawn.shadowRadius > noon.shadowRadius, 'Low sun casts softer penumbra');
 });
 
+test('focused mobile shadowDistanceM tightens shadow frustum for sharper near-car shadows', () => {
+  const desktop = computeSunShadowLightConfig({
+    backgroundId: 'alpine_day',
+    weatherId: 'clear',
+    nightFactor: 0,
+    isShowroomMode: false,
+    isSoftwareGl: false,
+    shadowMapSizeOverride: 2048,
+    shadowDistanceM: 54,
+  });
+  const mobile = computeSunShadowLightConfig({
+    backgroundId: 'alpine_day',
+    weatherId: 'clear',
+    nightFactor: 0,
+    isShowroomMode: false,
+    isSoftwareGl: false,
+    shadowMapSizeOverride: 1024,
+    shadowDistanceM: 34,
+  });
+
+  assert.ok(mobile.frustumHalfWidth < desktop.frustumHalfWidth);
+  assert.ok(mobile.frustumHalfHeight < desktop.frustumHalfHeight);
+  const mobilePxPerM = mobile.mapSize / (mobile.frustumHalfWidth * 2);
+  assert.ok(mobilePxPerM >= 25, `Expected crisp >=25 px/m mobile shadow density, got ${mobilePxPerM}`);
+});
+
+

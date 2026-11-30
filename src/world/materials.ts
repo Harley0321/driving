@@ -171,13 +171,16 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
       }
 
       float fbm(vec2 p) {
-        float v = 0.0;
-        float amp = 0.5;
-        for (int i = 0; i < 4; i++) {
-          if (float(i) >= uCloudOctaves) break;
-          v += amp * valueNoise(p);
+        float v = 0.5 * valueNoise(p);
+        p *= 2.04;
+        v += 0.25 * valueNoise(p);
+        if (uCloudOctaves > 2.5) {
           p *= 2.04;
-          amp *= 0.5;
+          v += 0.125 * valueNoise(p);
+          if (uCloudOctaves > 3.5) {
+            p *= 2.04;
+            v += 0.0625 * valueNoise(p);
+          }
         }
         return v;
       }
@@ -195,7 +198,16 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
 
         // Mie solar corona & crisp solar / lunar disc
         float sunCos = max(0.0, dot(dir, normalize(uSunDir)));
-        float halo = pow(sunCos, 10.0) * 0.38 + pow(sunCos, 64.0) * 0.45;
+        float sunPow10 = sunCos * sunCos;
+        sunPow10 = sunPow10 * sunPow10 * sunCos; // ^5
+        sunPow10 = sunPow10 * sunPow10; // ^10
+        float sunPow64 = sunCos * sunCos;
+        sunPow64 *= sunPow64; // ^4
+        sunPow64 *= sunPow64; // ^8
+        sunPow64 *= sunPow64; // ^16
+        sunPow64 *= sunPow64; // ^32
+        sunPow64 *= sunPow64; // ^64
+        float halo = sunPow10 * 0.38 + sunPow64 * 0.45;
         float disc = smoothstep(0.9985, 0.9994, sunCos);
         float celestialMask = smoothstep(-0.04, 0.06, elev);
         float sunVis = (1.0 - uFogBlend * 0.85) * celestialMask;

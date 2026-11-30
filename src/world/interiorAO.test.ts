@@ -107,6 +107,7 @@ test('applyInteriorAOShader injects cabin AO GLSL and updates cockpit inverse ma
   assert.equal(mockShader.uniforms.uCabinAoStrength.value, 0.9);
   assert.equal(mockShader.uniforms.uCabinAoDirectWeight.value, 0.4);
   assert.match(mockShader.vertexShader, /vCabinPos/);
+  assert.match(mockShader.vertexShader, /vCabinNormalY/);
   assert.match(mockShader.vertexShader, /uCockpitInvMatrix/);
   assert.match(mockShader.fragmentShader, /ccEvaluateCabinAO/);
   assert.match(mockShader.fragmentShader, /ccCabinAo/);

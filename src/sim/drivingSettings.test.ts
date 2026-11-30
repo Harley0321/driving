@@ -68,6 +68,7 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
   assert.equal(desktopAuto.propLodDistanceM, 95);
   assert.equal(desktopAuto.trafficUseClearcoat, true);
   assert.equal(desktopAuto.cockpitLightBudget, 'full');
+  assert.equal(desktopAuto.cockpitDetailShadows, true);
 
   const tabletAuto = resolveGraphicsConfig('auto', {
     isSoftwareGl: false,
@@ -86,6 +87,7 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
   assert.equal(tabletAuto.skyCloudOctaves, 3);
   assert.equal(tabletAuto.trafficUseClearcoat, false);
   assert.equal(tabletAuto.cockpitLightBudget, 'balanced');
+  assert.equal(tabletAuto.cockpitDetailShadows, false);
 
   const quadCorePhoneAuto = resolveGraphicsConfig('auto', {
     isSoftwareGl: false,
@@ -109,4 +111,5 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
   assert.equal(lowExplicit.enableBumpMaps, false);
   assert.equal(lowExplicit.dprCap, 1.0);
   assert.equal(lowExplicit.skyCloudOctaves, 2);
+  assert.equal(lowExplicit.cockpitDetailShadows, false);
 });

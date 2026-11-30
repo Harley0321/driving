@@ -9,6 +9,16 @@ import {
   releaseHGateKnob,
   stepHGateSpring,
 } from '../sim/hGateShifter';
+import {
+  type SwipeShifterState,
+  createSwipeShifterState,
+  endSwipeGesture,
+  evaluateQuickGearSelect,
+  getSwipeStepLabels,
+  startSwipeGesture,
+  stepSwipeShifterSpring,
+  updateSwipeGesture,
+} from '../sim/swipeShifter';
 import {evaluateShiftPromptLight} from '../sim/shiftPromptLight';
 import type {CarPreset, ControlInputs, DrivetrainState, Gear} from '../types';
 import {getCarInteriorSpec} from '../world/cockpitSpecs';
@@ -36,6 +46,7 @@ export interface HGateShifterWidgetCallbacks {
   onGearChange: (gear: Gear) => void;
   onGrind: (reason: 'clutch' | 'direction') => void;
   isHapticsEnabled: () => boolean;
+  onRequestSwipeMode?: () => void;
 }
 
 export class HGateShifterWidget {
@@ -67,11 +78,25 @@ export class HGateShifterWidget {
     const head = document.createElement('div');
     head.className = 'cc-hgate-box-head';
     head.innerHTML = `<span class="cc-hgate-box-title">H-Gate Shifter</span>`;
+    const headRight = document.createElement('div');
+    headRight.className = 'cc-hgate-head-right';
     this.statusBadge = document.createElement('span');
     this.statusBadge.className = 'cc-hgate-box-status';
     this.statusBadge.dataset.tone = 'neutral';
     this.statusBadge.textContent = 'NEUTRAL';
-    head.appendChild(this.statusBadge);
+    headRight.appendChild(this.statusBadge);
+    if (variant === 'touch' && callbacks.onRequestSwipeMode) {
+      const swipeSwitchBtn = document.createElement('button');
+      swipeSwitchBtn.type = 'button';
+      swipeSwitchBtn.className = 'cc-shifter-mode-pill';
+      swipeSwitchBtn.dataset.testid = 'touch-shifter-to-swipe-btn';
+      swipeSwitchBtn.textContent = 'SWIPE';
+      swipeSwitchBtn.title = 'Switch back to Mobile Swipe Shifter';
+      swipeSwitchBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      swipeSwitchBtn.addEventListener('click', () => callbacks.onRequestSwipeMode?.());
+      headRight.appendChild(swipeSwitchBtn);
+    }
+    head.appendChild(headRight);
 
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.setAttribute('viewBox', `0 0 ${GATE_W} ${GATE_H}`);
@@ -476,6 +501,378 @@ export class HGateShifterWidget {
   }
 }
 
+export interface SwipeShifterWidgetCallbacks {
+  getContext: () => HGateContext;
+  onGearChange: (gear: Gear) => void;
+  onGrind: (reason: 'clutch' | 'direction') => void;
+  isHapticsEnabled: () => boolean;
+  onRequestGateMode: () => void;
+}
+
+export class SwipeShifterWidget {
+  readonly element: HTMLElement;
+  private padEl: HTMLElement;
+  private knobEl: HTMLElement;
+  private knobGearEl: HTMLElement;
+  private upHintEl: HTMLElement;
+  private downHintEl: HTMLElement;
+  private statusBadge: HTMLElement;
+  private neutralBtn: HTMLButtonElement;
+  private reverseBtn: HTMLButtonElement;
+  private state: SwipeShifterState;
+  private callbacks: SwipeShifterWidgetCallbacks;
+  private rafId: number | null = null;
+  private lastRafMs = 0;
+  private cachedDrivetrainGear: Gear = 0;
+  private cachedSuggestedGear: Gear | null = null;
+  private cachedClutchReady = false;
+  private lastRenderKey = '';
+
+  constructor(callbacks: SwipeShifterWidgetCallbacks) {
+    this.callbacks = callbacks;
+    this.state = createSwipeShifterState();
+
+    this.element = document.createElement('div');
+    this.element.className = 'cc-sshift-box';
+    this.element.dataset.testid = 'touch-swipe-box';
+
+    const head = document.createElement('div');
+    head.className = 'cc-sshift-head';
+
+    const title = document.createElement('span');
+    title.className = 'cc-sshift-title';
+    title.textContent = 'SHIFT';
+
+    const headRight = document.createElement('div');
+    headRight.className = 'cc-hgate-head-right';
+
+    this.statusBadge = document.createElement('span');
+    this.statusBadge.className = 'cc-hgate-box-status';
+    this.statusBadge.dataset.tone = 'neutral';
+    this.statusBadge.textContent = 'NEUTRAL';
+
+    const gateBtn = document.createElement('button');
+    gateBtn.type = 'button';
+    gateBtn.className = 'cc-shifter-mode-pill';
+    gateBtn.dataset.testid = 'touch-shifter-to-gate-btn';
+    gateBtn.textContent = 'GATE';
+    gateBtn.title = 'Switch to classic H-Gate pattern shifter';
+    gateBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    gateBtn.addEventListener('click', () => callbacks.onRequestGateMode());
+
+    headRight.append(this.statusBadge, gateBtn);
+    head.append(title, headRight);
+
+    const body = document.createElement('div');
+    body.className = 'cc-sshift-body';
+
+    this.padEl = document.createElement('div');
+    this.padEl.className = 'cc-sshift-pad';
+    this.padEl.dataset.testid = 'touch-swipe-shifter';
+    this.padEl.setAttribute('role', 'slider');
+    this.padEl.setAttribute(
+      'aria-label',
+      'Swipe up to shift up a gear, swipe down to shift down a gear'
+    );
+
+    const railEl = document.createElement('div');
+    railEl.className = 'cc-sshift-rail';
+    railEl.setAttribute('aria-hidden', 'true');
+
+    this.upHintEl = document.createElement('div');
+    this.upHintEl.className = 'cc-sshift-dir cc-sshift-dir-up';
+    this.upHintEl.innerHTML = '<span>▲</span><strong data-ref="upGear">1</strong>';
+
+    this.knobEl = document.createElement('div');
+    this.knobEl.className = 'cc-sshift-knob';
+    this.knobEl.dataset.testid = 'touch-swipe-knob';
+    this.knobGearEl = document.createElement('strong');
+    this.knobGearEl.textContent = 'N';
+    const knobHint = document.createElement('small');
+    knobHint.textContent = 'SWIPE';
+    this.knobEl.append(this.knobGearEl, knobHint);
+
+    this.downHintEl = document.createElement('div');
+    this.downHintEl.className = 'cc-sshift-dir cc-sshift-dir-down';
+    this.downHintEl.innerHTML = '<strong data-ref="downGear">R</strong><span>▼</span>';
+
+    this.padEl.append(railEl, this.upHintEl, this.knobEl, this.downHintEl);
+
+    const nrCol = document.createElement('div');
+    nrCol.className = 'cc-sshift-nr-col';
+
+    this.neutralBtn = document.createElement('button');
+    this.neutralBtn.type = 'button';
+    this.neutralBtn.className = 'cc-sshift-nr-btn cc-sshift-btn-n';
+    this.neutralBtn.dataset.testid = 'touch-gear-neutral';
+    this.neutralBtn.setAttribute('aria-label', 'Shift to Neutral');
+    this.neutralBtn.title = 'Neutral (N)';
+    this.neutralBtn.innerHTML = '<strong>N</strong><small>NEUT</small>';
+    this.neutralBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.neutralBtn.addEventListener('click', () => this.selectQuickGear(0));
+
+    this.reverseBtn = document.createElement('button');
+    this.reverseBtn.type = 'button';
+    this.reverseBtn.className = 'cc-sshift-nr-btn cc-sshift-btn-r';
+    this.reverseBtn.dataset.testid = 'touch-gear-reverse';
+    this.reverseBtn.setAttribute('aria-label', 'Shift to Reverse');
+    this.reverseBtn.title = 'Reverse (R) — requires clutch & < 5 km/h';
+    this.reverseBtn.innerHTML = '<strong>R</strong><small>REV</small>';
+    this.reverseBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.reverseBtn.addEventListener('click', () => this.selectQuickGear(-1));
+
+    nrCol.append(this.neutralBtn, this.reverseBtn);
+    body.append(this.padEl, nrCol);
+    this.element.append(head, body);
+
+    this.padEl.addEventListener('pointerdown', this.handlePointerDown);
+    this.padEl.addEventListener('pointermove', this.handlePointerMove);
+    this.padEl.addEventListener('pointerup', this.handlePointerUp);
+    this.padEl.addEventListener('pointercancel', this.handlePointerUp);
+
+    this.renderVisual();
+  }
+
+  private vibrate(pattern: number | number[]): void {
+    if (!this.callbacks.isHapticsEnabled()) return;
+    try {
+      navigator.vibrate?.(pattern);
+    } catch {
+      // ignore unsupported environments
+    }
+  }
+
+  private selectQuickGear(targetGear: Gear): void {
+    const ctx = this.callbacks.getContext();
+    const res = evaluateQuickGearSelect(
+      this.state,
+      this.cachedDrivetrainGear,
+      targetGear,
+      ctx
+    );
+    if (res.allowed) {
+      this.cachedDrivetrainGear = targetGear;
+      this.vibrate(targetGear === 0 ? 8 : 16);
+      this.callbacks.onGearChange(targetGear);
+      this.ensureAnimationLoop();
+    } else if (res.blockReason !== 'none') {
+      this.vibrate([24, 16, 30]);
+      this.callbacks.onGrind(res.blockReason);
+      this.ensureAnimationLoop();
+    }
+    this.renderVisual();
+  }
+
+  private handlePointerDown = (ev: PointerEvent): void => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    try {
+      this.padEl.setPointerCapture(ev.pointerId);
+    } catch {
+      // ignore synthetic events without active pointerId
+    }
+    startSwipeGesture(
+      this.state,
+      ev.pointerId,
+      ev.clientX,
+      ev.clientY,
+      performance.now()
+    );
+    this.padEl.classList.add('is-touching');
+    this.renderVisual();
+  };
+
+  private handlePointerMove = (ev: PointerEvent): void => {
+    if (this.state.activePointerId === null || ev.pointerId !== this.state.activePointerId) {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+    const ctx = this.callbacks.getContext();
+    const outcome = updateSwipeGesture(
+      this.state,
+      ev.pointerId,
+      ev.clientX,
+      ev.clientY,
+      performance.now(),
+      this.cachedDrivetrainGear,
+      ctx
+    );
+
+    if (outcome.outcome === 'shift' && outcome.targetGear !== undefined) {
+      this.cachedDrivetrainGear = outcome.targetGear;
+      this.vibrate(outcome.targetGear === 0 ? 8 : 16);
+      this.callbacks.onGearChange(outcome.targetGear);
+      this.ensureAnimationLoop();
+    } else if (
+      outcome.outcome === 'blocked' &&
+      outcome.blockReason &&
+      outcome.blockReason !== 'none'
+    ) {
+      this.vibrate([24, 16, 30]);
+      this.callbacks.onGrind(outcome.blockReason);
+      this.ensureAnimationLoop();
+    } else if (outcome.outcome === 'rejected') {
+      this.ensureAnimationLoop();
+    }
+    this.renderVisual();
+  };
+
+  private handlePointerUp = (ev: PointerEvent): void => {
+    if (this.state.activePointerId === null || ev.pointerId !== this.state.activePointerId) {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+    try {
+      if (this.padEl.hasPointerCapture(ev.pointerId)) {
+        this.padEl.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    endSwipeGesture(this.state, ev.pointerId);
+    this.padEl.classList.remove('is-touching');
+    this.ensureAnimationLoop();
+    this.renderVisual();
+  };
+
+  private ensureAnimationLoop(): void {
+    if (this.rafId !== null) return;
+    this.lastRafMs = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastRafMs) / 1000));
+      this.lastRafMs = now;
+      stepSwipeShifterSpring(this.state, dt);
+      this.renderVisual();
+      if (
+        this.state.activePointerId !== null ||
+        Math.abs(this.state.throwOffsetY) > 0.005 ||
+        this.state.feedbackTimerSec > 0
+      ) {
+        this.rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      this.rafId = null;
+    };
+    this.rafId = window.requestAnimationFrame(tick);
+  }
+
+  syncState(
+    dt: number,
+    drivetrainGear: Gear,
+    suggestedGear: Gear | null,
+    clutchReady: boolean
+  ): void {
+    this.cachedDrivetrainGear = drivetrainGear;
+    this.cachedSuggestedGear = suggestedGear;
+    this.cachedClutchReady = clutchReady;
+
+    if (this.rafId === null) {
+      stepSwipeShifterSpring(this.state, dt);
+    }
+    this.renderVisual();
+  }
+
+  private renderVisual(): void {
+    const gear = this.cachedDrivetrainGear;
+    const gearStr = GEAR_LABELS[gear] ?? 'N';
+    const labels = getSwipeStepLabels(gear);
+
+    const rattleX =
+      this.state.synchroBlockedReason !== 'none' && this.state.rattlePhase > 0
+        ? Math.sin(this.state.rattlePhase) * 4.5
+        : 0;
+    const tyPx = this.state.throwOffsetY * 18;
+    const xStr = rattleX.toFixed(1);
+    const yStr = tyPx.toFixed(1);
+
+    const suggestUp =
+      this.cachedSuggestedGear !== null && this.cachedSuggestedGear > gear;
+    const suggestDown =
+      this.cachedSuggestedGear !== null && this.cachedSuggestedGear < gear;
+
+    const tone =
+      this.state.synchroBlockedReason === 'clutch' ||
+      this.state.synchroBlockedReason === 'direction'
+        ? 'warn'
+        : gear === -1
+          ? 'rev'
+          : gear !== 0
+            ? 'gear'
+            : this.cachedClutchReady
+              ? 'ready'
+              : this.cachedSuggestedGear !== null
+                ? 'suggest'
+                : 'neutral';
+
+    const key = `${xStr}|${yStr}|${gearStr}|${labels.upLabel ?? 'x'}|${labels.downLabel ?? 'x'}|${this.state.feedbackTone}|${this.state.synchroBlockedReason}|${tone}|${suggestUp ? 1 : 0}|${suggestDown ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}|${this.cachedClutchReady ? 1 : 0}`;
+    if (key === this.lastRenderKey) return;
+    this.lastRenderKey = key;
+
+    this.knobEl.style.transform = `translate3d(${xStr}px, ${yStr}px, 0)`;
+    this.knobGearEl.textContent = gearStr;
+    this.padEl.dataset.tone = tone;
+    this.padEl.dataset.flash = this.state.feedbackTone;
+    this.padEl.setAttribute('aria-valuenow', String(gear));
+    this.padEl.setAttribute('aria-valuetext', `Gear ${gearStr}`);
+
+    const upText = this.upHintEl.querySelector('[data-ref="upGear"]');
+    const downText = this.downHintEl.querySelector('[data-ref="downGear"]');
+    if (upText) upText.textContent = labels.upLabel ?? 'MAX';
+    if (downText) downText.textContent = labels.downLabel ?? 'MIN';
+    this.upHintEl.classList.toggle('is-disabled', labels.upGear === null);
+    this.upHintEl.classList.toggle('is-suggested', suggestUp);
+    this.downHintEl.classList.toggle('is-disabled', labels.downGear === null);
+    this.downHintEl.classList.toggle('is-suggested', suggestDown);
+
+    this.neutralBtn.classList.toggle('is-active', gear === 0);
+    this.neutralBtn.setAttribute('aria-pressed', gear === 0 ? 'true' : 'false');
+    this.reverseBtn.classList.toggle('is-active', gear === -1);
+    this.reverseBtn.setAttribute('aria-pressed', gear === -1 ? 'true' : 'false');
+
+    if (this.state.synchroBlockedReason === 'clutch') {
+      this.statusBadge.textContent = 'HOLD CLUTCH!';
+      this.statusBadge.dataset.tone = 'warn';
+    } else if (this.state.synchroBlockedReason === 'direction') {
+      this.statusBadge.textContent = 'REV LOCKOUT';
+      this.statusBadge.dataset.tone = 'warn';
+    } else if (gear !== 0) {
+      this.statusBadge.textContent = `IN GEAR ${gearStr}`;
+      this.statusBadge.dataset.tone = gear === -1 ? 'rev' : 'gear';
+    } else if (this.cachedClutchReady) {
+      this.statusBadge.textContent = 'CLUTCH READY';
+      this.statusBadge.dataset.tone = 'ready';
+    } else if (this.cachedSuggestedGear !== null) {
+      this.statusBadge.textContent = `SHIFT → ${GEAR_LABELS[this.cachedSuggestedGear]}`;
+      this.statusBadge.dataset.tone = 'suggest';
+    } else {
+      this.statusBadge.textContent = 'NEUTRAL';
+      this.statusBadge.dataset.tone = 'neutral';
+    }
+  }
+
+  reset(gear: Gear = 0): void {
+    this.state = createSwipeShifterState();
+    this.cachedDrivetrainGear = gear;
+    this.lastRenderKey = '';
+    this.padEl.classList.remove('is-touching');
+    this.renderVisual();
+  }
+
+  dispose(): void {
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.padEl.removeEventListener('pointerdown', this.handlePointerDown);
+    this.padEl.removeEventListener('pointermove', this.handlePointerMove);
+    this.padEl.removeEventListener('pointerup', this.handlePointerUp);
+    this.padEl.removeEventListener('pointercancel', this.handlePointerUp);
+  }
+}
+
 export interface TouchPedalOptions {
   kind: 'clutch' | 'brake' | 'throttle';
   label: string;
@@ -547,6 +944,7 @@ export class TouchPedalControl {
       this.lockBtn.dataset.testid = 'touch-clutch-lock';
       this.lockBtn.textContent = 'LOCK';
       this.lockBtn.title = 'Latch clutch at floor for one-handed shifting';
+      this.lockBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       this.lockBtn.addEventListener('click', () => {
         this.locked = !this.locked;
         this.lockBtn?.classList.toggle('is-active', this.locked);
@@ -799,7 +1197,10 @@ export interface TouchDriverCockpitCallbacks {
 
 export class TouchDriverCockpit {
   readonly element: HTMLElement;
+  readonly swipeShifter: SwipeShifterWidget;
   readonly shifter: HGateShifterWidget;
+  private shifterDeckEl: HTMLElement;
+  private shifterMode: 'swipe' | 'gate' = 'swipe';
   private wheel: TouchSteeringWheel;
   private clutchPedal: TouchPedalControl;
   private brakePedal: TouchPedalControl;
@@ -910,20 +1311,26 @@ export class TouchDriverCockpit {
     this.ignBtn.type = 'button';
     this.ignBtn.className = 'cc-mini-btn cc-btn-ign';
     this.ignBtn.dataset.testid = 'touch-ign-btn';
+    this.ignBtn.setAttribute('aria-label', 'Engine Start and Stop');
     this.ignBtn.textContent = 'IGN';
+    this.ignBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.ignBtn.addEventListener('click', () => callbacks.onIgnition());
 
     this.parkBtn = document.createElement('button');
     this.parkBtn.type = 'button';
     this.parkBtn.className = 'cc-mini-btn';
     this.parkBtn.dataset.testid = 'touch-park-btn';
+    this.parkBtn.setAttribute('aria-label', 'Toggle Handbrake');
     this.parkBtn.textContent = 'PARK';
+    this.parkBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.parkBtn.addEventListener('click', () => callbacks.onHandbrakeToggle());
 
     const hornBtn = document.createElement('button');
     hornBtn.type = 'button';
     hornBtn.className = 'cc-mini-btn';
+    hornBtn.setAttribute('aria-label', 'Sound Horn');
     hornBtn.textContent = 'HORN';
+    hornBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     hornBtn.addEventListener('click', () => callbacks.onHorn());
 
     quickRow.append(this.ignBtn, this.parkBtn, hornBtn);
@@ -946,20 +1353,41 @@ export class TouchDriverCockpit {
     pedalPair.className = 'cc-touch-pedal-pair';
     pedalPair.append(this.brakePedal.element, this.throttlePedal.element);
 
+    this.swipeShifter = new SwipeShifterWidget({
+      getContext: callbacks.getShifterContext,
+      onGearChange: callbacks.onGearChange,
+      onGrind: callbacks.onGrind,
+      isHapticsEnabled: callbacks.isHapticsEnabled,
+      onRequestGateMode: () => this.setShifterMode('gate'),
+    });
+
     this.shifter = new HGateShifterWidget(
       {
         getContext: callbacks.getShifterContext,
         onGearChange: callbacks.onGearChange,
         onGrind: callbacks.onGrind,
         isHapticsEnabled: callbacks.isHapticsEnabled,
+        onRequestSwipeMode: () => this.setShifterMode('swipe'),
       },
       'touch'
     );
 
-    rightControls.append(pedalPair, this.shifter.element);
+    this.shifterDeckEl = document.createElement('div');
+    this.shifterDeckEl.className = 'cc-touch-shifter-deck';
+    this.shifterDeckEl.append(this.swipeShifter.element, this.shifter.element);
+    this.setShifterMode('swipe');
+
+    rightControls.append(pedalPair, this.shifterDeckEl);
     rightZone.append(quickRow, rightControls);
 
     this.element.append(leftZone, centerZone, rightZone);
+  }
+
+  setShifterMode(mode: 'swipe' | 'gate'): void {
+    this.shifterMode = mode;
+    this.swipeShifter.element.hidden = mode !== 'swipe';
+    this.shifter.element.hidden = mode !== 'gate';
+    this.element.dataset.shifterMode = mode;
   }
 
   setVisible(visible: boolean): void {
@@ -982,7 +1410,9 @@ export class TouchDriverCockpit {
     this.clutchPedal.updateVisual(inputs.clutchDepressed);
     this.brakePedal.updateVisual(inputs.brake);
     this.throttlePedal.updateVisual(inputs.throttle);
-    this.shifter.syncState(dt, state.gear, suggestedGear, inputs.clutchDepressed >= 0.58);
+    const clutchReady = inputs.clutchDepressed >= 0.58;
+    this.swipeShifter.syncState(dt, state.gear, suggestedGear, clutchReady);
+    this.shifter.syncState(dt, state.gear, suggestedGear, clutchReady);
 
     const ignText = state.engineRunning
       ? 'ENG ON'
@@ -1060,6 +1490,7 @@ export class TouchDriverCockpit {
     this.clutchPedal.reset();
     this.brakePedal.reset();
     this.throttlePedal.reset();
+    this.swipeShifter.reset(0);
     this.shifter.reset(0);
     this.lastIgnKey = '';
     this.lastParkKey = '';
@@ -1090,6 +1521,7 @@ export class TouchDriverCockpit {
     this.clutchPedal.dispose();
     this.brakePedal.dispose();
     this.throttlePedal.dispose();
+    this.swipeShifter.dispose();
     this.shifter.dispose();
   }
 }

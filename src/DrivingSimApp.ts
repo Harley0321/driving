@@ -190,14 +190,16 @@ export class DrivingSimApp extends xb.Script {
     const scene = xb.core.scene;
     const camera = xb.core.camera;
 
+    const initialGfx = resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
+      isSoftwareGl: this.isSoftwareGl,
+    });
+
     // 1. Renderer & PBR studio lighting configuration
     if (renderer instanceof THREE.WebGLRenderer) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
-      renderer.setPixelRatio(
-        this.isSoftwareGl ? 0.65 : Math.min(window.devicePixelRatio || 1, 2)
-      );
-      renderer.shadowMap.enabled = !this.isSoftwareGl;
+      renderer.setPixelRatio(initialGfx.dprCap);
+      renderer.shadowMap.enabled = initialGfx.shadowsEnabled;
       renderer.shadowMap.type = THREE.PCFShadowMap;
       renderer.domElement.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
@@ -250,9 +252,6 @@ export class DrivingSimApp extends xb.Script {
       renderer instanceof THREE.WebGLRenderer
         ? (renderer.capabilities.getMaxAnisotropy?.() ?? 4)
         : 4;
-    const initialGfx = resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
-      isSoftwareGl: this.isSoftwareGl,
-    });
     const maxAnisotropy = Math.min(rawMaxAnisotropy, initialGfx.maxAnisotropyCap);
     this.world = new RoadWorld(
       {
@@ -340,9 +339,18 @@ export class DrivingSimApp extends xb.Script {
       onHandbrakeToggle: () => this.input.toggleHandbrake(),
       onToggleSignal: (side: 'left' | 'right') => this.input.toggleTurnSignal(side),
       onHorn: () => this.input.onHorn?.(),
-      onShiftUp: () => this.input.shiftUp(),
-      onShiftDown: () => this.input.shiftDown(),
-      onSetGear: (g: Gear) => this.input.setGear(g),
+      onShiftUp: () => {
+        this.audio.unlock();
+        this.input.shiftUp();
+      },
+      onShiftDown: () => {
+        this.audio.unlock();
+        this.input.shiftDown();
+      },
+      onSetGear: (g: Gear) => {
+        this.audio.unlock();
+        this.input.setGear(g);
+      },
       onPrecisionClutchInput: (val) => this.input.setPrecisionClutch(val),
       onTouchSteer: (steer) => this.input.setTouchSteer(steer),
       onTouchThrottle: (val) => this.input.setTouchThrottle(val),
@@ -981,7 +989,11 @@ export class DrivingSimApp extends xb.Script {
     this.showroomStage?.setGraphicsProfile(gfx.tier);
     this.world?.applyGraphicsConfig(gfx);
     this.cockpit?.setRedrawIntervalMs(gfx.dashRedrawIntervalMs);
-    this.cockpit?.setGraphicsProfile(gfx.cockpitLightBudget);
+    this.cockpit?.setMaxAnisotropy(gfx.maxAnisotropyCap);
+    this.cockpit?.setGraphicsProfile(
+      gfx.cockpitLightBudget,
+      gfx.cockpitDetailShadows
+    );
     this.world?.setPhysicsTuning(
       clamped.tireGripMultiplier,
       clamped.driftStrength,
@@ -1254,12 +1266,14 @@ export class DrivingSimApp extends xb.Script {
     if (res.reason === 'started') {
       this.audio.playStarterCrank(car);
       this.haptics.triggerImpulse('shift');
-      this.showToast('Engine started! Shift to 1st [1/E] and find the bite point.', 'good');
+      this.showToast('Engine started! Hold Clutch and shift to 1st, then release through bite zone.', 'good');
     } else if (res.reason === 'clutch_required') {
       this.audio.playStarterCrank(car);
       this.haptics.triggerImpulse('shock');
       this.showToast('Hold Clutch (Shift/C) or select Neutral [0] to crank!', 'warn');
     } else if (res.reason === 'turned_off') {
+      this.audio.playEngineStop(car);
+      this.haptics.triggerImpulse('shift');
       this.showToast('Ignition switched off.', 'info');
     }
   }
@@ -1339,13 +1353,23 @@ export class DrivingSimApp extends xb.Script {
           cam.position.lerp(this.showroomTargetPos, damp);
           this.showroomLookAtCurrent.lerp(this.showroomTargetLook, damp);
         }
-        cam.lookAt(this.showroomLookAtCurrent);
+        const aspect =
+          cam instanceof THREE.PerspectiveCamera && cam.aspect > 0 ? cam.aspect : 1.6;
+        const portraitFactor = aspect < 0.85 ? Math.min(1, (0.85 - aspect) / 0.42) : 0;
+        const framedLookY = this.showroomLookAtCurrent.y - portraitFactor * 1.48;
+        this._tmpLookDir.set(
+          this.showroomLookAtCurrent.x,
+          framedLookY,
+          this.showroomLookAtCurrent.z
+        );
+        cam.lookAt(this._tmpLookDir);
         if (cam instanceof THREE.PerspectiveCamera) {
+          const framedFov = Math.min(62, this.showroomTargetFov + portraitFactor * 14);
           if (enteringTitle) {
-            cam.fov = this.showroomTargetFov;
+            cam.fov = framedFov;
             cam.updateProjectionMatrix();
-          } else if (Math.abs(cam.fov - this.showroomTargetFov) > 0.05) {
-            cam.fov += (this.showroomTargetFov - cam.fov) * damp;
+          } else if (Math.abs(cam.fov - framedFov) > 0.05) {
+            cam.fov += (framedFov - cam.fov) * damp;
             cam.updateProjectionMatrix();
           }
         }

@@ -3295,6 +3295,32 @@ xb-blocks-loading-spinner {
   gap: 8px;
 }
 
+.cc-hgate-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cc-shifter-mode-pill {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.72);
+  color: #cbd5e1;
+  font-family: var(--cc-font-mono);
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.cc-shifter-mode-pill:hover,
+.cc-shifter-mode-pill:active {
+  border-color: var(--cc-accent);
+  color: #e0f2fe;
+}
+
 .cc-hgate-box-title {
   font-size: 0.65rem;
   font-weight: 700;
@@ -4061,6 +4087,280 @@ xb-blocks-loading-spinner {
   gap: 8px;
 }
 
+.cc-touch-shifter-deck {
+  display: flex;
+  align-items: stretch;
+}
+
+/* Mobile Swipe Shifter Widget + N/R Quick Keys */
+.cc-sshift-box {
+  width: 196px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: #0a101b;
+  border: 1px solid #243247;
+  box-shadow:
+    inset 0 2px 8px #02050a,
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.cc-sshift-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cc-sshift-title {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cc-muted);
+}
+
+.cc-sshift-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 7px;
+  align-items: stretch;
+}
+
+.cc-sshift-pad {
+  position: relative;
+  height: 124px;
+  border-radius: 10px;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 2px,
+      transparent 2px,
+      transparent 8px
+    ),
+    linear-gradient(180deg, #060b14 0%, #0d1524 50%, #060b14 100%);
+  border: 1.5px solid #2a3950;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 6px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.cc-sshift-pad.is-touching {
+  cursor: grabbing;
+  border-color: rgba(56, 189, 248, 0.72);
+  box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.14);
+}
+
+.cc-sshift-pad[data-flash='up'],
+.cc-sshift-pad[data-flash='down'] {
+  border-color: var(--cc-emerald);
+  box-shadow:
+    inset 0 0 18px rgba(16, 185, 129, 0.24),
+    0 0 10px rgba(16, 185, 129, 0.2);
+}
+
+.cc-sshift-pad[data-flash='neutral'] {
+  border-color: var(--cc-accent);
+  box-shadow: inset 0 0 16px rgba(56, 189, 248, 0.22);
+}
+
+.cc-sshift-pad[data-flash='reverse'] {
+  border-color: var(--cc-amber);
+  box-shadow: inset 0 0 16px rgba(245, 158, 11, 0.24);
+}
+
+.cc-sshift-pad[data-flash='blocked'],
+.cc-sshift-pad[data-tone='warn'] {
+  border-color: var(--cc-red);
+  box-shadow: inset 0 0 18px rgba(239, 68, 68, 0.28);
+}
+
+.cc-sshift-rail {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 50%;
+  width: 6px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #03060c;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  pointer-events: none;
+}
+
+.cc-sshift-dir {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--cc-font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #64748b;
+  pointer-events: none;
+  transition: color 120ms ease;
+}
+
+.cc-sshift-dir strong {
+  color: #94a3b8;
+}
+
+.cc-sshift-dir.is-suggested,
+.cc-sshift-dir.is-suggested strong {
+  color: #38bdf8;
+}
+
+.cc-sshift-dir-down.is-suggested,
+.cc-sshift-dir-down.is-suggested strong {
+  color: #fbbf24;
+}
+
+.cc-sshift-dir.is-disabled {
+  opacity: 0.35;
+}
+
+.cc-sshift-knob {
+  position: relative;
+  z-index: 2;
+  width: 68px;
+  height: 48px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 35% 28%, #475569 0%, #1e293b 52%, #0b1220 100%);
+  border: 2px solid #64748b;
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.cc-sshift-pad[data-tone='ready'] .cc-sshift-knob {
+  border-color: var(--cc-accent);
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.65),
+    0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.cc-sshift-pad[data-tone='gear'] .cc-sshift-knob {
+  border-color: var(--cc-emerald);
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.65),
+    0 0 12px rgba(16, 185, 129, 0.35);
+}
+
+.cc-sshift-pad[data-tone='rev'] .cc-sshift-knob {
+  border-color: var(--cc-amber);
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.65),
+    0 0 12px rgba(245, 158, 11, 0.35);
+}
+
+.cc-sshift-pad[data-tone='warn'] .cc-sshift-knob {
+  border-color: var(--cc-red);
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.65),
+    0 0 14px rgba(239, 68, 68, 0.55);
+}
+
+.cc-sshift-knob strong {
+  font-family: var(--cc-font-display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #f8fafc;
+}
+
+.cc-sshift-knob small {
+  font-family: var(--cc-font-mono);
+  font-size: 0.48rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.cc-sshift-nr-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-sshift-nr-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 2px;
+  border-radius: 9px;
+  border: 1.5px solid #2a3950;
+  background: linear-gradient(180deg, #1b2538 0%, #0f1726 100%);
+  color: #cbd5e1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 120ms ease, background 120ms ease, transform 80ms ease;
+}
+
+.cc-sshift-nr-btn strong {
+  font-family: var(--cc-font-display);
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.cc-sshift-nr-btn small {
+  font-family: var(--cc-font-mono);
+  font-size: 0.46rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.cc-sshift-nr-btn:active {
+  transform: scale(0.95);
+}
+
+.cc-sshift-btn-n.is-active {
+  border-color: var(--cc-accent);
+  background: rgba(14, 116, 144, 0.34);
+  color: #e0f2fe;
+}
+
+.cc-sshift-btn-n.is-active small {
+  color: #7dd3fc;
+}
+
+.cc-sshift-btn-r.is-active {
+  border-color: var(--cc-amber);
+  background: rgba(146, 64, 14, 0.38);
+  color: #fef3c7;
+}
+
+.cc-sshift-btn-r.is-active small {
+  color: #fde68a;
+}
+
+.cc-sshift-box[hidden],
+.cc-hgate-box[hidden] {
+  display: none !important;
+}
+
 /* Interactive Touch Steering Wheel */
 .cc-twheel-wrap {
   display: flex;
@@ -4803,8 +5103,8 @@ body[data-state='gameover'] .cc-report-modal {
   }
   .cc-stage-viewport {
     flex: 0 0 auto;
-    height: 220px;
-    min-height: 220px;
+    height: clamp(260px, 37vh, 330px);
+    min-height: 260px;
   }
   .cc-showroom-garage,
   .cc-showroom-config {
@@ -4830,12 +5130,10 @@ body[data-state='gameover'] .cc-report-modal {
 }
 
 @media (max-width: 820px) {
-  .cc-garage-grid,
   .cc-scenario-grid,
   .cc-race-track-grid,
   .cc-bg-row,
   .cc-weather-row,
-  .cc-spot-metrics,
   .cc-report-race-summary,
   .cc-report-meters,
   .cc-stats-grid,
@@ -4843,6 +5141,10 @@ body[data-state='gameover'] .cc-report-modal {
   .cc-report-columns,
   .cc-cal-grid {
     grid-template-columns: 1fr;
+  }
+  .cc-spot-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
   .cc-quick-switchers {
     display: none;
@@ -4927,6 +5229,24 @@ body[data-state='gameover'] .cc-report-modal {
   .cc-hgate-box-touch .cc-hgate-svg {
     height: 114px;
   }
+  .cc-sshift-box {
+    width: 164px;
+    padding: 5px 6px;
+  }
+  .cc-sshift-body {
+    grid-template-columns: minmax(0, 1fr) 40px;
+    gap: 5px;
+  }
+  .cc-sshift-pad {
+    height: 102px;
+  }
+  .cc-sshift-knob {
+    width: 58px;
+    height: 40px;
+  }
+  .cc-sshift-knob strong {
+    font-size: 1.05rem;
+  }
   .cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
     bottom: 204px;
   }
@@ -4936,36 +5256,78 @@ body[data-state='gameover'] .cc-report-modal {
   .cc-util-desktop-only {
     display: none;
   }
+  .cc-stage-viewport {
+    height: clamp(275px, 38vh, 335px);
+    min-height: 275px;
+  }
+  .cc-car-spotlight {
+    padding: 10px 12px;
+  }
+  .cc-spot-summary {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 5px 0 7px;
+    font-size: 0.72rem;
+  }
+  .cc-spot-stat {
+    padding: 5px 7px;
+  }
   .cc-hud-topleft {
     top: 8px;
     left: 8px;
-    width: 162px;
+    width: 170px;
   }
   .cc-telemetry-card {
-    padding: 8px 10px;
+    padding: 7px 9px;
     border-radius: 12px;
   }
   .cc-car-select-row {
-    margin-bottom: 5px;
+    margin-bottom: 4px;
   }
   .cc-car-select {
     padding: 3px 6px;
-    font-size: 0.68rem;
+    font-size: 0.67rem;
   }
   .cc-speed-gear-row {
-    margin-bottom: 5px;
+    margin-bottom: 4px;
   }
   .cc-speed-val,
   .cc-gear-val {
-    font-size: 1.55rem;
+    font-size: 1.5rem;
   }
   .cc-tire-grid {
-    gap: 5px;
+    gap: 4px;
     margin-top: 5px;
     padding-top: 5px;
   }
   .cc-tire-temp-cell {
     padding-left: 5px;
+  }
+  .cc-tire-head {
+    font-size: 0.54rem;
+    gap: 2px;
+    margin-bottom: 3px;
+  }
+  .cc-tire-title {
+    gap: 2px;
+    letter-spacing: 0.02em;
+  }
+  .cc-tire-icon,
+  .cc-tire-temp-icon {
+    width: 10px;
+    height: 10px;
+  }
+  .cc-tire-pct,
+  .cc-tire-temp-val {
+    font-size: 0.62rem;
+    white-space: nowrap;
+  }
+  .cc-tire-status,
+  .cc-tire-temp-status {
+    font-size: 0.5rem;
+    padding: 1px 4px;
   }
   .cc-tire-sub-label {
     display: none;
@@ -4973,15 +5335,38 @@ body[data-state='gameover'] .cc-report-modal {
   .cc-tire-sub {
     justify-content: flex-end;
   }
+  .cc-tech-controls {
+    gap: 3px;
+    margin-top: 5px;
+  }
+  .cc-tech-btn {
+    padding: 3px 4px;
+    font-size: 0.56rem;
+  }
+  .cc-tech-strip {
+    gap: 3px;
+    margin-top: 4px;
+  }
+  .cc-tech-cell {
+    padding: 3px 4px;
+  }
+  .cc-tech-cell span {
+    font-size: 0.5rem;
+  }
+  .cc-tech-cell strong {
+    font-size: 0.56rem;
+  }
   .cc-meta-row {
-    font-size: 0.61rem;
+    font-size: 0.59rem;
     gap: 4px;
     white-space: nowrap;
+    margin-top: 5px;
+    padding-top: 5px;
   }
   .cc-hud-topright-wrap {
     top: 8px;
     right: 8px;
-    max-width: calc(100vw - 180px);
+    max-width: calc(100vw - 186px);
     gap: 5px;
   }
   .cc-hud-topright {
@@ -4995,18 +5380,18 @@ body[data-state='gameover'] .cc-report-modal {
     border-radius: 7px;
   }
   .cc-map-container {
-    width: 186px;
+    width: 178px;
     padding: 5px 7px;
   }
   .cc-track-svg {
     height: 70px;
   }
   .cc-touch-zone {
-    padding: 7px 8px;
+    padding: 7px 6px;
     gap: 5px;
   }
   .cc-touch-center {
-    padding: 6px 3px;
+    padding: 6px 2px;
     justify-content: center;
     align-items: center;
   }
@@ -5049,52 +5434,122 @@ body[data-state='gameover'] .cc-report-modal {
     display: none;
   }
   .cc-twheel-svg {
-    width: 72px;
-    height: 72px;
+    width: 68px;
+    height: 68px;
   }
   .cc-tpedal {
-    width: 42px;
+    width: 40px;
   }
   .cc-tpedal-clutch {
-    width: 58px;
+    width: 52px;
   }
   .cc-tpedal-lock {
-    padding: 1px 4px;
-    font-size: 0.5rem;
+    padding: 2px 4px;
+    font-size: 0.48rem;
   }
   .cc-tpedal-track {
-    height: 78px;
+    height: 86px;
   }
   .cc-tpedal-pad {
-    height: 34px;
+    height: 36px;
     font-size: 0.5rem;
   }
+  .cc-touch-pedal-pair {
+    gap: 4px;
+  }
   .cc-touch-right-main {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 5px;
+  }
+  .cc-touch-cockpit[data-shifter-mode='gate'] .cc-touch-right-main {
     flex-direction: column-reverse;
     align-items: flex-end;
     gap: 6px;
   }
-  .cc-hgate-box-touch {
-    width: 168px;
+  .cc-sshift-box {
+    width: 126px;
     padding: 4px 5px;
+    gap: 4px;
   }
-  .cc-hgate-box-touch .cc-hgate-box-title,
+  .cc-sshift-title,
+  .cc-sshift-box .cc-hgate-box-status {
+    font-size: 0.5rem;
+    white-space: nowrap;
+    padding: 1px 4px;
+  }
+  .cc-sshift-title {
+    display: none;
+  }
+  .cc-shifter-mode-pill {
+    padding: 1px 4px;
+    font-size: 0.48rem;
+  }
+  .cc-sshift-body {
+    grid-template-columns: minmax(0, 1fr) 33px;
+    gap: 4px;
+  }
+  .cc-sshift-pad {
+    height: 88px;
+    padding: 3px 2px;
+  }
+  .cc-sshift-knob {
+    width: 50px;
+    height: 36px;
+    border-radius: 9px;
+  }
+  .cc-sshift-knob strong {
+    font-size: 0.98rem;
+  }
+  .cc-sshift-knob small {
+    font-size: 0.42rem;
+  }
+  .cc-sshift-dir {
+    font-size: 0.52rem;
+    gap: 2px;
+  }
+  .cc-sshift-nr-btn strong {
+    font-size: 0.84rem;
+  }
+  .cc-sshift-nr-btn small {
+    font-size: 0.4rem;
+  }
+  .cc-hgate-box-touch {
+    width: 172px;
+    padding: 4px 6px;
+    overflow: hidden;
+  }
+  .cc-hgate-box-touch .cc-hgate-box-title {
+    display: none;
+  }
+  .cc-hgate-box-touch .cc-hgate-head-right {
+    width: 100%;
+    justify-content: space-between;
+  }
   .cc-hgate-box-touch .cc-hgate-box-status {
-    font-size: 0.54rem;
+    font-size: 0.52rem;
     white-space: nowrap;
   }
   .cc-hgate-box-touch .cc-hgate-svg {
     height: 90px;
   }
   .cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
-    bottom: auto;
-    top: 266px;
-    max-width: calc(100vw - 24px);
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 172px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100vw - 24px);
+    max-width: 366px;
     padding: 5px 10px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
+    text-align: center;
+  }
+  .cc-hud[data-touch-cockpit='1']:has(.cc-touch-cockpit[data-shifter-mode='gate']) .cc-alert-toast {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 288px);
   }
   .cc-hud[data-focus='minimal'][data-touch-cockpit='1'] .cc-alert-toast {
     top: 66px;
+    bottom: auto;
   }
 }
 
@@ -5227,6 +5682,25 @@ body[data-state='gameover'] .cc-report-modal {
   }
   .cc-hgate-box-touch .cc-hgate-svg {
     height: 98px;
+  }
+  .cc-sshift-box {
+    width: 158px;
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .cc-sshift-body {
+    grid-template-columns: minmax(0, 1fr) 36px;
+    gap: 4px;
+  }
+  .cc-sshift-pad {
+    height: 86px;
+  }
+  .cc-sshift-knob {
+    width: 54px;
+    height: 36px;
+  }
+  .cc-sshift-knob strong {
+    font-size: 1rem;
   }
   .cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
     bottom: auto;

@@ -152,13 +152,13 @@ export class CockpitRig extends xb.Script {
   private bodyPaintMat!: THREE.MeshPhysicalMaterial;
   private upholsteryMat!: THREE.MeshStandardMaterial;
   private secondaryLeatherMat!: THREE.MeshStandardMaterial;
-  private seatBolsterMat!: THREE.MeshPhysicalMaterial;
-  private seatInsertMat!: THREE.MeshPhysicalMaterial;
+  private seatBolsterMat!: THREE.MeshStandardMaterial;
+  private seatInsertMat!: THREE.MeshStandardMaterial;
   private alcantaraMat!: THREE.MeshStandardMaterial;
   private cabinFloorSurfaceMat!: THREE.MeshStandardMaterial;
   private structuralTrimMat!: THREE.MeshStandardMaterial;
   private rearBulkheadAcousticMat!: THREE.MeshStandardMaterial;
-  private rearPrivacyGlassMat!: THREE.MeshPhysicalMaterial;
+  private rearPrivacyGlassMat!: THREE.MeshStandardMaterial;
   private horologyBrassMat!: THREE.MeshStandardMaterial;
   private stitchAccentMat!: THREE.MeshStandardMaterial;
   private pipingMat!: THREE.MeshStandardMaterial;
@@ -168,6 +168,7 @@ export class CockpitRig extends xb.Script {
   private knurledMat!: THREE.MeshStandardMaterial;
   private shiftKnobMat!: THREE.MeshPhysicalMaterial;
   private crystalKnobMat!: THREE.MeshPhysicalMaterial;
+  private starterCoverMat!: THREE.MeshPhysicalMaterial;
   private ambientLedMat!: THREE.MeshStandardMaterial;
   private ambientSecondaryLedMat!: THREE.MeshStandardMaterial;
   private galleryArtMat!: THREE.MeshStandardMaterial;
@@ -243,11 +244,13 @@ export class CockpitRig extends xb.Script {
 
   private lastDashDrawMs = 0;
   private lastDashForceDrawMs = 0;
+  private lastChronoDrawMs = 0;
   private lastDashDrawKey = '';
   private pendingSecondaryFlush = 0;
   private dashRedrawIntervalMs = 42;
   private dashRedrawStep = 0;
   private lightBudgetMode: 'balanced' | 'full' = 'full';
+  private detailShadowsEnabled = true;
   private activeCar: CarPreset = DEFAULT_CAR;
   private activeSpec: CarInteriorSpec = getCarInteriorSpec(DEFAULT_CAR);
 
@@ -275,11 +278,57 @@ export class CockpitRig extends xb.Script {
     this.lastDashDrawKey = '';
   }
 
-  public setGraphicsProfile(budget: 'balanced' | 'full'): void {
+  public setMaxAnisotropy(cap: number): void {
+    const clamped = Math.max(1, Math.min(8, Math.round(cap)));
+    for (const tex of this.disposableTextures) {
+      if (tex.anisotropy !== clamped) {
+        tex.anisotropy = clamped;
+        tex.needsUpdate = true;
+      }
+    }
+  }
+
+  public setGraphicsProfile(
+    budget: 'balanced' | 'full',
+    detailShadows = budget === 'full'
+  ): void {
     this.lightBudgetMode = budget;
+    this.detailShadowsEnabled = detailShadows;
     if (this.cabinAmbientFillLight) {
       this.cabinAmbientFillLight.visible = budget === 'full';
     }
+    const wantClearcoat = budget === 'full';
+    const setClearcoat = (
+      mat: THREE.MeshPhysicalMaterial | undefined,
+      fullValue: number
+    ) => {
+      if (!mat) return;
+      const target = wantClearcoat ? fullValue : 0;
+      const had = mat.clearcoat > 0.01;
+      const want = target > 0.01;
+      mat.clearcoat = target;
+      if (had !== want) mat.needsUpdate = true;
+    };
+    const trimFullClearcoat =
+      this.activeSpec.trimKind === 'walnut'
+        ? 0.95
+        : this.activeSpec.trimKind === 'forged_carbon'
+          ? 0.78
+          : this.activeSpec.trimKind === 'titanium'
+            ? 0.45
+            : this.activeSpec.trimKind === 'aluminum'
+              ? 0.24
+              : 0.88;
+    setClearcoat(this.trimInlayMat, trimFullClearcoat);
+    setClearcoat(this.shiftKnobMat, 0.65);
+    setClearcoat(this.crystalKnobMat, 1.0);
+    setClearcoat(this.starterCoverMat, 0.85);
+
+    this.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.userData?.detailShadow) {
+        obj.castShadow = detailShadows;
+      }
+    });
     this.lastDashDrawKey = '';
   }
 
@@ -354,6 +403,35 @@ export class CockpitRig extends xb.Script {
       this.galleryArtMat,
     ]);
 
+    const microHardwareMats = new Set<THREE.Material | undefined>([
+      this.stitchAccentMat,
+      this.pipingMat,
+      this.horologyBrassMat,
+      this.dashButtonBacklightMat,
+      this.steeringButtonBacklightMat,
+      this.startBtnGlowMat,
+      this.ambientLedMat,
+      this.ambientSecondaryLedMat,
+      this.reverseCollarMat,
+    ]);
+    const heroControlRoots = new Set<THREE.Object3D | undefined>([
+      this.wheelObject,
+      this.shifterPivot,
+      this.clutchPedalPivot,
+      this.brakePedalPivot,
+      this.throttlePedalPivot,
+      this.handbrakePivot,
+    ]);
+    const isHeroControlDescendant = (obj: THREE.Object3D): boolean => {
+      let curr: THREE.Object3D | null = obj;
+      while (curr) {
+        if (heroControlRoots.has(curr)) return true;
+        curr = curr.parent;
+      }
+      return false;
+    };
+    const tmpSize = new THREE.Vector3();
+
     this.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       if (obj.userData?.noShadow || isDescendantOfVrCard(obj)) {
@@ -375,7 +453,22 @@ export class CockpitRig extends xb.Script {
         obj.receiveShadow = false;
         return;
       }
-      obj.castShadow = true;
+
+      let isDetailShadow = mats.some((m) => microHardwareMats.has(m));
+      if (!isDetailShadow && !isHeroControlDescendant(obj) && obj.geometry) {
+        if (!obj.geometry.boundingBox) {
+          obj.geometry.computeBoundingBox();
+        }
+        if (obj.geometry.boundingBox) {
+          obj.geometry.boundingBox.getSize(tmpSize);
+          const maxDim = Math.max(tmpSize.x, tmpSize.y, tmpSize.z);
+          if (maxDim <= 0.14) {
+            isDetailShadow = true;
+          }
+        }
+      }
+      obj.userData.detailShadow = isDetailShadow;
+      obj.castShadow = isDetailShadow ? this.detailShadowsEnabled : true;
       obj.receiveShadow = true;
     });
   }
@@ -464,20 +557,14 @@ export class CockpitRig extends xb.Script {
 
     this.seatBolsterMat = applyInteriorAOShader(
       this.trackMat(
-        new THREE.MeshPhysicalMaterial({
+        new THREE.MeshStandardMaterial({
           color: 0x1a1e26,
           map: this.seatBolsterPbr.colorMap,
           normalMap: this.seatBolsterPbr.normalMap,
-          normalMapType: THREE.TangentSpaceNormalMap,
           normalScale: new THREE.Vector2(1.0, 1.0),
           roughnessMap: this.seatBolsterPbr.roughnessMap,
-          roughness: 0.70,
-          metalness: 0.04,
-          sheen: 0.45,
-          sheenRoughness: 0.68,
-          sheenColor: new THREE.Color(0x94a3b8),
-          clearcoat: 0.08,
-          clearcoatRoughness: 0.42,
+          roughness: 0.68,
+          metalness: 0.05,
         })
       ),
       this.aoSharedUniforms,
@@ -486,20 +573,14 @@ export class CockpitRig extends xb.Script {
 
     this.seatInsertMat = applyInteriorAOShader(
       this.trackMat(
-        new THREE.MeshPhysicalMaterial({
+        new THREE.MeshStandardMaterial({
           color: 0x6b442a,
           map: this.seatQuiltedPbr.colorMap,
           normalMap: this.seatQuiltedPbr.normalMap,
-          normalMapType: THREE.TangentSpaceNormalMap,
           normalScale: new THREE.Vector2(1.28, 1.28),
           roughnessMap: this.seatQuiltedPbr.roughnessMap,
-          roughness: 0.76,
-          metalness: 0.03,
-          sheen: 0.56,
-          sheenRoughness: 0.64,
-          sheenColor: new THREE.Color(0xcbd5e1),
-          clearcoat: 0.05,
-          clearcoatRoughness: 0.48,
+          roughness: 0.72,
+          metalness: 0.04,
         })
       ),
       this.aoSharedUniforms,
@@ -761,12 +842,12 @@ export class CockpitRig extends xb.Script {
       {strength: 0.65, directWeight: 0.25, variantKey: 'horology_brass'}
     );
     this.rearPrivacyGlassMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: 0x94a3b8,
         transparent: true,
         opacity: 0.13,
         roughness: 0.06,
-        metalness: 0.14,
+        metalness: 0.18,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -2180,12 +2261,12 @@ export class CockpitRig extends xb.Script {
     wsShape.lineTo(-ws.topHalfW, ws.topY);
     wsShape.closePath();
     const wsGlassMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: 0xdbeafe,
         transparent: true,
         opacity: 0.055,
         roughness: 0.05,
-        metalness: 0.14,
+        metalness: 0.18,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -2337,12 +2418,12 @@ export class CockpitRig extends xb.Script {
       {strength: 0.94, directWeight: 0.44, variantKey: 'doorseal'}
     );
     const sideGlassMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: 0xbfe0ff,
         transparent: true,
         opacity: 0.095,
         roughness: 0.05,
-        metalness: 0.14,
+        metalness: 0.18,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -3401,12 +3482,12 @@ export class CockpitRig extends xb.Script {
 
     // Subtle curved anti-glare instrument glass lens (low opacity so small text remains razor-sharp)
     const lensMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: 0xe2e8f0,
         transparent: true,
         opacity: 0.018,
         roughness: 0.04,
-        metalness: 0.12,
+        metalness: 0.16,
         depthWrite: false,
       })
     );
@@ -3619,6 +3700,7 @@ export class CockpitRig extends xb.Script {
       this.aoSharedUniforms,
       {strength: 0.72, directWeight: 0.26, variantKey: 'starter'}
     );
+    this.starterCoverMat = starterCoverMat;
     this.starterCoverPivot.position.set(0, 0.022, 0.016);
     const coverFlap = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.032, 0.036, 0.004)),
@@ -3643,8 +3725,8 @@ export class CockpitRig extends xb.Script {
 
     // 2. Top-Center Analog Dash Chronometer (Sport Chrono / Atelier Watchmaker Tourbillon)
     const chronoCanvas = document.createElement('canvas');
-    chronoCanvas.width = 512;
-    chronoCanvas.height = 512;
+    chronoCanvas.width = 256;
+    chronoCanvas.height = 256;
     this.chronoCanvas = chronoCanvas;
     this.chronoCtx = chronoCanvas.getContext('2d')!;
 
@@ -3652,7 +3734,7 @@ export class CockpitRig extends xb.Script {
     chronoTex.colorSpace = THREE.SRGBColorSpace;
     chronoTex.minFilter = THREE.LinearMipmapLinearFilter;
     chronoTex.magFilter = THREE.LinearFilter;
-    chronoTex.anisotropy = 8;
+    chronoTex.anisotropy = 4;
     this.chronoTexture = chronoTex;
 
     const chronoGroup = this.chronoGroup;
@@ -4498,24 +4580,17 @@ export class CockpitRig extends xb.Script {
     this.upholsteryMat.color.setHex(spec.upholsteryHex);
     this.secondaryLeatherMat.color.setHex(spec.secondaryLeatherHex);
     this.seatBolsterMat.color.setHex(spec.upholsteryHex);
-    this.seatBolsterMat.sheenColor
-      .setHex(spec.upholsteryHex)
-      .lerp(new THREE.Color(0xf8fafc), 0.35);
 
     const seatMaps =
       spec.seatPattern === 'quilted_diamond'
         ? this.seatQuiltedPbr
         : this.seatRibbedPbr;
     this.seatInsertMat.color.setHex(spec.secondaryLeatherHex);
-    this.seatInsertMat.sheenColor
-      .setHex(spec.secondaryLeatherHex)
-      .lerp(new THREE.Color(0xf8fafc), 0.40);
     this.seatInsertMat.map = seatMaps.colorMap;
     this.seatInsertMat.normalMap = seatMaps.normalMap;
     this.seatInsertMat.roughnessMap = seatMaps.roughnessMap;
-    this.seatInsertMat.sheen = spec.seatPattern === 'quilted_diamond' ? 0.58 : 0.42;
     this.seatInsertMat.roughness =
-      spec.seatPattern === 'quilted_diamond' ? 0.72 : 0.84;
+      spec.seatPattern === 'quilted_diamond' ? 0.68 : 0.78;
     this.seatInsertMat.needsUpdate = true;
 
     this.stitchAccentMat.color.setHex(spec.stitchHex);
@@ -4532,36 +4607,37 @@ export class CockpitRig extends xb.Script {
     this.galleryArtMat.emissive.setHex(spec.ambientSecondaryHex);
 
     // Swap inlay texture based on car's authentic interior material
+    const allowTrimClearcoat = this.lightBudgetMode === 'full';
     if (spec.trimKind === 'walnut') {
       this.trimInlayMat.map = this.walnutTex;
       this.trimInlayMat.color.setHex(0xffffff);
       this.trimInlayMat.roughness = 0.16;
       this.trimInlayMat.metalness = 0.08;
-      this.trimInlayMat.clearcoat = 0.95;
+      this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.95 : 0;
     } else if (spec.trimKind === 'forged_carbon') {
       this.trimInlayMat.map = this.forgedCarbonTex;
       this.trimInlayMat.color.setHex(0xffffff);
       this.trimInlayMat.roughness = 0.28;
       this.trimInlayMat.metalness = 0.28;
-      this.trimInlayMat.clearcoat = 0.78;
+      this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.78 : 0;
     } else if (spec.trimKind === 'titanium') {
       this.trimInlayMat.map = this.guillocheTex;
       this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.84);
       this.trimInlayMat.roughness = 0.28;
       this.trimInlayMat.metalness = 0.78;
-      this.trimInlayMat.clearcoat = 0.45;
+      this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.45 : 0;
     } else if (spec.trimKind === 'aluminum') {
       this.trimInlayMat.map = this.brushedMetalTex;
       this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.72);
       this.trimInlayMat.roughness = 0.36;
       this.trimInlayMat.metalness = 0.68;
-      this.trimInlayMat.clearcoat = 0.24;
+      this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.24 : 0;
     } else {
       this.trimInlayMat.map = this.carbonTex;
       this.trimInlayMat.color.setHex(0xffffff);
       this.trimInlayMat.roughness = 0.24;
       this.trimInlayMat.metalness = 0.32;
-      this.trimInlayMat.clearcoat = 0.88;
+      this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.88 : 0;
     }
     this.trimInlayMat.needsUpdate = true;
 
@@ -5066,6 +5142,9 @@ export class CockpitRig extends xb.Script {
           ? 2.4
           : 0.4;
     const beamIntensity = headlightIntensity ?? fallbackIntensity;
+    const beamsVisible = beamIntensity > 0.05;
+    this.headlightBeamLeft.visible = beamsVisible;
+    this.headlightBeamRight.visible = beamsVisible;
     this.headlightBeamLeft.intensity = beamIntensity;
     this.headlightBeamRight.intensity = beamIntensity;
 
@@ -5103,7 +5182,9 @@ export class CockpitRig extends xb.Script {
       const staggerSecondary = this.dashRedrawIntervalMs >= 55;
       const dashKey = `${car.id}|${state.gear}|${Math.round(state.speedKmh)}|${Math.round(state.rpm / 25)}|${Math.round(inputs.throttle * 20)}|${Math.round(inputs.brake * 20)}|${Math.round(inputs.clutchDepressed * 20)}|${Math.round(inputs.steer * 20)}|${inputs.turnSignal}|${turnBlinkOn ? 1 : 0}|${inputs.handbrake ? 1 : 0}|${state.engineRunning ? 1 : 0}|${state.stalled ? 1 : 0}|${this.gearGrindTimer > 0 ? 1 : 0}|${weatherId}|${scenarioId}|${tutorialStep?.stepNumber ?? 0}|${this.phudAccentHexStr}|${this.pendingGrindVisual ? 1 : 0}`;
       const stateChanged = dashKey !== this.lastDashDrawKey;
-      const forcePeriodic = now - this.lastDashForceDrawMs >= 340;
+      const periodicIntervalMs =
+        !state.engineRunning && state.speedKmh < 0.2 ? 850 : 340;
+      const forcePeriodic = now - this.lastDashForceDrawMs >= periodicIntervalMs;
       if (stateChanged) {
         this.lastDashDrawKey = dashKey;
         this.pendingSecondaryFlush = staggerSecondary ? 3 : 0;
@@ -5125,7 +5206,9 @@ export class CockpitRig extends xb.Script {
         ) {
           this.drawPassengerDisplay(state, inputs, car);
         }
-        if (!staggerSecondary || this.dashRedrawStep % 2 === 1) {
+        const chronoMinGapMs = staggerSecondary ? 140 : 90;
+        if (now - this.lastChronoDrawMs >= chronoMinGapMs) {
+          this.lastChronoDrawMs = now;
           this.drawChronometer(state);
         }
       }
@@ -6492,7 +6575,7 @@ export class CockpitRig extends xb.Script {
     const horology = spec.horologyDetailLevel;
 
     ctx.save();
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, S, S);
 
     ctx.fillStyle =

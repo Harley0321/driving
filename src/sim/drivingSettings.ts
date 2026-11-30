@@ -32,6 +32,7 @@ export interface ResolvedGraphicsConfig {
   maxAnisotropyCap: number;
   trafficUseClearcoat: boolean;
   cockpitLightBudget: 'balanced' | 'full';
+  cockpitDetailShadows: boolean;
 }
 
 export const DRIVING_SETTINGS_STORAGE_KEY = 'clutchcraft_xr_driving_settings_v1';
@@ -177,6 +178,7 @@ export function resolveGraphicsConfig(
       maxAnisotropyCap: 2,
       trafficUseClearcoat: false,
       cockpitLightBudget: 'balanced',
+      cockpitDetailShadows: false,
     };
   }
 
@@ -218,6 +220,7 @@ export function resolveGraphicsConfig(
         maxAnisotropyCap: 2,
         trafficUseClearcoat: false,
         cockpitLightBudget: 'balanced',
+        cockpitDetailShadows: false,
       };
     case 'medium':
       return {
@@ -240,6 +243,7 @@ export function resolveGraphicsConfig(
         maxAnisotropyCap: 4,
         trafficUseClearcoat: false,
         cockpitLightBudget: 'balanced',
+        cockpitDetailShadows: false,
       };
     case 'high':
       return {
@@ -262,6 +266,7 @@ export function resolveGraphicsConfig(
         maxAnisotropyCap: 8,
         trafficUseClearcoat: true,
         cockpitLightBudget: 'full',
+        cockpitDetailShadows: true,
       };
   }
 }

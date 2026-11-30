@@ -834,6 +834,44 @@ export class AudioEngine {
     barkOsc.stop(flareStart + 0.38);
   }
 
+  playEngineStop(car: CarPreset = DEFAULT_CAR): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const spec = getCarAcousticSpec(car.id);
+    const isolation = 1 - spec.cabinIsolation * 0.45;
+
+    // Ignition relay click
+    const click = this.ctx.createOscillator();
+    const clickG = this.ctx.createGain();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(1650, now);
+    click.frequency.exponentialRampToValueAtTime(520, now + 0.018);
+    clickG.gain.setValueAtTime(0.065, now);
+    clickG.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+    click.connect(clickG);
+    clickG.connect(this.masterGain);
+    click.start(now);
+    click.stop(now + 0.026);
+
+    // Compression shutoff shudder decaying to 0 RPM
+    const shut = this.ctx.createOscillator();
+    const shutFilter = this.ctx.createBiquadFilter();
+    const shutG = this.ctx.createGain();
+    shut.type = 'sawtooth';
+    shut.frequency.setValueAtTime(Math.max(42, spec.crankBaseHz * 0.95), now + 0.015);
+    shut.frequency.exponentialRampToValueAtTime(18, now + 0.24);
+    shutFilter.type = 'lowpass';
+    shutFilter.frequency.setValueAtTime(420 * isolation, now + 0.015);
+    shutG.gain.setValueAtTime(0.001, now + 0.015);
+    shutG.gain.linearRampToValueAtTime(0.11 * isolation, now + 0.032);
+    shutG.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    shut.connect(shutFilter);
+    shutFilter.connect(shutG);
+    shutG.connect(this.masterGain);
+    shut.start(now + 0.015);
+    shut.stop(now + 0.27);
+  }
+
   playGearChange(car: CarPreset = DEFAULT_CAR, details: GearChangeAudioDetails): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

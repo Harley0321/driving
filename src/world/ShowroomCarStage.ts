@@ -434,6 +434,9 @@ export class ShowroomCarStage extends THREE.Group {
 
   // High-beam toggle & shared procedural car PBR textures
   private highBeamsEnabled = false;
+  private activeTier: 'low' | 'medium' | 'high' = 'high';
+  private activeBodyMat: THREE.Material | null = null;
+  private wheelShadowMeshes: THREE.Mesh[] = [];
   private activeHeadMat: THREE.MeshStandardMaterial | null = null;
   private headBeamConeMat: THREE.MeshBasicMaterial | null = null;
   private rotorTex: THREE.CanvasTexture | null = null;
@@ -897,10 +900,12 @@ export class ShowroomCarStage extends THREE.Group {
           metalness: isAurelia ? 0.60 : 0.52,
           clearcoat: 1.0,
           clearcoatRoughness: 0.045,
-          clearcoatNormalMap: this.orangePeelNormalTex,
+          clearcoatNormalMap:
+            this.activeTier === 'low' ? null : this.orangePeelNormalTex,
           clearcoatNormalScale: new THREE.Vector2(0.055, 0.055),
           envMapIntensity: 1.36,
         });
+    this.activeBodyMat = bodyMat;
     const glassMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
           color: 0x060b16,
@@ -1079,17 +1084,19 @@ export class ShowroomCarStage extends THREE.Group {
       carGroup.add(brushedAlumMesh);
     }
 
+    const castWheelShadows = this.activeTier === 'high';
     const trackHalf = spec.widthM * 0.5 - spec.wheelWidthM * 0.48;
     for (const side of [-1, 1]) {
       for (const axleZ of [spec.frontAxleZ, spec.rearAxleZ]) {
         const wGroup = new THREE.Group();
         wGroup.position.set(side * trackHalf, spec.wheelRadiusM, axleZ);
         const tire = new THREE.Mesh(tireGeo, tireMat);
-        tire.castShadow = true;
+        tire.castShadow = castWheelShadows;
         tire.receiveShadow = true;
         const rim = new THREE.Mesh(rimGeo, rimMat);
-        rim.castShadow = true;
+        rim.castShadow = castWheelShadows;
         rim.receiveShadow = true;
+        this.wheelShadowMeshes.push(tire, rim);
         const rotor = new THREE.Mesh(brakeGeo, rotorMat);
         rotor.position.x = -side * 0.025;
         const caliper = new THREE.Mesh(caliperGeo, caliperMat);
@@ -1204,6 +1211,7 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   setGraphicsProfile(tier: 'low' | 'medium' | 'high'): void {
+    this.activeTier = tier;
     const fullLights = tier === 'high';
     if (this.softFillLight) this.softFillLight.visible = fullLights;
     if (this.lowFrontBounceLight) this.lowFrontBounceLight.visible = fullLights;
@@ -1213,11 +1221,23 @@ export class ShowroomCarStage extends THREE.Group {
     if (this.lowWheelFillLight) {
       this.lowWheelFillLight.intensity = fullLights ? 2.5 : 3.4;
     }
+    for (const m of this.wheelShadowMeshes) {
+      m.castShadow = fullLights;
+    }
+    if (this.activeBodyMat instanceof THREE.MeshPhysicalMaterial) {
+      const wantMap = tier === 'low' ? null : this.orangePeelNormalTex;
+      if (this.activeBodyMat.clearcoatNormalMap !== wantMap) {
+        this.activeBodyMat.clearcoatNormalMap = wantMap;
+        this.activeBodyMat.needsUpdate = true;
+      }
+    }
   }
 
   private clearActiveCarMeshes(): void {
     this.activeHeadMat = null;
     this.headBeamConeMat = null;
+    this.activeBodyMat = null;
+    this.wheelShadowMeshes = [];
     this.carMount.clear();
     for (const mat of this.activeMaterials) {
       mat.dispose();
