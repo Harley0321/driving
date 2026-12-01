@@ -95,6 +95,7 @@ export class InputManager {
   public onToggleTcs?: () => void;
   public onToggleAutoRevMatch?: () => void;
   public onCycleHandlingPreset?: () => void;
+  public onInvalidGear?: (attemptedGear: Gear, maxForwardGear: 5 | 6 | 7) => void;
 
   private active = false;
 
@@ -162,12 +163,13 @@ export class InputManager {
     }
   }
 
-  setGear(gear: Gear): void {
-    if (gear > this.maxForwardGear) {
-      this.requestedGear = this.maxForwardGear;
-      return;
+  setGear(gear: Gear): boolean {
+    if (gear < -1 || gear > this.maxForwardGear) {
+      this.onInvalidGear?.(gear, this.maxForwardGear);
+      return false;
     }
     this.requestedGear = gear;
+    return true;
   }
 
   getRequestedGear(): Gear {
@@ -372,12 +374,16 @@ export class InputManager {
         if (this.maxForwardGear >= 6) {
           if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
           this.requestedGear = 6;
+        } else {
+          this.onInvalidGear?.(6, this.maxForwardGear);
         }
         break;
       case 'Digit7':
         if (this.maxForwardGear >= 7) {
           if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
           this.requestedGear = 7;
+        } else {
+          this.onInvalidGear?.(7, this.maxForwardGear);
         }
         break;
       case 'Digit0':

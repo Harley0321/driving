@@ -3,14 +3,18 @@ import type {TouchHandedness, TouchShifterMode} from '../sim/drivingSettings';
 import {
   H_GATE_NEUTRAL_HALF_Y,
   type HGateContext,
+  type HGateInteractionMode,
+  type HGateMoveResult,
   type HGateShifterState,
   type SynchroBlockReason,
   createHGateShifterState,
   getGateSlotCoords,
-  moveHGateToward,
-  releaseHGateKnob,
+  releaseHGateGesture,
   setHGateLayout,
+  startHGateGesture,
   stepHGateSpring,
+  tryCompletePendingHGateShift,
+  updateHGateGesture,
 } from '../sim/hGateShifter';
 import {
   type ShifterLayoutSpec,
@@ -32,6 +36,13 @@ import {
   updateSwipeGesture,
 } from '../sim/swipeShifter';
 import {evaluateShiftPromptLight} from '../sim/shiftPromptLight';
+import {
+  computeTouchPedalTravelPx,
+  computeTouchPedalValueFromClientY,
+  computeTouchWheelLockPx,
+  formatScaleXRatio,
+  formatScaleYRatio,
+} from '../sim/touchLayout';
 import type {CarPreset, ControlInputs, DrivetrainState, Gear} from '../types';
 import {getCarInteriorSpec} from '../world/cockpitSpecs';
 
@@ -59,6 +70,7 @@ export interface HGateShifterWidgetCallbacks {
   onGrind: (reason: Exclude<SynchroBlockReason, 'none'>) => void;
   isHapticsEnabled: () => boolean;
   onRequestSwipeMode?: () => void;
+  onInteractionModeChange?: (mode: HGateInteractionMode) => void;
 }
 
 export class HGateShifterWidget {
@@ -70,9 +82,13 @@ export class HGateShifterWidget {
   private knobGearText!: SVGTextElement;
   private layoutBadgeEl: HTMLElement;
   private statusBadge: HTMLElement;
+  private modePillBtn: HTMLButtonElement | null = null;
+  private titleSpan: HTMLElement;
   private slotGroups = new Map<Gear, SVGGElement>();
   private layout: ShifterLayoutSpec;
   private variant: 'dock' | 'touch';
+  private interactionMode: HGateInteractionMode = 'drag';
+  private assistActive = false;
   private state: HGateShifterState;
   private callbacks: HGateShifterWidgetCallbacks;
   private rafId: number | null = null;
@@ -80,6 +96,7 @@ export class HGateShifterWidget {
   private cachedSuggestedGear: Gear | null = null;
   private cachedClutchReady = false;
   private cachedDrivetrainGear: Gear = 0;
+  private cachedSvgRect: DOMRect | null = null;
 
   constructor(
     callbacks: HGateShifterWidgetCallbacks,
@@ -96,39 +113,48 @@ export class HGateShifterWidget {
       variant === 'touch' ? 'cc-hgate-box cc-hgate-box-touch' : 'cc-hgate-box cc-hgate-box-dock';
     this.element.dataset.testid = variant === 'touch' ? 'touch-hgate-shifter' : 'dock-hgate-shifter';
     this.element.dataset.layoutFamily = this.layout.id;
+    this.element.dataset.gestureMode = this.interactionMode;
 
     const head = document.createElement('div');
     head.className = 'cc-hgate-box-head';
 
     const headLeft = document.createElement('div');
     headLeft.className = 'cc-hgate-head-left';
-    const titleSpan = document.createElement('span');
-    titleSpan.className = 'cc-hgate-box-title';
-    titleSpan.textContent = variant === 'touch' ? 'GATE' : 'H-Gate';
+    this.titleSpan = document.createElement('span');
+    this.titleSpan.className = 'cc-hgate-box-title';
+    this.titleSpan.textContent = variant === 'touch' ? 'H-GATE' : 'H-Gate';
     this.layoutBadgeEl = document.createElement('span');
     this.layoutBadgeEl.className = 'cc-hgate-layout-badge';
     this.layoutBadgeEl.dataset.testid =
       variant === 'touch' ? 'touch-hgate-layout-badge' : 'dock-hgate-layout-badge';
     this.layoutBadgeEl.textContent = this.layout.badge;
-    headLeft.append(titleSpan, this.layoutBadgeEl);
+    headLeft.append(this.titleSpan, this.layoutBadgeEl);
 
     const headRight = document.createElement('div');
     headRight.className = 'cc-hgate-head-right';
     this.statusBadge = document.createElement('span');
     this.statusBadge.className = 'cc-hgate-box-status';
     this.statusBadge.dataset.tone = 'neutral';
-    this.statusBadge.textContent = 'NEUTRAL';
+    this.statusBadge.textContent = 'N';
     headRight.appendChild(this.statusBadge);
-    if (variant === 'touch' && callbacks.onRequestSwipeMode) {
-      const swipeSwitchBtn = document.createElement('button');
-      swipeSwitchBtn.type = 'button';
-      swipeSwitchBtn.className = 'cc-shifter-mode-pill';
-      swipeSwitchBtn.dataset.testid = 'touch-shifter-to-swipe-btn';
-      swipeSwitchBtn.textContent = 'SWIPE';
-      swipeSwitchBtn.title = 'Switch to Sequential Swipe Shifter';
-      swipeSwitchBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-      swipeSwitchBtn.addEventListener('click', () => callbacks.onRequestSwipeMode?.());
-      headRight.appendChild(swipeSwitchBtn);
+
+    if (callbacks.onInteractionModeChange || callbacks.onRequestSwipeMode) {
+      this.modePillBtn = document.createElement('button');
+      this.modePillBtn.type = 'button';
+      this.modePillBtn.className = 'cc-shifter-mode-pill';
+      this.modePillBtn.dataset.testid =
+        variant === 'touch' ? 'touch-shifter-mode-pill' : 'dock-shifter-mode-pill';
+      this.syncModePillUi();
+      this.modePillBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      this.modePillBtn.addEventListener('click', () => {
+        const next: HGateInteractionMode =
+          this.interactionMode === 'drag' ? 'swipe' : 'drag';
+        this.setInteractionMode(next, true);
+        if (next === 'swipe') {
+          callbacks.onRequestSwipeMode?.();
+        }
+      });
+      headRight.appendChild(this.modePillBtn);
     }
     head.append(headLeft, headRight);
 
@@ -136,7 +162,10 @@ export class HGateShifterWidget {
     this.svg.setAttribute('viewBox', `0 0 ${GATE_W} ${GATE_H}`);
     this.svg.setAttribute('class', 'cc-hgate-svg');
     this.svg.setAttribute('role', 'slider');
-    this.svg.setAttribute('aria-label', 'Interactive car-exact H-pattern manual gear shifter');
+    this.svg.setAttribute(
+      'aria-label',
+      'Interactive car-exact H-pattern manual gear shifter — drag or swipe in all directions'
+    );
     this.svg.dataset.testid = variant === 'touch' ? 'touch-hgate-svg' : 'dock-hgate-svg';
 
     this.rebuildGatePlateSvg();
@@ -146,7 +175,43 @@ export class HGateShifterWidget {
     this.svg.addEventListener('pointermove', this.handlePointerMove);
     this.svg.addEventListener('pointerup', this.handlePointerUp);
     this.svg.addEventListener('pointercancel', this.handlePointerUp);
+    this.svg.addEventListener('lostpointercapture', this.handleLostPointerCapture);
 
+    this.renderKnobTransform();
+  }
+
+  private syncModePillUi(): void {
+    const isSwipe = this.interactionMode === 'swipe';
+    this.element.dataset.gestureMode = this.interactionMode;
+    this.titleSpan.textContent =
+      this.variant === 'touch' ? (isSwipe ? 'H-SWIPE' : 'H-GATE') : isSwipe ? 'H-Swipe' : 'H-Gate';
+    if (this.modePillBtn) {
+      this.modePillBtn.textContent = isSwipe ? 'SWIPE' : 'DRAG';
+      this.modePillBtn.setAttribute('aria-pressed', isSwipe ? 'true' : 'false');
+      this.modePillBtn.title = isSwipe
+        ? 'Omni-Swipe mode: swipe anywhere on the H-gate in all directions (click for Direct Drag)'
+        : 'Direct Drag + Flick mode: drag or flick knob in all directions (click for Omni-Swipe)';
+    }
+  }
+
+  setInteractionMode(mode: HGateInteractionMode, notify = false): void {
+    const changed = this.interactionMode !== mode;
+    this.interactionMode = mode;
+    this.state.gestureMode = mode;
+    this.syncModePillUi();
+    if (notify && changed) {
+      this.callbacks.onInteractionModeChange?.(mode);
+    }
+  }
+
+  getInteractionMode(): HGateInteractionMode {
+    return this.interactionMode;
+  }
+
+  setClutchAssist(enabled: boolean): void {
+    this.assistActive = enabled;
+    this.element.dataset.clutchAssist = enabled ? '1' : '0';
+    this.lastKnobRenderKey = '';
     this.renderKnobTransform();
   }
 
@@ -359,7 +424,7 @@ export class HGateShifterWidget {
   }
 
   private mapClientToNorm(clientX: number, clientY: number): {x: number; y: number} {
-    const rect = this.svg.getBoundingClientRect();
+    const rect = this.cachedSvgRect ?? this.svg.getBoundingClientRect();
     const svgX = ((clientX - rect.left) / Math.max(1, rect.width)) * GATE_W;
     const svgY = ((clientY - rect.top) / Math.max(1, rect.height)) * GATE_H;
     return {
@@ -377,58 +442,7 @@ export class HGateShifterWidget {
     }
   }
 
-  private handlePointerDown = (ev: PointerEvent): void => {
-    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    try {
-      this.svg.setPointerCapture(ev.pointerId);
-    } catch {
-      // ignore synthetic events without active pointerId
-    }
-    this.state.dragging = true;
-    this.state.activePointerId = ev.pointerId;
-    this.applyDragAt(ev.clientX, ev.clientY);
-    this.ensureAnimationLoop();
-  };
-
-  private handlePointerMove = (ev: PointerEvent): void => {
-    if (!this.state.dragging) return;
-    if (this.state.activePointerId !== null && ev.pointerId !== this.state.activePointerId) {
-      return;
-    }
-    ev.preventDefault();
-    this.applyDragAt(ev.clientX, ev.clientY);
-  };
-
-  private handlePointerUp = (ev: PointerEvent): void => {
-    if (!this.state.dragging) return;
-    if (this.state.activePointerId !== null && ev.pointerId !== this.state.activePointerId) {
-      return;
-    }
-    ev.preventDefault();
-    try {
-      if (this.svg.hasPointerCapture(ev.pointerId)) {
-        this.svg.releasePointerCapture(ev.pointerId);
-      }
-    } catch {
-      // ignore
-    }
-    const disengageGear = releaseHGateKnob(this.state);
-    if (disengageGear !== null) {
-      this.cachedDrivetrainGear = disengageGear;
-      this.vibrate(8);
-      this.callbacks.onGearChange(disengageGear);
-    }
-    this.renderKnobTransform();
-    this.ensureAnimationLoop();
-  };
-
-  private applyDragAt(clientX: number, clientY: number): void {
-    const target = this.mapClientToNorm(clientX, clientY);
-    const ctx = this.callbacks.getContext();
-    const res = moveHGateToward(this.state, target.x, target.y, ctx);
-
+  private applyMoveResult(res: HGateMoveResult): void {
     if (res.gearChange !== null) {
       this.cachedDrivetrainGear = res.gearChange;
       this.vibrate(res.gearChange === 0 ? 8 : 16);
@@ -444,6 +458,85 @@ export class HGateShifterWidget {
 
     this.renderKnobTransform();
   }
+
+  private handlePointerDown = (ev: PointerEvent): void => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    this.cachedSvgRect = this.svg.getBoundingClientRect();
+    try {
+      this.svg.setPointerCapture(ev.pointerId);
+    } catch {
+      // ignore synthetic events without active pointerId
+    }
+    const norm = this.mapClientToNorm(ev.clientX, ev.clientY);
+    const ctx = this.callbacks.getContext();
+    const res = startHGateGesture(
+      this.state,
+      ev.pointerId,
+      norm.x,
+      norm.y,
+      performance.now(),
+      this.interactionMode,
+      ctx
+    );
+    this.svg.classList.add('is-dragging');
+    this.applyMoveResult(res);
+    this.ensureAnimationLoop();
+  };
+
+  private handlePointerMove = (ev: PointerEvent): void => {
+    if (!this.state.dragging) return;
+    if (this.state.activePointerId !== null && ev.pointerId !== this.state.activePointerId) {
+      return;
+    }
+    ev.preventDefault();
+    const norm = this.mapClientToNorm(ev.clientX, ev.clientY);
+    const ctx = this.callbacks.getContext();
+    const res = updateHGateGesture(
+      this.state,
+      norm.x,
+      norm.y,
+      performance.now(),
+      ctx
+    );
+    this.applyMoveResult(res);
+  };
+
+  private handlePointerUp = (ev: PointerEvent): void => {
+    if (!this.state.dragging) return;
+    if (this.state.activePointerId !== null && ev.pointerId !== this.state.activePointerId) {
+      return;
+    }
+    ev.preventDefault();
+    try {
+      if (this.svg.hasPointerCapture(ev.pointerId)) {
+        this.svg.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    const norm = this.mapClientToNorm(ev.clientX, ev.clientY);
+    this.cachedSvgRect = null;
+    const ctx = this.callbacks.getContext();
+    updateHGateGesture(this.state, norm.x, norm.y, performance.now(), ctx);
+    const res = releaseHGateGesture(this.state, ctx);
+    this.svg.classList.remove('is-dragging');
+    this.applyMoveResult(res);
+    this.ensureAnimationLoop();
+  };
+
+  private handleLostPointerCapture = (ev: PointerEvent): void => {
+    this.cachedSvgRect = null;
+    if (!this.state.dragging) return;
+    if (this.state.activePointerId !== null && ev.pointerId !== this.state.activePointerId) {
+      return;
+    }
+    const res = releaseHGateGesture(this.state, this.callbacks.getContext());
+    this.svg.classList.remove('is-dragging');
+    this.applyMoveResult(res);
+    this.ensureAnimationLoop();
+  };
 
   private ensureAnimationLoop(): void {
     if (this.rafId !== null) return;
@@ -480,6 +573,13 @@ export class HGateShifterWidget {
     this.cachedSuggestedGear = suggestedGear;
     this.cachedClutchReady = clutchReady;
 
+    if (this.state.dragging && this.state.synchroBlockedReason !== 'none') {
+      const retry = tryCompletePendingHGateShift(this.state, this.callbacks.getContext());
+      if (retry.gearChange !== null) {
+        this.applyMoveResult(retry);
+      }
+    }
+
     if (!this.state.dragging && this.rafId === null) {
       stepHGateSpring(this.state, dt, drivetrainGear);
     }
@@ -503,14 +603,9 @@ export class HGateShifterWidget {
   private lastSlotStatesKey = '';
 
   private renderKnobTransform(): void {
-    const rattleX =
-      this.state.synchroBlockedReason !== 'none'
-        ? Math.sin(this.state.rattlePhase) * 4.5
-        : 0;
-    const rattleY =
-      this.state.synchroBlockedReason !== 'none'
-        ? Math.cos(this.state.rattlePhase * 1.3) * 2.2
-        : 0;
+    const blockedOrWall = this.state.synchroBlockedReason !== 'none' || this.state.wallBlocked;
+    const rattleX = blockedOrWall ? Math.sin(this.state.rattlePhase) * 4.2 : 0;
+    const rattleY = blockedOrWall ? Math.cos(this.state.rattlePhase * 1.3) * 2.0 : 0;
 
     const px = (normToSvgX(this.state.x) + rattleX).toFixed(1);
     const py = (normToSvgY(this.state.y) + rattleY).toFixed(1);
@@ -525,15 +620,17 @@ export class HGateShifterWidget {
     const ringColor =
       this.state.synchroBlockedReason !== 'none'
         ? '#ef4444'
-        : this.state.engagedGear === -1
+        : this.state.wallBlocked
           ? '#f59e0b'
-          : this.state.engagedGear !== 0
-            ? '#10b981'
-            : this.cachedClutchReady
-              ? '#38bdf8'
-              : '#94a3b8';
+          : this.state.engagedGear === -1
+            ? '#f59e0b'
+            : this.state.engagedGear !== 0
+              ? '#10b981'
+              : this.cachedClutchReady || this.assistActive
+                ? '#38bdf8'
+                : '#94a3b8';
 
-    const renderKey = `${px}|${py}|${gearDisplay}|${ringColor}|${this.state.synchroBlockedReason}|${this.state.engagedGear}|${this.cachedClutchReady ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}`;
+    const renderKey = `${px}|${py}|${gearDisplay}|${ringColor}|${this.state.synchroBlockedReason}|${this.state.wallBlocked ? 1 : 0}|${this.state.engagedGear}|${this.cachedClutchReady ? 1 : 0}|${this.assistActive ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}`;
     if (renderKey === this.lastKnobRenderKey) return;
     this.lastKnobRenderKey = renderKey;
 
@@ -552,9 +649,15 @@ export class HGateShifterWidget {
     } else if (this.state.synchroBlockedReason === 'overspeed') {
       this.statusBadge.textContent = 'OVER-REV';
       this.statusBadge.dataset.tone = 'warn';
+    } else if (this.state.wallBlocked) {
+      this.statusBadge.textContent = 'NO GATE';
+      this.statusBadge.dataset.tone = 'warn';
     } else if (this.state.engagedGear !== 0) {
       this.statusBadge.textContent = `GEAR ${GEAR_LABELS[this.state.engagedGear]}`;
       this.statusBadge.dataset.tone = this.state.engagedGear === -1 ? 'rev' : 'gear';
+    } else if (this.assistActive) {
+      this.statusBadge.textContent = 'ASSIST';
+      this.statusBadge.dataset.tone = 'ready';
     } else if (this.cachedClutchReady) {
       this.statusBadge.textContent = 'CLUTCH OK';
       this.statusBadge.dataset.tone = 'ready';
@@ -569,7 +672,9 @@ export class HGateShifterWidget {
 
   reset(gear: Gear = 0): void {
     this.state = createHGateShifterState(gear, this.layout);
+    this.state.gestureMode = this.interactionMode;
     this.cachedDrivetrainGear = gear;
+    this.svg.classList.remove('is-dragging');
     this.lastKnobRenderKey = '';
     this.lastSlotStatesKey = '';
     this.renderKnobTransform();
@@ -584,6 +689,7 @@ export class HGateShifterWidget {
     this.svg.removeEventListener('pointermove', this.handlePointerMove);
     this.svg.removeEventListener('pointerup', this.handlePointerUp);
     this.svg.removeEventListener('pointercancel', this.handlePointerUp);
+    this.svg.removeEventListener('lostpointercapture', this.handleLostPointerCapture);
   }
 }
 
@@ -615,6 +721,9 @@ export class SwipeShifterWidget {
   private cachedClutchReady = false;
   private maxForwardGear: 5 | 6 | 7 = 6;
   private lastRenderKey = '';
+  private cachedPadH = 0;
+  private cachedKnobH = 0;
+  private resizeObserver: ResizeObserver | null = null;
 
   constructor(callbacks: SwipeShifterWidgetCallbacks) {
     this.callbacks = callbacks;
@@ -719,11 +828,19 @@ export class SwipeShifterWidget {
     this.padEl.addEventListener('pointercancel', this.handlePointerUp);
     this.padEl.addEventListener('lostpointercapture', this.handleLostPointerCapture);
 
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.cachedPadH = this.padEl.clientHeight;
+        this.cachedKnobH = this.knobEl.clientHeight;
+      });
+      this.resizeObserver.observe(this.padEl);
+    }
+
     this.renderVisual();
   }
 
   private getEffectiveSwipeConfig(): SwipeShifterConfig {
-    const padH = this.padEl.clientHeight;
+    const padH = this.cachedPadH;
     if (padH <= 0) return DEFAULT_SWIPE_SHIFTER_CONFIG;
     const minDistancePx = Math.max(16, Math.min(22, Math.round(padH * 0.2)));
     const flickMinDistancePx = Math.max(11, Math.min(14, Math.round(minDistancePx * 0.65)));
@@ -787,6 +904,10 @@ export class SwipeShifterWidget {
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
     ev.preventDefault();
     ev.stopPropagation();
+    if (this.cachedPadH <= 0) {
+      this.cachedPadH = this.padEl.clientHeight;
+      this.cachedKnobH = this.knobEl.clientHeight;
+    }
     try {
       this.padEl.setPointerCapture(ev.pointerId);
     } catch {
@@ -932,8 +1053,8 @@ export class SwipeShifterWidget {
       this.state.synchroBlockedReason !== 'none' && this.state.rattlePhase > 0
         ? Math.sin(this.state.rattlePhase) * 4.5
         : 0;
-    const padH = this.padEl.clientHeight;
-    const knobH = this.knobEl.clientHeight;
+    const padH = this.cachedPadH;
+    const knobH = this.cachedKnobH;
     const maxTravelPx =
       padH > 0 && knobH > 0 ? Math.max(15, Math.min(25, (padH - knobH) * 0.46)) : 22;
     const tyPx = this.state.throwOffsetY * maxTravelPx;
@@ -1038,6 +1159,8 @@ export class SwipeShifterWidget {
   }
 
   dispose(): void {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     if (this.rafId !== null) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -1070,6 +1193,11 @@ export class TouchPedalControl {
   private onChange: (value: number | null) => void;
   private lastRenderedPct = -1;
   private lastRenderedState = '';
+  private lastTravelMax = -1;
+  private cachedTrackRect: DOMRect | null = null;
+  private cachedTrackH = 122;
+  private cachedPadH = 54;
+  private resizeObserver: ResizeObserver | null = null;
 
   private padHintEl: HTMLElement;
   private assistMode = false;
@@ -1103,6 +1231,7 @@ export class TouchPedalControl {
 
     this.fillEl = document.createElement('div');
     this.fillEl.className = 'cc-tpedal-fill';
+    this.fillEl.style.transform = formatScaleYRatio(0);
 
     this.padEl = document.createElement('div');
     this.padEl.className = 'cc-tpedal-pad';
@@ -1127,12 +1256,15 @@ export class TouchPedalControl {
       this.lockBtn.className = 'cc-tpedal-lock';
       this.lockBtn.dataset.testid = 'touch-clutch-lock';
       this.lockBtn.textContent = 'LOCK';
+      this.lockBtn.setAttribute('aria-pressed', 'false');
       this.lockBtn.title = 'Latch clutch at floor for one-handed shifting';
       this.lockBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       this.lockBtn.addEventListener('click', () => {
         this.locked = !this.locked;
         this.lockBtn?.classList.toggle('is-active', this.locked);
+        this.lockBtn?.setAttribute('aria-pressed', this.locked ? 'true' : 'false');
         this.onChange(this.locked ? 1.0 : null);
+        this.updateVisual(this.locked ? 1.0 : 0);
       });
       footer.appendChild(this.lockBtn);
     }
@@ -1143,15 +1275,22 @@ export class TouchPedalControl {
     this.trackEl.addEventListener('pointermove', this.handlePointerMove);
     this.trackEl.addEventListener('pointerup', this.handlePointerUp);
     this.trackEl.addEventListener('pointercancel', this.handlePointerUp);
+    this.trackEl.addEventListener('lostpointercapture', this.handleLostPointerCapture);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        const trackH = this.trackEl.clientHeight;
+        const padH = this.padEl.clientHeight;
+        if (trackH > 0) this.cachedTrackH = trackH;
+        if (padH > 0) this.cachedPadH = padH;
+      });
+      this.resizeObserver.observe(this.trackEl);
+    }
   }
 
   private computeValueFromY(clientY: number): number {
-    const rect = this.trackEl.getBoundingClientRect();
-    const padPx = 14;
-    const usable = Math.max(24, rect.height - padPx * 2);
-    const norm = (clientY - (rect.top + padPx)) / usable;
-    // Responsive travel from 2% light modulation down to 100% full depression
-    return Math.max(0.02, Math.min(1, norm));
+    const rect = this.cachedTrackRect ?? this.trackEl.getBoundingClientRect();
+    return computeTouchPedalValueFromClientY(clientY, rect.top, rect.height);
   }
 
   private handlePointerDown = (ev: PointerEvent): void => {
@@ -1159,13 +1298,22 @@ export class TouchPedalControl {
     ev.preventDefault();
     ev.stopPropagation();
     this.activePointerId = ev.pointerId;
+    this.cachedTrackRect = this.trackEl.getBoundingClientRect();
+    if (this.cachedTrackRect.height > 0) {
+      this.cachedTrackH = this.cachedTrackRect.height;
+    }
+    const padH = this.padEl.clientHeight;
+    if (padH > 0) this.cachedPadH = padH;
+
     try {
       this.trackEl.setPointerCapture(ev.pointerId);
     } catch {
       // ignore
     }
+    this.trackEl.classList.add('is-pressed');
     this.locked = false;
     this.lockBtn?.classList.remove('is-active');
+    this.lockBtn?.setAttribute('aria-pressed', 'false');
     const val = this.computeValueFromY(ev.clientY);
     this.onChange(val);
     this.updateVisual(val);
@@ -1183,6 +1331,8 @@ export class TouchPedalControl {
     if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
     ev.preventDefault();
     this.activePointerId = null;
+    this.cachedTrackRect = null;
+    this.trackEl.classList.remove('is-pressed');
     try {
       if (this.trackEl.hasPointerCapture(ev.pointerId)) {
         this.trackEl.releasePointerCapture(ev.pointerId);
@@ -1190,6 +1340,14 @@ export class TouchPedalControl {
     } catch {
       // ignore
     }
+    this.onChange(null);
+  };
+
+  private handleLostPointerCapture = (ev: PointerEvent): void => {
+    if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
+    this.activePointerId = null;
+    this.cachedTrackRect = null;
+    this.trackEl.classList.remove('is-pressed');
     this.onChange(null);
   };
 
@@ -1207,13 +1365,15 @@ export class TouchPedalControl {
           ? 'active'
           : 'idle';
 
-    if (pct !== this.lastRenderedPct) {
+    const maxTravel = Math.max(0, this.cachedTrackH - this.cachedPadH - 12);
+    if (pct !== this.lastRenderedPct || maxTravel !== this.lastTravelMax) {
       this.lastRenderedPct = pct;
+      this.lastTravelMax = maxTravel;
       this.pctEl.textContent = `${pct}%`;
       this.trackEl.setAttribute('aria-valuenow', String(pct));
-      this.fillEl.style.height = `${pct}%`;
-      const travelPx = (pct * 0.44).toFixed(1);
-      this.padEl.style.transform = `translateY(${travelPx}px)`;
+      this.fillEl.style.transform = formatScaleYRatio(pct / 100);
+      const travelPx = computeTouchPedalTravelPx(this.cachedTrackH, this.cachedPadH, clamped);
+      this.padEl.style.transform = `translate3d(0, ${travelPx.toFixed(1)}px, 0)`;
     }
     if (nextState !== this.lastRenderedState) {
       this.lastRenderedState = nextState;
@@ -1222,6 +1382,7 @@ export class TouchPedalControl {
     if (this.locked && clamped < 0.05) {
       this.locked = false;
       this.lockBtn?.classList.remove('is-active');
+      this.lockBtn?.setAttribute('aria-pressed', 'false');
     }
   }
 
@@ -1234,18 +1395,24 @@ export class TouchPedalControl {
 
   reset(): void {
     this.activePointerId = null;
+    this.cachedTrackRect = null;
     this.locked = false;
+    this.trackEl.classList.remove('is-pressed');
     this.lockBtn?.classList.remove('is-active');
+    this.lockBtn?.setAttribute('aria-pressed', 'false');
     this.lastRenderedPct = -1;
     this.lastRenderedState = '';
     this.updateVisual(0);
   }
 
   dispose(): void {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.trackEl.removeEventListener('pointerdown', this.handlePointerDown);
     this.trackEl.removeEventListener('pointermove', this.handlePointerMove);
     this.trackEl.removeEventListener('pointerup', this.handlePointerUp);
     this.trackEl.removeEventListener('pointercancel', this.handlePointerUp);
+    this.trackEl.removeEventListener('lostpointercapture', this.handleLostPointerCapture);
   }
 }
 
@@ -1258,6 +1425,7 @@ export class TouchSteeringWheel {
   private startSteer = 0;
   private currentSteer = 0;
   private sensitivity = 1.0;
+  private cachedWheelDiameter = 118;
   private lastRenderedDeg = Number.NaN;
   private onChange: (steer: number | null) => void;
 
@@ -1296,6 +1464,7 @@ export class TouchSteeringWheel {
     this.wheelRotor.addEventListener('pointermove', this.handlePointerMove);
     this.wheelRotor.addEventListener('pointerup', this.handlePointerUp);
     this.wheelRotor.addEventListener('pointercancel', this.handlePointerUp);
+    this.wheelRotor.addEventListener('lostpointercapture', this.handleLostPointerCapture);
   }
 
   private handlePointerDown = (ev: PointerEvent): void => {
@@ -1305,6 +1474,8 @@ export class TouchSteeringWheel {
     this.activePointerId = ev.pointerId;
     this.startX = ev.clientX;
     this.startSteer = this.currentSteer;
+    const w = this.wheelRotor.getBoundingClientRect().width;
+    if (w > 0) this.cachedWheelDiameter = w;
     try {
       this.wheelRotor.setPointerCapture(ev.pointerId);
     } catch {
@@ -1323,7 +1494,7 @@ export class TouchSteeringWheel {
     if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
     ev.preventDefault();
     const dx = ev.clientX - this.startX;
-    const pxForFullLock = 56 / this.sensitivity;
+    const pxForFullLock = computeTouchWheelLockPx(this.cachedWheelDiameter, this.sensitivity);
     const next = Math.max(-1, Math.min(1, this.startSteer + dx / pxForFullLock));
     this.currentSteer = next;
     this.onChange(next);
@@ -1346,12 +1517,20 @@ export class TouchSteeringWheel {
     this.onChange(null);
   };
 
+  private handleLostPointerCapture = (ev: PointerEvent): void => {
+    if (this.activePointerId === null || ev.pointerId !== this.activePointerId) return;
+    this.activePointerId = null;
+    this.element.classList.remove('is-grabbed');
+    this.currentSteer = 0;
+    this.onChange(null);
+  };
+
   updateVisual(steer: number): void {
     this.currentSteer = steer;
     const deg = Math.round(steer * 420);
     if (deg === this.lastRenderedDeg) return;
     this.lastRenderedDeg = deg;
-    this.wheelRotor.style.transform = `rotate(${deg}deg)`;
+    this.wheelRotor.style.transform = `rotate(${deg}deg) translateZ(0)`;
     this.angleBadge.textContent =
       Math.abs(deg) < 4 ? '0°' : deg < 0 ? `L ${Math.abs(deg)}°` : `R ${deg}°`;
   }
@@ -1369,6 +1548,7 @@ export class TouchSteeringWheel {
     this.wheelRotor.removeEventListener('pointermove', this.handlePointerMove);
     this.wheelRotor.removeEventListener('pointerup', this.handlePointerUp);
     this.wheelRotor.removeEventListener('pointercancel', this.handlePointerUp);
+    this.wheelRotor.removeEventListener('lostpointercapture', this.handleLostPointerCapture);
   }
 }
 
@@ -1390,7 +1570,6 @@ export interface TouchDriverCockpitCallbacks {
 
 export class TouchDriverCockpit {
   readonly element: HTMLElement;
-  readonly swipeShifter: SwipeShifterWidget;
   readonly shifter: HGateShifterWidget;
   private callbacks: TouchDriverCockpitCallbacks;
   private shifterDeckEl: HTMLElement;
@@ -1569,22 +1748,16 @@ export class TouchDriverCockpit {
     pedalPair.className = 'cc-touch-pedal-pair';
     pedalPair.append(this.brakePedal.element, this.throttlePedal.element);
 
-    this.swipeShifter = new SwipeShifterWidget({
-      getContext: callbacks.getShifterContext,
-      onGearChange: callbacks.onGearChange,
-      onGrind: callbacks.onGrind,
-      isHapticsEnabled: callbacks.isHapticsEnabled,
-      onRequestGateMode: () => this.setShifterMode('gate', true),
-    });
-    this.swipeShifter.setMaxForwardGear(getMaxForwardGear(initialCar.id));
-
     this.shifter = new HGateShifterWidget(
       {
         getContext: callbacks.getShifterContext,
         onGearChange: callbacks.onGearChange,
         onGrind: callbacks.onGrind,
         isHapticsEnabled: callbacks.isHapticsEnabled,
-        onRequestSwipeMode: () => this.setShifterMode('swipe', true),
+        onInteractionModeChange: (gestureMode) => {
+          const nextMode: TouchShifterMode = gestureMode === 'swipe' ? 'swipe' : 'gate';
+          this.setShifterMode(nextMode, true);
+        },
       },
       'touch',
       initialCar
@@ -1592,7 +1765,7 @@ export class TouchDriverCockpit {
 
     this.shifterDeckEl = document.createElement('div');
     this.shifterDeckEl.className = 'cc-touch-shifter-deck';
-    this.shifterDeckEl.append(this.swipeShifter.element, this.shifter.element);
+    this.shifterDeckEl.appendChild(this.shifter.element);
     this.setShifterMode('gate', false);
 
     rightControls.append(pedalPair, this.shifterDeckEl);
@@ -1604,8 +1777,8 @@ export class TouchDriverCockpit {
   setShifterMode(mode: TouchShifterMode, notify = false): void {
     const changed = this.shifterMode !== mode;
     this.shifterMode = mode;
-    this.swipeShifter.element.hidden = mode !== 'swipe';
-    this.shifter.element.hidden = mode !== 'gate';
+    this.shifter.element.hidden = false;
+    this.shifter.setInteractionMode(mode === 'swipe' ? 'swipe' : 'drag', false);
     this.element.dataset.shifterMode = mode;
     if (notify && changed) {
       this.callbacks.onShifterModeChange?.(mode);
@@ -1614,7 +1787,6 @@ export class TouchDriverCockpit {
 
   setCar(car: CarPreset): void {
     this.shifter.setLayout(getCarShifterLayout(car.id));
-    this.swipeShifter.setMaxForwardGear(getMaxForwardGear(car.id));
   }
 
   setHandedness(handedness: TouchHandedness): void {
@@ -1624,6 +1796,7 @@ export class TouchDriverCockpit {
   setClutchAssist(enabled: boolean): void {
     this.element.dataset.clutchAssist = enabled ? '1' : '0';
     this.clutchPedal.setAssistMode(enabled);
+    this.shifter.setClutchAssist(enabled);
     if (this.assistBtn) {
       this.assistBtn.dataset.on = enabled ? '1' : '0';
       this.assistBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
@@ -1634,9 +1807,7 @@ export class TouchDriverCockpit {
   }
 
   isShifterDragging(): boolean {
-    return this.shifterMode === 'gate'
-      ? this.shifter.isDragging()
-      : this.swipeShifter.isDragging();
+    return this.shifter.isDragging();
   }
 
   setVisible(visible: boolean): void {
@@ -1659,8 +1830,8 @@ export class TouchDriverCockpit {
     this.clutchPedal.updateVisual(inputs.clutchDepressed);
     this.brakePedal.updateVisual(inputs.brake);
     this.throttlePedal.updateVisual(inputs.throttle);
-    const clutchReady = inputs.clutchDepressed >= 0.58;
-    this.swipeShifter.syncState(dt, state.gear, suggestedGear, clutchReady);
+    const clutchReady =
+      inputs.clutchDepressed >= 0.58 || this.element.dataset.clutchAssist === '1';
     this.shifter.syncState(dt, state.gear, suggestedGear, clutchReady);
 
     const ignText = state.engineRunning
@@ -1701,10 +1872,10 @@ export class TouchDriverCockpit {
       this.centerClutchEl.textContent = `${clutchPct}%`;
     }
     const rpmRatio = Math.max(0, Math.min(1, state.rpm / Math.max(1000, car.maxRpm)));
-    const rpmPctStr = `${(rpmRatio * 100).toFixed(1)}%`;
-    if (rpmPctStr !== this.lastRpmPctStr) {
-      this.lastRpmPctStr = rpmPctStr;
-      this.centerRpmBarEl.style.width = rpmPctStr;
+    const rpmScaleStr = formatScaleXRatio(rpmRatio);
+    if (rpmScaleStr !== this.lastRpmPctStr) {
+      this.lastRpmPctStr = rpmScaleStr;
+      this.centerRpmBarEl.style.transform = rpmScaleStr;
     }
 
     const interior = getCarInteriorSpec(car);
@@ -1739,7 +1910,6 @@ export class TouchDriverCockpit {
     this.clutchPedal.reset();
     this.brakePedal.reset();
     this.throttlePedal.reset();
-    this.swipeShifter.reset(0);
     this.shifter.reset(0);
     this.lastIgnKey = '';
     this.lastParkKey = '';
@@ -1754,7 +1924,7 @@ export class TouchDriverCockpit {
     this.centerGearEl.textContent = 'N';
     this.centerSpeedEl.textContent = '0 km/h';
     this.centerClutchEl.textContent = '0%';
-    this.centerRpmBarEl.style.width = '0%';
+    this.centerRpmBarEl.style.transform = 'scaleX(0.000)';
     this.centerShiftWrapEl.dataset.phase = 'off';
     this.centerShiftWrapEl.dataset.tone = 'idle';
     this.centerShiftWrapEl.dataset.pulse = '0';
@@ -1770,7 +1940,6 @@ export class TouchDriverCockpit {
     this.clutchPedal.dispose();
     this.brakePedal.dispose();
     this.throttlePedal.dispose();
-    this.swipeShifter.dispose();
     this.shifter.dispose();
   }
 }

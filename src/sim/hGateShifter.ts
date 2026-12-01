@@ -32,6 +32,7 @@ export const H_GATE_SYNCHRO_BLOCK_Y = 0.44;
 const GRIND_COOLDOWN_MS = 380;
 
 export type SynchroBlockReason = 'none' | 'clutch' | 'direction' | 'overspeed';
+export type HGateInteractionMode = 'drag' | 'swipe';
 
 export interface HGateShifterState {
   layout: ShifterLayoutSpec;
@@ -44,6 +45,17 @@ export interface HGateShifterState {
   synchroBlockedReason: SynchroBlockReason;
   lastGrindTimeMs: number;
   rattlePhase: number;
+  wallBlocked: boolean;
+  gestureMode: HGateInteractionMode;
+  anchorPointerX: number;
+  anchorPointerY: number;
+  anchorKnobX: number;
+  anchorKnobY: number;
+  lastPointerX: number;
+  lastPointerY: number;
+  lastPointerTimeMs: number;
+  vx: number;
+  vy: number;
 }
 
 export interface HGateContext {
@@ -59,6 +71,7 @@ export interface HGateMoveResult {
   gearChange: Gear | null;
   grindReason: SynchroBlockReason;
   crossedNeutral: boolean;
+  wallBlocked?: boolean;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -113,6 +126,17 @@ export function createHGateShifterState(
     synchroBlockedReason: 'none',
     lastGrindTimeMs: -1000,
     rattlePhase: 0,
+    wallBlocked: false,
+    gestureMode: 'drag',
+    anchorPointerX: slot.x,
+    anchorPointerY: slot.y,
+    anchorKnobX: slot.x,
+    anchorKnobY: slot.y,
+    lastPointerX: slot.x,
+    lastPointerY: slot.y,
+    lastPointerTimeMs: 0,
+    vx: 0,
+    vy: 0,
   };
 }
 
@@ -129,8 +153,11 @@ export function setHGateLayout(
   state.x = slot.x;
   state.y = slot.y;
   state.synchroBlockedReason = 'none';
+  state.wallBlocked = false;
   state.dragging = false;
   state.activePointerId = null;
+  state.vx = 0;
+  state.vy = 0;
 }
 
 export function findNearestHGateColumn(
@@ -202,6 +229,7 @@ export function moveHGateToward(
   let gearChange: Gear | null = null;
   let grindReason: SynchroBlockReason = 'none';
   let steppedThroughNeutral = false;
+  let wallBlocked = false;
 
   // Step 1: If currently in a vertical gear leg, stay constrained on that column's rail
   // while deep in the slot, or cross smoothly into Neutral when pulling back / swiping diagonally.
@@ -217,6 +245,15 @@ export function moveHGateToward(
     const crossingNeutralInSameCol =
       Math.sign(targetY) !== 0 &&
       Math.sign(targetY) !== Math.sign(state.y);
+
+    if (
+      !pullingOutTowardOtherCol &&
+      Math.abs(targetX - col.x2d) > alignTolX * 1.1 &&
+      Math.abs(targetY) > H_GATE_DISENGAGE_Y
+    ) {
+      // Pushing sideways deep inside a gate leg hits the machined divider wall
+      wallBlocked = true;
+    }
 
     nextY = pullingOutTowardOtherCol ? 0 : targetY;
     if (Math.abs(nextY) <= H_GATE_NEUTRAL_HALF_Y || crossingNeutralInSameCol) {
@@ -248,6 +285,9 @@ export function moveHGateToward(
         // Solid machined billet wall where no gear exists in this half of the column
         nextY = clamp(targetY, -H_GATE_NEUTRAL_HALF_Y, H_GATE_NEUTRAL_HALF_Y);
         state.synchroBlockedReason = 'none';
+        if (Math.abs(targetY) > H_GATE_DISENGAGE_Y) {
+          wallBlocked = true;
+        }
       } else {
         // Funnel cleanly into column rail
         nextX = col.x2d;
@@ -286,6 +326,9 @@ export function moveHGateToward(
           ? Math.max(-H_GATE_NEUTRAL_HALF_Y, nextY)
           : Math.min(H_GATE_NEUTRAL_HALF_Y, nextY);
       state.synchroBlockedReason = 'none';
+      if (Math.abs(targetY) > H_GATE_DISENGAGE_Y) {
+        wallBlocked = true;
+      }
     } else if (state.engagedGear !== candidateGear) {
       const block = checkHGateSynchro(candidateGear, ctx);
       if (block !== 'none') {
@@ -311,19 +354,95 @@ export function moveHGateToward(
 
   state.x = nextX;
   state.y = nextY;
+  state.wallBlocked = wallBlocked;
 
   const nowInNeutral = Math.abs(state.y) <= H_GATE_NEUTRAL_HALF_Y;
   return {
     gearChange,
     grindReason,
     crossedNeutral: !prevInNeutral && (nowInNeutral || steppedThroughNeutral),
+    wallBlocked,
   };
+}
+
+export function startHGateGesture(
+  state: HGateShifterState,
+  pointerId: number,
+  normX: number,
+  normY: number,
+  nowMs: number,
+  mode: HGateInteractionMode = 'drag',
+  ctx?: HGateContext
+): HGateMoveResult {
+  state.dragging = true;
+  state.activePointerId = pointerId;
+  state.gestureMode = mode;
+  state.anchorPointerX = normX;
+  state.anchorPointerY = normY;
+  state.lastPointerX = normX;
+  state.lastPointerY = normY;
+  state.lastPointerTimeMs = nowMs;
+  state.vx = 0;
+  state.vy = 0;
+  state.wallBlocked = false;
+
+  // In 'drag' mode, if the user taps directly on a gate slot / far from the knob, pull directly;
+  // in 'swipe' mode, keep knob at its current rest slot until the user swipes in any direction.
+  state.anchorKnobX = state.x;
+  state.anchorKnobY = state.y;
+
+  if (mode === 'drag' && ctx) {
+    return moveHGateToward(state, normX, normY, ctx);
+  }
+  return {gearChange: null, grindReason: 'none', crossedNeutral: false, wallBlocked: false};
+}
+
+export function updateHGateGesture(
+  state: HGateShifterState,
+  normX: number,
+  normY: number,
+  nowMs: number,
+  ctx: HGateContext,
+  swipeGain = 1.45
+): HGateMoveResult {
+  const dt = Math.max(0.004, (nowMs - state.lastPointerTimeMs) / 1000);
+  const instVx = (normX - state.lastPointerX) / dt;
+  const instVy = (normY - state.lastPointerY) / dt;
+  state.vx = state.vx * 0.45 + instVx * 0.55;
+  state.vy = state.vy * 0.45 + instVy * 0.55;
+  state.lastPointerX = normX;
+  state.lastPointerY = normY;
+  state.lastPointerTimeMs = nowMs;
+
+  if (state.gestureMode === 'swipe') {
+    const dx = (normX - state.anchorPointerX) * swipeGain;
+    const dy = (normY - state.anchorPointerY) * swipeGain;
+    return moveHGateToward(state, state.anchorKnobX + dx, state.anchorKnobY + dy, ctx);
+  }
+  return moveHGateToward(state, normX, normY, ctx);
+}
+
+export function tryCompletePendingHGateShift(
+  state: HGateShifterState,
+  ctx: HGateContext
+): HGateMoveResult {
+  if (!state.dragging || state.synchroBlockedReason === 'none') {
+    return {gearChange: null, grindReason: 'none', crossedNeutral: false, wallBlocked: false};
+  }
+  const sign = Math.sign(state.y);
+  if (sign === 0) {
+    return {gearChange: null, grindReason: 'none', crossedNeutral: false, wallBlocked: false};
+  }
+  return moveHGateToward(state, state.x, sign * H_GATE_SLOT_Y, ctx);
 }
 
 export function releaseHGateKnob(state: HGateShifterState): Gear | null {
   state.dragging = false;
   state.activePointerId = null;
   state.synchroBlockedReason = 'none';
+  state.wallBlocked = false;
+  state.vx = 0;
+  state.vy = 0;
 
   // If knob wasn't latched all the way into a gear gate, spring back to Neutral
   if (Math.abs(state.y) < H_GATE_ENGAGE_Y && state.engagedGear !== 0) {
@@ -333,13 +452,99 @@ export function releaseHGateKnob(state: HGateShifterState): Gear | null {
   return null;
 }
 
+export function releaseHGateGesture(
+  state: HGateShifterState,
+  ctx?: HGateContext,
+  swipeGain = 1.45
+): HGateMoveResult {
+  let gearChange: Gear | null = null;
+  let grindReason: SynchroBlockReason = 'none';
+  let crossedNeutral = false;
+  let wallBlocked = false;
+
+  if (ctx) {
+    const dxTotal = state.lastPointerX - state.anchorPointerX;
+    const dyTotal = state.lastPointerY - state.anchorPointerY;
+    const speed = Math.hypot(state.vx, state.vy);
+    const hasBriskFlick = speed >= 0.85 || Math.hypot(dxTotal, dyTotal) >= 0.22;
+
+    if (hasBriskFlick) {
+      const lookaheadSec = 0.12;
+      const gain = state.gestureMode === 'swipe' ? swipeGain : 1;
+      const baseX =
+        state.gestureMode === 'swipe'
+          ? state.anchorKnobX + dxTotal * gain
+          : state.lastPointerX;
+      const baseY =
+        state.gestureMode === 'swipe'
+          ? state.anchorKnobY + dyTotal * gain
+          : state.lastPointerY;
+
+      const projX = baseX + state.vx * gain * lookaheadSec;
+      const projY = baseY + state.vy * gain * lookaheadSec;
+
+      const col = findNearestHGateColumn(projX, state.layout);
+      const startSlotY =
+        Math.abs(state.anchorKnobY) >= H_GATE_ENGAGE_Y ? state.anchorKnobY : 0;
+      const engagedSlotY =
+        state.engagedGear !== 0
+          ? getGateSlotCoords(state.engagedGear, state.layout).y
+          : startSlotY;
+      const pullingBackToNeutral =
+        engagedSlotY !== 0 &&
+        Math.sign(state.vy) !== 0 &&
+        Math.sign(state.vy) !== Math.sign(engagedSlotY);
+
+      if (pullingBackToNeutral) {
+        const crossedPastNeutral =
+          Math.sign(baseY) !== 0 &&
+          Math.sign(baseY) !== Math.sign(engagedSlotY) &&
+          Math.abs(baseY) > H_GATE_NEUTRAL_HALF_Y;
+        if (crossedPastNeutral && Math.abs(projY) >= 0.34 && state.synchroBlockedReason === 'none') {
+          const targetY = Math.sign(projY) * H_GATE_SLOT_Y;
+          const res = moveHGateToward(state, col.x2d, targetY, ctx);
+          gearChange = res.gearChange;
+          grindReason = res.grindReason;
+          crossedNeutral = res.crossedNeutral;
+          wallBlocked = Boolean(res.wallBlocked);
+        } else {
+          const res = moveHGateToward(state, col.x2d, 0, ctx);
+          gearChange = res.gearChange;
+          grindReason = res.grindReason;
+          crossedNeutral = res.crossedNeutral;
+          wallBlocked = Boolean(res.wallBlocked);
+        }
+      } else if (Math.abs(projY) >= 0.34 && state.synchroBlockedReason === 'none') {
+        const targetY = Math.sign(projY) * H_GATE_SLOT_Y;
+        const res = moveHGateToward(state, col.x2d, targetY, ctx);
+        gearChange = res.gearChange;
+        grindReason = res.grindReason;
+        crossedNeutral = res.crossedNeutral;
+        wallBlocked = Boolean(res.wallBlocked);
+      }
+    }
+  }
+
+  const disengageGear = releaseHGateKnob(state);
+  if (disengageGear !== null) {
+    gearChange = disengageGear;
+  }
+
+  return {
+    gearChange,
+    grindReason,
+    crossedNeutral,
+    wallBlocked,
+  };
+}
+
 export function stepHGateSpring(
   state: HGateShifterState,
   dt: number,
   drivetrainGear: Gear
 ): void {
   if (state.dragging) {
-    if (state.synchroBlockedReason !== 'none') {
+    if (state.synchroBlockedReason !== 'none' || state.wallBlocked) {
       state.rattlePhase += dt * 52;
     } else {
       state.rattlePhase = 0;
@@ -348,6 +553,7 @@ export function stepHGateSpring(
   }
 
   state.rattlePhase = 0;
+  state.wallBlocked = false;
   const safeGear: Gear = state.layout.slots2d[drivetrainGear] ? drivetrainGear : 0;
   state.engagedGear = safeGear;
   const target = getGateSlotCoords(safeGear, state.layout);

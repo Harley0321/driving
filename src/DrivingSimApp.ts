@@ -245,6 +245,16 @@ export class DrivingSimApp extends xb.Script {
     this.input.onToggleTcs = () => this.toggleTcs();
     this.input.onToggleAutoRevMatch = () => this.toggleAutoRevMatch();
     this.input.onCycleHandlingPreset = () => this.cycleHandlingPreset();
+    this.input.onInvalidGear = (attemptedGear, maxForwardGear) => {
+      const car = CAR_PRESETS[this.carId];
+      this.audio.unlock();
+      this.audio.playGearGrind();
+      this.haptics.triggerImpulse('grind');
+      this.showToast(
+        `${car.name} has a ${maxForwardGear}-speed gearbox — Gear ${attemptedGear} does not exist!`,
+        'warn'
+      );
+    };
 
     this.cockpit = new CockpitRig({
       onIgnitionClick: () => this.handleIgnition(),

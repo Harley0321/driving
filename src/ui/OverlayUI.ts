@@ -36,6 +36,7 @@ import {
 } from '../sim/tireWear';
 import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from '../sim/vehicleTech';
 import {HANDLING_PRESETS} from '../sim/vehicleDynamics';
+import {formatScaleXRatio} from '../sim/touchLayout';
 import type {ConnectedGamepadInfo} from '../systems/InputManager';
 import type {
   BackgroundId,
@@ -244,15 +245,27 @@ export class OverlayUI {
   private hudShifterGateBtn!: HTMLButtonElement;
   private hudShifterSwipeBtn!: HTMLButtonElement;
   private hudDomCache = new Map<string, string>();
+  private hudElemPropCache = new WeakMap<Element, Record<string, string>>();
   private hudWorldDrawerEl!: HTMLElement;
   private hudWorldToggleBtn!: HTMLButtonElement;
+  private hudMapToggleBtn!: HTMLButtonElement;
   private worldDrawerOpen = false;
+  private mapVisible = true;
   private hudEl!: HTMLElement;
   private hudBottomDockEl!: HTMLElement;
   private hudControlsToggleBtn!: HTMLButtonElement;
   private controlsDockOpen = false;
   private hudTouchToggleBtn!: HTMLButtonElement;
   private touchCockpitMode = false;
+  private lastRpmBandCarId: string | null = null;
+  private hudDrawerDriveModeBtn!: HTMLButtonElement;
+  private hudDrawerTcsBtn!: HTMLButtonElement;
+  private hudDrawerRevMatchBtn!: HTMLButtonElement;
+  private hudDrawerHandlingBtn!: HTMLButtonElement;
+  private hudDrawerCleanHudBtn!: HTMLButtonElement;
+  private hudDrawerCabinGlanceBtn!: HTMLButtonElement;
+  private hudDrawerTouchBtn!: HTMLButtonElement;
+  private hudDrawerMuteBtn!: HTMLButtonElement;
   private touchDriverCockpit!: TouchDriverCockpit;
   private dockHGateShifter!: HGateShifterWidget;
   private latestShifterContext: HGateContext = {
@@ -406,6 +419,7 @@ export class OverlayUI {
     this.actions = actions;
     this.activeCalibrationDraft = actions.getCalibration();
     this.touchCockpitMode = OverlayUI.detectTouchDevice();
+    this.mapVisible = !OverlayUI.isCompactViewport();
     this.buildDom();
     this.setTouchCockpitMode(this.touchCockpitMode);
     this.setGameState('title');
@@ -416,6 +430,11 @@ export class OverlayUI {
     const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
     const touchPoints = (navigator.maxTouchPoints ?? 0) > 0;
     return coarse || (touchPoints && window.innerWidth <= 1366);
+  }
+
+  private static isCompactViewport(): boolean {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth <= 820 || window.innerHeight <= 520;
   }
 
   private getShifterContext = (): HGateContext => {
@@ -475,7 +494,10 @@ export class OverlayUI {
         <a href="#cc-controls-section">Controls</a>
       </nav>
       <div class="cc-topbar-cta">
-        <button type="button" class="cc-btn cc-btn-primary" data-start="true">Start Driving</button>
+        <button type="button" class="cc-btn cc-btn-primary" data-start="true">
+          <svg class="cc-btn-ico" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span>Start Driving</span>
+        </button>
       </div>
     `;
     topBar
@@ -1096,9 +1118,9 @@ export class OverlayUI {
         </div>
         <div class="cc-pref-pair">
           <span class="cc-traffic-label">Shifter</span>
-          <div class="cc-seg-group" role="group" aria-label="Mobile touch shifter style">
-            <button type="button" class="cc-mini-btn" data-testid="title-shifter-gate" data-ref="titleShifterGate" aria-pressed="true">H-Gate</button>
-            <button type="button" class="cc-mini-btn" data-testid="title-shifter-swipe" data-ref="titleShifterSwipe" aria-pressed="false">Swipe</button>
+          <div class="cc-seg-group" role="group" aria-label="Touch H-pattern shifter input style">
+            <button type="button" class="cc-mini-btn" data-testid="title-shifter-gate" data-ref="titleShifterGate" aria-pressed="true" title="Direct drag and flick through the car's exact H-pattern">H-Drag</button>
+            <button type="button" class="cc-mini-btn" data-testid="title-shifter-swipe" data-ref="titleShifterSwipe" aria-pressed="false" title="Swipe anywhere on the pad in all directions through the H-pattern">H-Swipe</button>
           </div>
         </div>
       </div>
@@ -1178,13 +1200,13 @@ export class OverlayUI {
     const launchBtnSecondary = document.createElement('button');
     launchBtnSecondary.type = 'button';
     launchBtnSecondary.className = 'cc-btn cc-btn-primary cc-btn-launch';
-    launchBtnSecondary.textContent = 'Enter Cockpit';
+    launchBtnSecondary.innerHTML = `<svg class="cc-btn-ico" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Enter Cockpit</span>`;
     launchBtnSecondary.addEventListener('click', () => this.actions.onStartDriving());
 
     const calBtn = document.createElement('button');
     calBtn.type = 'button';
     calBtn.className = 'cc-btn cc-btn-secondary';
-    calBtn.textContent = 'Wheel & Pedals';
+    calBtn.innerHTML = `<svg class="cc-btn-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 14.5V21M3.5 10h6M14.5 10h6"/></svg><span>Wheel &amp; Pedals</span>`;
     calBtn.setAttribute('aria-label', 'Wheel & Pedals Setup');
     calBtn.addEventListener('click', () => this.actions.onOpenCalibration());
 
@@ -1211,6 +1233,7 @@ export class OverlayUI {
     hud.className = 'cc-hud';
     hud.dataset.controlsOpen = '0';
     hud.dataset.touchCockpit = this.touchCockpitMode ? '1' : '0';
+    hud.dataset.mapOpen = this.mapVisible ? '1' : '0';
     hud.dataset.focus = 'full';
     this.hudEl = hud;
 
@@ -1288,7 +1311,7 @@ export class OverlayUI {
               aria-valuenow="100"
               data-ref="tireTrack"
             >
-              <div class="cc-tire-fill" data-ref="tireFill" style="width: 100%"></div>
+              <div class="cc-tire-fill" data-ref="tireFill"></div>
             </div>
             <div class="cc-tire-sub">
               <span class="cc-tire-sub-label">TREAD</span>
@@ -1317,7 +1340,7 @@ export class OverlayUI {
               data-ref="tireTempTrack"
             >
               <div class="cc-tire-temp-optimal-band" title="Optimal grip window: 55°C–95°C"></div>
-              <div class="cc-tire-temp-fill" data-ref="tireTempFill" style="width: 14.2%"></div>
+              <div class="cc-tire-temp-fill" data-ref="tireTempFill"></div>
             </div>
             <div class="cc-tire-sub">
               <span class="cc-tire-sub-label">55–95°C</span>
@@ -1503,7 +1526,7 @@ export class OverlayUI {
 
     this.hudMuteBtn = document.createElement('button');
     this.hudMuteBtn.type = 'button';
-    this.hudMuteBtn.className = 'cc-util-btn cc-util-secondary';
+    this.hudMuteBtn.className = 'cc-util-btn cc-util-secondary cc-util-mobile-hide';
     this.hudMuteBtn.innerHTML = `<svg class="cc-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span data-ref="lbl">Audio On</span>`;
     this.hudMuteLabelEl = this.hudMuteBtn.querySelector('[data-ref="lbl"]')!;
     this.hudMuteBtn.addEventListener('click', () => this.actions.onMuteToggle());
@@ -1538,7 +1561,7 @@ export class OverlayUI {
 
     this.hudControlsToggleBtn = document.createElement('button');
     this.hudControlsToggleBtn.type = 'button';
-    this.hudControlsToggleBtn.className = 'cc-util-btn cc-util-secondary';
+    this.hudControlsToggleBtn.className = 'cc-util-btn cc-util-secondary cc-util-mobile-hide';
     this.hudControlsToggleBtn.textContent = 'Controls';
     this.hudControlsToggleBtn.title = 'Toggle on-screen manual gearbox & pedal telemetry';
     this.hudControlsToggleBtn.setAttribute('aria-expanded', 'false');
@@ -1571,7 +1594,7 @@ export class OverlayUI {
 
     this.hudFocusBtn = document.createElement('button');
     this.hudFocusBtn.type = 'button';
-    this.hudFocusBtn.className = 'cc-util-btn';
+    this.hudFocusBtn.className = 'cc-util-btn cc-util-mobile-hide';
     this.hudFocusBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span data-ref="lbl">Clean HUD</span>`;
     this.hudFocusLabelEl = this.hudFocusBtn.querySelector('[data-ref="lbl"]')!;
     this.hudFocusBtn.dataset.testid = 'hud-focus-btn';
@@ -1594,9 +1617,22 @@ export class OverlayUI {
       this.hudTouchToggleBtn.blur();
     });
 
+    this.hudMapToggleBtn = document.createElement('button');
+    this.hudMapToggleBtn.type = 'button';
+    this.hudMapToggleBtn.className = 'cc-util-btn cc-util-secondary';
+    this.hudMapToggleBtn.dataset.testid = 'hud-map-toggle-btn';
+    this.hudMapToggleBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span>Map</span>`;
+    this.hudMapToggleBtn.title = 'Show or hide overhead track minimap';
+    this.hudMapToggleBtn.setAttribute('aria-pressed', this.mapVisible ? 'true' : 'false');
+    this.hudMapToggleBtn.classList.toggle('is-active', this.mapVisible);
+    this.hudMapToggleBtn.addEventListener('click', () => {
+      this.setMapVisible(!this.mapVisible);
+      this.hudMapToggleBtn.blur();
+    });
+
     this.hudCabinGlanceBtn = document.createElement('button');
     this.hudCabinGlanceBtn.type = 'button';
-    this.hudCabinGlanceBtn.className = 'cc-util-btn cc-util-secondary';
+    this.hudCabinGlanceBtn.className = 'cc-util-btn cc-util-secondary cc-util-mobile-hide';
     this.hudCabinGlanceBtn.textContent = '[B] Rear Cabin';
     this.hudCabinGlanceBtn.dataset.testid = 'hud-cabin-glance-btn';
     this.hudCabinGlanceBtn.title = 'Glance at the rear lounge / bulkhead ([B])';
@@ -1613,6 +1649,7 @@ export class OverlayUI {
       this.hudCabinGlanceBtn,
       this.hudFocusBtn,
       this.hudTouchToggleBtn,
+      this.hudMapToggleBtn,
       this.hudControlsToggleBtn,
       this.hudWorldToggleBtn,
       pauseBtn,
@@ -1896,9 +1933,9 @@ export class OverlayUI {
         </div>
         <div class="cc-pref-pair">
           <span class="cc-traffic-label">Shifter</span>
-          <div class="cc-seg-group" role="group" aria-label="Mobile touch shifter style">
-            <button type="button" class="cc-mini-btn" data-testid="hud-shifter-gate" data-ref="hudShifterGate" aria-pressed="true">H-Gate</button>
-            <button type="button" class="cc-mini-btn" data-testid="hud-shifter-swipe" data-ref="hudShifterSwipe" aria-pressed="false">Swipe</button>
+          <div class="cc-seg-group" role="group" aria-label="Touch H-pattern shifter input style">
+            <button type="button" class="cc-mini-btn" data-testid="hud-shifter-gate" data-ref="hudShifterGate" aria-pressed="true">H-Drag</button>
+            <button type="button" class="cc-mini-btn" data-testid="hud-shifter-swipe" data-ref="hudShifterSwipe" aria-pressed="false">H-Swipe</button>
           </div>
         </div>
       </div>
@@ -1974,6 +2011,71 @@ export class OverlayUI {
       this.emitDrivingSettings({...DEFAULT_DRIVING_SETTINGS});
     });
 
+    const cockpitAssistRow = document.createElement('div');
+    cockpitAssistRow.className = 'cc-hud-cockpit-block';
+    cockpitAssistRow.innerHTML = `
+      <div class="cc-tuning-head">
+        <span class="cc-traffic-label">Cockpit &amp; Assists</span>
+      </div>
+      <div class="cc-drawer-actions-grid">
+        <button type="button" class="cc-mini-btn" data-ref="drawerDriveMode">Mode: SPORT</button>
+        <button type="button" class="cc-mini-btn is-active" data-ref="drawerTcs" aria-pressed="true">TCS: ON</button>
+        <button type="button" class="cc-mini-btn" data-ref="drawerRevMatch" aria-pressed="false">Rev-Match: OFF</button>
+        <button type="button" class="cc-mini-btn" data-ref="drawerHandling">Setup: OEM</button>
+        <button type="button" class="cc-mini-btn" data-ref="drawerCleanHud" aria-pressed="false">Clean HUD</button>
+        <button type="button" class="cc-mini-btn" data-ref="drawerCabinGlance" aria-pressed="false">Rear Cabin</button>
+        <button type="button" class="cc-mini-btn" data-ref="drawerTouchCockpit" aria-pressed="${this.touchCockpitMode ? 'true' : 'false'}">Touch Cockpit</button>
+        <button type="button" class="cc-mini-btn is-active" data-ref="drawerMute" data-testid="drawer-mute-btn" aria-pressed="true">Audio: ON</button>
+        <button type="button" class="cc-mini-btn cc-util-desktop-only" data-ref="drawerWheelCal">Wheel Setup</button>
+      </div>
+    `;
+    this.hudDrawerDriveModeBtn = cockpitAssistRow.querySelector('[data-ref="drawerDriveMode"]')!;
+    this.hudDrawerTcsBtn = cockpitAssistRow.querySelector('[data-ref="drawerTcs"]')!;
+    this.hudDrawerRevMatchBtn = cockpitAssistRow.querySelector('[data-ref="drawerRevMatch"]')!;
+    this.hudDrawerHandlingBtn = cockpitAssistRow.querySelector('[data-ref="drawerHandling"]')!;
+    this.hudDrawerCleanHudBtn = cockpitAssistRow.querySelector('[data-ref="drawerCleanHud"]')!;
+    this.hudDrawerCabinGlanceBtn = cockpitAssistRow.querySelector('[data-ref="drawerCabinGlance"]')!;
+    this.hudDrawerTouchBtn = cockpitAssistRow.querySelector('[data-ref="drawerTouchCockpit"]')!;
+    this.hudDrawerMuteBtn = cockpitAssistRow.querySelector('[data-ref="drawerMute"]')!;
+    const drawerWheelBtn = cockpitAssistRow.querySelector<HTMLButtonElement>('[data-ref="drawerWheelCal"]')!;
+
+    this.hudDrawerDriveModeBtn.addEventListener('click', () => {
+      this.actions.onCycleDriveMode();
+      this.hudDrawerDriveModeBtn.blur();
+    });
+    this.hudDrawerTcsBtn.addEventListener('click', () => {
+      this.actions.onToggleTcs();
+      this.hudDrawerTcsBtn.blur();
+    });
+    this.hudDrawerRevMatchBtn.addEventListener('click', () => {
+      this.actions.onToggleAutoRevMatch();
+      this.hudDrawerRevMatchBtn.blur();
+    });
+    this.hudDrawerHandlingBtn.addEventListener('click', () => {
+      this.actions.onCycleHandlingPreset();
+      this.hudDrawerHandlingBtn.blur();
+    });
+    this.hudDrawerCleanHudBtn.addEventListener('click', () => {
+      this.setMinimalHud(!this.hudMinimalFocus);
+      this.hudDrawerCleanHudBtn.blur();
+    });
+    this.hudDrawerCabinGlanceBtn.addEventListener('click', () => {
+      this.actions.onToggleCabinGlance();
+      this.hudDrawerCabinGlanceBtn.blur();
+    });
+    this.hudDrawerTouchBtn.addEventListener('click', () => {
+      this.setTouchCockpitMode(!this.touchCockpitMode);
+      this.hudDrawerTouchBtn.blur();
+    });
+    this.hudDrawerMuteBtn.addEventListener('click', () => {
+      this.actions.onMuteToggle();
+      this.hudDrawerMuteBtn.blur();
+    });
+    drawerWheelBtn.addEventListener('click', () => {
+      this.actions.onOpenCalibration();
+      drawerWheelBtn.blur();
+    });
+
     this.hudTrafficRowEl = trafficRow;
     quickBar.append(
       scenStrip,
@@ -1981,6 +2083,7 @@ export class OverlayUI {
       weatherStrip,
       bgSelectRow,
       timeHudBlock,
+      cockpitAssistRow,
       hudTuningBlock,
       trafficRow,
       hapticsRow
@@ -2080,6 +2183,7 @@ export class OverlayUI {
 
     this.renderTrackMapGeometry('tutorial', DEFAULT_RACE_TRACK_ID);
     this.applyMapViewState();
+    this.setMapVisible(this.mapVisible);
 
     topRightWrap.append(topRight, this.hudMapContainerEl, quickBar);
     hud.appendChild(topRightWrap);
@@ -2172,6 +2276,10 @@ export class OverlayUI {
         onGearChange: (g) => this.actions.onSetGear(g),
         onGrind: (reason) => this.actions.onShifterGrind(reason),
         isHapticsEnabled: () => this.currentHapticsIntensityPct > 0,
+        onInteractionModeChange: (gestureMode) =>
+          this.emitDrivingSettings({
+            touchShifterMode: gestureMode === 'swipe' ? 'swipe' : 'gate',
+          }),
       },
       'dock'
     );
@@ -2349,7 +2457,7 @@ export class OverlayUI {
           <button type="button" class="cc-btn cc-btn-secondary" data-action="touch" data-testid="pause-touch-btn" aria-pressed="false">Touch Cockpit: Off</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="clutch" data-testid="pause-clutch-assist-btn" aria-pressed="false">Clutch Mode: Manual (Full Pedal)</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="hand" data-testid="pause-handedness-btn" aria-pressed="false">Touch Layout: Right-Handed</button>
-          <button type="button" class="cc-btn cc-btn-secondary" data-action="shifter" data-testid="pause-shifter-mode-btn" aria-pressed="false">Touch Shifter: H-Gate Pattern</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="shifter" data-testid="pause-shifter-mode-btn" aria-pressed="false">H-Gate Style: Direct Drag + Flick</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="cal">Wheel &amp; Pedals Setup</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Restart Scenario</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="end">Finish &amp; View Analytics</button>
@@ -2700,6 +2808,11 @@ export class OverlayUI {
       }
       this.hudFocusBtn.setAttribute('aria-pressed', minimal ? 'true' : 'false');
     }
+    if (this.hudDrawerCleanHudBtn) {
+      this.hudDrawerCleanHudBtn.classList.toggle('is-active', minimal);
+      this.hudDrawerCleanHudBtn.setAttribute('aria-pressed', minimal ? 'true' : 'false');
+      this.hudDrawerCleanHudBtn.textContent = minimal ? 'Full HUD' : 'Clean HUD';
+    }
     if (this.pauseFocusBtn) {
       this.pauseFocusBtn.classList.toggle('is-active', minimal);
       this.pauseFocusBtn.setAttribute('aria-pressed', minimal ? 'true' : 'false');
@@ -2709,17 +2822,42 @@ export class OverlayUI {
     }
   }
 
+  setMapVisible(visible: boolean): void {
+    this.mapVisible = visible;
+    if (this.hudEl) {
+      this.hudEl.dataset.mapOpen = visible ? '1' : '0';
+    }
+    if (this.hudMapToggleBtn) {
+      this.hudMapToggleBtn.classList.toggle('is-active', visible);
+      this.hudMapToggleBtn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    }
+    if (visible && this.lastTrackMapSnapshot) {
+      this.updateTrackMapOverlay(this.lastTrackMapSnapshot);
+    }
+  }
+
   setCabinGlance(active: boolean, car: CarPreset = DEFAULT_CAR): void {
     this.cabinGlanceActive = active;
-    if (!this.hudCabinGlanceBtn) return;
     const hasLounge = getCarInteriorSpec(car).hasRearLounge;
-    this.hudCabinGlanceBtn.textContent = active
+    const label = active
       ? '[B] Forward'
       : hasLounge
         ? '[B] Rear Lounge'
         : '[B] Rear Cabin';
-    this.hudCabinGlanceBtn.classList.toggle('is-active', active);
-    this.hudCabinGlanceBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (this.hudCabinGlanceBtn) {
+      this.hudCabinGlanceBtn.textContent = label;
+      this.hudCabinGlanceBtn.classList.toggle('is-active', active);
+      this.hudCabinGlanceBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (this.hudDrawerCabinGlanceBtn) {
+      this.hudDrawerCabinGlanceBtn.textContent = active
+        ? 'Forward View'
+        : hasLounge
+          ? 'Rear Lounge'
+          : 'Rear Cabin';
+      this.hudDrawerCabinGlanceBtn.classList.toggle('is-active', active);
+      this.hudDrawerCabinGlanceBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
   }
 
   setTouchCockpitMode(enabled: boolean): void {
@@ -2741,6 +2879,11 @@ export class OverlayUI {
     if (this.hudTouchToggleBtn) {
       this.hudTouchToggleBtn.classList.toggle('is-active', enabled);
       this.hudTouchToggleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    if (this.hudDrawerTouchBtn) {
+      this.hudDrawerTouchBtn.classList.toggle('is-active', enabled);
+      this.hudDrawerTouchBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+      this.hudDrawerTouchBtn.textContent = enabled ? 'Touch: ON' : 'Touch: OFF';
     }
     if (this.pauseTouchBtn) {
       this.pauseTouchBtn.classList.toggle('is-active', enabled);
@@ -2958,8 +3101,16 @@ export class OverlayUI {
       this.pauseShifterBtn.classList.toggle('is-active', isSwipe);
       this.pauseShifterBtn.setAttribute('aria-pressed', isSwipe ? 'true' : 'false');
       this.pauseShifterBtn.textContent = isSwipe
-        ? 'Touch Shifter: Sequential Swipe'
-        : 'Touch Shifter: H-Gate Pattern';
+        ? 'H-Gate Style: Omni-Swipe (All Directions)'
+        : 'H-Gate Style: Direct Drag + Flick';
+    }
+
+    if (this.dockHGateShifter) {
+      this.dockHGateShifter.setClutchAssist(clamped.clutchAssist);
+      this.dockHGateShifter.setInteractionMode(
+        clamped.touchShifterMode === 'swipe' ? 'swipe' : 'drag',
+        false
+      );
     }
 
     if (this.touchDriverCockpit) {
@@ -2977,11 +3128,85 @@ export class OverlayUI {
     el.textContent = val;
   }
 
+  private setDatasetCached(
+    key: string,
+    el: HTMLElement | undefined | null,
+    attr: string,
+    val: string
+  ): void {
+    if (!el) return;
+    const cacheKey = `${key}:d:${attr}`;
+    if (this.hudDomCache.get(cacheKey) === val) return;
+    this.hudDomCache.set(cacheKey, val);
+    el.dataset[attr] = val;
+  }
+
+  private setAttrCached(
+    el: Element | undefined | null,
+    attr: string,
+    val: string | null
+  ): void {
+    if (!el) return;
+    let map = this.hudElemPropCache.get(el);
+    if (!map) {
+      map = {};
+      this.hudElemPropCache.set(el, map);
+    }
+    const cacheKey = `a:${attr}`;
+    const serialized = val ?? '__REMOVE__';
+    if (map[cacheKey] === serialized) return;
+    map[cacheKey] = serialized;
+    if (val === null) {
+      el.removeAttribute(attr);
+    } else {
+      el.setAttribute(attr, val);
+    }
+  }
+
+  private setClassCached(
+    key: string,
+    el: Element | undefined | null,
+    cls: string,
+    active: boolean
+  ): void {
+    if (!el) return;
+    const cacheKey = `${key}:c:${cls}`;
+    const v = active ? '1' : '0';
+    if (this.hudDomCache.get(cacheKey) === v) return;
+    this.hudDomCache.set(cacheKey, v);
+    el.classList.toggle(cls, active);
+  }
+
+  private setTransformCached(
+    key: string,
+    el: HTMLElement | undefined | null,
+    transform: string
+  ): void {
+    if (!el) return;
+    const cacheKey = `${key}:tf`;
+    if (this.hudDomCache.get(cacheKey) === transform) return;
+    this.hudDomCache.set(cacheKey, transform);
+    el.style.transform = transform;
+  }
+
+  private setScaleXBar(
+    key: string,
+    el: HTMLElement | undefined | null,
+    ratio: number
+  ): void {
+    this.setTransformCached(key, el, formatScaleXRatio(ratio));
+  }
+
   setMuted(muted: boolean): void {
     if (this.hudMuteLabelEl) {
       this.hudMuteLabelEl.textContent = muted ? 'Audio Off' : 'Audio On';
     }
     this.hudMuteBtn.classList.toggle('is-muted', muted);
+    if (this.hudDrawerMuteBtn) {
+      this.hudDrawerMuteBtn.textContent = muted ? 'Audio: OFF' : 'Audio: ON';
+      this.hudDrawerMuteBtn.classList.toggle('is-active', !muted);
+      this.hudDrawerMuteBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    }
   }
 
   syncVehicleTechControls(
@@ -2989,48 +3214,64 @@ export class OverlayUI {
     car: CarPreset = DEFAULT_CAR
   ): void {
     const tech = getVehicleTechProfile(car.id);
-    if (this.hudDriveModeBtn) {
-      const modeLabel = DRIVE_MODE_PRESETS[state.driveMode].shortLabel;
-      this.hudDriveModeBtn.textContent = `[M] ${modeLabel}`;
-      this.hudDriveModeBtn.dataset.mode = state.driveMode;
-    }
-    if (this.hudTcsBtn) {
-      this.hudTcsBtn.textContent = state.tcsEnabled ? '[T] TCS ON' : '[T] TCS OFF';
-      this.hudTcsBtn.classList.toggle('is-active', state.tcsEnabled);
-      this.hudTcsBtn.classList.toggle('is-intervening', state.tcsIntervening);
-      this.hudTcsBtn.setAttribute('aria-pressed', state.tcsEnabled ? 'true' : 'false');
-    }
-    if (this.hudRevMatchBtn) {
-      this.hudRevMatchBtn.textContent = state.autoRevMatchEnabled
-        ? '[G] REV ON'
-        : '[G] REV OFF';
-      this.hudRevMatchBtn.classList.toggle('is-active', state.autoRevMatchEnabled);
-      this.hudRevMatchBtn.classList.toggle('is-blipping', state.revMatchBlipActive);
-      this.hudRevMatchBtn.setAttribute(
-        'aria-pressed',
-        state.autoRevMatchEnabled ? 'true' : 'false'
-      );
-    }
+    const modeLabel = DRIVE_MODE_PRESETS[state.driveMode].shortLabel;
+    this.setTextCached('techDriveMode', this.hudDriveModeBtn, `[M] ${modeLabel}`);
+    this.setDatasetCached('techDriveMode', this.hudDriveModeBtn, 'mode', state.driveMode);
+    this.setTextCached('drawerDriveMode', this.hudDrawerDriveModeBtn, `Mode: ${modeLabel}`);
+
+    const tcsText = state.tcsEnabled ? '[T] TCS ON' : '[T] TCS OFF';
+    this.setTextCached('techTcs', this.hudTcsBtn, tcsText);
+    this.setClassCached('techTcs', this.hudTcsBtn, 'is-active', state.tcsEnabled);
+    this.setClassCached('techTcs', this.hudTcsBtn, 'is-intervening', state.tcsIntervening);
+    this.setAttrCached(this.hudTcsBtn, 'aria-pressed', state.tcsEnabled ? 'true' : 'false');
+    this.setTextCached('drawerTcs', this.hudDrawerTcsBtn, state.tcsEnabled ? 'TCS: ON' : 'TCS: OFF');
+    this.setClassCached('drawerTcs', this.hudDrawerTcsBtn, 'is-active', state.tcsEnabled);
+    this.setAttrCached(this.hudDrawerTcsBtn, 'aria-pressed', state.tcsEnabled ? 'true' : 'false');
+
+    const revText = state.autoRevMatchEnabled ? '[G] REV ON' : '[G] REV OFF';
+    this.setTextCached('techRev', this.hudRevMatchBtn, revText);
+    this.setClassCached('techRev', this.hudRevMatchBtn, 'is-active', state.autoRevMatchEnabled);
+    this.setClassCached('techRev', this.hudRevMatchBtn, 'is-blipping', state.revMatchBlipActive);
+    this.setAttrCached(
+      this.hudRevMatchBtn,
+      'aria-pressed',
+      state.autoRevMatchEnabled ? 'true' : 'false'
+    );
+    this.setTextCached(
+      'drawerRev',
+      this.hudDrawerRevMatchBtn,
+      state.autoRevMatchEnabled ? 'Rev-Match: ON' : 'Rev-Match: OFF'
+    );
+    this.setClassCached(
+      'drawerRev',
+      this.hudDrawerRevMatchBtn,
+      'is-active',
+      state.autoRevMatchEnabled
+    );
+    this.setAttrCached(
+      this.hudDrawerRevMatchBtn,
+      'aria-pressed',
+      state.autoRevMatchEnabled ? 'true' : 'false'
+    );
 
     if (this.hudTechPowerLabelEl && this.hudTechPowerValEl) {
+      let powerLbl = 'CHASSIS';
+      let powerVal = tech.rearWheelSteerDeg > 0 ? `${tech.layout}·RWS` : `${tech.layout} NA`;
       if (tech.hybridPeakKw > 0 && tech.maxBoostBar > 0) {
-        this.hudTechPowerLabelEl.textContent = 'TT+HYB';
-        this.hudTechPowerValEl.textContent = `+${state.boostBar.toFixed(1)}b · ${Math.round(state.batterySocPct)}%`;
+        powerLbl = 'TT+HYB';
+        powerVal = `+${state.boostBar.toFixed(1)}b · ${Math.round(state.batterySocPct)}%`;
       } else if (tech.maxBoostBar > 0) {
-        this.hudTechPowerLabelEl.textContent = 'BOOST';
-        this.hudTechPowerValEl.textContent = `+${state.boostBar.toFixed(2)} b`;
+        powerLbl = 'BOOST';
+        powerVal = `+${state.boostBar.toFixed(2)} b`;
       } else if (tech.hybridPeakKw > 0) {
-        this.hudTechPowerLabelEl.textContent =
-          state.hybridPowerKw < -2 ? 'REGEN' : 'e-MOTOR';
-        this.hudTechPowerValEl.textContent =
+        powerLbl = state.hybridPowerKw < -2 ? 'REGEN' : 'e-MOTOR';
+        powerVal =
           state.hybridPowerKw < -2
             ? `${Math.round(Math.abs(state.hybridPowerKw))}kW · ${Math.round(state.batterySocPct)}%`
             : `+${Math.round(state.hybridPowerKw)}kW · ${Math.round(state.batterySocPct)}%`;
-      } else {
-        this.hudTechPowerLabelEl.textContent = 'CHASSIS';
-        this.hudTechPowerValEl.textContent =
-          tech.rearWheelSteerDeg > 0 ? `${tech.layout}·RWS` : `${tech.layout} NA`;
       }
+      this.setTextCached('techPowerLbl', this.hudTechPowerLabelEl, powerLbl);
+      this.setTextCached('techPowerVal', this.hudTechPowerValEl, powerVal);
     }
 
     if (this.hudTechAeroValEl) {
@@ -3046,47 +3287,49 @@ export class OverlayUI {
               : state.activeAeroMode === 'ACTIVE'
                 ? `ACTV${dfText}`
                 : 'STOWED';
-      this.hudTechAeroValEl.textContent = shortAero;
-      this.hudTechAeroValEl.dataset.mode = state.activeAeroMode;
+      this.setTextCached('techAeroVal', this.hudTechAeroValEl, shortAero);
+      this.setDatasetCached('techAero', this.hudTechAeroValEl, 'mode', state.activeAeroMode);
     }
 
-    if (this.hudHandlingBtn) {
-      const presetId = state.handlingPreset ?? 'baseline';
-      const preset = HANDLING_PRESETS[presetId];
-      this.hudHandlingBtn.textContent = `[K] ${preset.shortLabel}`;
-      this.hudHandlingBtn.dataset.preset = presetId;
-    }
+    const presetId = state.handlingPreset ?? 'baseline';
+    const preset = HANDLING_PRESETS[presetId];
+    this.setTextCached('techHandling', this.hudHandlingBtn, `[K] ${preset.shortLabel}`);
+    this.setDatasetCached('techHandling', this.hudHandlingBtn, 'preset', presetId);
+    this.setTextCached('drawerHandling', this.hudDrawerHandlingBtn, `Setup: ${preset.shortLabel}`);
 
     if (this.hudTechBrakeValEl) {
-      this.hudTechBrakeValEl.textContent = `${Math.round(state.brakeTempC)}°C`;
-      this.hudTechBrakeValEl.dataset.hot =
+      this.setTextCached('techBrakeVal', this.hudTechBrakeValEl, `${Math.round(state.brakeTempC)}°C`);
+      const hotTone =
         state.brakeTempC > tech.brakeFadeTempC
           ? 'fade'
           : state.brakeTempC > 550
             ? 'warm'
             : 'cool';
+      this.setDatasetCached('techBrake', this.hudTechBrakeValEl, 'hot', hotTone);
     }
 
     if (this.hudTechGForceValEl) {
       const latG = state.latG ?? 0;
       const longG = state.longG ?? 0;
-      this.hudTechGForceValEl.textContent = `${Math.abs(latG).toFixed(1)}L ${longG >= 0 ? '+' : ''}${longG.toFixed(1)}G`;
+      this.setTextCached(
+        'techGForce',
+        this.hudTechGForceValEl,
+        `${Math.abs(latG).toFixed(1)}L ${longG >= 0 ? '+' : ''}${longG.toFixed(1)}G`
+      );
     }
 
     if (this.hudTechSlipValEl) {
       const driftDeg = Math.round(Math.abs(state.driftAngleDeg ?? 0));
       const slipDeg = Math.round(state.slipAngleDeg ?? 0);
       const isDrifting = Boolean(state.isDrifting);
-      this.hudTechSlipValEl.textContent = isDrifting
+      const slipText = isDrifting
         ? `${driftDeg}° DRIFT`
         : slipDeg >= 4
           ? `${slipDeg}° SLIP`
           : '0° GRIP';
-      this.hudTechSlipValEl.dataset.drift = isDrifting
-        ? 'drift'
-        : slipDeg >= 6
-          ? 'slip'
-          : 'grip';
+      const slipTone = isDrifting ? 'drift' : slipDeg >= 6 ? 'slip' : 'grip';
+      this.setTextCached('techSlip', this.hudTechSlipValEl, slipText);
+      this.setDatasetCached('techSlip', this.hudTechSlipValEl, 'drift', slipTone);
     }
 
     if (this.hudTechSurfaceValEl) {
@@ -3099,8 +3342,8 @@ export class OverlayUI {
         kerb: 'KERB',
         shoulder: 'GRAVEL',
       };
-      this.hudTechSurfaceValEl.textContent = labels[surface] ?? 'ASPHALT';
-      this.hudTechSurfaceValEl.dataset.surface = surface;
+      this.setTextCached('techSurface', this.hudTechSurfaceValEl, labels[surface] ?? 'ASPHALT');
+      this.setDatasetCached('techSurface', this.hudTechSurfaceValEl, 'surface', surface);
     }
   }
 
@@ -3151,15 +3394,18 @@ export class OverlayUI {
 
     this.setTextCached('speed', this.hudSpeedEl, String(Math.round(state.speedKmh)));
     this.setTextCached('gear', this.hudGearEl, GEAR_LABELS[state.gear]);
-    this.hudGearEl.dataset.stalled = state.stalled ? '1' : '0';
-    this.hudGearEl.dataset.gearAlert = gearAlert.alertKind;
-    this.hudGearEl.dataset.gearTone = gearAlert.tone;
+    this.setDatasetCached('gear', this.hudGearEl, 'stalled', state.stalled ? '1' : '0');
+    this.setDatasetCached('gear', this.hudGearEl, 'gearAlert', gearAlert.alertKind);
+    this.setDatasetCached('gear', this.hudGearEl, 'gearTone', gearAlert.tone);
     if (!this.gearAlertTracker.pulseKind) {
-      delete this.hudGearEl.dataset.shakePulse;
+      if (this.hudGearEl.dataset.shakePulse !== undefined) {
+        delete this.hudGearEl.dataset.shakePulse;
+      }
     }
     if (engagePulse.active && engagePulse.variant) {
-      this.hudGearEl.dataset.engagePulse = engagePulse.variant;
-    } else {
+      this.setDatasetCached('gear', this.hudGearEl, 'engagePulse', engagePulse.variant);
+    } else if (this.hudGearEl.dataset.engagePulse !== undefined) {
+      this.hudDomCache.delete('gear:d:engagePulse');
       delete this.hudGearEl.dataset.engagePulse;
     }
     const shiftArrowStr =
@@ -3171,97 +3417,79 @@ export class OverlayUI {
     this.setTextCached('shiftArrow', this.hudShiftArrowEl, shiftArrowStr);
 
     this.setTextCached('rpm', this.hudRpmEl, String(Math.round(state.rpm)));
-    const rpmPct = Math.min(100, (state.rpm / car.maxRpm) * 100);
-    const ecoLeft = (car.optimalRpmLow / car.maxRpm) * 100;
-    const ecoWidth = ((car.optimalRpmHigh - car.optimalRpmLow) / car.maxRpm) * 100;
-    const redLeft = ((car.redlineRpm - 300) / car.maxRpm) * 100;
-    this.hudRpmEcoBandEl.style.left = `${ecoLeft.toFixed(1)}%`;
-    this.hudRpmEcoBandEl.style.width = `${ecoWidth.toFixed(1)}%`;
-    this.hudRpmRedBandEl.style.left = `${redLeft.toFixed(1)}%`;
-    this.hudRpmRedBandEl.style.width = `${(100 - redLeft).toFixed(1)}%`;
-    this.hudRpmFillEl.style.width = `${rpmPct.toFixed(1)}%`;
-    this.hudRpmFillEl.dataset.zone =
+    if (this.lastRpmBandCarId !== car.id) {
+      this.lastRpmBandCarId = car.id;
+      const ecoLeft = (car.optimalRpmLow / car.maxRpm) * 100;
+      const ecoWidth = ((car.optimalRpmHigh - car.optimalRpmLow) / car.maxRpm) * 100;
+      const redLeft = ((car.redlineRpm - 300) / car.maxRpm) * 100;
+      this.hudRpmEcoBandEl.style.left = `${ecoLeft.toFixed(1)}%`;
+      this.hudRpmEcoBandEl.style.width = `${ecoWidth.toFixed(1)}%`;
+      this.hudRpmRedBandEl.style.left = `${redLeft.toFixed(1)}%`;
+      this.hudRpmRedBandEl.style.width = `${(100 - redLeft).toFixed(1)}%`;
+    }
+    const rpmRatio = Math.max(0, Math.min(1, state.rpm / Math.max(1000, car.maxRpm)));
+    this.setScaleXBar('rpmFill', this.hudRpmFillEl, rpmRatio);
+    const rpmZone =
       state.rpm > car.redlineRpm - 300
         ? 'red'
         : state.rpm >= car.optimalRpmLow && state.rpm <= car.optimalRpmHigh
           ? 'eco'
           : 'norm';
+    this.setDatasetCached('rpmFill', this.hudRpmFillEl, 'zone', rpmZone);
 
-    this.hudFuelEl.textContent = `${state.fuelRateL100Km.toFixed(1)} L/100`;
+    this.setTextCached('fuel', this.hudFuelEl, `${state.fuelRateL100Km.toFixed(1)} L/100`);
     const gradePct = (Math.tan(state.roadGradeRad) * 100).toFixed(1);
-    this.hudGradeEl.textContent = `${gradePct}% grade`;
+    this.setTextCached('grade', this.hudGradeEl, `${gradePct}% grade`);
+
     const tireSummary = classifyTireCondition(state.tireConditionPct);
-    this.hudTireRowEl.dataset.tone = tireSummary.tone;
-    this.hudTireStatusEl.textContent = tireSummary.statusLabel;
-    this.hudTirePctEl.textContent = `${tireSummary.pctRounded}%`;
-    this.hudTireFillEl.style.width = `${tireSummary.pct.toFixed(1)}%`;
-    this.hudTireTrackEl.setAttribute('aria-valuenow', String(tireSummary.pctRounded));
+    this.setDatasetCached('tireRow', this.hudTireRowEl, 'tone', tireSummary.tone);
+    this.setTextCached('tireStatus', this.hudTireStatusEl, tireSummary.statusLabel);
+    this.setTextCached('tirePct', this.hudTirePctEl, `${tireSummary.pctRounded}%`);
+    this.setScaleXBar('tireFill', this.hudTireFillEl, tireSummary.pct / 100);
+    this.setAttrCached(this.hudTireTrackEl, 'aria-valuenow', String(tireSummary.pctRounded));
 
     const tireTempSummary = classifyTireTemperature(state.tireTempC);
-    this.hudTireTempCellEl.dataset.tone = tireTempSummary.tone;
-    this.hudTireTempStatusEl.textContent = tireTempSummary.statusLabel;
-    this.hudTireTempValEl.textContent = `${tireTempSummary.tempRounded}°C`;
-    this.hudTireTempFillEl.style.width = `${tireTempSummary.barPct.toFixed(1)}%`;
-    this.hudTireTempTrackEl.setAttribute(
+    this.setDatasetCached('tireTempCell', this.hudTireTempCellEl, 'tone', tireTempSummary.tone);
+    this.setTextCached('tireTempStatus', this.hudTireTempStatusEl, tireTempSummary.statusLabel);
+    this.setTextCached('tireTempVal', this.hudTireTempValEl, `${tireTempSummary.tempRounded}°C`);
+    this.setScaleXBar('tireTempFill', this.hudTireTempFillEl, tireTempSummary.barPct / 100);
+    this.setAttrCached(
+      this.hudTireTempTrackEl,
       'aria-valuenow',
       String(tireTempSummary.tempRounded)
     );
-    this.hudDistEl.textContent = `${(state.distanceM / 1000).toFixed(2)} km`;
-    this.hudScoreEl.textContent = String(liveOverallScore);
+
+    this.setTextCached('dist', this.hudDistEl, `${(state.distanceM / 1000).toFixed(2)} km`);
+    this.setTextCached('score', this.hudScoreEl, String(liveOverallScore));
     this.syncVehicleTechControls(state, car);
 
+    let assistText = state.engineRunning ? 'ACTIVE' : 'STANDBY';
+    let assistTone = 'idle';
     if (state.absActive) {
-      this.hudAssistEl.textContent = 'ABS';
-      this.hudAssistEl.dataset.tone = 'warn';
+      assistText = 'ABS';
+      assistTone = 'warn';
     } else if (state.isDrifting) {
-      this.hudAssistEl.textContent = `DRIFT ${Math.round(Math.abs(state.driftAngleDeg ?? 0))}°`;
-      this.hudAssistEl.dataset.tone = 'warn';
+      assistText = `DRIFT ${Math.round(Math.abs(state.driftAngleDeg ?? 0))}°`;
+      assistTone = 'warn';
     } else if (state.revMatchBlipActive) {
-      this.hudAssistEl.textContent = 'REV BLIP';
-      this.hudAssistEl.dataset.tone = 'good';
+      assistText = 'REV BLIP';
+      assistTone = 'good';
     } else if (state.tcsIntervening) {
-      this.hudAssistEl.textContent = 'TCS CUT';
-      this.hudAssistEl.dataset.tone = 'warn';
+      assistText = 'TCS CUT';
+      assistTone = 'warn';
     } else if (state.tractionSlip) {
-      this.hudAssistEl.textContent = 'TRACTION SLIP';
-      this.hudAssistEl.dataset.tone = 'warn';
+      assistText = 'TRACTION SLIP';
+      assistTone = 'warn';
     } else if (state.inBiteZone) {
-      this.hudAssistEl.textContent = 'BITE ZONE';
-      this.hudAssistEl.dataset.tone = 'good';
-    } else {
-      this.hudAssistEl.textContent = state.engineRunning ? 'ACTIVE' : 'STANDBY';
-      this.hudAssistEl.dataset.tone = 'idle';
+      assistText = 'BITE ZONE';
+      assistTone = 'good';
     }
+    this.setTextCached('assistStatus', this.hudAssistEl, assistText);
+    this.setDatasetCached('assistStatus', this.hudAssistEl, 'tone', assistTone);
 
-    // Live Manual Gearbox step progression
     const clutchReady = inputs.clutchDepressed >= 0.65;
     const inGear = state.gear !== 0;
     const releasing = inGear && inputs.clutchDepressed > 0.05 && inputs.clutchDepressed < 0.65;
-
-    this.hudStep1El.classList.toggle('is-done', clutchReady);
-    this.hudStep1El.classList.toggle(
-      'is-active',
-      !clutchReady && (!inGear || state.shiftSuggestion !== 'ok')
-    );
-    this.hudStep2El.classList.toggle('is-active', clutchReady);
-    this.hudStep3El.classList.toggle(
-      'is-active',
-      releasing || (inGear && !clutchReady && state.speedKmh < 5)
-    );
-
-    if (clutchReady) {
-      this.hudShiftStatusEl.textContent = '2. Pick Gear';
-      this.hudShiftStatusEl.dataset.phase = 'pick';
-    } else if (releasing) {
-      this.hudShiftStatusEl.textContent = '3. Lift Clutch + Gas';
-      this.hudShiftStatusEl.dataset.phase = 'release';
-    } else if (state.shiftSuggestion !== 'ok') {
-      this.hudShiftStatusEl.textContent = `Shift ${state.shiftSuggestion === 'up' ? 'Up' : 'Down'} → ${GEAR_LABELS[state.recommendedGear]}`;
-      this.hudShiftStatusEl.dataset.phase = 'suggest';
-    } else {
-      this.hudShiftStatusEl.textContent = `Gear ${GEAR_LABELS[state.gear]} · ${hapticCue === 'IDLE' ? 'Smooth' : hapticCue}`;
-      this.hudShiftStatusEl.dataset.phase = 'idle';
-    }
 
     this.latestShifterContext = {
       clutchDepressed: inputs.clutchDepressed,
@@ -3279,131 +3507,220 @@ export class OverlayUI {
           ? state.recommendedGear
           : null;
 
-    this.dockHGateShifter.syncState(0.04, state.gear, suggestedGear, inputs.clutchDepressed >= 0.58);
+    const shifterClutchReady =
+      inputs.clutchDepressed >= 0.58 || this.currentDrivingSettings.clutchAssist;
+    if (this.controlsDockOpen) {
+      this.setClassCached('step1Done', this.hudStep1El, 'is-done', clutchReady);
+      this.setClassCached(
+        'step1Act',
+        this.hudStep1El,
+        'is-active',
+        !clutchReady && (!inGear || state.shiftSuggestion !== 'ok')
+      );
+      this.setClassCached('step2Act', this.hudStep2El, 'is-active', clutchReady);
+      this.setClassCached(
+        'step3Act',
+        this.hudStep3El,
+        'is-active',
+        releasing || (inGear && !clutchReady && state.speedKmh < 5)
+      );
+
+      if (clutchReady) {
+        this.setTextCached('shiftStatus', this.hudShiftStatusEl, '2. Pick Gear');
+        this.setDatasetCached('shiftStatus', this.hudShiftStatusEl, 'phase', 'pick');
+      } else if (releasing) {
+        this.setTextCached('shiftStatus', this.hudShiftStatusEl, '3. Lift Clutch + Gas');
+        this.setDatasetCached('shiftStatus', this.hudShiftStatusEl, 'phase', 'release');
+      } else if (state.shiftSuggestion !== 'ok') {
+        this.setTextCached(
+          'shiftStatus',
+          this.hudShiftStatusEl,
+          `Shift ${state.shiftSuggestion === 'up' ? 'Up' : 'Down'} → ${GEAR_LABELS[state.recommendedGear]}`
+        );
+        this.setDatasetCached('shiftStatus', this.hudShiftStatusEl, 'phase', 'suggest');
+      } else {
+        this.setTextCached(
+          'shiftStatus',
+          this.hudShiftStatusEl,
+          `Gear ${GEAR_LABELS[state.gear]} · ${hapticCue === 'IDLE' ? 'Smooth' : hapticCue}`
+        );
+        this.setDatasetCached('shiftStatus', this.hudShiftStatusEl, 'phase', 'idle');
+      }
+
+      this.dockHGateShifter.syncState(0.04, state.gear, suggestedGear, shifterClutchReady);
+
+      if (inputs.clutchDepressed < 0.05 && this.clutchHoldActive) {
+        this.clutchHoldActive = false;
+      }
+      this.setClassCached('holdClutch', this.hudHoldClutchBtn, 'is-active', clutchReady);
+      this.setTextCached(
+        'holdClutch',
+        this.hudHoldClutchBtn,
+        clutchReady ? 'Release Clutch' : 'Hold Clutch'
+      );
+
+      const cPct = Math.round(inputs.clutchDepressed * 100);
+      const bPct = Math.round(inputs.brake * 100);
+      const tPct = Math.round(inputs.throttle * 100);
+
+      this.setTransformCached(
+        'padClutch',
+        this.hudClutchPadEl,
+        `translate3d(0, ${(inputs.clutchDepressed * 12).toFixed(1)}px, 0) scaleY(${(1 - inputs.clutchDepressed * 0.22).toFixed(3)})`
+      );
+      this.setTransformCached(
+        'padBrake',
+        this.hudBrakePadEl,
+        `translate3d(0, ${(inputs.brake * 12).toFixed(1)}px, 0) scaleY(${(1 - inputs.brake * 0.22).toFixed(3)})`
+      );
+      this.setTransformCached(
+        'padThrottle',
+        this.hudThrottlePadEl,
+        `translate3d(0, ${(inputs.throttle * 12).toFixed(1)}px, 0) scaleY(${(1 - inputs.throttle * 0.22).toFixed(3)})`
+      );
+
+      this.setDatasetCached(
+        'padClutch',
+        this.hudClutchPadEl,
+        'active',
+        inputs.clutchDepressed >= 0.65
+          ? 'full'
+          : inputs.clutchDepressed > 0.08
+            ? 'half'
+            : 'up'
+      );
+      this.setDatasetCached('padBrake', this.hudBrakePadEl, 'active', inputs.brake > 0.08 ? 'on' : 'off');
+      this.setDatasetCached(
+        'padThrottle',
+        this.hudThrottlePadEl,
+        'active',
+        inputs.throttle > 0.08 ? 'on' : 'off'
+      );
+
+      this.setTextCached('pctClutch', this.hudClutchPctEl, `${cPct}%`);
+      this.setTextCached('pctBrake', this.hudBrakePctEl, `${bPct}%`);
+      this.setTextCached('pctThrottle', this.hudThrottlePctEl, `${tPct}%`);
+
+      this.setTextCached(
+        'clutchState',
+        this.hudClutchStateEl,
+        cPct >= 65 ? `${cPct}% Pressed` : cPct >= 10 ? `${cPct}% Bite` : '0% Up'
+      );
+      this.setDatasetCached(
+        'clutchState',
+        this.hudClutchStateEl,
+        'state',
+        cPct >= 65 ? 'full' : cPct >= 10 ? 'half' : 'up'
+      );
+
+      if (document.activeElement !== this.hudClutchSlider && this.hudDomCache.get('clutchSlider') !== String(cPct)) {
+        this.hudDomCache.set('clutchSlider', String(cPct));
+        this.hudClutchSlider.value = String(cPct);
+      }
+
+      this.setTextCached(
+        'dockIgn',
+        this.hudIgnitionBtn,
+        state.engineRunning ? 'Engine On [I]' : state.stalled ? 'Stalled [I]' : 'Ignition [I]'
+      );
+      this.setDatasetCached('dockIgn', this.hudIgnitionBtn, 'running', state.engineRunning ? '1' : '0');
+      this.setTextCached(
+        'dockPark',
+        this.hudHandbrakeBtn,
+        inputs.handbrake ? 'Park ON [Space]' : 'Park Off [Space]'
+      );
+      this.setDatasetCached('dockPark', this.hudHandbrakeBtn, 'on', inputs.handbrake ? '1' : '0');
+
+      const blinkOn = Math.floor(now / 360) % 2 === 0;
+      this.setClassCached(
+        'sigLBlk',
+        this.hudSignalLeftBtn,
+        'is-signaling',
+        inputs.turnSignal === 'left' && blinkOn
+      );
+      this.setClassCached('sigLAct', this.hudSignalLeftBtn, 'is-active', inputs.turnSignal === 'left');
+      this.setClassCached(
+        'sigRBlk',
+        this.hudSignalRightBtn,
+        'is-signaling',
+        inputs.turnSignal === 'right' && blinkOn
+      );
+      this.setClassCached('sigRAct', this.hudSignalRightBtn, 'is-active', inputs.turnSignal === 'right');
+    }
+
     this.touchDriverCockpit.update(0.04, state, inputs, suggestedGear, car);
-
-    if (inputs.clutchDepressed < 0.05 && this.clutchHoldActive) {
-      this.clutchHoldActive = false;
-    }
-    this.hudHoldClutchBtn.classList.toggle('is-active', clutchReady);
-    this.hudHoldClutchBtn.textContent = clutchReady ? 'Release Clutch' : 'Hold Clutch';
-
-    // Visual Clutch, Brake & Gas pedal animations + live readouts
-    const cPct = Math.round(inputs.clutchDepressed * 100);
-    const bPct = Math.round(inputs.brake * 100);
-    const tPct = Math.round(inputs.throttle * 100);
-
-    this.hudClutchPadEl.style.transform = `translateY(${(inputs.clutchDepressed * 12).toFixed(1)}px) scaleY(${(1 - inputs.clutchDepressed * 0.22).toFixed(3)})`;
-    this.hudBrakePadEl.style.transform = `translateY(${(inputs.brake * 12).toFixed(1)}px) scaleY(${(1 - inputs.brake * 0.22).toFixed(3)})`;
-    this.hudThrottlePadEl.style.transform = `translateY(${(inputs.throttle * 12).toFixed(1)}px) scaleY(${(1 - inputs.throttle * 0.22).toFixed(3)})`;
-
-    this.hudClutchPadEl.dataset.active =
-      inputs.clutchDepressed >= 0.65
-        ? 'full'
-        : inputs.clutchDepressed > 0.08
-          ? 'half'
-          : 'up';
-    this.hudBrakePadEl.dataset.active = inputs.brake > 0.08 ? 'on' : 'off';
-    this.hudThrottlePadEl.dataset.active = inputs.throttle > 0.08 ? 'on' : 'off';
-
-    this.hudClutchPctEl.textContent = `${cPct}%`;
-    this.hudBrakePctEl.textContent = `${bPct}%`;
-    this.hudThrottlePctEl.textContent = `${tPct}%`;
-
-    this.hudClutchStateEl.textContent =
-      cPct >= 65 ? `${cPct}% Pressed` : cPct >= 10 ? `${cPct}% Bite` : '0% Up';
-    this.hudClutchStateEl.dataset.state =
-      cPct >= 65 ? 'full' : cPct >= 10 ? 'half' : 'up';
-
-    if (document.activeElement !== this.hudClutchSlider) {
-      this.hudClutchSlider.value = String(cPct);
-    }
-
-    this.hudIgnitionBtn.textContent = state.engineRunning
-      ? 'Engine On [I]'
-      : state.stalled
-        ? 'Stalled [I]'
-        : 'Ignition [I]';
-    this.hudIgnitionBtn.dataset.running = state.engineRunning ? '1' : '0';
-    this.hudHandbrakeBtn.textContent = inputs.handbrake
-      ? 'Park ON [Space]'
-      : 'Park Off [Space]';
-    this.hudHandbrakeBtn.dataset.on = inputs.handbrake ? '1' : '0';
-
-    const blinkOn = Math.floor(now / 360) % 2 === 0;
-    this.hudSignalLeftBtn.classList.toggle(
-      'is-signaling',
-      inputs.turnSignal === 'left' && blinkOn
-    );
-    this.hudSignalLeftBtn.classList.toggle('is-active', inputs.turnSignal === 'left');
-    this.hudSignalRightBtn.classList.toggle(
-      'is-signaling',
-      inputs.turnSignal === 'right' && blinkOn
-    );
-    this.hudSignalRightBtn.classList.toggle('is-active', inputs.turnSignal === 'right');
 
     // Tutorial banner & Race telemetry banner
     if (scenarioId === 'tutorial') {
       this.tutorialBoxEl.hidden = false;
       this.raceBannerEl.hidden = true;
       if (tutorialCompleted || !tutorialStep) {
-        this.tutorialStepLabelEl.textContent = 'Academy Complete';
-        this.tutorialTitleEl.textContent = 'Clutch Bite-Point Mastery Achieved';
-        this.tutorialMetricEl.textContent = '5 / 5 Complete';
-        this.tutorialInstructionEl.textContent =
-          'Continue launching freely, or switch to City, Hills, Highway, or Race Circuit from Settings.';
-        this.tutorialHintEl.textContent =
-          'Select End & Report anytime to review smoothness, shifting, and safety metrics.';
-        this.tutorialProgressFillEl.style.width = '100%';
+        this.setTextCached('tutStep', this.tutorialStepLabelEl, 'Academy Complete');
+        this.setTextCached('tutTitle', this.tutorialTitleEl, 'Clutch Bite-Point Mastery Achieved');
+        this.setTextCached('tutMetric', this.tutorialMetricEl, '5 / 5 Complete');
+        this.setTextCached(
+          'tutInst',
+          this.tutorialInstructionEl,
+          'Continue launching freely, or switch to City, Hills, Highway, or Race Circuit from Settings.'
+        );
+        this.setTextCached(
+          'tutHint',
+          this.tutorialHintEl,
+          'Select End & Report anytime to review smoothness, shifting, and safety metrics.'
+        );
+        this.setScaleXBar('tutProg', this.tutorialProgressFillEl, 1);
       } else {
-        this.tutorialStepLabelEl.textContent = `Step ${tutorialStep.stepNumber} of 5`;
-        this.tutorialTitleEl.textContent = tutorialStep.title;
-        this.tutorialMetricEl.textContent = tutorialProgressInfo?.detail ?? '';
-        this.tutorialInstructionEl.textContent = tutorialStep.instruction;
-        this.tutorialHintEl.textContent = tutorialStep.hint;
+        this.setTextCached('tutStep', this.tutorialStepLabelEl, `Step ${tutorialStep.stepNumber} of 5`);
+        this.setTextCached('tutTitle', this.tutorialTitleEl, tutorialStep.title);
+        this.setTextCached('tutMetric', this.tutorialMetricEl, tutorialProgressInfo?.detail ?? '');
+        this.setTextCached('tutInst', this.tutorialInstructionEl, tutorialStep.instruction);
+        this.setTextCached('tutHint', this.tutorialHintEl, tutorialStep.hint);
         const pct = tutorialProgressInfo?.pct ?? (tutorialStep.stepNumber / 5) * 100;
-        this.tutorialProgressFillEl.style.width = `${Math.max(4, Math.min(100, pct)).toFixed(0)}%`;
+        this.setScaleXBar('tutProg', this.tutorialProgressFillEl, Math.max(0.04, Math.min(1, pct / 100)));
       }
     } else if (scenarioId === 'race' && raceTelemetry) {
       this.tutorialBoxEl.hidden = true;
       this.raceBannerEl.hidden = false;
-      this.raceTrackNameEl.textContent = raceTelemetry.trackName;
+      this.setTextCached('raceTrack', this.raceTrackNameEl, raceTelemetry.trackName);
       const clsLabelMap: Record<RaceOpponentClass, string> = {
         mixed: 'Mixed Grid',
         Hypercar: 'Hypercar Class',
         Supercar: 'Supercar Class',
         Luxury: 'Luxury GT Class',
       };
-      this.raceClassPillEl.textContent = clsLabelMap[raceTelemetry.opponentClass];
+      this.setTextCached('raceClass', this.raceClassPillEl, clsLabelMap[raceTelemetry.opponentClass]);
       for (let i = 0; i < this.raceLightEls.length; i++) {
         const bulb = this.raceLightEls[i];
         const isLit = raceTelemetry.countdownActive && i < raceTelemetry.lightsLit;
         const isGo = raceTelemetry.goBannerTimerSec > 0;
-        bulb.classList.toggle('is-red', isLit);
-        bulb.classList.toggle('is-go', isGo);
+        this.setClassCached(`raceLightR${i}`, bulb, 'is-red', isLit);
+        this.setClassCached(`raceLightG${i}`, bulb, 'is-go', isGo);
       }
       if (raceTelemetry.raceFinished) {
-        this.raceCountdownBadgeEl.textContent = `CHECKERED · P${raceTelemetry.position}`;
-        this.raceCountdownBadgeEl.dataset.tone = 'go';
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, `CHECKERED · P${raceTelemetry.position}`);
+        this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'go');
       } else if (raceTelemetry.goBannerTimerSec > 0) {
-        this.raceCountdownBadgeEl.textContent = 'LIGHTS OUT — GO!';
-        this.raceCountdownBadgeEl.dataset.tone = 'go';
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, 'LIGHTS OUT — GO!');
+        this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'go');
       } else if (raceTelemetry.countdownActive) {
-        this.raceCountdownBadgeEl.textContent = `LIGHTS ${raceTelemetry.lightsLit}/5`;
-        this.raceCountdownBadgeEl.dataset.tone = 'red';
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, `LIGHTS ${raceTelemetry.lightsLit}/5`);
+        this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'red');
       } else {
-        this.raceCountdownBadgeEl.textContent = 'RACING';
-        this.raceCountdownBadgeEl.dataset.tone = 'live';
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, 'RACING');
+        this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'live');
       }
-      this.racePosEl.textContent = `P${raceTelemetry.position} / ${raceTelemetry.totalRacers}`;
-      this.raceLapEl.textContent = `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`;
-      this.raceLapTimeEl.textContent = formatLapTime(raceTelemetry.lapTimeSec);
-      this.raceBestLapEl.textContent =
+      this.setTextCached('racePos', this.racePosEl, `P${raceTelemetry.position} / ${raceTelemetry.totalRacers}`);
+      this.setTextCached('raceLap', this.raceLapEl, `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`);
+      this.setTextCached('raceLapT', this.raceLapTimeEl, formatLapTime(raceTelemetry.lapTimeSec));
+      this.setTextCached(
+        'raceBestT',
+        this.raceBestLapEl,
         raceTelemetry.bestLapTimeSec !== null
           ? formatLapTime(raceTelemetry.bestLapTimeSec)
-          : '--:--.-';
-      this.raceCornerNameEl.textContent = raceTelemetry.nextCornerName;
-      this.raceCornerAdvEl.textContent = raceTelemetry.nextCornerAdvisory;
+          : '--:--.-'
+      );
+      this.setTextCached('raceCornerN', this.raceCornerNameEl, raceTelemetry.nextCornerName);
+      this.setTextCached('raceCornerA', this.raceCornerAdvEl, raceTelemetry.nextCornerAdvisory);
 
       if (raceTelemetry.raceFinished && !this.celebrationDismissed) {
         const celKey = `${raceTelemetry.trackId}:${raceTelemetry.winnerName ?? ''}:${raceTelemetry.position}:${raceTelemetry.totalRaceTimeSec.toFixed(1)}`;
@@ -3476,17 +3793,17 @@ export class OverlayUI {
     );
     this.lapTimerCardEl.hidden = !lapVm.visible;
     if (lapVm.visible) {
-      this.lapTimerLapEl.textContent = `Lap ${lapVm.lapLabel}`;
-      this.lapTimerStatusEl.textContent = lapVm.statusLabel;
-      this.lapTimerStatusEl.dataset.tone = lapVm.statusTone;
-      this.lapTimerCurrentEl.textContent = lapVm.currentFormatted;
-      this.lapTimerPreviousEl.textContent = lapVm.previousFormatted;
-      this.lapTimerPreviousEl.dataset.isBest = lapVm.isPreviousBest ? '1' : '0';
-      this.lapTimerBestEl.textContent = lapVm.bestFormatted;
+      this.setTextCached('lapTLap', this.lapTimerLapEl, `Lap ${lapVm.lapLabel}`);
+      this.setTextCached('lapTSt', this.lapTimerStatusEl, lapVm.statusLabel);
+      this.setDatasetCached('lapTSt', this.lapTimerStatusEl, 'tone', lapVm.statusTone);
+      this.setTextCached('lapTCur', this.lapTimerCurrentEl, lapVm.currentFormatted);
+      this.setTextCached('lapTPrev', this.lapTimerPreviousEl, lapVm.previousFormatted);
+      this.setDatasetCached('lapTPrev', this.lapTimerPreviousEl, 'isBest', lapVm.isPreviousBest ? '1' : '0');
+      this.setTextCached('lapTBest', this.lapTimerBestEl, lapVm.bestFormatted);
       this.lapTimerDeltaEl.hidden = !lapVm.deltaText;
-      this.lapTimerDeltaEl.textContent = lapVm.deltaText;
-      this.lapTimerDeltaEl.dataset.tone = lapVm.deltaTone;
-      this.lapTimerDeltaEl.dataset.best = lapVm.deltaTone === 'positive' ? '1' : '0';
+      this.setTextCached('lapTDlt', this.lapTimerDeltaEl, lapVm.deltaText);
+      this.setDatasetCached('lapTDlt', this.lapTimerDeltaEl, 'tone', lapVm.deltaTone);
+      this.setDatasetCached('lapTDlt', this.lapTimerDeltaEl, 'best', lapVm.deltaTone === 'positive' ? '1' : '0');
     }
 
     if (trackMap) {
@@ -3564,26 +3881,28 @@ export class OverlayUI {
         this.mapOrientationMode,
         fallbackPt
       );
-      this.hudMapSvgEl.setAttribute(
+      this.setAttrCached(
+        this.hudMapSvgEl,
         'viewBox',
         formatTrackMapViewBox(transform.viewBox)
       );
-      if (this.hudMapWorldGroupEl) {
-        if (transform.worldTransform) {
-          this.hudMapWorldGroupEl.setAttribute('transform', transform.worldTransform);
-        } else {
-          this.hudMapWorldGroupEl.removeAttribute('transform');
-        }
-      }
-      if (this.hudMapCompassNeedleEl) {
-        this.hudMapCompassNeedleEl.style.transform = `rotate(${transform.compassRotationDeg.toFixed(1)}deg)`;
-      }
+      this.setAttrCached(
+        this.hudMapWorldGroupEl,
+        'transform',
+        transform.worldTransform || null
+      );
+      this.setTransformCached(
+        'mapCompass',
+        this.hudMapCompassNeedleEl,
+        `rotate(${transform.compassRotationDeg.toFixed(1)}deg)`
+      );
       if (this.hudMapPlayerEl) {
         const playerScale =
           Math.abs(transform.playerScale - 1) > 0.01
             ? ` scale(${transform.playerScale.toFixed(2)})`
             : '';
-        this.hudMapPlayerEl.setAttribute(
+        this.setAttrCached(
+          this.hudMapPlayerEl,
           'transform',
           `translate(${fallbackPt.x.toFixed(1)} ${fallbackPt.y.toFixed(1)}) rotate(${fallbackPt.headingDeg.toFixed(1)})${playerScale}`
         );
@@ -3592,8 +3911,8 @@ export class OverlayUI {
   }
 
   private updateTrackMapOverlay(snapshot: TrackMapSnapshot): void {
-    if (!this.hudMapPlayerEl) return;
     this.lastTrackMapSnapshot = snapshot;
+    if (!this.hudMapPlayerEl || !this.mapVisible) return;
     const trackId = snapshot.raceTrackId ?? this.currentRaceTrackId;
     this.renderTrackMapGeometry(snapshot.scenarioId, trackId);
 
@@ -3612,35 +3931,35 @@ export class OverlayUI {
       playerPt
     );
 
-    if (this.hudMapSvgEl) {
-      this.hudMapSvgEl.setAttribute(
-        'viewBox',
-        formatTrackMapViewBox(transform.viewBox)
-      );
-    }
-    if (this.hudMapWorldGroupEl) {
-      if (transform.worldTransform) {
-        this.hudMapWorldGroupEl.setAttribute('transform', transform.worldTransform);
-      } else {
-        this.hudMapWorldGroupEl.removeAttribute('transform');
-      }
-    }
-    if (this.hudMapCompassNeedleEl) {
-      this.hudMapCompassNeedleEl.style.transform = `rotate(${transform.compassRotationDeg.toFixed(1)}deg)`;
-    }
+    this.setAttrCached(
+      this.hudMapSvgEl,
+      'viewBox',
+      formatTrackMapViewBox(transform.viewBox)
+    );
+    this.setAttrCached(
+      this.hudMapWorldGroupEl,
+      'transform',
+      transform.worldTransform || null
+    );
+    this.setTransformCached(
+      'mapCompass',
+      this.hudMapCompassNeedleEl,
+      `rotate(${transform.compassRotationDeg.toFixed(1)}deg)`
+    );
 
     const playerScale =
       Math.abs(transform.playerScale - 1) > 0.01
         ? ` scale(${transform.playerScale.toFixed(2)})`
         : '';
-    this.hudMapPlayerEl.setAttribute(
+    this.setAttrCached(
+      this.hudMapPlayerEl,
       'transform',
       `translate(${playerPt.x.toFixed(1)} ${playerPt.y.toFixed(1)}) rotate(${playerPt.headingDeg.toFixed(1)})${playerScale}`
     );
     const lapLoopM = Math.max(1, Math.round(snapshot.loopLengthM));
     const normalizedS = ((snapshot.playerS % lapLoopM) + lapLoopM) % lapLoopM;
     const displayS = normalizedS >= lapLoopM - 2 ? 0 : Math.floor(normalizedS);
-    this.hudMapProgressEl.textContent = `${displayS} / ${lapLoopM} m`;
+    this.setTextCached('mapProgress', this.hudMapProgressEl, `${displayS} / ${lapLoopM} m`);
 
     // Landmark markers: traffic signals & stop signs
     const landmarkTotal =
@@ -3665,14 +3984,15 @@ export class OverlayUI {
         trackId
       );
       const node = this.mapSignalNodes[sigCursor++];
-      node.setAttribute('cx', pt.x.toFixed(1));
-      node.setAttribute('cy', pt.y.toFixed(1));
-      node.setAttribute('r', signalRadius);
-      node.setAttribute(
+      this.setAttrCached(node, 'cx', pt.x.toFixed(1));
+      this.setAttrCached(node, 'cy', pt.y.toFixed(1));
+      this.setAttrCached(node, 'r', signalRadius);
+      this.setAttrCached(
+        node,
         'fill',
         sig.state === 'red' ? '#ef4444' : sig.state === 'amber' ? '#f59e0b' : '#22c55e'
       );
-      node.style.display = '';
+      if (node.style.display !== '') node.style.display = '';
     }
     for (const stopS of snapshot.stopSignSList) {
       const pt = sampleTrackCircuitPoint(
@@ -3684,14 +4004,16 @@ export class OverlayUI {
         trackId
       );
       const node = this.mapSignalNodes[sigCursor++];
-      node.setAttribute('cx', pt.x.toFixed(1));
-      node.setAttribute('cy', pt.y.toFixed(1));
-      node.setAttribute('r', stopRadius);
-      node.setAttribute('fill', '#f97316');
-      node.style.display = '';
+      this.setAttrCached(node, 'cx', pt.x.toFixed(1));
+      this.setAttrCached(node, 'cy', pt.y.toFixed(1));
+      this.setAttrCached(node, 'r', stopRadius);
+      this.setAttrCached(node, 'fill', '#f97316');
+      if (node.style.display !== '') node.style.display = '';
     }
     for (let i = sigCursor; i < this.mapSignalNodes.length; i++) {
-      this.mapSignalNodes[i].style.display = 'none';
+      if (this.mapSignalNodes[i].style.display !== 'none') {
+        this.mapSignalNodes[i].style.display = 'none';
+      }
     }
 
     // Nearby AI traffic or race competitor blips
@@ -3713,19 +4035,17 @@ export class OverlayUI {
         trackId
       );
       const dot = this.mapTrafficNodes[i];
-      dot.setAttribute('cx', pt.x.toFixed(1));
-      dot.setAttribute('cy', pt.y.toFixed(1));
-      dot.setAttribute('r', trafficRadius);
-      dot.setAttribute('data-dir', tc.direction > 0 ? 'fwd' : 'rev');
-      if (tc.category) {
-        dot.setAttribute('data-cat', tc.category);
-      } else {
-        dot.removeAttribute('data-cat');
-      }
-      dot.style.display = '';
+      this.setAttrCached(dot, 'cx', pt.x.toFixed(1));
+      this.setAttrCached(dot, 'cy', pt.y.toFixed(1));
+      this.setAttrCached(dot, 'r', trafficRadius);
+      this.setAttrCached(dot, 'data-dir', tc.direction > 0 ? 'fwd' : 'rev');
+      this.setAttrCached(dot, 'data-cat', tc.category || null);
+      if (dot.style.display !== '') dot.style.display = '';
     }
     for (let i = snapshot.trafficCars.length; i < this.mapTrafficNodes.length; i++) {
-      this.mapTrafficNodes[i].style.display = 'none';
+      if (this.mapTrafficNodes[i].style.display !== 'none') {
+        this.mapTrafficNodes[i].style.display = 'none';
+      }
     }
   }
 

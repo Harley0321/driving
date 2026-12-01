@@ -8,11 +8,15 @@ import {
   createHGateShifterState,
   getGateSlotCoords,
   moveHGateToward,
+  releaseHGateGesture,
   releaseHGateKnob,
   setHGateLayout,
+  startHGateGesture,
   stepHGateSpring,
+  tryCompletePendingHGateShift,
+  updateHGateGesture,
 } from './hGateShifter';
-import {getCarShifterLayout} from './shifterLayouts';
+import {getCarShifterLayout, isValidGearForLayout} from './shifterLayouts';
 
 test('H-gate blocks engaging 1st gear without clutch depressed and emits clutch grind', () => {
   const shifter = createHGateShifterState(0);
@@ -283,7 +287,126 @@ test('same-column 1st-to-2nd swipe crosses Neutral cleanly even if 2nd synchro b
   // Bottom-right on classic_5 is Reverse, and 6/7 do not exist in slots2d
   assert.equal(classic5Layout.forwardGears, 5);
   assert.equal(classic5Layout.slots2d[6], undefined);
+  assert.equal(isValidGearForLayout(6, classic5Layout), false);
   const slotR = getGateSlotCoords(-1, classic5Layout);
   assert.ok(slotR.x > 0 && slotR.y > 0);
 });
+
+test('relative omni-directional H-swipe shifts left, right, up, down, and diagonally from anywhere on pad', () => {
+  const layout = getCarShifterLayout('ferrari'); // bottom_right_6: N at col 1 (-0.25, 0)
+  const shifter = createHGateShifterState(0, layout);
+  const ctx = {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 3000,
+    speedMs: 12,
+    car: CAR_PRESETS.ferrari,
+    nowMs: 1000,
+  };
+
+  // Start swipe away from knob at (+0.4, +0.3), swipe up-left -> engages 1st (-0.75, -0.82)
+  startHGateGesture(shifter, 1, 0.4, 0.3, 1000, 'swipe', ctx);
+  const to1 = updateHGateGesture(shifter, 0.02, -0.3, 1060, ctx);
+  assert.equal(to1.gearChange, 1);
+  assert.equal(shifter.engagedGear, 1);
+  releaseHGateGesture(shifter, ctx);
+
+  // From 1st (-0.75, -0.82), start swipe at (0, -0.4), swipe straight down -> crosses Neutral into 2nd
+  startHGateGesture(shifter, 2, 0.0, -0.4, 1200, 'swipe', ctx);
+  const to2 = updateHGateGesture(shifter, 0.0, 0.78, 1270, ctx);
+  assert.equal(to2.gearChange, 2);
+  assert.equal(to2.crossedNeutral, true);
+  releaseHGateGesture(shifter, ctx);
+
+  // From 2nd (-0.75, +0.82), start swipe at (-0.3, +0.5), swipe diagonally up-right -> routes through Neutral into 3rd
+  startHGateGesture(shifter, 3, -0.3, 0.5, 1400, 'swipe', ctx);
+  const crossDiag = updateHGateGesture(shifter, 0.06, -0.68, 1470, ctx);
+  assert.equal(crossDiag.crossedNeutral, true);
+  assert.equal(crossDiag.gearChange, 3);
+  assert.equal(shifter.engagedGear, 3);
+  releaseHGateGesture(shifter, ctx);
+});
+
+test('brisk flick velocity completes H-gate engagement on release and returns cleanly to Neutral when flicked out', () => {
+  const layout = getCarShifterLayout('corvette_z06'); // tremec_7
+  const shifter = createHGateShifterState(0, layout);
+  const ctx = {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 2200,
+    speedMs: 25,
+    car: CAR_PRESETS.corvette_z06,
+    nowMs: 2000,
+  };
+
+  // Brisk upward flick into 3rd (col 1, -0.25) releasing early at y = -0.36 with upward velocity
+  startHGateGesture(shifter, 1, -0.25, 0.0, 2000, 'drag', ctx);
+  updateHGateGesture(shifter, -0.25, -0.22, 2020, ctx);
+  updateHGateGesture(shifter, -0.25, -0.36, 2040, {...ctx, nowMs: 2040});
+  const releaseEngage = releaseHGateGesture(shifter, {...ctx, nowMs: 2045});
+  assert.equal(releaseEngage.gearChange, 3);
+  assert.equal(shifter.engagedGear, 3);
+
+  // Brisk downward flick out of 3rd into Neutral
+  startHGateGesture(shifter, 2, -0.25, -0.8, 2200, 'drag', ctx);
+  updateHGateGesture(shifter, -0.25, -0.46, 2220, {...ctx, nowMs: 2220});
+  const releaseNeutral = releaseHGateGesture(shifter, {...ctx, nowMs: 2235});
+  assert.equal(releaseNeutral.gearChange, 0);
+  assert.equal(shifter.engagedGear, 0);
+});
+
+test('holding knob against synchro clutch block slips smoothly into gear when clutch is pressed and flags billet walls', () => {
+  const layout = getCarShifterLayout('gt3rs'); // euro_7: R top-left, bottom-left is blank wall
+  const shifter = createHGateShifterState(0, layout);
+
+  // Push into 1st without clutch -> synchro blocks
+  const slot1 = getGateSlotCoords(1, layout);
+  startHGateGesture(shifter, 1, slot1.x, slot1.y, 1000, 'drag', {
+    clutchDepressed: 0,
+    engineRunning: true,
+    rpm: 1200,
+    speedMs: 0,
+    car: CAR_PRESETS.gt3rs,
+    nowMs: 1000,
+  });
+  assert.equal(shifter.synchroBlockedReason, 'clutch');
+  assert.equal(shifter.engagedGear, 0);
+
+  // Now depress clutch while still holding shifter -> engages 1st immediately
+  const retry = tryCompletePendingHGateShift(shifter, {
+    clutchDepressed: 0.95,
+    engineRunning: true,
+    rpm: 1200,
+    speedMs: 0,
+    car: CAR_PRESETS.gt3rs,
+    nowMs: 1120,
+  });
+  assert.equal(retry.gearChange, 1);
+  assert.equal(shifter.engagedGear, 1);
+  releaseHGateKnob(shifter);
+
+  // Push into blank bottom-left stop on GT3 RS -> wallBlocked=true, no wrong gear
+  shifter.dragging = true;
+  const slotR = getGateSlotCoords(-1, layout);
+  moveHGateToward(shifter, slot1.x, 0, {
+    clutchDepressed: 1,
+    engineRunning: true,
+    rpm: 1200,
+    speedMs: 0,
+    car: CAR_PRESETS.gt3rs,
+    nowMs: 1300,
+  });
+  const wallRes = moveHGateToward(shifter, slotR.x, 0.85, {
+    clutchDepressed: 1,
+    engineRunning: true,
+    rpm: 1200,
+    speedMs: 0,
+    car: CAR_PRESETS.gt3rs,
+    nowMs: 1400,
+  });
+  assert.equal(wallRes.gearChange, null);
+  assert.equal(wallRes.wallBlocked, true);
+  assert.equal(shifter.wallBlocked, true);
+});
+
 
