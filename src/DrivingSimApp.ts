@@ -93,6 +93,7 @@ import {
   SHOWROOM_STAGE_Z,
   getShowroomCameraPose,
   getShowroomOrbitPose,
+  solveShowroomCameraFrame,
   type ShowroomCameraPreset,
 } from './world/showroomCamera';
 import {EnvironmentMapCache, RollingPerfTracker} from './world/performanceLod';
@@ -216,6 +217,8 @@ export class DrivingSimApp extends xb.Script {
     camera.lookAt(0.02, 0.78, -3.5);
     if (camera instanceof THREE.PerspectiveCamera) {
       camera.fov = 76;
+      camera.near = Math.min(camera.near, 0.12);
+      camera.far = Math.max(camera.far, 450);
       camera.updateProjectionMatrix();
       this.baseCameraFov = camera.fov;
     }
@@ -1366,19 +1369,34 @@ export class DrivingSimApp extends xb.Script {
         }
         const aspect =
           cam instanceof THREE.PerspectiveCamera && cam.aspect > 0 ? cam.aspect : 1.6;
-        const portraitFactor = aspect < 0.85 ? Math.min(1, (0.85 - aspect) / 0.42) : 0;
-        const framedLookY = this.showroomLookAtCurrent.y - portraitFactor * 1.48;
-        this._tmpLookDir.set(
-          this.showroomLookAtCurrent.x,
-          framedLookY,
-          this.showroomLookAtCurrent.z
-        );
+        const framed = solveShowroomCameraFrame({
+          position: [
+            this.showroomTargetPos.x,
+            this.showroomTargetPos.y,
+            this.showroomTargetPos.z,
+          ],
+          lookAt: [
+            this.showroomLookAtCurrent.x,
+            this.showroomLookAtCurrent.y,
+            this.showroomLookAtCurrent.z,
+          ],
+          fovDeg: this.showroomTargetFov,
+          aspect,
+          carLengthM: this.getActiveCar().lengthM,
+          preset: this.showroomSpinActive ? undefined : this.showroomPreset,
+        });
+        if (aspect < 0.95) {
+          cam.position.set(framed.position[0], framed.position[1], framed.position[2]);
+        }
+        this._tmpLookDir.set(framed.lookAt[0], framed.lookAt[1], framed.lookAt[2]);
         cam.lookAt(this._tmpLookDir);
         if (cam instanceof THREE.PerspectiveCamera) {
-          const framedFov = Math.min(62, this.showroomTargetFov + portraitFactor * 14);
-          if (enteringTitle) {
-            cam.fov = framedFov;
-            cam.updateProjectionMatrix();
+          const framedFov = framed.fovDeg;
+          if (enteringTitle || aspect < 0.95) {
+            if (Math.abs(cam.fov - framedFov) > 0.05) {
+              cam.fov = framedFov;
+              cam.updateProjectionMatrix();
+            }
           } else if (Math.abs(cam.fov - framedFov) > 0.05) {
             cam.fov += (framedFov - cam.fov) * damp;
             cam.updateProjectionMatrix();
@@ -1535,13 +1553,19 @@ export class DrivingSimApp extends xb.Script {
         inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
       }
 
-      // 2. Step realistic manual drivetrain physics
+      // 2. Step realistic manual drivetrain physics (hold launch brake on race grid until lights out)
       const surfaceMods = this.world.getSurfaceModifiers();
+      const isRaceCountdown =
+        this.scenarioId === 'race' && Boolean(raceSnap?.countdownActive);
+      const stepInputs = isRaceCountdown
+        ? {...inputs, brake: 1, handbrake: true}
+        : inputs;
+      const stepGradeRad = isRaceCountdown ? 0 : this.world.currentGradeRad;
       stepDrivetrain(
         this.drivetrain,
-        inputs,
+        stepInputs,
         weather,
-        this.world.currentGradeRad,
+        stepGradeRad,
         dt,
         car,
         {
@@ -1555,6 +1579,11 @@ export class DrivingSimApp extends xb.Script {
           rollingResistanceMultiplier: surfaceMods.rollingResistanceMultiplier,
         }
       );
+      if (isRaceCountdown) {
+        this.drivetrain.speedMs = 0;
+        this.drivetrain.speedKmh = 0;
+        inputs.requestedGear = stepInputs.requestedGear;
+      }
       // Sync requestedGear back if a grind rejected engagement
       if (inputs.requestedGear !== this.input.getRequestedGear()) {
         this.input.setGear(inputs.requestedGear);

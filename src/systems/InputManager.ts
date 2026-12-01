@@ -321,6 +321,7 @@ export class InputManager {
     if (!firstPress) return;
 
     const isClutchKeyHeld = () =>
+      event.shiftKey ||
       this.downKeys.has('ShiftLeft') ||
       this.downKeys.has('ShiftRight') ||
       this.downKeys.has('KeyC');

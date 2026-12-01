@@ -106,3 +106,77 @@ export function getShowroomOrbitPose(
     lookAt: [0.0, 0.42 + heightBoost * 0.3, SHOWROOM_STAGE_Z],
   };
 }
+
+export const SHOWROOM_CYCLORAMA_SAFE_RADIUS_M = 14.2;
+
+export interface ShowroomFrameInput {
+  position: [number, number, number];
+  lookAt: [number, number, number];
+  fovDeg: number;
+  aspect: number;
+  carLengthM: number;
+  preset?: ShowroomCameraPreset;
+}
+
+export interface ShowroomFrameResult {
+  position: [number, number, number];
+  lookAt: [number, number, number];
+  fovDeg: number;
+}
+
+/**
+ * Adjusts showroom camera distance, FOV, and vertical framing for narrow/portrait
+ * viewports so the full vehicle profile stays inside horizontal bounds, safely within
+ * the studio cyclorama radius, and centered inside the upper mobile stage window.
+ */
+export function solveShowroomCameraFrame(
+  input: ShowroomFrameInput
+): ShowroomFrameResult {
+  const safeAspect = input.aspect > 0 ? input.aspect : 1.6;
+  if (safeAspect >= 0.95) {
+    return {
+      position: [...input.position],
+      lookAt: [...input.lookAt],
+      fovDeg: input.fovDeg,
+    };
+  }
+
+  const portraitFactor = Math.min(1, (0.95 - safeAspect) / 0.5);
+  const framedFov = Math.min(60, input.fovDeg + portraitFactor * 21);
+  const halfFovRad = (framedFov * Math.PI) / 360;
+
+  const dx = input.position[0] - input.lookAt[0];
+  const dy = input.position[1] - input.lookAt[1];
+  const dz = input.position[2] - input.lookAt[2];
+  const baseDist = Math.max(0.5, Math.hypot(dx, dy, dz));
+
+  const targetSpanM = Math.max(4.8, input.carLengthM) * 1.24;
+  const requiredDist =
+    (targetSpanM * 0.5) /
+    (Math.tan(halfFovRad) * Math.max(0.32, safeAspect));
+
+  const clampedDist =
+    input.preset === 'cabin'
+      ? Math.min(Math.max(baseDist, baseDist * 1.3), 4.8)
+      : Math.min(Math.max(baseDist, requiredDist), SHOWROOM_CYCLORAMA_SAFE_RADIUS_M);
+  const distScale = clampedDist / baseDist;
+
+  const scaledPos: [number, number, number] = [
+    input.lookAt[0] + dx * distScale,
+    Math.max(0.92, input.lookAt[1] + dy * Math.min(1.28, distScale)),
+    input.lookAt[2] + dz * distScale,
+  ];
+
+  // Anchor car + turntable inside the open upper mobile stage window (between Drag hint and view pill bar).
+  const halfVertSpan = clampedDist * Math.tan(halfFovRad);
+  const verticalShiftRatio = input.preset === 'cabin' ? 0.28 : 0.43;
+  const framedLookY =
+    input.lookAt[1] - portraitFactor * (halfVertSpan * verticalShiftRatio);
+
+  return {
+    position: scaledPos,
+    lookAt: [input.lookAt[0], framedLookY, input.lookAt[2]],
+    fovDeg: framedFov,
+  };
+}
+

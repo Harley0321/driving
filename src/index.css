@@ -2047,6 +2047,7 @@ xb-blocks-loading-spinner {
 .cc-meta-row strong {
   color: var(--cc-text);
   font-family: var(--cc-font-mono);
+  margin-left: 3px;
 }
 
 .cc-assist-status {
@@ -2226,9 +2227,9 @@ xb-blocks-loading-spinner {
 .cc-tutorial-banner {
   position: fixed;
   top: 14px;
-  left: 332px;
+  left: 344px;
   transform: none;
-  width: clamp(230px, calc(100vw - 1068px), 410px);
+  width: clamp(290px, calc(100vw - 830px), 500px);
   background: var(--cc-surface);
   border: 1px solid rgba(56, 189, 248, 0.35);
   border-radius: 14px;
@@ -2240,7 +2241,8 @@ xb-blocks-loading-spinner {
 .cc-tut-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   margin-bottom: 6px;
 }
 
@@ -2266,10 +2268,10 @@ xb-blocks-loading-spinner {
 
 .cc-tut-title {
   font-family: var(--cc-font-display);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 700;
   flex: 1;
-  min-width: 0;
+  min-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2307,9 +2309,9 @@ xb-blocks-loading-spinner {
 .cc-race-banner {
   position: fixed;
   top: 14px;
-  left: 332px;
+  left: 344px;
   transform: none;
-  width: clamp(256px, calc(100vw - 1030px), 440px);
+  width: clamp(290px, calc(100vw - 830px), 500px);
   background: var(--cc-surface);
   border: 1px solid rgba(16, 185, 129, 0.42);
   border-radius: 14px;
@@ -2656,7 +2658,7 @@ xb-blocks-loading-spinner {
   position: fixed;
   top: 14px;
   right: 14px;
-  max-width: calc(100vw - 590px);
+  max-width: clamp(304px, calc(100vw - 850px), 430px);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2677,8 +2679,8 @@ xb-blocks-loading-spinner {
   color: var(--cc-text);
   border: 1px solid var(--cc-border);
   border-radius: 9px;
-  padding: 6px 8.5px;
-  font-size: 0.73rem;
+  padding: 5px 8px;
+  font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -3126,7 +3128,7 @@ xb-blocks-loading-spinner {
 }
 
 .cc-hud[data-controls-open='1'] .cc-alert-toast {
-  bottom: 158px;
+  bottom: 214px;
 }
 
 .cc-alert-toast[data-tone='warn'] {
@@ -3158,7 +3160,8 @@ xb-blocks-loading-spinner {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
 }
 
-.cc-hud-bottom[hidden] {
+.cc-hud-bottom[hidden],
+.cc-hud[data-touch-cockpit='1'] .cc-hud-bottom {
   display: none !important;
 }
 
@@ -4632,6 +4635,7 @@ body[data-state='gameover'] .cc-report-modal {
   width: min(880px, 100%);
   max-height: 92vh;
   overflow-y: auto;
+  padding: 18px 22px 14px;
 }
 
 .cc-report-header {
@@ -4639,8 +4643,8 @@ body[data-state='gameover'] .cc-report-modal {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  padding-bottom: 14px;
-  margin-bottom: 16px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
   border-bottom: 1px solid var(--cc-border);
 }
 
@@ -4775,19 +4779,19 @@ body[data-state='gameover'] .cc-report-modal {
 .cc-report-meters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 18px;
-  margin-bottom: 16px;
+  gap: 8px 16px;
+  margin-bottom: 12px;
 }
 
 .cc-rm-head {
   display: flex;
   justify-content: space-between;
-  font-size: 0.8rem;
-  margin-bottom: 5px;
+  font-size: 0.78rem;
+  margin-bottom: 4px;
 }
 
 .cc-rm-track {
-  height: 8px;
+  height: 7px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: 999px;
   overflow: hidden;
@@ -4801,57 +4805,57 @@ body[data-state='gameover'] .cc-report-modal {
 .cc-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 7px;
+  margin-bottom: 12px;
 }
 
 .cc-stat {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--cc-border);
   border-radius: 10px;
-  padding: 9px 11px;
+  padding: 7px 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .cc-stat span {
-  font-size: 0.71rem;
+  font-size: 0.7rem;
   color: var(--cc-muted);
 }
 
 .cc-stat strong {
   font-family: var(--cc-font-mono);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 
 .cc-report-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .cc-report-box {
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--cc-border);
   border-radius: 10px;
-  padding: 13px;
+  padding: 10px 12px;
 }
 
 .cc-report-box h3 {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
   font-family: var(--cc-font-display);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   color: var(--cc-accent);
 }
 
 .cc-report-box ul {
   margin: 0;
   padding-left: 16px;
-  font-size: 0.79rem;
+  font-size: 0.76rem;
   color: #cbd5e1;
-  line-height: 1.5;
+  line-height: 1.44;
 }
 
 .cc-events-list {
@@ -4868,17 +4872,17 @@ body[data-state='gameover'] .cc-report-modal {
 
 /* D3 Lap Telemetry Charts inside Post-Session Report */
 .cc-lap-charts-host {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .cc-lap-charts {
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid var(--cc-border);
   border-radius: 12px;
-  padding: 14px 16px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .cc-lc-header {
@@ -5014,8 +5018,16 @@ body[data-state='gameover'] .cc-report-modal {
 }
 
 .cc-report-actions {
+  position: sticky;
+  bottom: -14px;
   flex-direction: row;
   justify-content: flex-end;
+  gap: 10px;
+  padding: 10px 0 4px;
+  margin-top: 6px;
+  background: var(--cc-surface-solid);
+  border-top: 1px solid var(--cc-border);
+  z-index: 2;
 }
 
 /* Calibration Modal */
@@ -5128,7 +5140,7 @@ body[data-state='gameover'] .cc-report-modal {
   }
 }
 
-@media (max-width: 940px) {
+@media (max-width: 1000px) {
   .cc-tutorial-banner,
   .cc-race-banner {
     display: none;

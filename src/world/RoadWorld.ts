@@ -66,6 +66,7 @@ import {
   type ArchitecturalFacadePalette,
 } from './materials';
 import {
+  BIOME_PROP_BOUNDS,
   buildCraggyCliffGeometry,
   buildDesertAgaveGeometry,
   buildIceCrystalClusterGeometry,
@@ -74,7 +75,9 @@ import {
   computeBiomePropPlacements,
   evaluateBiomeBermHeight,
   resolveBiomeSceneryProfile,
+  resolveSafeBiomePropLateralDist,
   type BiomeBermMode,
+  type BiomePropClearanceSpec,
   type BiomePropPlacement,
   type BiomeSceneryProfile,
 } from './biomeScenery';
@@ -172,6 +175,31 @@ const GRASS_CORRIDOR_M = 80;
 const GRASS_BEHIND_M = 16;
 const BIOME_PROP_CORRIDOR_M = 160;
 const BIOME_PROP_BEHIND_M = 28;
+const CLIFF_CLEARANCE: BiomePropClearanceSpec = {
+  bounds: BIOME_PROP_BOUNDS.cliff,
+  minInnerEdgeFromRoadM: 5.2,
+  minRaceInnerEdgeFromRoadM: 12.8,
+};
+const BOULDER_CLEARANCE: BiomePropClearanceSpec = {
+  bounds: BIOME_PROP_BOUNDS.boulder,
+  minInnerEdgeFromRoadM: 2.1,
+  minRaceInnerEdgeFromRoadM: 3.4,
+};
+const MOUND_CLEARANCE: BiomePropClearanceSpec = {
+  bounds: BIOME_PROP_BOUNDS.mound,
+  minInnerEdgeFromRoadM: 3.4,
+  minRaceInnerEdgeFromRoadM: 12.6,
+};
+const ICE_CLEARANCE: BiomePropClearanceSpec = {
+  bounds: BIOME_PROP_BOUNDS.ice,
+  minInnerEdgeFromRoadM: 1.9,
+  minRaceInnerEdgeFromRoadM: 3.2,
+};
+const AGAVE_CLEARANCE: BiomePropClearanceSpec = {
+  bounds: BIOME_PROP_BOUNDS.agave,
+  minInnerEdgeFromRoadM: 1.8,
+  minRaceInnerEdgeFromRoadM: 3.0,
+};
 const ALL_TREE_SPECIES: TreeSpecies[] = [
   'pine',
   'broadleaf',
@@ -2678,7 +2706,8 @@ export class RoadWorld extends THREE.Group {
       25.5,
       0.88,
       1.48,
-      'both'
+      'both',
+      CLIFF_CLEARANCE
     );
     this.cliffInstancedMesh = initPool(
       buildCraggyCliffGeometry(),
@@ -2695,7 +2724,8 @@ export class RoadWorld extends THREE.Group {
       14.5,
       0.72,
       1.62,
-      'both'
+      'both',
+      BOULDER_CLEARANCE
     );
     this.boulderInstancedMesh = initPool(
       buildNaturalBoulderGeometry(),
@@ -2708,11 +2738,12 @@ export class RoadWorld extends THREE.Group {
       303,
       sw ? 26 : 44,
       BIOME_PROP_CORRIDOR_M,
-      6.2,
-      21.5,
+      9.5,
+      23.5,
       0.9,
-      1.7,
-      'both'
+      1.55,
+      'both',
+      MOUND_CLEARANCE
     );
     this.moundInstancedMesh = initPool(
       buildSoftDuneMoundGeometry(),
@@ -2729,7 +2760,8 @@ export class RoadWorld extends THREE.Group {
       10.5,
       0.95,
       1.7,
-      'both'
+      'both',
+      ICE_CLEARANCE
     );
     this.iceInstancedMesh = initPool(
       buildIceCrystalClusterGeometry(),
@@ -2746,7 +2778,8 @@ export class RoadWorld extends THREE.Group {
       11.5,
       0.95,
       1.55,
-      'both'
+      'both',
+      AGAVE_CLEARANCE
     );
     this.agaveInstancedMesh = initPool(
       buildDesertAgaveGeometry(),
@@ -2765,7 +2798,8 @@ export class RoadWorld extends THREE.Group {
     isCoastal: boolean,
     skipRightInCoastal: boolean,
     maxRightLatCoastalM: number,
-    sinkOffsetM: number
+    sinkOffsetM: number,
+    clearance?: BiomePropClearanceSpec
   ): void {
     if (!mesh.visible || placements.length === 0) return;
     const maxAheadM = Math.min(BIOME_PROP_CORRIDOR_M - BIOME_PROP_BEHIND_M, this.farCullDistanceM);
@@ -2776,8 +2810,9 @@ export class RoadWorld extends THREE.Group {
           BIOME_PROP_CORRIDOR_M) %
           BIOME_PROP_CORRIDOR_M -
         BIOME_PROP_BEHIND_M;
+      const safeLateralDist = resolveSafeBiomePropLateralDist(p, isRace, clearance);
       const coastalHidden =
-        isCoastal && p.side > 0 && (skipRightInCoastal || p.lateralDist > maxRightLatCoastalM);
+        isCoastal && p.side > 0 && (skipRightInCoastal || safeLateralDist > maxRightLatCoastalM);
       if (coastalHidden || rel < -20 || rel > maxAheadM) {
         _dummy.scale.setScalar(0);
         _dummy.updateMatrix();
@@ -2786,7 +2821,7 @@ export class RoadWorld extends THREE.Group {
       }
 
       const worldS = wrappedS + rel;
-      const absLat = activeRoadHalfWidth + p.lateralDist;
+      const absLat = activeRoadHalfWidth + safeLateralDist;
       const bermMode = p.side < 0 ? this.activeBermModeLeft : this.activeBermModeRight;
       const zPhase =
         (((worldS % this.segmentLength) + this.segmentLength) % this.segmentLength) /
@@ -4232,6 +4267,8 @@ export class RoadWorld extends THREE.Group {
     );
 
     this.foliageMatrixDirty = true;
+    const activeRoadHalfWidth =
+      this.scenarioId === 'race' ? RACE_ROAD_HALF_WIDTH_M : ROAD_HALF_WIDTH;
     for (const inst of this.treeInstances) {
       const blockedByOcean = isCoastal && inst.side > 0;
       const blockedByBuilding =
@@ -4254,12 +4291,19 @@ export class RoadWorld extends THREE.Group {
         const parentProp = inst.group.parent;
         const baseZ = (parentProp?.userData?.baseZ as number | undefined) ?? 0;
         const worldS = baseZ - inst.ruralPos.z;
-        const absWorldLat = Math.abs(inst.side * (ROAD_HALF_WIDTH + 3.2) + inst.ruralPos.x);
+        const absWorldLat = Math.abs(
+          inst.side * (activeRoadHalfWidth + 3.2) + inst.ruralPos.x
+        );
         const bermMode = inst.side < 0 ? leftBermMode : rightBermMode;
         const zPhase =
           (((worldS % this.segmentLength) + this.segmentLength) % this.segmentLength) /
           this.segmentLength;
-        const groundY = evaluateBiomeBermHeight(absWorldLat, ROAD_HALF_WIDTH, bermMode, zPhase);
+        const groundY = evaluateBiomeBermHeight(
+          absWorldLat,
+          activeRoadHalfWidth,
+          bermMode,
+          zPhase
+        );
         inst.group.position.set(inst.ruralPos.x, groundY, inst.ruralPos.z);
         inst.group.scale.setScalar(inst.ruralScale);
       }
@@ -4298,12 +4342,19 @@ export class RoadWorld extends THREE.Group {
           const parentProp = bush.mesh.parent;
           const baseZ = (parentProp?.userData?.baseZ as number | undefined) ?? 0;
           const worldS = baseZ - bush.ruralPos.z;
-          const absWorldLat = Math.abs(bush.side * (ROAD_HALF_WIDTH + 3.2) + bush.ruralPos.x);
+          const absWorldLat = Math.abs(
+            bush.side * (activeRoadHalfWidth + 3.2) + bush.ruralPos.x
+          );
           const bermMode = bush.side < 0 ? leftBermMode : rightBermMode;
           const zPhase =
             (((worldS % this.segmentLength) + this.segmentLength) % this.segmentLength) /
             this.segmentLength;
-          const groundY = evaluateBiomeBermHeight(absWorldLat, ROAD_HALF_WIDTH, bermMode, zPhase);
+          const groundY = evaluateBiomeBermHeight(
+            absWorldLat,
+            activeRoadHalfWidth,
+            bermMode,
+            zPhase
+          );
           bush.mesh.position.set(bush.ruralPos.x, groundY, bush.ruralPos.z);
         }
       }
@@ -4757,7 +4808,8 @@ export class RoadWorld extends THREE.Group {
         isCoastal,
         true,
         0,
-        0.55
+        0.55,
+        CLIFF_CLEARANCE
       );
       this.updateBiomeInstancedPool(
         this.boulderInstancedMesh,
@@ -4768,7 +4820,8 @@ export class RoadWorld extends THREE.Group {
         isCoastal,
         false,
         8.5,
-        0.18
+        0.18,
+        BOULDER_CLEARANCE
       );
       this.updateBiomeInstancedPool(
         this.moundInstancedMesh,
@@ -4779,7 +4832,8 @@ export class RoadWorld extends THREE.Group {
         isCoastal,
         true,
         0,
-        0.35
+        0.35,
+        MOUND_CLEARANCE
       );
       this.updateBiomeInstancedPool(
         this.iceInstancedMesh,
@@ -4790,7 +4844,8 @@ export class RoadWorld extends THREE.Group {
         isCoastal,
         true,
         0,
-        0.08
+        0.08,
+        ICE_CLEARANCE
       );
       this.updateBiomeInstancedPool(
         this.agaveInstancedMesh,
@@ -4801,7 +4856,8 @@ export class RoadWorld extends THREE.Group {
         isCoastal,
         true,
         0,
-        0.02
+        0.02,
+        AGAVE_CLEARANCE
       );
     }
 

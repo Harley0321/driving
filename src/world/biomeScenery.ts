@@ -283,6 +283,73 @@ export interface BiomePropPlacement {
   tintFactor: number;
 }
 
+export interface BiomePropBounds {
+  radiusXM: number;
+  radiusZM: number;
+  radiusM?: number;
+}
+
+/**
+ * Horizontal half-extents (with small safety padding for pitch/roll jitter)
+ * matching the procedural geometries built in this module.
+ */
+export const BIOME_PROP_BOUNDS = {
+  cliff: {radiusXM: 8.4, radiusZM: 9.9, radiusM: 10.2},
+  boulder: {radiusXM: 1.7, radiusZM: 1.3, radiusM: 1.75},
+  mound: {radiusXM: 4.55, radiusZM: 6.8},
+  ice: {radiusXM: 0.85, radiusZM: 0.75},
+  agave: {radiusXM: 0.58, radiusZM: 0.58},
+} as const satisfies Record<string, BiomePropBounds>;
+
+export interface BiomePropClearanceSpec {
+  bounds: BiomePropBounds;
+  minInnerEdgeFromRoadM: number;
+  minRaceInnerEdgeFromRoadM?: number;
+}
+
+/**
+ * Exact lateral half-width (along world/track X) of an axis-aligned elliptical footprint
+ * (or conservative bounding circle for asymmetric multi-part clusters) rotated by `yaw`.
+ */
+export function computeRotatedPropLateralHalfWidth(
+  bounds: BiomePropBounds,
+  scaleX: number,
+  scaleZ: number,
+  yawRad: number
+): number {
+  const sx = Math.max(0, scaleX);
+  const sz = Math.max(0, scaleZ);
+  const rx = bounds.radiusXM * sx;
+  const rz = bounds.radiusZM * sz;
+  const ellipseHalf = Math.hypot(rx * Math.cos(yawRad), rz * Math.sin(yawRad));
+  if (bounds.radiusM !== undefined) {
+    return Math.max(ellipseHalf, bounds.radiusM * Math.max(sx, sz));
+  }
+  return ellipseHalf;
+}
+
+/**
+ * Returns a guaranteed-clear lateral center distance outside `roadHalfWidth`
+ * so no vertex of the scaled & rotated biome prop invades the roadway, kerbs, or barriers.
+ */
+export function resolveSafeBiomePropLateralDist(
+  placement: Pick<BiomePropPlacement, 'lateralDist' | 'scaleX' | 'scaleZ' | 'yaw'>,
+  isRace: boolean,
+  clearance?: BiomePropClearanceSpec
+): number {
+  if (!clearance) return placement.lateralDist;
+  const requiredEdge = isRace
+    ? (clearance.minRaceInnerEdgeFromRoadM ?? clearance.minInnerEdgeFromRoadM)
+    : clearance.minInnerEdgeFromRoadM;
+  const halfExtentX = computeRotatedPropLateralHalfWidth(
+    clearance.bounds,
+    placement.scaleX,
+    placement.scaleZ,
+    placement.yaw
+  );
+  return Math.max(placement.lateralDist, requiredEdge + halfExtentX);
+}
+
 export function computeBiomePropPlacements(
   seed: number,
   count: number,
@@ -291,7 +358,8 @@ export function computeBiomePropPlacements(
   maxLateralM: number,
   minScale = 0.85,
   maxScale = 1.45,
-  sideMode: 'both' | 'left_only' | 'right_only' = 'both'
+  sideMode: 'both' | 'left_only' | 'right_only' = 'both',
+  clearance?: BiomePropClearanceSpec
 ): BiomePropPlacement[] {
   const rand = mulberry32(seed);
   const items: BiomePropPlacement[] = [];
@@ -299,20 +367,34 @@ export function computeBiomePropPlacements(
   for (let i = 0; i < count; i++) {
     const side: -1 | 1 =
       sideMode === 'left_only' ? -1 : sideMode === 'right_only' ? 1 : i % 2 === 0 ? -1 : 1;
-    const lateralDist = minLateralM + Math.pow(rand(), 1.15) * (maxLateralM - minLateralM);
+    const rawLateralDist = minLateralM + Math.pow(rand(), 1.15) * (maxLateralM - minLateralM);
     const relS = ((i / Math.max(1, count)) * loopLengthM + rand() * 8.5) % loopLengthM;
     const s = minScale + rand() * (maxScale - minScale);
+    const scaleX = s * (0.85 + rand() * 0.35);
+    const scaleY = s * (0.8 + rand() * 0.45);
+    const scaleZ = s * (0.85 + rand() * 0.35);
+    const yaw = rand() * Math.PI * 2;
+    const pitch = (rand() - 0.5) * 0.14;
+    const roll = (rand() - 0.5) * 0.14;
+    const tintFactor = 0.8 + rand() * 0.36;
+
+    const lateralDist = resolveSafeBiomePropLateralDist(
+      {lateralDist: rawLateralDist, scaleX, scaleZ, yaw},
+      false,
+      clearance
+    );
+
     items.push({
       side,
       lateralDist,
       relS,
-      scaleX: s * (0.85 + rand() * 0.35),
-      scaleY: s * (0.8 + rand() * 0.45),
-      scaleZ: s * (0.85 + rand() * 0.35),
-      yaw: rand() * Math.PI * 2,
-      pitch: (rand() - 0.5) * 0.14,
-      roll: (rand() - 0.5) * 0.14,
-      tintFactor: 0.8 + rand() * 0.36,
+      scaleX,
+      scaleY,
+      scaleZ,
+      yaw,
+      pitch,
+      roll,
+      tintFactor,
     });
   }
   return items;

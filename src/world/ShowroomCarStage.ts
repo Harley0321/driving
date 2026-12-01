@@ -495,23 +495,24 @@ export class ShowroomCarStage extends THREE.Group {
   private buildStudioCyclorama(): void {
     this.cycloramaGroup.name = 'Dark Studio Cyclorama';
     // Seamless curved studio cyclorama floor + cove wall (y=-0.04 in stage space -> world y=0)
+    const flatRadius = 15.5;
+    const coveSteps = 18;
+    const coveR = 7.0;
     const pts: THREE.Vector2[] = [
       new THREE.Vector2(0.0, -0.04),
-      new THREE.Vector2(8.8, -0.04),
+      new THREE.Vector2(flatRadius, -0.04),
     ];
-    const coveSteps = 18;
-    const coveR = 7.4;
     for (let i = 1; i <= coveSteps; i++) {
       const a = (i / coveSteps) * (Math.PI * 0.5);
       pts.push(
         new THREE.Vector2(
-          8.8 + Math.sin(a) * coveR,
+          flatRadius + Math.sin(a) * coveR,
           -0.04 + (1 - Math.cos(a)) * coveR
         )
       );
     }
-    pts.push(new THREE.Vector2(16.2, 14.5));
-    pts.push(new THREE.Vector2(11.5, 14.5));
+    pts.push(new THREE.Vector2(flatRadius + coveR, 15.0));
+    pts.push(new THREE.Vector2(flatRadius + 2.5, 15.0));
 
     const cycGeo = this.trackStaticGeo(new THREE.LatheGeometry(pts, 72));
     const cycMat = this.trackStaticMat(
@@ -528,7 +529,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.cycloramaGroup.add(cycMesh);
 
     // Subtle satin obsidian studio floor pad immediately around the turntable
-    const studioFloorGeo = this.trackStaticGeo(new THREE.CircleGeometry(9.2, 72));
+    const studioFloorGeo = this.trackStaticGeo(new THREE.CircleGeometry(15.8, 72));
     studioFloorGeo.rotateX(-Math.PI / 2);
     const studioFloorMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({

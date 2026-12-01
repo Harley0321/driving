@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {BACKGROUND_PRESETS} from './backgrounds';
 import {
+  BIOME_PROP_BOUNDS,
   buildCraggyCliffGeometry,
   buildDesertAgaveGeometry,
   buildIceCrystalClusterGeometry,
@@ -10,6 +11,7 @@ import {
   computeBiomePropPlacements,
   evaluateBiomeBermHeight,
   resolveBiomeSceneryProfile,
+  resolveSafeBiomePropLateralDist,
 } from './biomeScenery';
 import {resolveRaceBackgroundPreset} from './raceEnvironments';
 
@@ -166,5 +168,106 @@ test('all 5 biome prop geometries have valid non-indexed buffers and placements 
   for (const p of placements) {
     assert.ok(p.lateralDist >= 2.5 && p.lateralDist <= 14.0);
     assert.ok(p.relS >= 0 && p.relS <= 160);
+  }
+});
+
+test('rolling hill mounds and cliffs never invade standard roads, race tracks, kerbs, or grandstands', () => {
+  const moundGeo = buildSoftDuneMoundGeometry();
+  const cliffGeo = buildCraggyCliffGeometry();
+  const boulderGeo = buildNaturalBoulderGeometry();
+
+  const cases = [
+    {
+      name: 'mound',
+      geo: moundGeo,
+      bounds: BIOME_PROP_BOUNDS.mound,
+      seed: 303,
+      minLat: 9.5,
+      maxLat: 23.5,
+      minScale: 0.9,
+      maxScale: 1.55,
+      minStdClear: 3.4,
+      minRaceClear: 12.6,
+    },
+    {
+      name: 'cliff',
+      geo: cliffGeo,
+      bounds: BIOME_PROP_BOUNDS.cliff,
+      seed: 101,
+      minLat: 13.0,
+      maxLat: 25.5,
+      minScale: 0.88,
+      maxScale: 1.48,
+      minStdClear: 5.2,
+      minRaceClear: 12.8,
+    },
+    {
+      name: 'boulder',
+      geo: boulderGeo,
+      bounds: BIOME_PROP_BOUNDS.boulder,
+      seed: 202,
+      minLat: 2.1,
+      maxLat: 14.5,
+      minScale: 0.72,
+      maxScale: 1.62,
+      minStdClear: 2.1,
+      minRaceClear: 3.4,
+    },
+  ];
+
+  for (const c of cases) {
+    const pos = c.geo.getAttribute('position');
+    let maxVertX = 0;
+    let maxVertZ = 0;
+    for (let i = 0; i < pos.count; i++) {
+      maxVertX = Math.max(maxVertX, Math.abs(pos.getX(i)));
+      maxVertZ = Math.max(maxVertZ, Math.abs(pos.getZ(i)));
+    }
+    assert.ok(
+      maxVertX <= c.bounds.radiusXM + 1e-6 && maxVertZ <= c.bounds.radiusZM + 1e-6,
+      `${c.name} BIOME_PROP_BOUNDS must cover all geometry vertices`
+    );
+
+    const clearance = {
+      bounds: c.bounds,
+      minInnerEdgeFromRoadM: c.minStdClear,
+      minRaceInnerEdgeFromRoadM: c.minRaceClear,
+    };
+
+    for (const count of [26, 44]) {
+      const placements = computeBiomePropPlacements(
+        c.seed,
+        count,
+        160,
+        c.minLat,
+        c.maxLat,
+        c.minScale,
+        c.maxScale,
+        'both',
+        clearance
+      );
+      for (const p of placements) {
+        const stdLat = resolveSafeBiomePropLateralDist(p, false, clearance);
+        const raceLat = resolveSafeBiomePropLateralDist(p, true, clearance);
+        const cosY = Math.cos(p.yaw);
+        const sinY = Math.sin(p.yaw);
+
+        // Verify actual vertex worst-case intrusion along X after scale + yaw
+        for (let i = 0; i < pos.count; i++) {
+          const lx = pos.getX(i) * p.scaleX;
+          const lz = pos.getZ(i) * p.scaleZ;
+          const rotatedX = Math.abs(lx * cosY + lz * sinY);
+          assert.ok(
+            stdLat - rotatedX >= c.minStdClear - 0.1,
+            `${c.name} vertex intruded too close on standard road (${stdLat - rotatedX})`
+          );
+          assert.ok(
+            raceLat - rotatedX >= c.minRaceClear - 0.1,
+            `${c.name} vertex intruded too close on race circuit (${raceLat - rotatedX})`
+          );
+        }
+      }
+    }
+    c.geo.dispose();
   }
 });

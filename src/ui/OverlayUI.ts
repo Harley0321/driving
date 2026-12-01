@@ -1466,6 +1466,9 @@ export class OverlayUI {
     this.hudControlsToggleBtn.setAttribute('aria-expanded', 'false');
     this.hudControlsToggleBtn.addEventListener('click', () => {
       this.controlsDockOpen = !this.controlsDockOpen;
+      if (this.controlsDockOpen && this.touchCockpitMode) {
+        this.setTouchCockpitMode(false);
+      }
       this.hudBottomDockEl.hidden = !this.controlsDockOpen;
       this.hudEl.dataset.controlsOpen = this.controlsDockOpen ? '1' : '0';
       this.hudControlsToggleBtn.classList.toggle('is-active', this.controlsDockOpen);
@@ -2536,6 +2539,17 @@ export class OverlayUI {
 
   setTouchCockpitMode(enabled: boolean): void {
     this.touchCockpitMode = enabled;
+    if (enabled && this.controlsDockOpen) {
+      this.controlsDockOpen = false;
+      if (this.hudBottomDockEl) {
+        this.hudBottomDockEl.hidden = true;
+      }
+      if (this.hudEl) {
+        this.hudEl.dataset.controlsOpen = '0';
+      }
+      this.hudControlsToggleBtn?.classList.remove('is-active');
+      this.hudControlsToggleBtn?.setAttribute('aria-expanded', 'false');
+    }
     if (this.hudEl) {
       this.hudEl.dataset.touchCockpit = enabled ? '1' : '0';
     }

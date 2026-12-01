@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
 import {
+  SHOWROOM_CYCLORAMA_SAFE_RADIUS_M,
   SHOWROOM_ORBIT_RADIUS_M,
   SHOWROOM_STAGE_Z,
   getShowroomCameraPose,
   getShowroomHeightBoost,
   getShowroomOrbitPose,
+  solveShowroomCameraFrame,
   type ShowroomCameraPreset,
 } from './showroomCamera';
 
@@ -71,3 +73,70 @@ test('getShowroomOrbitPose orbits smoothly 360 degrees at constant corridor-safe
     assert.ok(Math.abs(start.position[2] - fullTurn.position[2]) < 1e-6);
   }
 });
+
+test('solveShowroomCameraFrame pulls portrait camera back inside cyclorama bounds so full car fits horizontally', () => {
+  const mobileAspect = 390 / 844;
+  for (const id of CAR_ORDER) {
+    const car = CAR_PRESETS[id];
+    const hero = getShowroomCameraPose('hero', car);
+
+    const desktopFrame = solveShowroomCameraFrame({
+      position: hero.position,
+      lookAt: hero.lookAt,
+      fovDeg: hero.fovDeg,
+      aspect: 1440 / 900,
+      carLengthM: car.lengthM,
+      preset: 'hero',
+    });
+    assert.deepEqual(desktopFrame.position, hero.position);
+    assert.deepEqual(desktopFrame.lookAt, hero.lookAt);
+    assert.equal(desktopFrame.fovDeg, hero.fovDeg);
+
+    const mobileFrame = solveShowroomCameraFrame({
+      position: hero.position,
+      lookAt: hero.lookAt,
+      fovDeg: hero.fovDeg,
+      aspect: mobileAspect,
+      carLengthM: car.lengthM,
+      preset: 'hero',
+    });
+    const dist = Math.hypot(
+      mobileFrame.position[0] - hero.lookAt[0],
+      mobileFrame.position[1] - hero.lookAt[1],
+      mobileFrame.position[2] - hero.lookAt[2]
+    );
+    const radialXZ = Math.hypot(
+      mobileFrame.position[0],
+      mobileFrame.position[2] - SHOWROOM_STAGE_Z
+    );
+    assert.ok(
+      radialXZ <= SHOWROOM_CYCLORAMA_SAFE_RADIUS_M,
+      `${car.id} portrait camera radialXZ (${radialXZ.toFixed(2)}m) must stay inside cyclorama safe radius`
+    );
+    const halfFovRad = (mobileFrame.fovDeg * Math.PI) / 360;
+    const horizontalSpan = 2 * dist * Math.tan(halfFovRad) * mobileAspect;
+    assert.ok(
+      horizontalSpan >= car.lengthM * 1.15,
+      `${car.id} horizontal span (${horizontalSpan.toFixed(2)}m) must fit car length (${car.lengthM}m)`
+    );
+    assert.ok(mobileFrame.position[1] >= 0.92, `${car.id} camera height stays above showroom floor`);
+  }
+
+  const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.aurelia_gt);
+  const mobileCabin = solveShowroomCameraFrame({
+    position: cabinPose.position,
+    lookAt: cabinPose.lookAt,
+    fovDeg: cabinPose.fovDeg,
+    aspect: mobileAspect,
+    carLengthM: CAR_PRESETS.aurelia_gt.lengthM,
+    preset: 'cabin',
+  });
+  const cabinDist = Math.hypot(
+    mobileCabin.position[0] - cabinPose.lookAt[0],
+    mobileCabin.position[1] - cabinPose.lookAt[1],
+    mobileCabin.position[2] - cabinPose.lookAt[2]
+  );
+  assert.ok(cabinDist <= 5.0, `Cabin mobile view stays close (${cabinDist.toFixed(2)}m)`);
+});
+
+

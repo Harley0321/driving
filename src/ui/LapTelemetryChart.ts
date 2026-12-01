@@ -3,13 +3,13 @@ import {GEAR_LABELS} from '../constants';
 import type {Gear, LapTelemetrySample, LapTelemetrySeries} from '../types';
 
 const CHART_WIDTH = 760;
-const CHART_HEIGHT = 276;
-const MARGIN = {top: 24, right: 20, bottom: 28, left: 46};
+const CHART_HEIGHT = 232;
+const MARGIN = {top: 22, right: 20, bottom: 24, left: 46};
 
 const BAND1_TOP = MARGIN.top;
-const BAND1_BOTTOM = 128;
-const BAND2_TOP = 158;
-const BAND2_BOTTOM = CHART_HEIGHT - MARGIN.bottom; // 248
+const BAND1_BOTTOM = 108;
+const BAND2_TOP = 136;
+const BAND2_BOTTOM = CHART_HEIGHT - MARGIN.bottom; // 208
 
 const GEAR_DOMAIN: readonly Gear[] = [-1, 0, 1, 2, 3, 4, 5, 6];
 
