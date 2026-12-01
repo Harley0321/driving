@@ -21,76 +21,76 @@ import type {CarId, CarPreset} from '../types';
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
 
 const WINGED_CAR_IDS = new Set<CarId>([
-  'koenigsegg',
-  'valkyrie',
-  'gt3rs',
-  'huracan_sto',
-  'amg_gt_black',
-  'ford_gt',
-  'venom_f5',
-  'p1',
-  'mclaren',
-  'corvette_z06',
+  'nordmark_fenris',
+  'britannia_aether',
+  'kessler_renn6',
+  'ferroviere_lampo',
+  'eisenhart_sturm',
+  'caldera_canyon',
+  'caldera_taipan',
+  'britannia_vortex',
+  'britannia_albion',
+  'caldera_riptide',
 ]);
 
 const LUXURY_SALOON_IDS = new Set<CarId>([
-  'rolls_phantom',
-  'rolls_ghost',
-  'maybach_s680',
-  'bentley_flying_spur',
-  'porsche_panamera',
+  'aureon_sovereign',
+  'aureon_nocturne',
+  'eisenhart_archon',
+  'aureon_regent',
+  'kessler_kontinent',
 ]);
 
 const LUXURY_COUPE_IDS = new Set<CarId>([
-  'aurelia_gt',
-  'bentley_continental',
-  'aston_db12',
-  'ferrari_roma',
-  'bmw_m8',
-  'lexus_lc500',
+  'alsatia_lumiere',
+  'aureon_consort',
+  'britannia_halberd',
+  'veltari_serena',
+  'eisenhart_greif',
+  'kurogane_akira',
 ]);
 
 const LUXURY_SUV_IDS = new Set<CarId>([
-  'rolls_cullinan',
-  'maybach_gls600',
-  'bentley_bentayga',
+  'aureon_bastion',
+  'eisenhart_colossus',
+  'aureon_citadel',
 ]);
 
 const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
-  pagani: 'hyper_pagani',
-  koenigsegg: 'hyper_koenigsegg',
-  bugatti: 'hyper_bugatti',
-  lamborghini: 'hyper_revuelto',
-  ferrari: 'super_daytona',
-  mclaren: 'super_750s',
-  gt3rs: 'porsche_gt',
-  valkyrie: 'hyper_valkyrie',
-  gma_t50: 'hyper_t50',
-  laferrari: 'hyper_ferrari',
-  p1: 'hyper_p1',
-  porsche918: 'hyper_918',
-  venom_f5: 'hyper_venom',
-  carreragt: 'porsche_cgt',
-  lfa: 'super_lfa',
-  huracan_sto: 'super_huracan_sto',
-  ford_gt: 'track_ford_gt',
-  corvette_z06: 'super_corvette',
-  amg_gt_black: 'track_amg_gt',
-  maserati_mc20: 'super_mc20',
-  rolls_phantom: 'luxury_rolls',
-  rolls_ghost: 'luxury_rolls',
-  rolls_cullinan: 'luxury_rolls',
-  maybach_s680: 'luxury_maybach',
-  maybach_gls600: 'luxury_maybach',
-  bentley_flying_spur: 'luxury_bentley',
-  bentley_bentayga: 'luxury_bentley',
-  bentley_continental: 'luxury_bentley',
-  aston_db12: 'luxury_aston',
-  ferrari_roma: 'luxury_roma',
-  porsche_panamera: 'porsche_panamera',
-  bmw_m8: 'luxury_bmw',
-  lexus_lc500: 'luxury_lexus',
-  aurelia_gt: 'luxury_aurelia',
+  veltari_canto: 'hyper_canto',
+  nordmark_fenris: 'hyper_fenris',
+  alsatia_souverain: 'hyper_souverain',
+  ferroviere_etna: 'hyper_etna',
+  veltari_ardente: 'super_ardente',
+  britannia_albion: 'super_albion',
+  kessler_renn6: 'kessler_renn',
+  britannia_aether: 'hyper_aether',
+  nordmark_kronos: 'hyper_kronos',
+  veltari_solaris: 'hyper_solaris',
+  britannia_vortex: 'hyper_vortex',
+  kessler_apex9: 'hyper_apex9',
+  caldera_taipan: 'hyper_taipan',
+  kessler_falke: 'kessler_falke',
+  kurogane_raijin: 'super_raijin',
+  ferroviere_lampo: 'super_lampo',
+  caldera_canyon: 'track_canyon',
+  caldera_riptide: 'super_riptide',
+  eisenhart_sturm: 'track_sturm',
+  veltari_scatto: 'super_scatto',
+  aureon_sovereign: 'luxury_aureon',
+  aureon_nocturne: 'luxury_aureon',
+  aureon_bastion: 'luxury_aureon',
+  eisenhart_archon: 'luxury_eisenhart',
+  eisenhart_colossus: 'luxury_eisenhart',
+  aureon_regent: 'luxury_regent',
+  aureon_citadel: 'luxury_regent',
+  aureon_consort: 'luxury_regent',
+  britannia_halberd: 'luxury_halberd',
+  veltari_serena: 'luxury_serena',
+  kessler_kontinent: 'kessler_kontinent',
+  eisenhart_greif: 'luxury_greif',
+  kurogane_akira: 'luxury_akira',
+  alsatia_lumiere: 'luxury_lumiere',
 };
 
 const CAR_DIMENSION_OVERRIDES: Partial<
@@ -100,61 +100,61 @@ const CAR_DIMENSION_OVERRIDES: Partial<
       frontOverhangShare?: number;
       cabinShiftZ?: number;
       wheelStyle?:
-        | 'forged_y_spoke'
-        | 'forged_concave'
-        | 'aero_turbine'
-        | 'luxury_multispoke'
-        | 'luxury_monoblock';
+        | 'star_trident'
+        | 'deep_helix'
+        | 'chrono_blade'
+        | 'turbine_mesh'
+        | 'sovereign_disc';
       wingStyle?: 'none' | 'ducktail' | 'swan_neck' | 'dual_tier' | 'active_curved' | 'twin_fins';
       darkChrome?: boolean;
     }
   >
 > = {
-  pagani: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'aero_turbine', wingStyle: 'none'},
-  koenigsegg: {frontOverhangShare: 0.47, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'twin_fins'},
-  bugatti: {frontOverhangShare: 0.48, cabinShiftZ: -0.14, wheelStyle: 'aero_turbine', wingStyle: 'ducktail'},
-  lamborghini: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  valkyrie: {frontOverhangShare: 0.49, cabinShiftZ: -0.22, wheelStyle: 'aero_turbine', wingStyle: 'swan_neck'},
-  gma_t50: {frontOverhangShare: 0.49, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
-  laferrari: {frontOverhangShare: 0.50, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  p1: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
-  porsche918: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  venom_f5: {frontOverhangShare: 0.48, cabinShiftZ: -0.18, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  ferrari: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
-  mclaren: {frontOverhangShare: 0.51, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
-  gt3rs: {frontOverhangShare: 0.485, cabinShiftZ: -0.02, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  carreragt: {frontOverhangShare: 0.50, cabinShiftZ: -0.12, wheelStyle: 'forged_y_spoke', wingStyle: 'none'},
-  lfa: {frontOverhangShare: 0.48, cabinShiftZ: 0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  huracan_sto: {frontOverhangShare: 0.50, cabinShiftZ: -0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  ford_gt: {frontOverhangShare: 0.51, cabinShiftZ: -0.20, wheelStyle: 'forged_y_spoke', wingStyle: 'active_curved'},
-  corvette_z06: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'swan_neck'},
-  amg_gt_black: {frontOverhangShare: 0.46, cabinShiftZ: 0.22, wheelStyle: 'forged_y_spoke', wingStyle: 'dual_tier'},
-  maserati_mc20: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  rolls_phantom: {frontOverhangShare: 0.43, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
-  rolls_ghost: {frontOverhangShare: 0.44, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
-  rolls_cullinan: {frontOverhangShare: 0.45, wheelStyle: 'luxury_multispoke', wingStyle: 'none', darkChrome: true},
-  maybach_s680: {frontOverhangShare: 0.45, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
-  maybach_gls600: {frontOverhangShare: 0.46, wheelStyle: 'luxury_monoblock', wingStyle: 'none'},
-  bentley_flying_spur: {frontOverhangShare: 0.46, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bentley_bentayga: {frontOverhangShare: 0.46, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bentley_continental: {frontOverhangShare: 0.46, cabinShiftZ: 0.14, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  aston_db12: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  ferrari_roma: {frontOverhangShare: 0.48, cabinShiftZ: 0.18, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  porsche_panamera: {frontOverhangShare: 0.46, cabinShiftZ: 0.02, wheelStyle: 'luxury_multispoke', wingStyle: 'none'},
-  bmw_m8: {frontOverhangShare: 0.46, cabinShiftZ: 0.16, wheelStyle: 'forged_y_spoke', wingStyle: 'ducktail'},
-  lexus_lc500: {frontOverhangShare: 0.47, cabinShiftZ: 0.16, wheelStyle: 'luxury_multispoke', wingStyle: 'ducktail'},
-  aurelia_gt: {
+  veltari_canto: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'chrono_blade', wingStyle: 'none'},
+  nordmark_fenris: {frontOverhangShare: 0.47, cabinShiftZ: -0.22, wheelStyle: 'chrono_blade', wingStyle: 'twin_fins'},
+  alsatia_souverain: {frontOverhangShare: 0.48, cabinShiftZ: -0.14, wheelStyle: 'chrono_blade', wingStyle: 'ducktail'},
+  ferroviere_etna: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  britannia_aether: {frontOverhangShare: 0.49, cabinShiftZ: -0.22, wheelStyle: 'chrono_blade', wingStyle: 'swan_neck'},
+  nordmark_kronos: {frontOverhangShare: 0.49, cabinShiftZ: -0.20, wheelStyle: 'star_trident', wingStyle: 'none'},
+  veltari_solaris: {frontOverhangShare: 0.50, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  britannia_vortex: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
+  kessler_apex9: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  caldera_taipan: {frontOverhangShare: 0.48, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
+  veltari_ardente: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'none'},
+  britannia_albion: {frontOverhangShare: 0.51, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
+  kessler_renn6: {frontOverhangShare: 0.485, cabinShiftZ: -0.02, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
+  kessler_falke: {frontOverhangShare: 0.50, cabinShiftZ: -0.12, wheelStyle: 'star_trident', wingStyle: 'none'},
+  kurogane_raijin: {frontOverhangShare: 0.48, cabinShiftZ: 0.14, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  ferroviere_lampo: {frontOverhangShare: 0.50, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
+  caldera_canyon: {frontOverhangShare: 0.51, cabinShiftZ: -0.20, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
+  caldera_riptide: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
+  eisenhart_sturm: {frontOverhangShare: 0.46, cabinShiftZ: 0.22, wheelStyle: 'star_trident', wingStyle: 'dual_tier'},
+  veltari_scatto: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  aureon_sovereign: {frontOverhangShare: 0.43, wheelStyle: 'sovereign_disc', wingStyle: 'none'},
+  aureon_nocturne: {frontOverhangShare: 0.44, wheelStyle: 'turbine_mesh', wingStyle: 'none', darkChrome: true},
+  aureon_bastion: {frontOverhangShare: 0.45, wheelStyle: 'turbine_mesh', wingStyle: 'none', darkChrome: true},
+  eisenhart_archon: {frontOverhangShare: 0.45, wheelStyle: 'sovereign_disc', wingStyle: 'none'},
+  eisenhart_colossus: {frontOverhangShare: 0.46, wheelStyle: 'sovereign_disc', wingStyle: 'none'},
+  aureon_regent: {frontOverhangShare: 0.46, wheelStyle: 'turbine_mesh', wingStyle: 'none'},
+  aureon_citadel: {frontOverhangShare: 0.46, wheelStyle: 'turbine_mesh', wingStyle: 'none'},
+  aureon_consort: {frontOverhangShare: 0.46, cabinShiftZ: 0.14, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
+  britannia_halberd: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
+  veltari_serena: {frontOverhangShare: 0.48, cabinShiftZ: 0.18, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
+  kessler_kontinent: {frontOverhangShare: 0.46, cabinShiftZ: 0.02, wheelStyle: 'turbine_mesh', wingStyle: 'none'},
+  eisenhart_greif: {frontOverhangShare: 0.46, cabinShiftZ: 0.16, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  kurogane_akira: {frontOverhangShare: 0.47, cabinShiftZ: 0.16, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
+  alsatia_lumiere: {
     frontOverhangShare: 0.441176,
     cabinShiftZ: 0.30,
-    wheelStyle: 'forged_concave',
+    wheelStyle: 'deep_helix',
     wingStyle: 'active_curved',
     darkChrome: false,
   },
 };
 
 /**
- * Derives a true 1:1 scale, category-faithful, brand-accurate 3D exterior spec
- * for any of the 34 showroom vehicles directly from real-world homologated dimensions.
+ * Derives a true 1:1 scale, category-faithful, original 3D exterior spec
+ * for any of the 34 showroom vehicles directly from configured chassis dimensions.
  */
 export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
@@ -185,8 +185,9 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   return {
     id: `showroom_${car.id}`,
     carId: car.id,
+    brandId: car.brandId,
     style,
-    archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_ferrari',
+    archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_canto',
     wheelStyle: ov.wheelStyle,
     wingStyle: ov.wingStyle,
     cabinPhilosophy:
@@ -213,7 +214,7 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     rearTrackM: car.rearTrackM,
     frontAxleZ,
     rearAxleZ,
-    groundClearanceM: car.id === 'aurelia_gt' ? 0.105 : car.groundClearanceM,
+    groundClearanceM: car.id === 'alsatia_lumiere' ? 0.105 : car.groundClearanceM,
     hasWing: WINGED_CAR_IDS.has(car.id),
     quadExhaust: (!isSaloon && !isSuv) || car.powerHp >= 600,
   };
@@ -889,18 +890,18 @@ export class ShowroomCarStage extends THREE.Group {
       this.cachedGeos.set(car.id, cached);
     }
 
-    const isAurelia = car.id === 'aurelia_gt';
+    const isLumiere = car.id === 'alsatia_lumiere';
     const bodyMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
           color: car.paintHex,
-          roughness: isAurelia ? 0.19 : 0.18,
-          metalness: isAurelia ? 0.56 : 0.50,
+          roughness: isLumiere ? 0.19 : 0.18,
+          metalness: isLumiere ? 0.56 : 0.50,
           envMapIntensity: 1.32,
         })
       : new THREE.MeshPhysicalMaterial({
           color: car.paintHex,
-          roughness: isAurelia ? 0.18 : 0.17,
-          metalness: isAurelia ? 0.60 : 0.52,
+          roughness: isLumiere ? 0.18 : 0.17,
+          metalness: isLumiere ? 0.60 : 0.52,
           clearcoat: 1.0,
           clearcoatRoughness: 0.045,
           clearcoatNormalMap:
@@ -930,11 +931,11 @@ export class ShowroomCarStage extends THREE.Group {
         });
     const useForgedCarbonTrim = car.category === 'Hypercar';
     const trimMat = new THREE.MeshStandardMaterial({
-      color: isAurelia ? 0x10141c : useForgedCarbonTrim ? 0x262b35 : 0x161b26,
-      map: isAurelia ? null : useForgedCarbonTrim ? this.forgedCarbonTex : this.carbonTex,
-      roughness: isAurelia ? 0.34 : useForgedCarbonTrim ? 0.40 : 0.48,
-      metalness: isAurelia ? 0.26 : 0.34,
-      envMapIntensity: isAurelia ? 0.95 : 1.0,
+      color: isLumiere ? 0x10141c : useForgedCarbonTrim ? 0x262b35 : 0x161b26,
+      map: isLumiere ? null : useForgedCarbonTrim ? this.forgedCarbonTex : this.carbonTex,
+      roughness: isLumiere ? 0.34 : useForgedCarbonTrim ? 0.40 : 0.48,
+      metalness: isLumiere ? 0.26 : 0.34,
+      envMapIntensity: isLumiere ? 0.95 : 1.0,
     });
     const chromeMat = new THREE.MeshStandardMaterial({
       color: spec.darkChrome ? 0x64748b : 0xe2e8f0,
@@ -966,10 +967,10 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: 0.04,
     });
     const rimMat = new THREE.MeshStandardMaterial({
-      color: isAurelia ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
-      roughness: isAurelia ? 0.16 : 0.14,
-      metalness: isAurelia ? 0.94 : 0.93,
-      envMapIntensity: isAurelia ? 1.65 : 1.45,
+      color: isLumiere ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
+      roughness: isLumiere ? 0.16 : 0.14,
+      metalness: isLumiere ? 0.94 : 0.93,
+      envMapIntensity: isLumiere ? 1.65 : 1.45,
     });
     const rotorMat = new THREE.MeshStandardMaterial({
       color: 0xb6c0cc,

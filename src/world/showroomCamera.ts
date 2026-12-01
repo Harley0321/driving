@@ -19,15 +19,15 @@ export interface ShowroomCameraPose {
 
 export function getShowroomHeightBoost(car: CarPreset): number {
   const isSuv =
-    car.id === 'rolls_cullinan' ||
-    car.id === 'maybach_gls600' ||
-    car.id === 'bentley_bentayga';
+    car.id === 'aureon_bastion' ||
+    car.id === 'eisenhart_colossus' ||
+    car.id === 'aureon_citadel';
   if (isSuv) return 0.26;
   const isTallSaloon =
-    car.id === 'rolls_phantom' ||
-    car.id === 'rolls_ghost' ||
-    car.id === 'maybach_s680' ||
-    car.id === 'bentley_flying_spur';
+    car.id === 'aureon_sovereign' ||
+    car.id === 'aureon_nocturne' ||
+    car.id === 'eisenhart_archon' ||
+    car.id === 'aureon_regent';
   return isTallSaloon ? 0.14 : car.category === 'Luxury' ? 0.06 : 0;
 }
 

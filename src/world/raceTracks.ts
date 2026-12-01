@@ -55,11 +55,11 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
     simLengthM: 2000,
     elevationGainM: 37,
     cornerCount: 38,
-    famousCorners: 'Dunlop · Mulsanne Straight · Indianapolis · Porsche Curves',
+    famousCorners: 'Dunlop · Mulsanne Straight · Indianapolis · Karting Curves',
     defaultBackgroundId: 'golden_sunset',
     defaultLaps: 3,
     summary:
-      'Endurance temple built for 350+ km/h hypercar top speeds down the Mulsanne Straight into heavy-braking chicanes and Porsche Curves.',
+      'Endurance temple built for 350+ km/h hypercar top speeds down the Mulsanne Straight into heavy-braking chicanes and sweeping final curves.',
   },
   suzuka: {
     id: 'suzuka',
@@ -264,16 +264,16 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {x: 172, y: 22},  // Mulsanne Chicane 2
       {x: 222, y: 34},  // Mulsanne Hairpin
       {x: 214, y: 72},  // Indianapolis / Arnage
-      {x: 168, y: 94},  // Porsche Curves
-      {x: 122, y: 102}, // Ford Chicanes
+      {x: 168, y: 94},  // Karting Curves
+      {x: 122, y: 102}, // Pit Chicanes
     ],
     corners: [
       {tStart: 0.06, tEnd: 0.14, name: 'Dunlop Bridge Chicane', curvature: 0.012, advisory: 'Uphill Crest · 3rd Gear'},
       {tStart: 0.18, tEnd: 0.26, name: 'Tertre Rouge', curvature: 0.011, advisory: 'Critical Mulsanne Exit'},
       {tStart: 0.34, tEnd: 0.43, name: 'Mulsanne Chicane', curvature: -0.012, advisory: '350 km/h Heavy Brake'},
       {tStart: 0.52, tEnd: 0.62, name: 'Mulsanne Corner', curvature: 0.016, advisory: '2nd Gear Hairpin'},
-      {tStart: 0.70, tEnd: 0.80, name: 'Arnage & Porsche Curves', curvature: -0.011, advisory: 'High-G Flowing Sweepers'},
-      {tStart: 0.88, tEnd: 0.95, name: 'Ford Chicanes', curvature: 0.013, advisory: 'Tight Kerb Entry'},
+      {tStart: 0.70, tEnd: 0.80, name: 'Arnage & Le Mans Curves', curvature: -0.011, advisory: 'High-G Flowing Sweepers'},
+      {tStart: 0.88, tEnd: 0.95, name: 'Pit Chicanes', curvature: 0.013, advisory: 'Tight Kerb Entry'},
     ],
     elevationWaves: [
       {freq: 1, amp: 0.45, phase: 0.2},
@@ -321,7 +321,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {x: 186, y: 52},  // The Dipper / Forrest's Elbow
       {x: 224, y: 76},  // Conrod Straight top
       {x: 190, y: 100}, // The Chase
-      {x: 136, y: 104}, // Murray's Corner
+      {x: 136, y: 104}, // Final Hairpin
     ],
     corners: [
       {tStart: 0.05, tEnd: 0.12, name: 'Hell Corner', curvature: -0.015, advisory: 'Tight Left · 2nd Gear'},
@@ -329,7 +329,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {tStart: 0.42, tEnd: 0.54, name: 'Skyline & The Esses', curvature: -0.014, advisory: 'Blind Downhill Drop'},
       {tStart: 0.58, tEnd: 0.68, name: "The Dipper & Forrest's Elbow", curvature: 0.016, advisory: 'Steep Compression Exit'},
       {tStart: 0.78, tEnd: 0.88, name: 'The Chase', curvature: 0.011, advisory: '300+ km/h Right-Left'},
-      {tStart: 0.91, tEnd: 0.97, name: "Murray's Corner", curvature: -0.014, advisory: '2nd Gear Onto Pit Straight'},
+      {tStart: 0.91, tEnd: 0.97, name: 'Final Hairpin', curvature: -0.014, advisory: '2nd Gear Onto Pit Straight'},
     ],
     elevationWaves: [
       {freq: 1, amp: 0.78, phase: -1.1},

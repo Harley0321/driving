@@ -163,12 +163,12 @@ function buildLayoutSpec(opts: {
 }
 
 /**
- * Authentic real-world H-pattern gearbox families:
- * 1. 7-Speed Dogleg Gated (Pagani Utopia: R top-left over 1, 2/3, 4/5, 6/7)
- * 2. 7-Speed Porsche / European Push-Left R (R top-left, 1/2, 3/4, 5/6, 7 top-right)
- * 3. 7-Speed Tremec / Aston Right-R (1/2, 3/4, 5/6, 7 top / R bottom-right)
- * 4. 6-Speed Top-Left Lockout (Carrera GT / GMA T.50 / Ferrari / Porsche: R top-left, 1/2, 3/4, 5/6)
- * 5. 6-Speed Bottom-Right R (Supercar/GT conventional: 1/2, 3/4, 5/6, null/R)
+ * Distinct H-pattern gearbox families across the original fictional fleet:
+ * 1. 7-Speed Dogleg Gated (R top-left over 1, 2/3, 4/5, 6/7)
+ * 2. 7-Speed European Push-Left R (R top-left, 1/2, 3/4, 5/6, 7 top-right)
+ * 3. 7-Speed Transaxle Right-R (1/2, 3/4, 5/6, 7 top / R bottom-right)
+ * 4. 6-Speed Top-Left Lockout (R top-left, 1/2, 3/4, 5/6)
+ * 5. 6-Speed Bottom-Right R (1/2, 3/4, 5/6, null/R)
  * 6. 5-Speed Classic (1/2, 3/4, 5/R)
  */
 export const SHIFTER_LAYOUT_FAMILIES = {
@@ -205,8 +205,8 @@ export const SHIFTER_LAYOUT_FAMILIES = {
       {top: 7, bottom: null},
     ],
   }),
-  tremec_7: buildLayoutSpec({
-    id: 'tremec_7',
+  transaxle_7: buildLayoutSpec({
+    id: 'transaxle_7',
     badge: '7-SPD H-GATE',
     forwardGears: 7,
     doglegFirst: false,
@@ -274,44 +274,44 @@ export type ShifterLayoutFamilyId = keyof typeof SHIFTER_LAYOUT_FAMILIES;
 
 export const CAR_SHIFTER_FAMILY: Record<CarId, ShifterLayoutFamilyId> = {
   // Hypercars
-  pagani: 'dogleg_7', // 2023 Pagani Utopia — exposed gated 7-speed dogleg Xtrac manual
-  koenigsegg: 'top_left_6', // Jesko — 6-speed European gated conversion (R top-left)
-  bugatti: 'top_left_6', // Tourbillon — 6-speed gated billet manual
-  lamborghini: 'bottom_right_6', // Revuelto — 6-speed Italian open-gate style (R bottom-right)
-  valkyrie: 'top_left_6', // Valkyrie — motorsport 6-speed (R top-left)
-  gma_t50: 'top_left_6', // GMA T.50 — 6-speed Xtrac H-pattern (R top-left collar)
-  laferrari: 'bottom_right_6', // LaFerrari — 6-speed Ferrari gated H-pattern
-  p1: 'top_left_6', // McLaren P1 — 6-speed motorsport H-gate
-  porsche918: 'euro_7', // Porsche 918 — 7-speed Porsche H-pattern (R far-left, 7 top-right)
-  venom_f5: 'tremec_7', // Venom F5 — 7-speed high-Vmax manual (7 top-right, R bottom-right)
+  veltari_canto: 'dogleg_7', // 2026 Veltari Canto R12 — exposed gated 7-speed dogleg manual
+  nordmark_fenris: 'top_left_6', // Nordmark Fenris X9 — 6-speed Nordic gated gearbox (R top-left)
+  alsatia_souverain: 'top_left_6', // Alsatia Souverain V16 — 6-speed gated billet manual
+  ferroviere_etna: 'bottom_right_6', // Ferroviere Etna H12 — 6-speed open-gate style (R bottom-right)
+  britannia_aether: 'top_left_6', // Britannia Aether R12 — motorsport 6-speed (R top-left)
+  nordmark_kronos: 'top_left_6', // Nordmark Kronos V12 — 6-speed featherweight H-pattern (R top-left collar)
+  veltari_solaris: 'bottom_right_6', // Veltari Solaris H12 — 6-speed gated H-pattern
+  britannia_vortex: 'top_left_6', // Britannia Vortex H8 — 6-speed motorsport H-gate
+  kessler_apex9: 'euro_7', // Kesslerwerk Apex-9 H8 — 7-speed European H-pattern (R far-left, 7 top-right)
+  caldera_taipan: 'transaxle_7', // Caldera Taipan F9 — 7-speed high-Vmax manual (7 top-right, R bottom-right)
 
   // Supercars
-  ferrari: 'bottom_right_6', // Daytona SP3 — classic Ferrari open-gate 6-speed (R bottom-right)
-  mclaren: 'top_left_6', // 750S — 6-speed British supercar H-gate
-  gt3rs: 'euro_7', // 992 GT3 RS — 7-speed Porsche H-pattern (R top-left, 7 top-right)
-  carreragt: 'top_left_6', // Carrera GT — iconic 6-speed beechwood manual (R top-left)
-  lfa: 'bottom_right_6', // Lexus LFA — 6-speed Japanese gated H-pattern
-  huracan_sto: 'bottom_right_6', // Huracan STO — 6-speed Lamborghini gated H-pattern
-  ford_gt: 'top_left_6', // Ford GT — 6-speed Ricardo/transaxle H-gate (R top-left)
-  corvette_z06: 'tremec_7', // Corvette Z06 — authentic 7-speed Tremec TR-6070 (7 top-right, R bottom-right)
-  amg_gt_black: 'tremec_7', // AMG GT Black — 7-speed transaxle H-pattern
-  maserati_mc20: 'bottom_right_6', // Maserati MC20 — 6-speed Italian H-gate
+  veltari_ardente: 'bottom_right_6', // Veltari Ardente V12 — open-gate 6-speed (R bottom-right)
+  britannia_albion: 'top_left_6', // Britannia Albion 740 — 6-speed supercar H-gate
+  kessler_renn6: 'euro_7', // Kesslerwerk Renn-6 Track — 7-speed H-pattern (R top-left, 7 top-right)
+  kessler_falke: 'top_left_6', // Kesslerwerk Falke V10 — 6-speed walnut-knob manual (R top-left)
+  kurogane_raijin: 'bottom_right_6', // Kurogane Raijin V10 — 6-speed gated H-pattern
+  ferroviere_lampo: 'bottom_right_6', // Ferroviere Lampo R10 — 6-speed track gated H-pattern
+  caldera_canyon: 'top_left_6', // Caldera Canyon LM6 — 6-speed transaxle H-gate (R top-left)
+  caldera_riptide: 'transaxle_7', // Caldera Riptide V8 — 7-speed transaxle manual (7 top-right, R bottom-right)
+  eisenhart_sturm: 'transaxle_7', // Eisenhart Sturm R8 — 7-speed transaxle H-pattern
+  veltari_scatto: 'bottom_right_6', // Veltari Scatto V6 — 6-speed open-gate H-gate
 
   // Luxury GT & Flagships
-  rolls_phantom: 'classic_5', // Phantom — effortless 5-speed long-stride V12 cruiser
-  rolls_ghost: 'top_left_6', // Ghost Black Badge — 6-speed smooth luxury manual
-  rolls_cullinan: 'classic_5', // Cullinan — 5-speed high-torque V12 AWD cruiser
-  maybach_s680: 'top_left_6', // Maybach S680 — 6-speed autobahn chauffeur gearbox
-  maybach_gls600: 'classic_5', // Maybach GLS 600 — 5-speed tall-torque luxury SUV box
-  bentley_flying_spur: 'top_left_6', // Flying Spur — 6-speed Crewe grand tourer
-  bentley_bentayga: 'top_left_6', // Bentayga Speed — 6-speed W12 grand tourer
-  bentley_continental: 'tremec_7', // Continental GT Speed — 7-speed long-legged Continental GT
-  aston_db12: 'tremec_7', // Aston DB12 — 7-speed Aston Martin dogleg/Tremec-style 7th overdrive
-  ferrari_roma: 'dogleg_7', // Ferrari Roma — 7-speed Ferrari gated GT tribute
-  porsche_panamera: 'euro_7', // Panamera Turbo S — 7-speed Porsche H-pattern
-  bmw_m8: 'euro_7', // BMW M8 Competition — 7-speed BMW M H-pattern (R top-left, 7 top-right)
-  lexus_lc500: 'top_left_6', // Lexus LC 500 — 6-speed GT cruiser
-  aurelia_gt: 'bottom_right_6', // Aurelia Bespoke GT — 6-speed open-gate Italian GT
+  aureon_sovereign: 'classic_5', // Aureon Sovereign V12 — effortless 5-speed long-stride cruiser
+  aureon_nocturne: 'top_left_6', // Aureon Nocturne V12 — 6-speed smooth luxury manual
+  aureon_bastion: 'classic_5', // Aureon Bastion V12 — 5-speed high-torque AWD cruiser
+  eisenhart_archon: 'top_left_6', // Eisenhart Archon V12 — 6-speed executive gearbox
+  eisenhart_colossus: 'classic_5', // Eisenhart Colossus V8 — 5-speed tall-torque luxury SUV box
+  aureon_regent: 'top_left_6', // Aureon Regent V8 — 6-speed Sussex grand tourer
+  aureon_citadel: 'top_left_6', // Aureon Citadel W12 — 6-speed W12 grand tourer
+  aureon_consort: 'transaxle_7', // Aureon Consort GT — 7-speed long-legged grand tourer
+  britannia_halberd: 'transaxle_7', // Britannia Halberd V8 — 7-speed grand tourer overdrive
+  veltari_serena: 'dogleg_7', // Veltari Serena GT — 7-speed gated GT manual
+  kessler_kontinent: 'euro_7', // Kesslerwerk Kontinent E8 — 7-speed H-pattern
+  eisenhart_greif: 'euro_7', // Eisenhart Greif V8 — 7-speed European H-pattern (R top-left, 7 top-right)
+  kurogane_akira: 'top_left_6', // Kurogane Akira V8 — 6-speed GT cruiser
+  alsatia_lumiere: 'bottom_right_6', // Alsatia Lumiere V12 — 6-speed open-gate grand tourer
 };
 
 export function getShifterLayoutByFamily(

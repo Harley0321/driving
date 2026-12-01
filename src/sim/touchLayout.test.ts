@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 
 import {
   clamp01,
+  clampTouchTargetPx,
+  classifyTouchViewport,
+  computeSteerFromButtonPair,
   computeTouchPedalTravelPx,
   computeTouchPedalValueFromClientY,
   computeTouchWheelLockPx,
@@ -54,4 +57,22 @@ test('formatScaleXRatio and formatScaleYRatio emit deterministic GPU transform s
   assert.equal(formatScaleXRatio(1.4), 'scaleX(1.000)');
   assert.equal(formatScaleYRatio(0.25), 'scaleY(0.250)');
   assert.equal(formatScaleYRatio(-1), 'scaleY(0.000)');
+});
+
+test('computeSteerFromButtonPair resolves left, right, conflict, and release cleanly', () => {
+  assert.equal(computeSteerFromButtonPair(false, false), null);
+  assert.equal(computeSteerFromButtonPair(true, false), -1);
+  assert.equal(computeSteerFromButtonPair(false, true), 1);
+  assert.equal(computeSteerFromButtonPair(true, true), 0);
+});
+
+test('classifyTouchViewport and clampTouchTargetPx distinguish mobile/tablet/desktop viewports', () => {
+  assert.equal(classifyTouchViewport(390, 844), 'phone-portrait');
+  assert.equal(classifyTouchViewport(844, 390), 'phone-landscape');
+  assert.equal(classifyTouchViewport(768, 1024), 'tablet');
+  assert.equal(classifyTouchViewport(1024, 768), 'tablet');
+  assert.equal(classifyTouchViewport(1440, 900), 'desktop');
+  assert.equal(clampTouchTargetPx(32), 44);
+  assert.equal(clampTouchTargetPx(52), 52);
+  assert.equal(clampTouchTargetPx(Number.NaN, 48), 48);
 });

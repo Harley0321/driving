@@ -76,3 +76,48 @@ export function formatScaleXRatio(ratio: number): string {
 export function formatScaleYRatio(ratio: number): string {
   return `scaleY(${clamp01(ratio).toFixed(3)})`;
 }
+
+/**
+ * Resolves dual left/right steer pad pressed state into normalized steering target.
+ * Returns `null` when neither button is held so InputManager smoothly auto-centers.
+ */
+export function computeSteerFromButtonPair(
+  leftPressed: boolean,
+  rightPressed: boolean
+): number | null {
+  if (leftPressed && !rightPressed) return -1;
+  if (rightPressed && !leftPressed) return 1;
+  if (leftPressed && rightPressed) return 0;
+  return null;
+}
+
+export type TouchViewportClass =
+  | 'phone-portrait'
+  | 'phone-landscape'
+  | 'tablet'
+  | 'desktop';
+
+/**
+ * Classifies viewport dimensions into ergonomic layout buckets for mobile/tablet UI.
+ */
+export function classifyTouchViewport(
+  widthPx: number,
+  heightPx: number
+): TouchViewportClass {
+  const w = Number.isFinite(widthPx) && widthPx > 0 ? widthPx : 1280;
+  const h = Number.isFinite(heightPx) && heightPx > 0 ? heightPx : 720;
+  if (h <= 540 && w > h) return 'phone-landscape';
+  if (w <= 680) return 'phone-portrait';
+  if (w <= 1180) return 'tablet';
+  return 'desktop';
+}
+
+/**
+ * Enforces an accessible minimum touch target size in CSS pixels.
+ */
+export function clampTouchTargetPx(sizePx: number, minPx = 44): number {
+  const safeMin = Number.isFinite(minPx) && minPx > 0 ? minPx : 44;
+  if (!Number.isFinite(sizePx) || sizePx <= 0) return safeMin;
+  return Math.max(safeMin, Math.round(sizePx));
+}
+

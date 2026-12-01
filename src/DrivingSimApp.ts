@@ -18,6 +18,7 @@ import {
   type ResolvedGraphicsConfig,
   type TouchHandedness,
   type TouchShifterMode,
+  type TouchSteeringMode,
 } from './sim/drivingSettings';
 import {
   createClutchAssistTracker,
@@ -493,6 +494,7 @@ export class DrivingSimApp extends xb.Script {
     const urlClutchAssist = params.get('clutchAssist');
     const urlHandedness = params.get('handedness') as TouchHandedness | null;
     const urlShifter = params.get('shifter') as TouchShifterMode | null;
+    const urlSteerMode = params.get('steerMode') as TouchSteeringMode | null;
     const nextSettings: DrivingSettings = {...this.drivingSettings};
     if (
       urlQuality === 'auto' ||
@@ -510,6 +512,9 @@ export class DrivingSimApp extends xb.Script {
     }
     if (urlShifter === 'gate' || urlShifter === 'swipe') {
       nextSettings.touchShifterMode = urlShifter;
+    }
+    if (urlSteerMode === 'wheel' || urlSteerMode === 'buttons') {
+      nextSettings.touchSteeringMode = urlSteerMode;
     }
     this.drivingSettings = clampDrivingSettings(nextSettings);
     this.setDrivingSettings(this.drivingSettings, false);

@@ -14,10 +14,10 @@ export type InteriorTrimKind =
 export type SteeringWheelStyle = 'hyper_flat' | 'sport_round' | 'luxury_classic';
 export type ShifterStyle = 'gated_billet' | 'booted_sport' | 'luxury_crest';
 export type ClusterTheme =
-  | 'pagani'
-  | 'bugatti'
-  | 'ferrari'
-  | 'porsche'
+  | 'horology'
+  | 'tourbillon'
+  | 'vermilion'
+  | 'five_ring'
   | 'hyper'
   | 'luxury';
 export type ConsoleStyle = 'sculpted_bridge' | 'raised_magnesium' | 'grand_tunnel';
@@ -243,19 +243,19 @@ export interface CarInteriorSpec {
   cabinLabel: string;
   /** Whether steering wheel features integrated LED shift strip on top rim */
   hasWheelShiftLeds: boolean;
-  /** Iconic Lamborghini flip-up red missile-switch starter cover */
+  /** Flip-up anodized red starter guard over center ignition switch */
   hasStarterCover: boolean;
   /** Flush Co-Pilot passenger OLED telemetry display in right dash fascia */
   hasPassengerDisplay: boolean;
-  /** Bespoke Rolls-Royce illuminated glass "Gallery" fascia on passenger dash */
-  hasGalleryGlass: boolean;
-  /** Sculpted Lamborghini Y-shaped center console spine */
+  /** Bespoke illuminated glass art showcase fascia on passenger dash */
+  hasArtShowcase: boolean;
+  /** Sculpted Y-shaped structural center console spine */
   hasCenterSpineY: boolean;
   /** Track-focused rear titanium/carbon roll-cage crossbar visible behind seats */
   hasRollCage: boolean;
-  /** Bespoke fiber-optic Starlight Headliner roof canopy (Rolls-Royce / Maybach) */
-  hasStarlightRoof: boolean;
-  /** Lightweight woven motorsport door pull-straps (GT3 RS / STO / Valkyrie / T.50) */
+  /** Bespoke ambient optical canopy light strips across roof headliner */
+  hasAmbientCanopy: boolean;
+  /** Lightweight woven motorsport door pull-straps */
   hasTrackPullStraps: boolean;
   /** Core interior architecture philosophy across Hypercar / Supercar / Luxury */
   cabinPhilosophy: CabinPhilosophy;
@@ -294,118 +294,118 @@ type BaseCarInteriorSpec = Omit<
 >;
 
 const WOOD_LUXURY_IDS = new Set<CarId>([
-  'rolls_phantom',
-  'rolls_ghost',
-  'rolls_cullinan',
-  'maybach_s680',
-  'maybach_gls600',
-  'bentley_flying_spur',
-  'bentley_bentayga',
-  'bentley_continental',
-  'lexus_lc500',
+  'aureon_sovereign',
+  'aureon_nocturne',
+  'aureon_bastion',
+  'eisenhart_archon',
+  'eisenhart_colossus',
+  'aureon_regent',
+  'aureon_citadel',
+  'aureon_consort',
+  'kurogane_akira',
 ]);
 
 const GATED_MANUAL_IDS = new Set<CarId>([
-  'pagani',
-  'gma_t50',
-  'ferrari',
-  'carreragt',
-  'lamborghini',
-  'huracan_sto',
-  'maserati_mc20',
+  'veltari_canto',
+  'nordmark_kronos',
+  'veltari_ardente',
+  'kessler_falke',
+  'ferroviere_etna',
+  'ferroviere_lampo',
+  'veltari_scatto',
 ]);
 
-const LAMBO_IDS = new Set<CarId>(['lamborghini', 'huracan_sto']);
-const FERRARI_IDS = new Set<CarId>(['ferrari', 'laferrari', 'ferrari_roma']);
-const PORSCHE_IDS = new Set<CarId>([
-  'gt3rs',
-  'porsche918',
-  'carreragt',
-  'porsche_panamera',
+const FERROVIERE_IDS = new Set<CarId>(['ferroviere_etna', 'ferroviere_lampo']);
+const VELTARI_IDS = new Set<CarId>(['veltari_ardente', 'veltari_solaris', 'veltari_serena']);
+const KESSLER_IDS = new Set<CarId>([
+  'kessler_renn6',
+  'kessler_apex9',
+  'kessler_falke',
+  'kessler_kontinent',
 ]);
 const TRACK_PULL_STRAP_IDS = new Set<CarId>([
-  'gt3rs',
-  'huracan_sto',
-  'gma_t50',
-  'valkyrie',
-  'amg_gt_black',
-  'mclaren',
+  'kessler_renn6',
+  'ferroviere_lampo',
+  'nordmark_kronos',
+  'britannia_aether',
+  'eisenhart_sturm',
+  'britannia_albion',
 ]);
 const ROLL_CAGE_IDS = new Set<CarId>([
-  'gt3rs',
-  'huracan_sto',
-  'amg_gt_black',
-  'valkyrie',
+  'kessler_renn6',
+  'ferroviere_lampo',
+  'eisenhart_sturm',
+  'britannia_aether',
 ]);
 const PASSENGER_DISPLAY_IDS = new Set<CarId>([
-  'lamborghini',
-  'ferrari_roma',
-  'porsche_panamera',
-  'maybach_s680',
-  'maybach_gls600',
-  'bentley_flying_spur',
-  'bentley_bentayga',
-  'bentley_continental',
-  'aston_db12',
-  'bmw_m8',
-  'lexus_lc500',
-  'aurelia_gt',
-  'koenigsegg',
+  'ferroviere_etna',
+  'veltari_serena',
+  'kessler_kontinent',
+  'eisenhart_archon',
+  'eisenhart_colossus',
+  'aureon_regent',
+  'aureon_citadel',
+  'aureon_consort',
+  'britannia_halberd',
+  'eisenhart_greif',
+  'kurogane_akira',
+  'alsatia_lumiere',
+  'nordmark_fenris',
 ]);
-const GALLERY_GLASS_IDS = new Set<CarId>([
-  'rolls_phantom',
-  'rolls_ghost',
-  'rolls_cullinan',
+const ART_SHOWCASE_IDS = new Set<CarId>([
+  'aureon_sovereign',
+  'aureon_nocturne',
+  'aureon_bastion',
 ]);
-const STARLIGHT_ROOF_IDS = new Set<CarId>([
-  'rolls_phantom',
-  'rolls_ghost',
-  'rolls_cullinan',
-  'maybach_s680',
-  'maybach_gls600',
+const AMBIENT_CANOPY_IDS = new Set<CarId>([
+  'aureon_sovereign',
+  'aureon_nocturne',
+  'aureon_bastion',
+  'eisenhart_archon',
+  'eisenhart_colossus',
 ]);
 const FORGED_CARBON_IDS = new Set<CarId>([
-  'lamborghini',
-  'huracan_sto',
-  'valkyrie',
-  'amg_gt_black',
+  'ferroviere_etna',
+  'ferroviere_lampo',
+  'britannia_aether',
+  'eisenhart_sturm',
 ]);
 
 const ACOUSTIC_ISOLATION_DB: Partial<Record<CarId, number>> = {
-  pagani: 11,
-  koenigsegg: 10,
-  bugatti: 14,
-  lamborghini: 11,
-  valkyrie: 6,
-  gma_t50: 7,
-  laferrari: 10,
-  p1: 9,
-  porsche918: 11,
-  venom_f5: 8,
-  ferrari: 20,
-  mclaren: 19,
-  gt3rs: 17,
-  carreragt: 16,
-  lfa: 20,
-  huracan_sto: 16,
-  ford_gt: 17,
-  corvette_z06: 21,
-  amg_gt_black: 19,
-  maserati_mc20: 21,
-  rolls_phantom: 42,
-  rolls_ghost: 40,
-  rolls_cullinan: 41,
-  maybach_s680: 39,
-  maybach_gls600: 39,
-  bentley_flying_spur: 36,
-  bentley_bentayga: 36,
-  bentley_continental: 32,
-  aston_db12: 30,
-  ferrari_roma: 29,
-  porsche_panamera: 34,
-  bmw_m8: 31,
-  lexus_lc500: 30,
-  aurelia_gt: 32,
+  veltari_canto: 11,
+  nordmark_fenris: 10,
+  alsatia_souverain: 14,
+  ferroviere_etna: 11,
+  britannia_aether: 6,
+  nordmark_kronos: 7,
+  veltari_solaris: 10,
+  britannia_vortex: 9,
+  kessler_apex9: 11,
+  caldera_taipan: 8,
+  veltari_ardente: 20,
+  britannia_albion: 19,
+  kessler_renn6: 17,
+  kessler_falke: 16,
+  kurogane_raijin: 20,
+  ferroviere_lampo: 16,
+  caldera_canyon: 17,
+  caldera_riptide: 21,
+  eisenhart_sturm: 19,
+  veltari_scatto: 21,
+  aureon_sovereign: 42,
+  aureon_nocturne: 40,
+  aureon_bastion: 41,
+  eisenhart_archon: 39,
+  eisenhart_colossus: 39,
+  aureon_regent: 36,
+  aureon_citadel: 36,
+  aureon_consort: 32,
+  britannia_halberd: 30,
+  veltari_serena: 29,
+  kessler_kontinent: 34,
+  eisenhart_greif: 31,
+  kurogane_akira: 30,
+  alsatia_lumiere: 32,
 };
 
 function withCabinPhilosophy(
@@ -438,14 +438,14 @@ function withCabinPhilosophy(
 
   if (cabinPhilosophy === 'luxury') {
     const isFlagshipLounge =
-      car.id === 'rolls_phantom' ||
-      car.id === 'rolls_ghost' ||
-      car.id === 'rolls_cullinan' ||
-      car.id === 'maybach_s680' ||
-      car.id === 'maybach_gls600' ||
-      car.id === 'bentley_flying_spur' ||
-      car.id === 'bentley_bentayga' ||
-      car.id === 'porsche_panamera';
+      car.id === 'aureon_sovereign' ||
+      car.id === 'aureon_nocturne' ||
+      car.id === 'aureon_bastion' ||
+      car.id === 'eisenhart_archon' ||
+      car.id === 'eisenhart_colossus' ||
+      car.id === 'aureon_regent' ||
+      car.id === 'aureon_citadel' ||
+      car.id === 'kessler_kontinent';
     return {
       ...base,
       cabinPhilosophy,
@@ -486,19 +486,19 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
   const accentNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
   const safeAccentNum = Number.isFinite(accentNum) ? accentNum : 0x38bdf8;
   const hasPassengerDisplay = PASSENGER_DISPLAY_IDS.has(car.id);
-  const hasGalleryGlass = GALLERY_GLASS_IDS.has(car.id);
-  const hasStarlightRoof = STARLIGHT_ROOF_IDS.has(car.id);
+  const hasArtShowcase = ART_SHOWCASE_IDS.has(car.id);
+  const hasAmbientCanopy = AMBIENT_CANOPY_IDS.has(car.id);
   const hasTrackPullStraps = TRACK_PULL_STRAP_IDS.has(car.id);
   const hasRollCage = ROLL_CAGE_IDS.has(car.id);
   const isForgedCarbon = FORGED_CARBON_IDS.has(car.id);
 
-  // Pagani Utopia: bespoke tan Cuoio leather, brushed titanium & exposed bronze/silver gated linkage
-  if (car.id === 'pagani') {
+  // Veltari Canto: bespoke saddle leather, brushed titanium & exposed gated linkage
+  if (car.id === 'veltari_canto') {
     return {
       trimKind: 'titanium',
       wheelStyle: 'hyper_flat',
       shifterStyle: 'gated_billet',
-      clusterTheme: 'pagani',
+      clusterTheme: 'horology',
       consoleStyle: 'sculpted_bridge',
       knobShape: 'sphere',
       ventStyle: 'turbine',
@@ -514,25 +514,25 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xd4a373,
       dialFaceHex: '#10151f',
       dialAccentHex: '#e2e8f0',
-      cabinLabel: 'PAGANI MODENA · ATELIER',
+      cabinLabel: 'VELTARI · CANTO ATELIER',
       hasWheelShiftLeds: false,
       hasStarterCover: false,
       hasPassengerDisplay: false,
-      hasGalleryGlass: false,
+      hasArtShowcase: false,
       hasCenterSpineY: false,
       hasRollCage: false,
-      hasStarlightRoof: false,
+      hasAmbientCanopy: false,
       hasTrackPullStraps: false,
     };
   }
 
-  // Bugatti Tourbillon (2026): fixed-hub Swiss horology cluster, sapphire-titanium finish & machined aluminum bridge
-  if (car.id === 'bugatti') {
+  // Alsatia Souverain: fixed-hub horology cluster, sapphire-titanium finish & machined aluminum bridge
+  if (car.id === 'alsatia_souverain') {
     return {
       trimKind: 'titanium',
       wheelStyle: 'hyper_flat',
       shifterStyle: 'booted_sport',
-      clusterTheme: 'bugatti',
+      clusterTheme: 'tourbillon',
       consoleStyle: 'sculpted_bridge',
       knobShape: 'crystal',
       ventStyle: 'turbine',
@@ -548,25 +548,25 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xf5d08a,
       dialFaceHex: '#0a1120',
       dialAccentHex: '#60a5fa',
-      cabinLabel: 'BUGATTI · TOURBILLON MOLSHEIM',
+      cabinLabel: 'ALSATIA · SOUVERAIN V16',
       hasWheelShiftLeds: true,
       hasStarterCover: false,
       hasPassengerDisplay: false,
-      hasGalleryGlass: false,
+      hasArtShowcase: false,
       hasCenterSpineY: false,
       hasRollCage: false,
-      hasStarlightRoof: false,
+      hasAmbientCanopy: false,
       hasTrackPullStraps: false,
     };
   }
 
-  // Gordon Murray T.50: ultra-pure driver cockpit, exposed titanium linkage, raised magnesium bridge
-  if (car.id === 'gma_t50') {
+  // Nordmark Kronos: featherweight driver cockpit, exposed titanium linkage, raised magnesium bridge
+  if (car.id === 'nordmark_kronos') {
     return {
       trimKind: 'titanium',
       wheelStyle: 'sport_round',
       shifterStyle: 'gated_billet',
-      clusterTheme: 'pagani',
+      clusterTheme: 'horology',
       consoleStyle: 'raised_magnesium',
       knobShape: 'sphere',
       ventStyle: 'turbine',
@@ -582,25 +582,25 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xf59e0b,
       dialFaceHex: '#0b0f17',
       dialAccentHex: '#93c5fd',
-      cabinLabel: 'GMA T.50 · COSWORTH V12',
+      cabinLabel: 'NORDMARK · KRONOS V12',
       hasWheelShiftLeds: true,
       hasStarterCover: false,
       hasPassengerDisplay: false,
-      hasGalleryGlass: false,
+      hasArtShowcase: false,
       hasCenterSpineY: false,
       hasRollCage: false,
-      hasStarlightRoof: false,
+      hasAmbientCanopy: false,
       hasTrackPullStraps: true,
     };
   }
 
-  // Porsche Carrera GT: dark basalt leather, raised magnesium bridge & iconic beechwood teardrop knob
-  if (car.id === 'carreragt') {
+  // Kesslerwerk Falke: dark basalt leather, raised magnesium bridge & laminated walnut teardrop knob
+  if (car.id === 'kessler_falke') {
     return {
       trimKind: 'aluminum',
       wheelStyle: 'sport_round',
       shifterStyle: 'gated_billet',
-      clusterTheme: 'porsche',
+      clusterTheme: 'five_ring',
       consoleStyle: 'raised_magnesium',
       knobShape: 'teardrop',
       ventStyle: 'turbine',
@@ -611,25 +611,25 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       stitchHex: 0xd97706,
       luxuryPipingHex: 0xfbbf24,
       metalHex: 0xc7cdd6,
-      knobHex: 0xc28e5c, // Iconic laminated beechwood knob
+      knobHex: 0xc28e5c,
       ambientHex: 0xf59e0b,
       ambientSecondaryHex: 0xfef3c7,
       dialFaceHex: '#111318',
       dialAccentHex: '#f59e0b',
-      cabinLabel: 'PORSCHE · CARRERA GT',
+      cabinLabel: 'KESSLERWERK · FALKE V10',
       hasWheelShiftLeds: false,
       hasStarterCover: false,
       hasPassengerDisplay: false,
-      hasGalleryGlass: false,
+      hasArtShowcase: false,
       hasCenterSpineY: false,
       hasRollCage: false,
-      hasStarlightRoof: false,
+      hasAmbientCanopy: false,
       hasTrackPullStraps: false,
     };
   }
 
-  // Lamborghini Revuelto & Huracan STO: forged carbon, Y-spine console, hex jet vents, red flip-up starter cover & pistol grip
-  if (LAMBO_IDS.has(car.id)) {
+  // Ferroviere Squadra: forged carbon, Y-spine console, hex jet vents, red flip-up starter cover & pistol grip
+  if (FERROVIERE_IDS.has(car.id)) {
     return {
       trimKind: 'forged_carbon',
       wheelStyle: 'hyper_flat',
@@ -650,74 +650,74 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xef4444,
       dialFaceHex: '#090c14',
       dialAccentHex: car.accentHex,
-      cabinLabel: `LAMBORGHINI · ${car.shortName.toUpperCase()}`,
+      cabinLabel: `FERROVIERE · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: true,
       hasStarterCover: true,
       hasPassengerDisplay,
-      hasGalleryGlass: false,
+      hasArtShowcase: false,
       hasCenterSpineY: true,
       hasRollCage,
-      hasStarlightRoof: false,
+      hasAmbientCanopy: false,
       hasTrackPullStraps,
     };
   }
 
-  // Ferrari family: Dual-cockpit cowl arch, Rosso / Cuoio / Nero Alcantara, Giallo Modena yellow tach, LED shift wheel
-  if (FERRARI_IDS.has(car.id)) {
-    const isRoma = car.id === 'ferrari_roma';
-    const isGated = car.id === 'ferrari';
+  // Veltari Vermilion GT family: Dual-cockpit cowl arch, saddle/crimson leather, saffron tach, LED shift wheel
+  if (VELTARI_IDS.has(car.id)) {
+    const isSerena = car.id === 'veltari_serena';
+    const isGated = car.id === 'veltari_ardente';
     return {
-      trimKind: isRoma ? 'aluminum' : 'carbon',
-      wheelStyle: isRoma ? 'sport_round' : 'hyper_flat',
+      trimKind: isSerena ? 'aluminum' : 'carbon',
+      wheelStyle: isSerena ? 'sport_round' : 'hyper_flat',
       shifterStyle: isGated ? 'gated_billet' : 'booted_sport',
-      clusterTheme: 'ferrari',
-      consoleStyle: isRoma ? 'grand_tunnel' : 'sculpted_bridge',
+      clusterTheme: 'vermilion',
+      consoleStyle: isSerena ? 'grand_tunnel' : 'sculpted_bridge',
       knobShape: isGated ? 'sphere' : 'teardrop',
       ventStyle: 'turbine',
       seatPattern: 'quilted_diamond',
       dashArchitecture: 'dual_cowl',
-      upholsteryHex: isRoma ? 0x241a18 : 0x17181c,
-      secondaryLeatherHex: isRoma ? 0x6d3b26 : 0x5c231c,
-      stitchHex: isRoma ? 0xfca5a5 : 0xfacc15,
-      luxuryPipingHex: isRoma ? 0xf3d5c0 : 0xfacc15,
+      upholsteryHex: isSerena ? 0x241a18 : 0x17181c,
+      secondaryLeatherHex: isSerena ? 0x6d3b26 : 0x5c231c,
+      stitchHex: isSerena ? 0xfca5a5 : 0xfacc15,
+      luxuryPipingHex: isSerena ? 0xf3d5c0 : 0xfacc15,
       metalHex: 0xb8c0cc,
-      knobHex: isRoma ? 0x1f242c : 0xd1d5db,
+      knobHex: isSerena ? 0x1f242c : 0xd1d5db,
       ambientHex: 0xef4444,
       ambientSecondaryHex: 0xfacc15,
       dialFaceHex: '#eab308',
       dialAccentHex: '#facc15',
-      cabinLabel: `FERRARI · ${car.shortName.toUpperCase()}`,
+      cabinLabel: `VELTARI · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: true,
       hasStarterCover: false,
       hasPassengerDisplay,
-      hasGalleryGlass: false,
+      hasArtShowcase: false,
       hasCenterSpineY: false,
       hasRollCage: false,
-      hasStarlightRoof: false,
+      hasAmbientCanopy: false,
       hasTrackPullStraps: false,
     };
   }
 
-  // Porsche family (GT3 RS, 918, Panamera)
-  if (PORSCHE_IDS.has(car.id)) {
-    const isPanamera = car.id === 'porsche_panamera';
-    const is918 = car.id === 'porsche918';
+  // Kesslerwerk precision family
+  if (KESSLER_IDS.has(car.id)) {
+    const isKontinent = car.id === 'kessler_kontinent';
+    const isApex9 = car.id === 'kessler_apex9';
     return {
-      trimKind: isPanamera ? 'aluminum' : 'carbon',
-      wheelStyle: isPanamera ? 'sport_round' : 'hyper_flat',
+      trimKind: isKontinent ? 'aluminum' : 'carbon',
+      wheelStyle: isKontinent ? 'sport_round' : 'hyper_flat',
       shifterStyle: 'booted_sport',
-      clusterTheme: 'porsche',
-      consoleStyle: is918
+      clusterTheme: 'five_ring',
+      consoleStyle: isApex9
         ? 'raised_magnesium'
-        : isPanamera
+        : isKontinent
           ? 'grand_tunnel'
           : 'sculpted_bridge',
-      knobShape: isPanamera ? 'pistol' : 'teardrop',
+      knobShape: isKontinent ? 'pistol' : 'teardrop',
       ventStyle: 'turbine',
-      seatPattern: isPanamera ? 'quilted_diamond' : 'ribbed_sport',
-      dashArchitecture: isPanamera ? 'royal_gallery' : 'winged_monolith',
+      seatPattern: isKontinent ? 'quilted_diamond' : 'ribbed_sport',
+      dashArchitecture: isKontinent ? 'royal_gallery' : 'winged_monolith',
       upholsteryHex: 0x181a1f,
-      secondaryLeatherHex: isPanamera ? 0x2a2422 : 0x22252b,
+      secondaryLeatherHex: isKontinent ? 0x2a2422 : 0x22252b,
       stitchHex: safeAccentNum,
       luxuryPipingHex: safeAccentNum,
       metalHex: 0xbac4d1,
@@ -726,86 +726,94 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xe2e8f0,
       dialFaceHex: '#0f141d',
       dialAccentHex: car.accentHex,
-      cabinLabel: `PORSCHE · ${car.shortName.toUpperCase()}`,
-      hasWheelShiftLeds: !isPanamera,
+      cabinLabel: `KESSLERWERK · ${car.shortName.toUpperCase()}`,
+      hasWheelShiftLeds: !isKontinent,
       hasStarterCover: false,
       hasPassengerDisplay,
-      hasGalleryGlass: false,
+      hasArtShowcase: false,
       hasCenterSpineY: false,
       hasRollCage,
-      hasStarlightRoof: false,
+      hasAmbientCanopy: false,
       hasTrackPullStraps,
     };
   }
 
-  // Ultra-luxury Grand Tourers, Saloons & SUVs (Rolls-Royce, Maybach, Bentley, Aston, BMW M8, Lexus LC500)
+  // Ultra-luxury Grand Tourers, Saloons & SUVs
   if (car.category === 'Luxury') {
     const isWood = WOOD_LUXURY_IDS.has(car.id);
-    const isRolls =
-      car.id === 'rolls_phantom' ||
-      car.id === 'rolls_ghost' ||
-      car.id === 'rolls_cullinan';
-    const isMaybach =
-      car.id === 'maybach_s680' || car.id === 'maybach_gls600';
-    const isBentley =
-      car.id === 'bentley_flying_spur' ||
-      car.id === 'bentley_bentayga' ||
-      car.id === 'bentley_continental';
-    const isBlackBadge =
-      car.id === 'rolls_ghost' || car.id === 'rolls_cullinan';
+    const isAureonFlagship =
+      car.id === 'aureon_sovereign' ||
+      car.id === 'aureon_nocturne' ||
+      car.id === 'aureon_bastion';
+    const isEisenhartLuxury =
+      car.id === 'eisenhart_archon' || car.id === 'eisenhart_colossus';
+    const isAureonGrand =
+      car.id === 'aureon_regent' ||
+      car.id === 'aureon_citadel' ||
+      car.id === 'aureon_consort';
+    const isDarkTrim =
+      car.id === 'aureon_nocturne' || car.id === 'aureon_bastion';
     return {
       trimKind: isWood ? 'walnut' : 'aluminum',
       wheelStyle:
-        isRolls || isMaybach ? 'luxury_classic' : 'sport_round',
+        isAureonFlagship || isEisenhartLuxury ? 'luxury_classic' : 'sport_round',
       shifterStyle: 'luxury_crest',
       clusterTheme: 'luxury',
       consoleStyle: 'grand_tunnel',
-      knobShape: isRolls || isMaybach ? 'crystal' : 'teardrop',
-      ventStyle: isRolls || isBentley ? 'classic_organ' : 'turbine',
+      knobShape: isAureonFlagship || isEisenhartLuxury ? 'crystal' : 'teardrop',
+      ventStyle: isAureonFlagship || isAureonGrand ? 'classic_organ' : 'turbine',
       seatPattern: 'quilted_diamond',
       dashArchitecture: 'royal_gallery',
-      upholsteryHex: isRolls && !isBlackBadge ? 0x1e222b : 0x171a20,
+      upholsteryHex: isAureonFlagship && !isDarkTrim ? 0x1e222b : 0x171a20,
       secondaryLeatherHex:
-        isRolls && !isBlackBadge
+        isAureonFlagship && !isDarkTrim
           ? 0x7a6552
-          : car.id === 'rolls_cullinan'
+          : car.id === 'aureon_bastion'
             ? 0x3b2a2c
-            : car.id === 'aston_db12'
+            : car.id === 'britannia_halberd'
               ? 0x1d342d
-              : car.id === 'bentley_flying_spur'
+              : car.id === 'aureon_regent'
                 ? 0x3b2a20
-                : car.id === 'bentley_bentayga'
+                : car.id === 'aureon_citadel'
                   ? 0x2b241d
-                  : car.id === 'bentley_continental'
+                  : car.id === 'aureon_consort'
                     ? 0x26352e
-                    : car.id === 'aurelia_gt'
+                    : car.id === 'alsatia_lumiere'
                       ? 0x252b36
                       : 0x282b33,
       stitchHex: safeAccentNum,
-      luxuryPipingHex: isRolls ? 0xf3e5d0 : isBentley ? 0xe6c39c : car.id === 'aurelia_gt' ? 0xd0d7e2 : safeAccentNum,
-      metalHex: isBlackBadge ? 0x94a3b8 : car.id === 'aurelia_gt' ? 0xe2e8f0 : 0xdce2ea,
-      knobHex: isWood ? 0x4b2e1b : car.id === 'aurelia_gt' ? 0xcbd5e1 : 0x232730,
+      luxuryPipingHex: isAureonFlagship
+        ? 0xf3e5d0
+        : isAureonGrand
+          ? 0xe6c39c
+          : car.id === 'alsatia_lumiere'
+            ? 0xd0d7e2
+            : safeAccentNum,
+      metalHex: isDarkTrim ? 0x94a3b8 : car.id === 'alsatia_lumiere' ? 0xe2e8f0 : 0xdce2ea,
+      knobHex: isWood ? 0x4b2e1b : car.id === 'alsatia_lumiere' ? 0xcbd5e1 : 0x232730,
       ambientHex: safeAccentNum,
-      ambientSecondaryHex: isRolls || isBentley ? 0xf6d38b : 0xe2e8f0,
+      ambientSecondaryHex: isAureonFlagship || isAureonGrand ? 0xf6d38b : 0xe2e8f0,
       dialFaceHex: '#101622',
       dialAccentHex: car.accentHex,
       cabinLabel: car.name.toUpperCase(),
       hasWheelShiftLeds: false,
       hasStarterCover: false,
       hasPassengerDisplay,
-      hasGalleryGlass,
+      hasArtShowcase,
       hasCenterSpineY: false,
       hasRollCage: false,
-      hasStarlightRoof,
+      hasAmbientCanopy,
       hasTrackPullStraps: false,
     };
   }
 
-  // Hypercars & Track Supercars (Koenigsegg, McLaren, Valkyrie, Venom F5, Corvette Z06, Ford GT, LFA, AMG GT, MC20)
+  // Hypercars & Track Supercars
   const isGated = GATED_MANUAL_IDS.has(car.id);
   const isPistolGrip =
-    car.id === 'mclaren' || car.id === 'p1' || car.id === 'valkyrie';
-  const isDualCowl = car.id === 'corvette_z06';
+    car.id === 'britannia_albion' ||
+    car.id === 'britannia_vortex' ||
+    car.id === 'britannia_aether';
+  const isDualCowl = car.id === 'caldera_riptide';
   return {
     trimKind: isForgedCarbon ? 'forged_carbon' : 'carbon',
     wheelStyle: 'hyper_flat',
@@ -830,10 +838,10 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
     hasWheelShiftLeds: true,
     hasStarterCover: false,
     hasPassengerDisplay,
-    hasGalleryGlass: false,
+    hasArtShowcase: false,
     hasCenterSpineY: false,
     hasRollCage,
-    hasStarlightRoof: false,
+    hasAmbientCanopy: false,
     hasTrackPullStraps,
   };
 }

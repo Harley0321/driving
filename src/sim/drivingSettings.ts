@@ -2,6 +2,7 @@ export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
 export type ResolvedGraphicsTier = 'low' | 'medium' | 'high';
 export type TouchHandedness = 'right' | 'left';
 export type TouchShifterMode = 'gate' | 'swipe';
+export type TouchSteeringMode = 'wheel' | 'buttons';
 
 export interface DrivingSettings {
   /** Global steering sensitivity multiplier [0.5 .. 2.0] (1.0 = 100%) */
@@ -18,6 +19,8 @@ export interface DrivingSettings {
   touchHandedness: TouchHandedness;
   /** Preferred mobile touch shifter mode: full H-pattern gate (default) or sequential swipe */
   touchShifterMode: TouchShifterMode;
+  /** Preferred mobile touch steering control: virtual steering wheel (default) or dual left/right steer pads */
+  touchSteeringMode: TouchSteeringMode;
 }
 
 export interface ResolvedGraphicsConfig {
@@ -53,6 +56,7 @@ export const DEFAULT_DRIVING_SETTINGS: DrivingSettings = {
   clutchAssist: false,
   touchHandedness: 'right',
   touchShifterMode: 'gate',
+  touchSteeringMode: 'wheel',
 };
 
 export const GRAPHICS_QUALITY_ORDER: GraphicsQuality[] = [
@@ -106,6 +110,8 @@ export function clampDrivingSettings(
     raw.touchHandedness === 'left' ? 'left' : 'right';
   const touchShifterMode: TouchShifterMode =
     raw.touchShifterMode === 'swipe' ? 'swipe' : 'gate';
+  const touchSteeringMode: TouchSteeringMode =
+    raw.touchSteeringMode === 'buttons' ? 'buttons' : 'wheel';
 
   return {
     steeringSensitivity,
@@ -115,6 +121,7 @@ export function clampDrivingSettings(
     clutchAssist,
     touchHandedness,
     touchShifterMode,
+    touchSteeringMode,
   };
 }
 

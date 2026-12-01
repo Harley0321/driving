@@ -1,5 +1,9 @@
 import {DEFAULT_CAR, GEAR_LABELS} from '../constants';
-import type {TouchHandedness, TouchShifterMode} from '../sim/drivingSettings';
+import type {
+  TouchHandedness,
+  TouchShifterMode,
+  TouchSteeringMode,
+} from '../sim/drivingSettings';
 import {
   H_GATE_NEUTRAL_HALF_Y,
   type HGateContext,
@@ -37,6 +41,7 @@ import {
 } from '../sim/swipeShifter';
 import {evaluateShiftPromptLight} from '../sim/shiftPromptLight';
 import {
+  computeSteerFromButtonPair,
   computeTouchPedalTravelPx,
   computeTouchPedalValueFromClientY,
   computeTouchWheelLockPx,
@@ -1173,11 +1178,22 @@ export class SwipeShifterWidget {
   }
 }
 
+function pulseTouchHaptic(enabled?: () => boolean, ms = 10): void {
+  try {
+    if (enabled?.() && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // ignore unsupported vibration errors
+  }
+}
+
 export interface TouchPedalOptions {
   kind: 'clutch' | 'brake' | 'throttle';
   label: string;
   showBiteZone?: boolean;
   onChange: (value: number | null) => void;
+  isHapticsEnabled?: () => boolean;
 }
 
 export class TouchPedalControl {
@@ -1191,6 +1207,7 @@ export class TouchPedalControl {
   private lockBtn: HTMLButtonElement | null = null;
   private kind: 'clutch' | 'brake' | 'throttle';
   private onChange: (value: number | null) => void;
+  private isHapticsEnabled?: () => boolean;
   private lastRenderedPct = -1;
   private lastRenderedState = '';
   private lastTravelMax = -1;
@@ -1205,6 +1222,7 @@ export class TouchPedalControl {
   constructor(opts: TouchPedalOptions) {
     this.kind = opts.kind;
     this.onChange = opts.onChange;
+    this.isHapticsEnabled = opts.isHapticsEnabled;
 
     this.element = document.createElement('div');
     this.element.className = `cc-tpedal cc-tpedal-${opts.kind}`;
@@ -1261,6 +1279,7 @@ export class TouchPedalControl {
       this.lockBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       this.lockBtn.addEventListener('click', () => {
         this.locked = !this.locked;
+        pulseTouchHaptic(this.isHapticsEnabled, 12);
         this.lockBtn?.classList.toggle('is-active', this.locked);
         this.lockBtn?.setAttribute('aria-pressed', this.locked ? 'true' : 'false');
         this.onChange(this.locked ? 1.0 : null);
@@ -1314,6 +1333,7 @@ export class TouchPedalControl {
     this.locked = false;
     this.lockBtn?.classList.remove('is-active');
     this.lockBtn?.setAttribute('aria-pressed', 'false');
+    pulseTouchHaptic(this.isHapticsEnabled, 8);
     const val = this.computeValueFromY(ev.clientY);
     this.onChange(val);
     this.updateVisual(val);
@@ -1418,27 +1438,47 @@ export class TouchPedalControl {
 
 export class TouchSteeringWheel {
   readonly element: HTMLElement;
+  private wheelHitEl: HTMLElement;
   private wheelRotor: SVGSVGElement;
+  private btnPairEl: HTMLElement;
+  private leftBtn: HTMLButtonElement;
+  private rightBtn: HTMLButtonElement;
   private angleBadge: HTMLElement;
+  private hintEl: HTMLElement;
+  private mode: TouchSteeringMode = 'wheel';
   private activePointerId: number | null = null;
+  private leftPointers = new Set<number>();
+  private rightPointers = new Set<number>();
   private startX = 0;
   private startSteer = 0;
   private currentSteer = 0;
   private sensitivity = 1.0;
   private cachedWheelDiameter = 118;
   private lastRenderedDeg = Number.NaN;
+  private lastDir = 'center';
+  private resizeObserver: ResizeObserver | null = null;
   private onChange: (steer: number | null) => void;
+  private isHapticsEnabled?: () => boolean;
 
-  constructor(onChange: (steer: number | null) => void) {
+  constructor(
+    onChange: (steer: number | null) => void,
+    isHapticsEnabled?: () => boolean
+  ) {
     this.onChange = onChange;
+    this.isHapticsEnabled = isHapticsEnabled;
 
     this.element = document.createElement('div');
     this.element.className = 'cc-twheel-wrap';
     this.element.dataset.testid = 'touch-steering-wheel';
+    this.element.dataset.mode = 'wheel';
+    this.element.dataset.dir = 'center';
 
     this.angleBadge = document.createElement('span');
     this.angleBadge.className = 'cc-twheel-angle';
     this.angleBadge.textContent = '0°';
+
+    this.wheelHitEl = document.createElement('div');
+    this.wheelHitEl.className = 'cc-twheel-hit';
 
     this.wheelRotor = document.createElementNS(SVG_NS, 'svg');
     this.wheelRotor.setAttribute('viewBox', '0 0 120 120');
@@ -1453,21 +1493,141 @@ export class TouchSteeringWheel {
       <circle cx="60" cy="60" r="15" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
       <circle cx="60" cy="60" r="5" fill="#38bdf8"/>
     `;
+    this.wheelHitEl.appendChild(this.wheelRotor);
 
-    const hint = document.createElement('span');
-    hint.className = 'cc-twheel-label';
-    hint.textContent = 'STEER';
+    this.btnPairEl = document.createElement('div');
+    this.btnPairEl.className = 'cc-twheel-buttons';
+    this.btnPairEl.dataset.testid = 'touch-steer-buttons';
+    this.btnPairEl.hidden = true;
 
-    this.element.append(this.angleBadge, this.wheelRotor, hint);
+    this.leftBtn = document.createElement('button');
+    this.leftBtn.type = 'button';
+    this.leftBtn.className = 'cc-twheel-pad-btn cc-twheel-pad-left';
+    this.leftBtn.dataset.testid = 'touch-steer-left';
+    this.leftBtn.setAttribute('aria-label', 'Steer Left');
+    this.leftBtn.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>LEFT</span>`;
 
-    this.wheelRotor.addEventListener('pointerdown', this.handlePointerDown);
-    this.wheelRotor.addEventListener('pointermove', this.handlePointerMove);
-    this.wheelRotor.addEventListener('pointerup', this.handlePointerUp);
-    this.wheelRotor.addEventListener('pointercancel', this.handlePointerUp);
-    this.wheelRotor.addEventListener('lostpointercapture', this.handleLostPointerCapture);
+    this.rightBtn = document.createElement('button');
+    this.rightBtn.type = 'button';
+    this.rightBtn.className = 'cc-twheel-pad-btn cc-twheel-pad-right';
+    this.rightBtn.dataset.testid = 'touch-steer-right';
+    this.rightBtn.setAttribute('aria-label', 'Steer Right');
+    this.rightBtn.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg><span>RIGHT</span>`;
+
+    this.btnPairEl.append(this.leftBtn, this.rightBtn);
+
+    this.hintEl = document.createElement('span');
+    this.hintEl.className = 'cc-twheel-label';
+    this.hintEl.textContent = 'STEER';
+
+    this.element.append(this.angleBadge, this.wheelHitEl, this.btnPairEl, this.hintEl);
+
+    this.wheelHitEl.addEventListener('pointerdown', this.handlePointerDown);
+    this.wheelHitEl.addEventListener('pointermove', this.handlePointerMove);
+    this.wheelHitEl.addEventListener('pointerup', this.handlePointerUp);
+    this.wheelHitEl.addEventListener('pointercancel', this.handlePointerUp);
+    this.wheelHitEl.addEventListener('lostpointercapture', this.handleLostPointerCapture);
+
+    this.leftBtn.addEventListener('pointerdown', this.handleLeftBtnDown);
+    this.leftBtn.addEventListener('pointerup', this.handleLeftBtnUp);
+    this.leftBtn.addEventListener('pointercancel', this.handleLeftBtnUp);
+    this.leftBtn.addEventListener('lostpointercapture', this.handleLeftBtnUp);
+
+    this.rightBtn.addEventListener('pointerdown', this.handleRightBtnDown);
+    this.rightBtn.addEventListener('pointerup', this.handleRightBtnUp);
+    this.rightBtn.addEventListener('pointercancel', this.handleRightBtnUp);
+    this.rightBtn.addEventListener('lostpointercapture', this.handleRightBtnUp);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        const w = this.wheelRotor.clientWidth || this.wheelHitEl.clientWidth;
+        if (w > 0) this.cachedWheelDiameter = w;
+      });
+      this.resizeObserver.observe(this.wheelHitEl);
+    }
   }
 
+  setMode(mode: TouchSteeringMode): void {
+    const resolved: TouchSteeringMode = mode === 'buttons' ? 'buttons' : 'wheel';
+    if (this.mode !== resolved) {
+      this.reset();
+      this.onChange(null);
+    }
+    this.mode = resolved;
+    this.element.dataset.mode = resolved;
+    this.wheelHitEl.hidden = resolved === 'buttons';
+    this.btnPairEl.hidden = resolved !== 'buttons';
+    this.hintEl.textContent = resolved === 'buttons' ? 'STEER PADS' : 'STEER';
+  }
+
+  private emitButtonSteer(): void {
+    const leftHeld = this.leftPointers.size > 0;
+    const rightHeld = this.rightPointers.size > 0;
+    this.leftBtn.classList.toggle('is-pressed', leftHeld);
+    this.rightBtn.classList.toggle('is-pressed', rightHeld);
+    const val = computeSteerFromButtonPair(leftHeld, rightHeld);
+    this.onChange(val);
+    if (val !== null) {
+      this.updateVisual(val);
+    }
+  }
+
+  private handleLeftBtnDown = (ev: PointerEvent): void => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    this.leftPointers.add(ev.pointerId);
+    try {
+      this.leftBtn.setPointerCapture(ev.pointerId);
+    } catch {
+      // ignore
+    }
+    pulseTouchHaptic(this.isHapticsEnabled, 9);
+    this.emitButtonSteer();
+  };
+
+  private handleLeftBtnUp = (ev: PointerEvent): void => {
+    if (!this.leftPointers.has(ev.pointerId)) return;
+    this.leftPointers.delete(ev.pointerId);
+    try {
+      if (this.leftBtn.hasPointerCapture(ev.pointerId)) {
+        this.leftBtn.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    this.emitButtonSteer();
+  };
+
+  private handleRightBtnDown = (ev: PointerEvent): void => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    this.rightPointers.add(ev.pointerId);
+    try {
+      this.rightBtn.setPointerCapture(ev.pointerId);
+    } catch {
+      // ignore
+    }
+    pulseTouchHaptic(this.isHapticsEnabled, 9);
+    this.emitButtonSteer();
+  };
+
+  private handleRightBtnUp = (ev: PointerEvent): void => {
+    if (!this.rightPointers.has(ev.pointerId)) return;
+    this.rightPointers.delete(ev.pointerId);
+    try {
+      if (this.rightBtn.hasPointerCapture(ev.pointerId)) {
+        this.rightBtn.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    this.emitButtonSteer();
+  };
+
   private handlePointerDown = (ev: PointerEvent): void => {
+    if (this.mode === 'buttons') return;
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -1477,10 +1637,11 @@ export class TouchSteeringWheel {
     const w = this.wheelRotor.getBoundingClientRect().width;
     if (w > 0) this.cachedWheelDiameter = w;
     try {
-      this.wheelRotor.setPointerCapture(ev.pointerId);
+      this.wheelHitEl.setPointerCapture(ev.pointerId);
     } catch {
       // ignore
     }
+    pulseTouchHaptic(this.isHapticsEnabled, 7);
     this.element.classList.add('is-grabbed');
   };
 
@@ -1506,8 +1667,8 @@ export class TouchSteeringWheel {
     ev.preventDefault();
     this.activePointerId = null;
     try {
-      if (this.wheelRotor.hasPointerCapture(ev.pointerId)) {
-        this.wheelRotor.releasePointerCapture(ev.pointerId);
+      if (this.wheelHitEl.hasPointerCapture(ev.pointerId)) {
+        this.wheelHitEl.releasePointerCapture(ev.pointerId);
       }
     } catch {
       // ignore
@@ -1528,6 +1689,13 @@ export class TouchSteeringWheel {
   updateVisual(steer: number): void {
     this.currentSteer = steer;
     const deg = Math.round(steer * 420);
+    const nextDir = steer < -0.05 ? 'left' : steer > 0.05 ? 'right' : 'center';
+    if (nextDir !== this.lastDir) {
+      this.lastDir = nextDir;
+      this.element.dataset.dir = nextDir;
+      this.leftBtn.classList.toggle('is-active', nextDir === 'left');
+      this.rightBtn.classList.toggle('is-active', nextDir === 'right');
+    }
     if (deg === this.lastRenderedDeg) return;
     this.lastRenderedDeg = deg;
     this.wheelRotor.style.transform = `rotate(${deg}deg) translateZ(0)`;
@@ -1537,18 +1705,34 @@ export class TouchSteeringWheel {
 
   reset(): void {
     this.activePointerId = null;
+    this.leftPointers.clear();
+    this.rightPointers.clear();
+    this.leftBtn.classList.remove('is-pressed', 'is-active');
+    this.rightBtn.classList.remove('is-pressed', 'is-active');
     this.currentSteer = 0;
     this.lastRenderedDeg = Number.NaN;
+    this.lastDir = 'center';
+    this.element.dataset.dir = 'center';
     this.element.classList.remove('is-grabbed');
     this.updateVisual(0);
   }
 
   dispose(): void {
-    this.wheelRotor.removeEventListener('pointerdown', this.handlePointerDown);
-    this.wheelRotor.removeEventListener('pointermove', this.handlePointerMove);
-    this.wheelRotor.removeEventListener('pointerup', this.handlePointerUp);
-    this.wheelRotor.removeEventListener('pointercancel', this.handlePointerUp);
-    this.wheelRotor.removeEventListener('lostpointercapture', this.handleLostPointerCapture);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.wheelHitEl.removeEventListener('pointerdown', this.handlePointerDown);
+    this.wheelHitEl.removeEventListener('pointermove', this.handlePointerMove);
+    this.wheelHitEl.removeEventListener('pointerup', this.handlePointerUp);
+    this.wheelHitEl.removeEventListener('pointercancel', this.handlePointerUp);
+    this.wheelHitEl.removeEventListener('lostpointercapture', this.handleLostPointerCapture);
+    this.leftBtn.removeEventListener('pointerdown', this.handleLeftBtnDown);
+    this.leftBtn.removeEventListener('pointerup', this.handleLeftBtnUp);
+    this.leftBtn.removeEventListener('pointercancel', this.handleLeftBtnUp);
+    this.leftBtn.removeEventListener('lostpointercapture', this.handleLeftBtnUp);
+    this.rightBtn.removeEventListener('pointerdown', this.handleRightBtnDown);
+    this.rightBtn.removeEventListener('pointerup', this.handleRightBtnUp);
+    this.rightBtn.removeEventListener('pointercancel', this.handleRightBtnUp);
+    this.rightBtn.removeEventListener('lostpointercapture', this.handleRightBtnUp);
   }
 }
 
@@ -1607,17 +1791,19 @@ export class TouchDriverCockpit {
     this.element.className = 'cc-touch-cockpit';
     this.element.dataset.testid = 'touch-driver-cockpit';
     this.element.dataset.handedness = 'right';
+    this.element.dataset.steerMode = 'wheel';
     this.element.hidden = true;
 
     const leftZone = document.createElement('div');
     leftZone.className = 'cc-touch-zone cc-touch-left';
 
-    this.wheel = new TouchSteeringWheel(callbacks.onTouchSteer);
+    this.wheel = new TouchSteeringWheel(callbacks.onTouchSteer, callbacks.isHapticsEnabled);
     this.clutchPedal = new TouchPedalControl({
       kind: 'clutch',
       label: 'CLUTCH',
       showBiteZone: true,
       onChange: callbacks.onTouchClutch,
+      isHapticsEnabled: callbacks.isHapticsEnabled,
     });
     leftZone.append(this.wheel.element, this.clutchPedal.element);
 
@@ -1694,7 +1880,10 @@ export class TouchDriverCockpit {
     this.ignBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 2v8"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg><span data-ref="lbl">IGN</span>`;
     this.ignLabelEl = this.ignBtn.querySelector('[data-ref="lbl"]')!;
     this.ignBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    this.ignBtn.addEventListener('click', () => callbacks.onIgnition());
+    this.ignBtn.addEventListener('click', () => {
+      pulseTouchHaptic(callbacks.isHapticsEnabled, 12);
+      callbacks.onIgnition();
+    });
 
     this.parkBtn = document.createElement('button');
     this.parkBtn.type = 'button';
@@ -1704,7 +1893,10 @@ export class TouchDriverCockpit {
     this.parkBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/></svg><span data-ref="lbl">PARK</span>`;
     this.parkLabelEl = this.parkBtn.querySelector('[data-ref="lbl"]')!;
     this.parkBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    this.parkBtn.addEventListener('click', () => callbacks.onHandbrakeToggle());
+    this.parkBtn.addEventListener('click', () => {
+      pulseTouchHaptic(callbacks.isHapticsEnabled, 12);
+      callbacks.onHandbrakeToggle();
+    });
 
     const hornBtn = document.createElement('button');
     hornBtn.type = 'button';
@@ -1712,7 +1904,10 @@ export class TouchDriverCockpit {
     hornBtn.setAttribute('aria-label', 'Sound Horn');
     hornBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>HORN</span>`;
     hornBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    hornBtn.addEventListener('click', () => callbacks.onHorn());
+    hornBtn.addEventListener('click', () => {
+      pulseTouchHaptic(callbacks.isHapticsEnabled, 10);
+      callbacks.onHorn();
+    });
 
     quickRow.append(this.ignBtn, this.parkBtn, hornBtn);
 
@@ -1726,7 +1921,10 @@ export class TouchDriverCockpit {
       this.assistBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg><span data-ref="lbl">MANUAL</span>`;
       this.assistLabelEl = this.assistBtn.querySelector('[data-ref="lbl"]')!;
       this.assistBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-      this.assistBtn.addEventListener('click', () => callbacks.onClutchAssistToggle?.());
+      this.assistBtn.addEventListener('click', () => {
+        pulseTouchHaptic(callbacks.isHapticsEnabled, 10);
+        callbacks.onClutchAssistToggle?.();
+      });
       quickRow.appendChild(this.assistBtn);
     }
 
@@ -1737,11 +1935,13 @@ export class TouchDriverCockpit {
       kind: 'brake',
       label: 'BRAKE',
       onChange: callbacks.onTouchBrake,
+      isHapticsEnabled: callbacks.isHapticsEnabled,
     });
     this.throttlePedal = new TouchPedalControl({
       kind: 'throttle',
       label: 'GAS',
       onChange: callbacks.onTouchThrottle,
+      isHapticsEnabled: callbacks.isHapticsEnabled,
     });
 
     const pedalPair = document.createElement('div');
@@ -1791,6 +1991,12 @@ export class TouchDriverCockpit {
 
   setHandedness(handedness: TouchHandedness): void {
     this.element.dataset.handedness = handedness;
+  }
+
+  setSteeringMode(mode: TouchSteeringMode): void {
+    const resolved: TouchSteeringMode = mode === 'buttons' ? 'buttons' : 'wheel';
+    this.element.dataset.steerMode = resolved;
+    this.wheel.setMode(resolved);
   }
 
   setClutchAssist(enabled: boolean): void {

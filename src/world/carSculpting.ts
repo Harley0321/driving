@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import type {BrandEmblemKind} from '../types';
 
 export type WheelStyle =
-  | 'forged_y_spoke'
-  | 'forged_concave'
-  | 'aero_turbine'
-  | 'luxury_multispoke'
-  | 'luxury_monoblock';
+  | 'star_trident'
+  | 'deep_helix'
+  | 'chrono_blade'
+  | 'turbine_mesh'
+  | 'sovereign_disc';
 
 export type WingStyle =
   | 'none'
@@ -314,7 +315,7 @@ export function buildSwanNeckPylonGeo(heightY = 0.24, lengthZ = 0.18, thickX = 0
 }
 
 /**
- * Builds an arched hollow flying buttress (Ford GT / LaFerrari style) spanning from roof to rear haunch.
+ * Builds an arched hollow flying buttress spanning from roof to rear haunch.
  */
 export function buildFlyingButtressGeo(
   start: THREE.Vector3,
@@ -329,41 +330,46 @@ export function buildFlyingButtressGeo(
 }
 
 /**
- * Builds a Y-shaped LED DRL / taillight blade (Lamborghini Revuelto / Huracán STO signature).
+ * Builds an original triple-bar chevron claw LED signature (fictional racing DRL / tail blade).
  */
-export function buildYLightSignature(scale = 0.14, depthZ = 0.032): THREE.BufferGeometry {
+export function buildTriBarClawGeo(scale = 0.14, depthZ = 0.032): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const w = scale;
-  const h = scale * 0.72;
-  const t = scale * 0.13;
-  // Horizontal inner stem -> splits into upper and lower outer forks
-  s.moveTo(-w * 0.55, -t * 0.5);
-  s.lineTo(0.0, -t * 0.5);
-  s.lineTo(w * 0.48, -h * 0.55);
-  s.lineTo(w * 0.58, -h * 0.42);
-  s.lineTo(w * 0.16, 0);
-  s.lineTo(w * 0.58, h * 0.42);
-  s.lineTo(w * 0.48, h * 0.55);
-  s.lineTo(0.0, t * 0.5);
-  s.lineTo(-w * 0.55, t * 0.5);
+  const h = scale * 0.76;
+  const t = scale * 0.14;
+  // Angular stepped triple-chevron blade with central prism spine
+  s.moveTo(-w * 0.58, -h * 0.12);
+  s.lineTo(-w * 0.06, -h * 0.12);
+  s.lineTo(w * 0.34, -h * 0.56);
+  s.lineTo(w * 0.54, -h * 0.44);
+  s.lineTo(w * 0.22, -t * 0.3);
+  s.lineTo(w * 0.62, 0);
+  s.lineTo(w * 0.22, t * 0.3);
+  s.lineTo(w * 0.54, h * 0.44);
+  s.lineTo(w * 0.34, h * 0.56);
+  s.lineTo(-w * 0.06, h * 0.12);
+  s.lineTo(-w * 0.58, h * 0.12);
   s.closePath();
   return extrudeFrontProfile(s, depthZ, 0.003, 6);
 }
 
 /**
- * Builds a swept boomerang / C-blade LED DRL (McLaren / Aston / Lexus signature).
+ * Builds an original orbital dual-arc LED blade for bespoke headlights and tail accents.
  */
-export function buildBoomerangLightGeo(
+export function buildOrbitalArcLightGeo(
   widthX = 0.18,
   heightY = 0.11,
   thickness = 0.022,
   depthZ = 0.036
 ): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  s.moveTo(-widthX * 0.5, -heightY * 0.35);
-  s.quadraticCurveTo(widthX * 0.15, -heightY * 0.45, widthX * 0.46, heightY * 0.45);
-  s.lineTo(widthX * 0.32, heightY * 0.52);
-  s.quadraticCurveTo(widthX * 0.05, -heightY * 0.22, -widthX * 0.46, -heightY * 0.16);
+  const t = Math.max(0.014, thickness * 0.75);
+  s.moveTo(-widthX * 0.52, heightY * 0.12);
+  s.quadraticCurveTo(-widthX * 0.06, heightY * 0.56, widthX * 0.5, heightY * 0.16);
+  s.lineTo(widthX * 0.42, -heightY * 0.38);
+  s.lineTo(widthX * 0.22, -heightY * 0.38);
+  s.lineTo(widthX * 0.28, heightY * 0.04);
+  s.quadraticCurveTo(-widthX * 0.08, heightY * 0.34 - t, -widthX * 0.44, -heightY * 0.04);
   s.closePath();
   return extrudeFrontProfile(s, depthZ, 0.002, 10);
 }
@@ -386,12 +392,19 @@ export function buildCurvedLightBarGeo(
 }
 
 /**
- * Builds an arched sculpted grille bezel (Rolls-Royce Pantheon, Bugatti Horseshoe, Aston Winged, Bentley Oval).
+ * Builds an original sculptural front grille bezel for our fictional automakers.
  */
 export function buildArchedGrilleFrame(
   width: number,
   height: number,
-  archStyle: 'pantheon' | 'horseshoe' | 'aston' | 'bentley' | 'kidney' | 'spindle' | 'panamericana',
+  archStyle:
+    | 'monolith_slat'
+    | 'vortex_arch'
+    | 'prism_bridge'
+    | 'horizon_blade'
+    | 'split_chevron'
+    | 'hex_turbine'
+    | 'twin_intake',
   depthZ = 0.05
 ): {frame: THREE.BufferGeometry; backing: THREE.BufferGeometry} {
   const hw = width * 0.5;
@@ -408,82 +421,87 @@ export function buildArchedGrilleFrame(
   ) => {
     const w = hw * xScale;
     const h = hh * yScale;
-    if (archStyle === 'pantheon') {
+    if (archStyle === 'monolith_slat') {
+      // Architectural stepped chamfered trapezoid for bespoke coachbuilt saloons
       const pts: [number, number][] = [
-        [-w, -h],
-        [w, -h],
-        [w * 0.96, h * 0.72],
-        [0, h * 1.06],
-        [-w * 0.96, h * 0.72],
+        [-w * 0.92, -h],
+        [w * 0.92, -h],
+        [w, h * 0.45],
+        [w * 0.64, h],
+        [-w * 0.64, h],
+        [-w, h * 0.45],
       ];
       if (cw) pts.reverse();
       p.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
       p.closePath();
-    } else if (archStyle === 'horseshoe') {
-      // Bugatti horseshoe arch (narrower rounded top, flared base)
-      const segs = 16;
-      const pts: [number, number][] = [];
-      for (let i = 0; i <= segs; i++) {
-        const a = -Math.PI * 0.15 + (i / segs) * Math.PI * 1.3;
-        pts.push([Math.cos(a) * w * (a < Math.PI * 0.5 ? 0.95 : 0.95), Math.sin(a) * h]);
-      }
-      pts.push([-w * 0.72, -h], [w * 0.72, -h]);
-      if (cw) pts.reverse();
-      p.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
-      p.closePath();
-    } else if (archStyle === 'aston') {
-      // Iconic Aston wide winged top arch
+    } else if (archStyle === 'vortex_arch') {
+      // Swept sculpted hexagonal-bridge arch (original touring marque grille)
       const pts: [number, number][] = [
-        [-w * 0.88, -h * 0.88],
-        [w * 0.88, -h * 0.88],
-        [w, h * 0.18],
-        [w * 0.58, h * 0.95],
-        [0, h * 0.72],
-        [-w * 0.58, h * 0.95],
-        [-w, h * 0.18],
+        [-w * 0.68, -h],
+        [w * 0.68, -h],
+        [w, -h * 0.12],
+        [w * 0.78, h * 0.88],
+        [0, h * 1.04],
+        [-w * 0.78, h * 0.88],
+        [-w, -h * 0.12],
       ];
       if (cw) pts.reverse();
       p.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
       p.closePath();
-    } else if (archStyle === 'spindle') {
-      // Lexus hourglass spindle
+    } else if (archStyle === 'prism_bridge') {
+      // Wide low-slung trapezoidal intake with chamfered upper bridge
       const pts: [number, number][] = [
-        [-w * 0.96, -h],
-        [w * 0.96, -h],
-        [w * 0.62, h * 0.12],
-        [w * 0.84, h],
-        [-w * 0.84, h],
-        [-w * 0.62, h * 0.12],
+        [-w * 0.94, -h * 0.82],
+        [w * 0.94, -h * 0.82],
+        [w, h * 0.15],
+        [w * 0.56, h * 0.92],
+        [-w * 0.56, h * 0.92],
+        [-w, h * 0.15],
       ];
       if (cw) pts.reverse();
       p.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
       p.closePath();
-    } else if (archStyle === 'kidney') {
-      // Single BMW kidney shape (chamfered hexagon)
+    } else if (archStyle === 'hex_turbine') {
+      // Sculpted octo-hex turbine grille frame
       const pts: [number, number][] = [
-        [-w * 0.82, -h * 0.88],
-        [w * 0.82, -h * 0.94],
-        [w, h * 0.25],
-        [w * 0.72, h * 0.94],
-        [-w * 0.76, h * 0.86],
-        [-w * 0.98, -h * 0.1],
+        [-w * 0.74, -h],
+        [w * 0.74, -h],
+        [w, -h * 0.25],
+        [w * 0.84, h * 0.85],
+        [0, h],
+        [-w * 0.84, h * 0.85],
+        [-w, -h * 0.25],
+      ];
+      if (cw) pts.reverse();
+      p.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
+      p.closePath();
+    } else if (archStyle === 'split_chevron') {
+      // Forward-raked angular twin-intake chevron frame
+      const pts: [number, number][] = [
+        [-w * 0.78, -h * 0.9],
+        [w * 0.78, -h * 0.9],
+        [w, h * 0.12],
+        [w * 0.68, h * 0.92],
+        [0, h * 0.65],
+        [-w * 0.68, h * 0.92],
+        [-w, h * 0.12],
       ];
       if (cw) pts.reverse();
       p.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
       p.closePath();
     } else {
-      // Bentley sculpted matrix oval / Panamericana wide mouth
+      // 'horizon_blade' / 'twin_intake': wide sleek performance grille surround
       const pts: [number, number][] = [
-        [-w * 0.82, -h * 0.92],
-        [w * 0.82, -h * 0.92],
+        [-w * 0.84, -h * 0.9],
+        [w * 0.84, -h * 0.9],
         [w, 0],
-        [w * 0.82, h * 0.92],
-        [-w * 0.82, h * 0.92],
+        [w * 0.84, h * 0.9],
+        [-w * 0.84, h * 0.9],
         [-w, 0],
       ];
       if (cw) pts.reverse();
@@ -619,16 +637,16 @@ export function buildCabinInteriorParts(
 export function buildWheelArchetypeWithStyle(
   radius: number,
   width: number,
-  wheelStyle: WheelStyle = 'forged_y_spoke'
+  wheelStyle: WheelStyle = 'star_trident'
 ): {
   tireGeo: THREE.BufferGeometry;
   rimGeo: THREE.BufferGeometry;
   brakeGeo: THREE.BufferGeometry;
   caliperGeo: THREE.BufferGeometry;
 } {
-  const isConcaveRim = wheelStyle === 'forged_concave';
+  const isConcaveRim = wheelStyle === 'deep_helix';
   const isForgedSports =
-    wheelStyle === 'forged_y_spoke' || wheelStyle === 'aero_turbine';
+    wheelStyle === 'star_trident' || wheelStyle === 'chrono_blade';
   const rimR = radius * (isConcaveRim ? 0.755 : isForgedSports ? 0.735 : 0.715);
   const hw = width * 0.5;
 
@@ -679,7 +697,7 @@ export function buildWheelArchetypeWithStyle(
   // Builds a tapered sculpted spoke arm from hub to barrel lip with concave dish angle
   const buildSingleSpokeFace = (): THREE.BufferGeometry[] => {
     const faceParts: THREE.BufferGeometry[] = [];
-    const isConcave = wheelStyle === 'forged_concave';
+    const isConcave = wheelStyle === 'deep_helix';
     const hub = new THREE.CylinderGeometry(
       radius * (isConcave ? 0.145 : 0.16),
       radius * (isConcave ? 0.168 : 0.185),
@@ -694,7 +712,7 @@ export function buildWheelArchetypeWithStyle(
       radius * 0.085,
       radius * 0.105,
       width * (isConcave ? 0.21 : 0.28),
-      wheelStyle === 'forged_y_spoke' || wheelStyle === 'forged_concave' || wheelStyle === 'aero_turbine'
+      wheelStyle === 'star_trident' || wheelStyle === 'deep_helix' || wheelStyle === 'chrono_blade'
         ? 6
         : 16
     );
@@ -708,14 +726,14 @@ export function buildWheelArchetypeWithStyle(
     valve.translate(width * 0.34, rimR * 0.90, 0.012);
     faceParts.push(valve);
 
-    if (wheelStyle === 'luxury_multispoke' || wheelStyle === 'luxury_monoblock') {
+    if (wheelStyle === 'turbine_mesh' || wheelStyle === 'sovereign_disc') {
       const boltRingR = radius * 0.125;
       for (let li = 0; li < 5; li++) {
         const la = (li / 5) * Math.PI * 2;
         const lug = new THREE.CylinderGeometry(0.009, 0.009, 0.022, 6);
         lug.rotateZ(Math.PI / 2);
         lug.translate(
-          width * (wheelStyle === 'luxury_monoblock' ? 0.365 : 0.32),
+          width * (wheelStyle === 'sovereign_disc' ? 0.365 : 0.32),
           Math.sin(la) * boltRingR,
           Math.cos(la) * boltRingR
         );
@@ -726,57 +744,56 @@ export function buildWheelArchetypeWithStyle(
     const rInner = radius * 0.135;
     const rOuter = rimR * (isConcave ? 0.968 : 0.955);
 
-    if (wheelStyle === 'forged_concave') {
-      // Deep-concave billet forged 5-twin-Y-spoke wheel: spokes rake strongly outward from recessed center hub
+    if (wheelStyle === 'deep_helix') {
+      // Deep-concave billet forged 5-asymmetrical helix twin-arm wheel
       const s = new THREE.Shape();
-      const splitY = rInner + (rOuter - rInner) * 0.18;
+      const splitY = rInner + (rOuter - rInner) * 0.22;
       s.moveTo(-0.011, rInner);
-      s.lineTo(0.011, rInner);
-      s.lineTo(0.015, splitY);
-      s.lineTo(radius * 0.095, rOuter);
-      s.lineTo(radius * 0.058, rOuter);
-      s.lineTo(0.0, splitY + 0.022);
-      s.lineTo(-radius * 0.058, rOuter);
-      s.lineTo(-radius * 0.095, rOuter);
+      s.lineTo(0.014, rInner);
+      s.lineTo(0.024, splitY);
+      s.lineTo(radius * 0.105, rOuter);
+      s.lineTo(radius * 0.062, rOuter);
+      s.lineTo(0.008, splitY + 0.018);
+      s.lineTo(-radius * 0.052, rOuter);
+      s.lineTo(-radius * 0.088, rOuter);
       s.lineTo(-0.015, splitY);
       s.closePath();
 
       for (let i = 0; i < 5; i++) {
         const ySpoke = extrudeSideProfile(s, 0.016, 0.0025, 6);
-        ySpoke.rotateZ(-0.27); // pronounced deep concave dish
+        ySpoke.rotateZ(-0.27);
         ySpoke.rotateX((i / 5) * Math.PI * 2);
         ySpoke.translate(width * 0.155, 0, 0);
         faceParts.push(ySpoke);
       }
-      // Subtle recessed billet lug pocket ring
       const dishRing = new THREE.TorusGeometry(radius * 0.145, 0.008, 6, 24);
       dishRing.rotateY(Math.PI / 2);
       dishRing.translate(width * 0.17, 0, 0);
       faceParts.push(dishRing);
-    } else if (wheelStyle === 'forged_y_spoke') {
-      // 5 crisp thin split Y-spokes with genuine tapered ExtrudeGeometry arms
+    } else if (wheelStyle === 'star_trident') {
+      // Original 6-arm split-diamond racing wheel with inner tension ring
       const s = new THREE.Shape();
-      const splitY = rInner + (rOuter - rInner) * 0.26;
-      s.moveTo(-0.012, rInner);
-      s.lineTo(0.012, rInner);
-      s.lineTo(0.016, splitY);
-      s.lineTo(radius * 0.11, rOuter);
-      s.lineTo(radius * 0.068, rOuter);
-      s.lineTo(0.0, splitY + 0.018);
-      s.lineTo(-radius * 0.068, rOuter);
-      s.lineTo(-radius * 0.11, rOuter);
-      s.lineTo(-0.016, splitY);
+      const splitY = rInner + (rOuter - rInner) * 0.28;
+      s.moveTo(-0.011, rInner);
+      s.lineTo(0.011, rInner);
+      s.lineTo(0.015, splitY);
+      s.lineTo(radius * 0.095, rOuter);
+      s.lineTo(radius * 0.056, rOuter);
+      s.lineTo(0.0, splitY + 0.02);
+      s.lineTo(-radius * 0.056, rOuter);
+      s.lineTo(-radius * 0.095, rOuter);
+      s.lineTo(-0.015, splitY);
       s.closePath();
 
-      for (let i = 0; i < 5; i++) {
-        const ySpoke = extrudeSideProfile(s, 0.018, 0.0025, 6);
-        ySpoke.rotateZ(-0.14); // concave dish outward toward rim lip
-        ySpoke.rotateX((i / 5) * Math.PI * 2);
+      for (let i = 0; i < 6; i++) {
+        const ySpoke = extrudeSideProfile(s, 0.017, 0.0025, 6);
+        ySpoke.rotateZ(-0.14);
+        ySpoke.rotateX((i / 6) * Math.PI * 2);
         ySpoke.translate(width * 0.255, 0, 0);
         faceParts.push(ySpoke);
       }
-    } else if (wheelStyle === 'aero_turbine') {
-      // 10 swept directional turbine blades + outer aero ring
+    } else if (wheelStyle === 'chrono_blade') {
+      // 9 swept directional carbon-aero vane blades + outer aero shroud ring
       const aeroRing = new THREE.TorusGeometry(rimR * 0.84, 0.011, 8, 28);
       aeroRing.rotateY(Math.PI / 2);
       aeroRing.translate(width * 0.36, 0, 0);
@@ -790,15 +807,15 @@ export function buildWheelArchetypeWithStyle(
       blade.quadraticCurveTo(0.016, (rInner + rOuter) * 0.5, -0.010, rInner);
       blade.closePath();
 
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 9; i++) {
         const b = extrudeSideProfile(blade, 0.016, 0.002, 8);
         b.rotateZ(-0.13);
-        b.rotateX((i / 10) * Math.PI * 2);
+        b.rotateX((i / 9) * Math.PI * 2);
         b.translate(width * 0.25, 0, 0);
         faceParts.push(b);
       }
-    } else if (wheelStyle === 'luxury_multispoke') {
-      // 15 slender machined radial spokes (Bentley / Aston / Rolls / Maybach style)
+    } else if (wheelStyle === 'turbine_mesh') {
+      // 14 slender machined interlocking radial grand-touring spokes
       const spoke = new THREE.Shape();
       spoke.moveTo(-0.0085, rInner);
       spoke.lineTo(0.0085, rInner);
@@ -806,15 +823,15 @@ export function buildWheelArchetypeWithStyle(
       spoke.lineTo(-0.0058, rOuter);
       spoke.closePath();
 
-      for (let i = 0; i < 15; i++) {
+      for (let i = 0; i < 14; i++) {
         const sp = extrudeSideProfile(spoke, 0.015, 0.002, 4);
         sp.rotateZ(-0.09);
-        sp.rotateX((i / 15) * Math.PI * 2);
+        sp.rotateX((i / 14) * Math.PI * 2);
         sp.translate(width * 0.29, 0, 0);
         faceParts.push(sp);
       }
     } else {
-      // 'luxury_monoblock': Rolls-Royce / Maybach iconic forged solid dish + radial perimeter cooling flutes
+      // 'sovereign_disc': Coachbuilt sculpted aero-disc + radial perimeter cooling flutes
       const dishProfile = [
         new THREE.Vector2(0.001, 0.02),
         new THREE.Vector2(radius * 0.22, 0.024),
@@ -927,4 +944,168 @@ export function buildWheelArchetypeWithStyle(
     brakeGeo,
     caliperGeo,
   };
+}
+
+/**
+ * Builds an extruded 3D metallic brand emblem badge centered around local origin (X/Y plane, depth along Z).
+ * Used on exterior noses/decks and steering-wheel hubs for each of our 10 original fictional marques.
+ */
+export function buildBrandBadgeGeo(
+  emblemKind: BrandEmblemKind,
+  widthM = 0.055
+): THREE.BufferGeometry {
+  const s = widthM * 0.5;
+  const depthZ = Math.max(0.003, widthM * 0.14);
+  const parts: THREE.BufferGeometry[] = [];
+
+  const pushShape = (shape: THREE.Shape, zScale = 1.0) => {
+    parts.push(extrudeFrontProfile(shape, depthZ * zScale, Math.min(0.0016, widthM * 0.03), 10));
+  };
+
+  if (emblemKind === 'trident_prism') {
+    const outer = new THREE.Shape();
+    outer.moveTo(0, s * 0.96);
+    outer.lineTo(s * 0.84, s * 0.36);
+    outer.lineTo(s * 0.68, -s * 0.72);
+    outer.lineTo(0, -s * 0.98);
+    outer.lineTo(-s * 0.68, -s * 0.72);
+    outer.lineTo(-s * 0.84, s * 0.36);
+    outer.closePath();
+    const hole = new THREE.Path();
+    hole.moveTo(0, s * 0.66);
+    hole.lineTo(-s * 0.56, s * 0.24);
+    hole.lineTo(-s * 0.45, -s * 0.50);
+    hole.lineTo(0, -s * 0.70);
+    hole.lineTo(s * 0.45, -s * 0.50);
+    hole.lineTo(s * 0.56, s * 0.24);
+    hole.closePath();
+    outer.holes.push(hole);
+    pushShape(outer);
+    const bar = new THREE.BoxGeometry(s * 0.22, s * 1.15, depthZ * 1.15);
+    parts.push(bar);
+  } else if (emblemKind === 'orbital_ring') {
+    const ring = new THREE.TorusGeometry(s * 0.78, s * 0.13, 8, 20);
+    parts.push(ring);
+    const star = new THREE.Shape();
+    star.moveTo(0, s * 0.62);
+    star.lineTo(s * 0.18, s * 0.18);
+    star.lineTo(s * 0.62, 0);
+    star.lineTo(s * 0.18, -s * 0.18);
+    star.lineTo(0, -s * 0.62);
+    star.lineTo(-s * 0.18, -s * 0.18);
+    star.lineTo(-s * 0.62, 0);
+    star.lineTo(-s * 0.18, s * 0.18);
+    star.closePath();
+    pushShape(star, 1.1);
+  } else if (emblemKind === 'arc_crest') {
+    const arch = new THREE.TorusGeometry(s * 0.72, s * 0.14, 8, 18, Math.PI * 1.35);
+    arch.rotateZ(-Math.PI * 0.175);
+    parts.push(arch);
+    const spire = new THREE.BoxGeometry(s * 0.2, s * 1.25, depthZ * 1.1);
+    parts.push(spire);
+  } else if (emblemKind === 'hex_bolt') {
+    const hex = new THREE.Shape();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      if (i === 0) hex.moveTo(Math.cos(a) * s * 0.9, Math.sin(a) * s * 0.9);
+      else hex.lineTo(Math.cos(a) * s * 0.9, Math.sin(a) * s * 0.9);
+    }
+    hex.closePath();
+    const inner = new THREE.Path();
+    for (let i = 5; i >= 0; i--) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      if (i === 5) inner.moveTo(Math.cos(a) * s * 0.62, Math.sin(a) * s * 0.62);
+      else inner.lineTo(Math.cos(a) * s * 0.62, Math.sin(a) * s * 0.62);
+    }
+    inner.closePath();
+    hex.holes.push(inner);
+    pushShape(hex);
+    const bolt = new THREE.Shape();
+    bolt.moveTo(s * 0.15, s * 0.56);
+    bolt.lineTo(-s * 0.34, s * 0.04);
+    bolt.lineTo(s * 0.06, s * 0.04);
+    bolt.lineTo(-s * 0.15, -s * 0.56);
+    bolt.lineTo(s * 0.34, -s * 0.04);
+    bolt.lineTo(-s * 0.06, -s * 0.04);
+    bolt.closePath();
+    pushShape(bolt, 1.15);
+  } else if (emblemKind === 'crest_bar') {
+    const shield = new THREE.Shape();
+    shield.moveTo(-s * 0.78, s * 0.82);
+    shield.lineTo(s * 0.78, s * 0.82);
+    shield.lineTo(s * 0.72, -s * 0.25);
+    shield.lineTo(0, -s * 0.94);
+    shield.lineTo(-s * 0.72, -s * 0.25);
+    shield.closePath();
+    pushShape(shield, 0.9);
+    const crossH = new THREE.BoxGeometry(s * 1.15, s * 0.18, depthZ * 1.2);
+    const crossV = new THREE.BoxGeometry(s * 0.18, s * 1.35, depthZ * 1.2);
+    parts.push(crossH, crossV);
+  } else if (emblemKind === 'twin_wing') {
+    const wing = new THREE.Shape();
+    wing.moveTo(-s * 1.15, s * 0.44);
+    wing.lineTo(-s * 0.26, s * 0.18);
+    wing.lineTo(0, s * 0.62);
+    wing.lineTo(s * 0.26, s * 0.18);
+    wing.lineTo(s * 1.15, s * 0.44);
+    wing.lineTo(s * 0.86, -s * 0.22);
+    wing.lineTo(0, -s * 0.56);
+    wing.lineTo(-s * 0.86, -s * 0.22);
+    wing.closePath();
+    pushShape(wing);
+  } else if (emblemKind === 'monolith_crest') {
+    const frame = new THREE.Shape();
+    frame.moveTo(-s * 0.68, -s * 0.86);
+    frame.lineTo(s * 0.68, -s * 0.86);
+    frame.lineTo(s * 0.68, s * 0.86);
+    frame.lineTo(-s * 0.68, s * 0.86);
+    frame.closePath();
+    const hole = new THREE.Path();
+    hole.moveTo(-s * 0.46, -s * 0.62);
+    hole.lineTo(-s * 0.46, s * 0.62);
+    hole.lineTo(s * 0.46, s * 0.62);
+    hole.lineTo(s * 0.46, -s * 0.62);
+    hole.closePath();
+    frame.holes.push(hole);
+    pushShape(frame);
+    for (const px of [-s * 0.22, 0, s * 0.22]) {
+      const slat = new THREE.BoxGeometry(s * 0.11, s * 1.05, depthZ * 1.1);
+      slat.translate(px, 0, 0);
+      parts.push(slat);
+    }
+  } else if (emblemKind === 'split_chevron') {
+    const ring = new THREE.TorusGeometry(s * 0.78, s * 0.12, 8, 20);
+    parts.push(ring);
+    for (const side of [-1, 1]) {
+      const chev = new THREE.Shape();
+      chev.moveTo(side * s * 0.48, s * 0.44);
+      chev.lineTo(side * s * 0.08, 0);
+      chev.lineTo(side * s * 0.48, -s * 0.44);
+      chev.lineTo(side * s * 0.28, -s * 0.44);
+      chev.lineTo(side * s * 0.02, 0);
+      chev.lineTo(side * s * 0.28, s * 0.44);
+      chev.closePath();
+      pushShape(chev, 1.1);
+    }
+  } else if (emblemKind === 'katana_tri') {
+    const ring = new THREE.TorusGeometry(s * 0.80, s * 0.11, 8, 22);
+    parts.push(ring);
+    for (let i = 0; i < 3; i++) {
+      const blade = new THREE.BoxGeometry(s * 0.18, s * 0.88, depthZ * 1.1);
+      blade.translate(0, s * 0.34, 0);
+      blade.rotateZ((i / 3) * Math.PI * 2);
+      parts.push(blade);
+    }
+  } else {
+    // 'caldera_delta'
+    const delta = new THREE.Shape();
+    delta.moveTo(0, s * 0.94);
+    delta.lineTo(s * 0.88, -s * 0.74);
+    delta.lineTo(0, -s * 0.34);
+    delta.lineTo(-s * 0.88, -s * 0.74);
+    delta.closePath();
+    pushShape(delta);
+  }
+
+  return mergeCarParts(parts);
 }

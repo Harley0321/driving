@@ -118,8 +118,8 @@ export interface CarAcousticSpec {
 }
 
 const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
-  // 2025-2026 Pagani Utopia: 6.0L AMG M158 Twin-Turbo 60deg V12, deep mechanical quad-titanium growl (not Zonda NA shriek)
-  pagani: {
+  // 2026 Veltari Canto R12: 6.0L Twin-Turbo 60deg V12, deep mechanical quad-titanium growl
+  veltari_canto: {
     cylinders: 12,
     crankType: 'v12_tt',
     isTurbocharged: true,
@@ -169,8 +169,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.9,
   },
 
-  // Koenigsegg Jesko Absolut: 5.0L 180deg Flat-Plane Twin-Turbo V8, 8,500 RPM + 20-bar air-injection anti-lag
-  koenigsegg: {
+  // 2026 Nordmark Fenris X9: 5.0L 180deg Flat-Plane Twin-Turbo V8, 8,500 RPM + anti-lag air-injection
+  nordmark_fenris: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -220,8 +220,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.15,
   },
 
-  // 2025-2026 Bugatti Tourbillon: 8.3L NA Cosworth Cross-Plane V16 (9,000 RPM) + Tri-Motor Hybrid E-Axle
-  bugatti: {
+  // 2026 Alsatia Souverain V16: 8.3L NA Cross-Plane V16 (9,000 RPM) + Tri-Motor Hybrid E-Axle
+  alsatia_souverain: {
     cylinders: 16,
     crankType: 'v16_cross',
     isTurbocharged: false,
@@ -271,8 +271,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Lamborghini Revuelto: 6.5L NA 60deg V12 (9,500 RPM) + Tri-Motor Hybrid, fierce Sant'Agata rasp & crackles
-  lamborghini: {
+  // Ferroviere Etna H12: 6.5L NA 60deg V12 (9,500 RPM) + Tri-Motor Hybrid, fierce Bologna rasp & crackles
+  ferroviere_etna: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -322,8 +322,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Ferrari Daytona SP3: 6.5L NA 65deg V12 (9,500 RPM), pure Maranello singing metallic crescendo
-  ferrari: {
+  // Veltari Ardente V12: 6.5L NA 65deg V12 (9,500 RPM), pure singing metallic crescendo
+  veltari_ardente: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -373,8 +373,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // McLaren 750S: 4.0L TT Flat-Plane M840T V8 tuned specifically for 8th-order harmonics & Intake Sound Generator
-  mclaren: {
+  // Britannia Albion 740: 4.0L TT Flat-Plane V8 tuned specifically for 8th-order harmonics & Intake Sound Generator
+  britannia_albion: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -384,7 +384,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     harmonicRatio: 1.5,
     overtoneRatio: 2.0, // 8th-order engine harmonic prominence
     order4Ratio: 3.0,
-    subBase: 0.22, // Suppressed muddy lower orders per M840T tuning
+    subBase: 0.22, // Suppressed muddy lower orders for crisp flat-plane timbre
     harmonicBase: 0.15,
     harmonicSpan: 0.22,
     overtoneBase: 0.22,
@@ -406,7 +406,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     secondaryPeakQ: 2.8,
     secondaryPeakGainDb: 5.4,
     valveOpenRpmFrac: 0.35,
-    intakeBase: 0.062, // ISG mechanical diaphragm intake channel
+    intakeBase: 0.062, // Mechanical diaphragm intake channel
     intakeCutoffBase: 640,
     turboWhistleMin: 2850,
     turboWhistleSpan: 3250,
@@ -424,8 +424,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.0,
   },
 
-  // Porsche 911 GT3 RS (992): 4.0L NA Boxer Flat-6 (9,000 RPM), ITB bark + metallic cup-car wail
-  gt3rs: {
+  // Kesslerwerk Renn-6 Track: 4.0L NA Boxer Flat-6 (9,000 RPM), ITB bark + metallic cup-car wail
+  kessler_renn6: {
     cylinders: 6,
     crankType: 'boxer',
     isTurbocharged: false,
@@ -475,8 +475,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Aston Martin Valkyrie: 6.5L NA Cosworth V12 (11,000+ RPM) + KERS Hybrid, brutal LMP1 intake + straight-cut gear whine
-  valkyrie: {
+  // Britannia Aether R12: 6.5L NA V12 (11,000+ RPM) + KERS Hybrid, brutal prototype intake + straight-cut gear whine
+  britannia_aether: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -513,7 +513,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     turboWhistleMin: 0,
     turboWhistleSpan: 0,
     turboAirBase: 0,
-    hybridWhineBase: 0.036, // Signature straight-cut Ricardo gearbox + KERS motor whine
+    hybridWhineBase: 0.036, // Signature straight-cut transaxle gearbox + KERS motor whine
     hybridWhineMinHz: 1750,
     hybridWhineSpanHz: 3950,
     cabinIsolation: 0.0, // Raw carbon monocoque cockpit
@@ -526,8 +526,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Gordon Murray T.50: 3.9L NA Cosworth V12 (12,100 RPM), pure 90s F1 shriek + gated titanium shifter
-  gma_t50: {
+  // Nordmark Kronos V12: 3.9L NA V12 (12,100 RPM), pure formula-inspired shriek + gated titanium shifter
+  nordmark_kronos: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -564,7 +564,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     turboWhistleMin: 0,
     turboWhistleSpan: 0,
     turboAirBase: 0,
-    hybridWhineBase: 0.018, // Ground-effect fan + gear-driven cams
+    hybridWhineBase: 0.018, // Ground-suction unit + gear-driven cams
     hybridWhineMinHz: 1850,
     hybridWhineSpanHz: 3500,
     cabinIsolation: 0.05,
@@ -577,8 +577,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Ferrari LaFerrari: 6.3L NA 65deg V12 + HY-KERS, soaring Maranello scream + e-motor assist
-  laferrari: {
+  // Veltari Solaris H12: 6.3L NA 65deg V12 + Kinetic Hybrid, soaring scream + e-motor assist
+  veltari_solaris: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -628,8 +628,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // McLaren P1: 3.8L TT Flat-Plane V8 Hybrid, ferocious boost + wastegate hiss + e-motor fill
-  p1: {
+  // Britannia Vortex H8: 3.8L TT Flat-Plane V8 Hybrid, ferocious boost + wastegate hiss + e-motor fill
+  britannia_vortex: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -679,8 +679,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.15,
   },
 
-  // Porsche 918 Spyder: 4.6L NA 180deg Flat-Plane V8 Hybrid with Top-Exit Exhaust (9,150 RPM)
-  porsche918: {
+  // Kesslerwerk Apex-9 H8: 4.6L NA 180deg Flat-Plane V8 Hybrid with Top-Exit Exhaust (9,000+ RPM)
+  kessler_apex9: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: false,
@@ -730,8 +730,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Hennessey Venom F5: 6.6L Twin-Turbo Cross-Plane Pushrod "Fury" V8, colossal low-end rumble & boost surge
-  venom_f5: {
+  // Caldera Taipan F9: 6.6L Twin-Turbo Cross-Plane Pushrod V8, colossal low-end rumble & boost surge
+  caldera_taipan: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -781,8 +781,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.1,
   },
 
-  // Porsche Carrera GT: 5.7L NA 68deg F1-derived V10 + beechwood gated manual
-  carreragt: {
+  // Kesslerwerk Falke V10: 5.7L NA 68deg Motorsport V10 + walnut gated manual
+  kessler_falke: {
     cylinders: 10,
     crankType: 'even_v10',
     isTurbocharged: false,
@@ -832,8 +832,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Lexus LFA: 4.8L NA 72deg Even-Fire Yamaha V10 with carbon surge-tank acoustic tuning
-  lfa: {
+  // Kurogane Raijin V10: 4.8L NA 72deg Even-Fire V10 with carbon surge-tank acoustic tuning
+  kurogane_raijin: {
     cylinders: 10,
     crankType: 'even_v10',
     isTurbocharged: false,
@@ -860,7 +860,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     peakSpan: 2100,
     peakQ: 3.4,
     peakGainDb: 8.0,
-    secondaryPeakBase: 2250, // Yamaha surge-tank secondary acoustic formant
+    secondaryPeakBase: 2250, // Surge-tank secondary acoustic formant
     secondaryPeakSpan: 2000,
     secondaryPeakQ: 3.4,
     secondaryPeakGainDb: 6.8,
@@ -883,8 +883,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Lamborghini Huracan STO: 5.2L NA 90deg Odd-Fire (54/90deg split-pin) V10 jagged chainsaw snarl + loud overruns
-  huracan_sto: {
+  // Ferroviere Lampo R10: 5.2L NA 90deg Odd-Fire (54/90deg split-pin) V10 jagged snarl + loud overruns
+  ferroviere_lampo: {
     cylinders: 10,
     crankType: 'odd_fire',
     isTurbocharged: false,
@@ -934,8 +934,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Ford GT: 3.5L Twin-Turbo 60deg EcoBoost V6, boost-heavy growl + prominent compressor air rush
-  ford_gt: {
+  // Caldera Canyon LM6: 3.5L Twin-Turbo 60deg V6, boost-heavy growl + prominent compressor air rush
+  caldera_canyon: {
     cylinders: 6,
     crankType: 'v6_tt_60',
     isTurbocharged: true,
@@ -985,8 +985,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.05,
   },
 
-  // Corvette C8 Z06: 5.5L NA LT6 180deg Flat-Plane V8 (8,600 RPM), GT3-class metallic wail
-  corvette_z06: {
+  // Caldera Riptide V8: 5.5L NA 180deg Flat-Plane V8 (8,600 RPM), endurance-class metallic wail
+  caldera_riptide: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: false,
@@ -1004,7 +1004,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     order4Base: 0.05,
     order4Span: 0.11,
     lopeOrderRatio: 0.5,
-    lopeDepth: 0, // Pure flat-plane LT6
+    lopeDepth: 0, // Pure flat-plane crank
     exhaustDrive: 1.26,
     cutoffMin: 355,
     cutoffSpan: 3850,
@@ -1036,8 +1036,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Mercedes-AMG GT Black Series: 4.0L Twin-Turbo 180deg Flat-Plane V8 (distinct from cross-plane AMGs!)
-  amg_gt_black: {
+  // Eisenhart Sturm R8: 4.0L Twin-Turbo 180deg Flat-Plane V8
+  eisenhart_sturm: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -1055,7 +1055,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     order4Base: 0.04,
     order4Span: 0.09,
     lopeOrderRatio: 0.5,
-    lopeDepth: 0, // Flat-plane M178 LS2
+    lopeDepth: 0, // Flat-plane crank
     exhaustDrive: 1.32,
     cutoffMin: 300,
     cutoffSpan: 3050,
@@ -1087,8 +1087,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.95,
   },
 
-  // Maserati MC20: 3.0L Twin-Turbo 90deg Nettuno V6, uneven 90deg crank cadence + pre-chamber mechanical edge
-  maserati_mc20: {
+  // Veltari Scatto V6: 3.0L Twin-Turbo 90deg V6, uneven 90deg crank cadence + pre-chamber mechanical edge
+  veltari_scatto: {
     cylinders: 6,
     crankType: 'v6_tt_90',
     isTurbocharged: true,
@@ -1138,8 +1138,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.95,
   },
 
-  // Rolls-Royce Phantom VIII: 6.75L TT V12, acoustic sanctuary near-silent velvet torque
-  rolls_phantom: {
+  // Aureon Sovereign V12: 6.75L TT V12, acoustic sanctuary near-silent velvet torque
+  aureon_sovereign: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1189,8 +1189,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.12,
   },
 
-  // 2025 Rolls-Royce Ghost Series II Black Badge: 6.75L TT V12, discreet dark velvet warmth
-  rolls_ghost: {
+  // Aureon Nocturne V12: 6.75L TT V12, discreet dark velvet warmth
+  aureon_nocturne: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1240,8 +1240,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.15,
   },
 
-  // Rolls-Royce Cullinan Black Badge: 6.75L TT V12, acoustic sanctuary cabin isolation
-  rolls_cullinan: {
+  // Aureon Bastion V12: 6.75L TT V12, acoustic sanctuary cabin isolation
+  aureon_bastion: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1291,8 +1291,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.14,
   },
 
-  // Mercedes-Maybach S680: 6.0L Twin-Turbo V12, effortless cushioned autobahn hush
-  maybach_s680: {
+  // Eisenhart Archon V12: 6.0L Twin-Turbo V12, effortless cushioned autobahn hush
+  eisenhart_archon: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1342,8 +1342,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.18,
   },
 
-  // Mercedes-Maybach GLS 600: 4.0L Twin-Turbo Cross-Plane V8, deeply muted Burmester sanctuary
-  maybach_gls600: {
+  // Eisenhart Colossus V8: 4.0L Twin-Turbo Cross-Plane V8, deeply muted acoustic lounge
+  eisenhart_colossus: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1393,8 +1393,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.16,
   },
 
-  // 2025 Bentley Flying Spur Speed: Updated to 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp) + acoustic glass
-  bentley_flying_spur: {
+  // Aureon Regent V8: 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp) + acoustic glass
+  aureon_regent: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1444,8 +1444,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.42,
   },
 
-  // Bentley Bentayga Speed: 6.0L Twin-Turbo W12, acoustic laminated glass + refined velvet surge
-  bentley_bentayga: {
+  // Aureon Citadel W12: 6.0L Twin-Turbo W12, acoustic laminated glass + refined velvet surge
+  aureon_citadel: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1495,8 +1495,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.28,
   },
 
-  // 2025 Bentley Continental GT Speed: 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp)
-  bentley_continental: {
+  // Aureon Consort GT: 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp)
+  aureon_consort: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1546,8 +1546,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.55,
   },
 
-  // Aston Martin DB12: 4.0L Twin-Turbo Cross-Plane V8, deep guttural British bass growl
-  aston_db12: {
+  // Britannia Halberd V8: 4.0L Twin-Turbo Cross-Plane V8, deep guttural bass growl
+  britannia_halberd: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1597,8 +1597,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.68,
   },
 
-  // Ferrari Roma: 3.9L Twin-Turbo Flat-Plane V8 (F154), GPF-damped elegance opening into crisp Italian flat-plane edge
-  ferrari_roma: {
+  // Veltari Serena GT: 3.9L Twin-Turbo Flat-Plane V8, GPF-damped elegance opening into crisp flat-plane edge
+  veltari_serena: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -1616,7 +1616,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     order4Base: 0.04,
     order4Span: 0.08,
     lopeOrderRatio: 0.5,
-    lopeDepth: 0, // Flat-plane F154
+    lopeDepth: 0, // Flat-plane crank
     exhaustDrive: 0.96,
     cutoffMin: 305,
     cutoffSpan: 3100,
@@ -1648,8 +1648,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.65,
   },
 
-  // 2025 Porsche Panamera Turbo S E-Hybrid: 4.0L TT Cross-Plane V8 PHEV (771 hp)
-  porsche_panamera: {
+  // Kesslerwerk Kontinent E8: 4.0L TT Cross-Plane V8 PHEV (771 hp)
+  kessler_kontinent: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1699,8 +1699,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.5,
   },
 
-  // BMW M8 Competition: 4.4L Twin-Turbo Cross-Plane S63 V8, dark booming baritone + M Sport rifle cracks
-  bmw_m8: {
+  // Eisenhart Greif V8: 4.4L Twin-Turbo Cross-Plane V8, dark booming baritone + sport exhaust cracks
+  eisenhart_greif: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1750,8 +1750,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.7,
   },
 
-  // Lexus LC 500: 5.0L NA Cross-Plane 2UR-GSE V8, Yamaha-tuned linear bellow & cabin intake tube
-  lexus_lc500: {
+  // Kurogane Akira V8: 5.0L NA Cross-Plane V8, acoustically tuned linear bellow & cabin intake tube
+  kurogane_akira: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: false,
@@ -1801,8 +1801,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Aurelia V12 Bespoke GT: 6.3L NA Front-Mid V12, satin sculpted baritone-to-tenor GT howl & insulated executive cabin
-  aurelia_gt: {
+  // Alsatia Lumiere V12: 6.3L NA Front-Mid V12, satin sculpted baritone-to-tenor GT howl & insulated cabin
+  alsatia_lumiere: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -1889,13 +1889,13 @@ export interface EngineLoadProfile {
 }
 
 const STRAIGHT_CUT_WHINE_CARS = new Set<CarId>([
-  'gt3rs',
-  'valkyrie',
-  'gma_t50',
-  'huracan_sto',
-  'corvette_z06',
-  'amg_gt_black',
-  'ford_gt',
+  'kessler_renn6',
+  'britannia_aether',
+  'nordmark_kronos',
+  'ferroviere_lampo',
+  'caldera_riptide',
+  'eisenhart_sturm',
+  'caldera_canyon',
 ]);
 
 /**

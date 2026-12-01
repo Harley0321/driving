@@ -37,7 +37,7 @@ export interface InteriorLightingState {
   /** Secondary upper cove / door sill ambient blade color & intensity (two-zone harmony). */
   secondaryAmbientColorHex: number;
   secondaryAmbientIntensity: number;
-  /** Bespoke Rolls-Royce / luxury Crystal Gallery fascia backlight intensity. */
+  /** Bespoke coachbuilt luxury Crystal Gallery fascia backlight intensity. */
   galleryGlowIntensity: number;
   /** Start/Stop button base albedo, emissive color & intensity. */
   startButtonColorHex: number;

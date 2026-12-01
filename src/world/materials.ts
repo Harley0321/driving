@@ -2136,8 +2136,8 @@ export function createBurlWalnutTexture(maxAnisotropy = 4): THREE.CanvasTexture 
 }
 
 /**
- * Swiss haute horology Côtes de Genève & engine-turned perlage guilloché metal texture
- * for Pagani Utopia, Bugatti Tourbillon, and GMA T.50 machined titanium bridges.
+ * Haute horology guilloche & engine-turned perlage metal texture
+ * for hypercar machined titanium bridges.
  */
 export function createGuillocheMetalTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const size = 256;
@@ -2191,7 +2191,7 @@ export function createGuillocheMetalTexture(maxAnisotropy = 4): THREE.CanvasText
 }
 
 /**
- * Illuminated bespoke Rolls-Royce Crystal Gallery ribbon-wave artwork texture.
+ * Illuminated bespoke coachbuilt Crystal Gallery ribbon-wave artwork texture.
  */
 export function createCrystalGalleryTexture(
   accentHex = '#38bdf8',
@@ -2234,7 +2234,7 @@ export function createCrystalGalleryTexture(
     ctx.stroke();
   }
 
-  // Subtle starlight dust specks inside gallery showcase
+  // Subtle luminous dust specks inside gallery showcase
   let seed = 883;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -3133,7 +3133,7 @@ export function createTireSidewallTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Procedural chopped forged carbon composite texture (Lamborghini/Pagani style)
+ * Procedural chopped forged carbon composite texture (atelier hypercar style)
  * with anisotropic shard reflections for hypercar aero splitters & console trim.
  */
 export function createForgedCarbonTexture(): THREE.CanvasTexture {

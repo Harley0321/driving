@@ -121,44 +121,68 @@ export type HorizonMode =
   | 'misty_ridge'
   | 'skyline';
 
+export type BrandId =
+  | 'veltari'
+  | 'nordmark'
+  | 'alsatia'
+  | 'ferroviere'
+  | 'kesslerwerk'
+  | 'britannia'
+  | 'aureon'
+  | 'eisenhart'
+  | 'kurogane'
+  | 'caldera';
+
+export type BrandEmblemKind =
+  | 'trident_prism'
+  | 'orbital_ring'
+  | 'arc_crest'
+  | 'hex_bolt'
+  | 'crest_bar'
+  | 'twin_wing'
+  | 'monolith_crest'
+  | 'split_chevron'
+  | 'katana_tri'
+  | 'caldera_delta';
+
 export type CarId =
-  | 'pagani'
-  | 'koenigsegg'
-  | 'bugatti'
-  | 'lamborghini'
-  | 'ferrari'
-  | 'mclaren'
-  | 'gt3rs'
-  | 'valkyrie'
-  | 'gma_t50'
-  | 'laferrari'
-  | 'p1'
-  | 'porsche918'
-  | 'venom_f5'
-  | 'carreragt'
-  | 'lfa'
-  | 'huracan_sto'
-  | 'ford_gt'
-  | 'corvette_z06'
-  | 'amg_gt_black'
-  | 'maserati_mc20'
-  | 'rolls_phantom'
-  | 'rolls_ghost'
-  | 'rolls_cullinan'
-  | 'maybach_s680'
-  | 'maybach_gls600'
-  | 'bentley_flying_spur'
-  | 'bentley_bentayga'
-  | 'bentley_continental'
-  | 'aston_db12'
-  | 'ferrari_roma'
-  | 'porsche_panamera'
-  | 'bmw_m8'
-  | 'lexus_lc500'
-  | 'aurelia_gt';
+  | 'veltari_canto'
+  | 'nordmark_fenris'
+  | 'alsatia_souverain'
+  | 'ferroviere_etna'
+  | 'veltari_ardente'
+  | 'britannia_albion'
+  | 'kessler_renn6'
+  | 'britannia_aether'
+  | 'nordmark_kronos'
+  | 'veltari_solaris'
+  | 'britannia_vortex'
+  | 'kessler_apex9'
+  | 'caldera_taipan'
+  | 'kessler_falke'
+  | 'kurogane_raijin'
+  | 'ferroviere_lampo'
+  | 'caldera_canyon'
+  | 'caldera_riptide'
+  | 'eisenhart_sturm'
+  | 'veltari_scatto'
+  | 'aureon_sovereign'
+  | 'aureon_nocturne'
+  | 'aureon_bastion'
+  | 'eisenhart_archon'
+  | 'eisenhart_colossus'
+  | 'aureon_regent'
+  | 'aureon_citadel'
+  | 'aureon_consort'
+  | 'britannia_halberd'
+  | 'veltari_serena'
+  | 'kessler_kontinent'
+  | 'eisenhart_greif'
+  | 'kurogane_akira'
+  | 'alsatia_lumiere';
 
 export type EngineSoundProfile =
-  | 'v12_pagani'
+  | 'v12_atelier'
   | 'v12_scream'
   | 'v12_hybrid'
   | 'v12_luxury'
@@ -174,6 +198,7 @@ export type EngineSoundProfile =
 
 export interface CarPreset {
   id: CarId;
+  brandId: BrandId;
   make: string;
   model: string;
   year: number;

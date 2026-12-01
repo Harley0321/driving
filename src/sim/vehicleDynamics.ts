@@ -54,7 +54,7 @@ export const HANDLING_PRESETS: Record<HandlingPresetId, HandlingPresetProfile> =
     id: 'baseline',
     label: 'OEM Baseline',
     shortLabel: 'OEM',
-    description: 'Factory balanced chassis calibration matching real-world specs.',
+    description: 'Factory balanced chassis calibration matching tuned chassis specs.',
     gripScale: 1.02,
     frontRollBias: 0.50,
     brakeBiasFront: 0.62,
@@ -240,15 +240,15 @@ export interface ChassisDynamicsSpec {
 
 export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDynamicsSpec {
   const isSuv =
-    car.id === 'rolls_cullinan' ||
-    car.id === 'maybach_gls600' ||
-    car.id === 'bentley_bentayga';
+    car.id === 'aureon_bastion' ||
+    car.id === 'eisenhart_colossus' ||
+    car.id === 'aureon_citadel';
   const isSaloon =
-    car.id === 'rolls_phantom' ||
-    car.id === 'rolls_ghost' ||
-    car.id === 'maybach_s680' ||
-    car.id === 'bentley_flying_spur' ||
-    car.id === 'porsche_panamera';
+    car.id === 'aureon_sovereign' ||
+    car.id === 'aureon_nocturne' ||
+    car.id === 'eisenhart_archon' ||
+    car.id === 'aureon_regent' ||
+    car.id === 'kessler_kontinent';
   const isTrackHyper = car.category === 'Hypercar';
 
   const wheelbaseM = car.wheelbaseM;
