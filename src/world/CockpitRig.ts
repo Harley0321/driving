@@ -7,6 +7,12 @@ import {
   WEATHER_PRESETS,
 } from '../constants';
 import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from '../sim/vehicleTech';
+import {
+  type ShifterLayoutSpec,
+  getCarShifterLayout,
+  getLayoutSlot2D,
+  getLayoutSlot3D,
+} from '../sim/shifterLayouts';
 import type {
   CarPreset,
   ControlInputs,
@@ -26,7 +32,6 @@ import {
   SHIFTER_PIVOT_TO_GATE_M,
   SHIFTER_PLATE_DEPTH_M,
   SHIFTER_PLATE_WIDTH_M,
-  SHIFTER_SLOTS,
   computeShifterPivotPose,
   createInitialShifterMechanicalState,
   getCarInteriorSpec,
@@ -101,6 +106,10 @@ export class CockpitRig extends xb.Script {
   private linkageSlideZ = new THREE.Group();
   private reverseCollarGroup = new THREE.Group();
   private reverseCollarMat!: THREE.MeshStandardMaterial;
+  private gatePlateMat!: THREE.MeshStandardMaterial;
+  private knobCapMat!: THREE.MeshStandardMaterial;
+  private gateFingerPairs: THREE.Group[] = [];
+  private reverseBlockerGroup = new THREE.Group();
   private activeSlotMarker!: THREE.Mesh;
   private activeSlotMarkerMat!: THREE.MeshBasicMaterial;
   private shifterBadgeCanvas!: HTMLCanvasElement;
@@ -253,6 +262,9 @@ export class CockpitRig extends xb.Script {
   private detailShadowsEnabled = true;
   private activeCar: CarPreset = DEFAULT_CAR;
   private activeSpec: CarInteriorSpec = getCarInteriorSpec(DEFAULT_CAR);
+  private activeShifterLayout: ShifterLayoutSpec = getCarShifterLayout(
+    DEFAULT_CAR.id
+  );
 
   // Spatial XR companion card (for VR headset users)
   public vrCard!: xb.UICard;
@@ -261,7 +273,7 @@ export class CockpitRig extends xb.Script {
   private vrInstructionText!: xb.UIText;
 
   private shifterMechState: ShifterMechanicalState =
-    createInitialShifterMechanicalState();
+    createInitialShifterMechanicalState(getCarShifterLayout(DEFAULT_CAR.id));
   private pendingGrindVisual = false;
   private shiftKickStrength = 0;
   private shiftKickTime = 0;
@@ -383,6 +395,17 @@ export class CockpitRig extends xb.Script {
   private trackTex<T extends THREE.Texture>(t: T): T {
     this.disposableTextures.push(t);
     return t;
+  }
+
+  private replaceTrackedTex<T extends THREE.Texture>(oldTex: T, newTex: T): T {
+    const idx = this.disposableTextures.indexOf(oldTex);
+    if (idx >= 0) {
+      this.disposableTextures[idx] = newTex;
+    } else {
+      this.disposableTextures.push(newTex);
+    }
+    oldTex.dispose();
+    return newTex;
   }
 
   private configureCockpitShadows(): void {
@@ -3855,7 +3878,7 @@ export class CockpitRig extends xb.Script {
       this.aoSharedUniforms,
       {strength: 0.96, directWeight: 0.48, variantKey: 'slot'}
     );
-    const gatePlateMat = applyInteriorAOShader(
+    this.gatePlateMat = applyInteriorAOShader(
       this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
@@ -3869,7 +3892,7 @@ export class CockpitRig extends xb.Script {
       this.aoSharedUniforms,
       {strength: 0.74, directWeight: 0.30, variantKey: 'gateplate'}
     );
-    const knobCapMat = applyInteriorAOShader(
+    this.knobCapMat = applyInteriorAOShader(
       this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
@@ -4010,36 +4033,41 @@ export class CockpitRig extends xb.Script {
       this.trackGeo(
         new THREE.PlaneGeometry(SHIFTER_PLATE_WIDTH_M, SHIFTER_PLATE_DEPTH_M)
       ),
-      gatePlateMat
+      this.gatePlateMat
     );
     gateTopPlate.rotation.x = -Math.PI / 2;
     gateTopPlate.position.y = GATE_Y;
     this.gatedPlateGroup.add(gateTopPlate);
 
-    // 3 physical 3D machined chrome gate divider fingers at column midpoints (-0.028, 0.0, +0.028)
-    const fingerGeo = this.trackGeo(new THREE.BoxGeometry(0.0095, 0.0055, 0.044));
-    for (let i = 0; i < SHIFTER_COLUMNS.length - 1; i++) {
-      const fx = (SHIFTER_COLUMNS[i] + SHIFTER_COLUMNS[i + 1]) * 0.5;
+    // Up to 4 pairs of physical 3D machined chrome gate divider fingers positioned dynamically per car gearbox
+    const fingerGeo = this.trackGeo(new THREE.BoxGeometry(0.0085, 0.0055, 0.044));
+    for (let i = 0; i < 4; i++) {
+      const pair = new THREE.Group();
+      const fx = i < SHIFTER_COLUMNS.length - 1 ? (SHIFTER_COLUMNS[i] + SHIFTER_COLUMNS[i + 1]) * 0.5 : 0;
+      pair.position.set(fx, 0, 0);
       for (const fz of [-0.036, 0.036]) {
         const finger = new THREE.Mesh(fingerGeo, this.chromeMat);
-        finger.position.set(fx, GATE_Y + 0.0022, fz);
-        this.gatedPlateGroup.add(finger);
+        finger.position.set(0, GATE_Y + 0.0022, fz);
+        pair.add(finger);
       }
+      this.gateFingerPairs.push(pair);
+      this.gatedPlateGroup.add(pair);
     }
 
-    // Dedicated Reverse top-right CNC billet gate guard with subtle crimson warning stripe
+    // Dynamic Reverse CNC billet blank-side guard with crimson warning stripe
     const reverseBlocker = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.017, 0.0058, 0.048)),
       this.metalTrimMat
     );
-    reverseBlocker.position.set(SHIFTER_COLUMNS[3], GATE_Y + 0.0024, -0.032);
     const reverseBlockerStripe = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.015, 0.0014, 0.004)),
       lockoutRedMat
     );
     reverseBlockerStripe.position.set(0, 0.0032, 0.018);
     reverseBlocker.add(reverseBlockerStripe);
-    this.gatedPlateGroup.add(reverseBlocker);
+    this.reverseBlockerGroup.add(reverseBlocker);
+    this.reverseBlockerGroup.position.set(SHIFTER_COLUMNS[3], GATE_Y + 0.0024, -0.032);
+    this.gatedPlateGroup.add(this.reverseBlockerGroup);
 
     // 4 machined perimeter hex/Torx bolts
     const boltGeo = this.trackGeo(new THREE.CylinderGeometry(0.004, 0.004, 0.004, 6));
@@ -4119,7 +4147,7 @@ export class CockpitRig extends xb.Script {
     legendHousing.rotation.x = 0.34;
     const legendPlate = new THREE.Mesh(
       this.trackGeo(new THREE.PlaneGeometry(0.082, 0.034)),
-      gatePlateMat
+      this.gatePlateMat
     );
     legendPlate.rotation.x = -Math.PI / 2;
     legendPlate.position.y = 0.0062;
@@ -4301,7 +4329,7 @@ export class CockpitRig extends xb.Script {
     capRing.position.y = 0.203;
     const capFace = new THREE.Mesh(
       this.trackGeo(new THREE.CircleGeometry(0.0145, 22)),
-      knobCapMat
+      this.knobCapMat
     );
     capFace.rotation.x = -Math.PI / 2;
     capFace.position.y = 0.2055;
@@ -4575,6 +4603,55 @@ export class CockpitRig extends xb.Script {
     this.activeCar = car;
     const spec = getCarInteriorSpec(car);
     this.activeSpec = spec;
+    const layout = getCarShifterLayout(car.id);
+    this.activeShifterLayout = layout;
+    this.shifterMechState = createInitialShifterMechanicalState(layout);
+    this.lastShifterBadgeKey = '';
+
+    // Rebuild engraved H-pattern gate plate, AO mask, and shift knob medallion for this car's real gearbox
+    const aniso = this.gatePlateTex?.anisotropy ?? 4;
+    this.gatePlateTex = this.replaceTrackedTex(
+      this.gatePlateTex,
+      createShiftGatePlateTexture(car.accentHex, aniso, layout)
+    );
+    this.gatePlateAoTex = this.replaceTrackedTex(
+      this.gatePlateAoTex,
+      createShiftGateAOTexture(aniso, layout)
+    );
+    this.knobCapTex = this.replaceTrackedTex(
+      this.knobCapTex,
+      createShiftKnobCapTexture('#ef4444', aniso, layout)
+    );
+    this.gatePlateMat.map = this.gatePlateTex;
+    this.gatePlateMat.aoMap = this.gatePlateAoTex;
+    this.gatePlateMat.needsUpdate = true;
+    this.knobCapMat.map = this.knobCapTex;
+    this.knobCapMat.needsUpdate = true;
+
+    for (let i = 0; i < this.gateFingerPairs.length; i++) {
+      const pair = this.gateFingerPairs[i];
+      if (i < layout.dividerXs3d.length) {
+        pair.visible = true;
+        pair.position.x = layout.dividerXs3d[i];
+      } else {
+        pair.visible = false;
+      }
+    }
+
+    // Position the billet lockout guard over an unused Reverse column half (if one exists)
+    const revCol = layout.columns.find((c) => c.top === -1 || c.bottom === -1);
+    if (revCol && (revCol.top === null || revCol.bottom === null)) {
+      this.reverseBlockerGroup.visible = true;
+      const isTopBlank = revCol.top === null;
+      this.reverseBlockerGroup.position.set(
+        revCol.x3d,
+        0.014 + 0.0024,
+        isTopBlank ? -0.032 : 0.032
+      );
+      this.reverseBlockerGroup.rotation.y = isTopBlank ? 0 : Math.PI;
+    } else {
+      this.reverseBlockerGroup.visible = false;
+    }
 
     this.bodyPaintMat.color.setHex(car.paintHex);
     this.upholsteryMat.color.setHex(spec.upholsteryHex);
@@ -4845,7 +4922,8 @@ export class CockpitRig extends xb.Script {
       state.gear,
       inputs.requestedGear,
       grindTriggered,
-      dt
+      dt,
+      this.activeShifterLayout
     );
     const shifterPose = computeShifterPivotPose(
       this.shifterMechState.pos,
@@ -4898,7 +4976,7 @@ export class CockpitRig extends xb.Script {
     this.linkageSlideZ.position.z = this.shifterMechState.pos.z;
 
     // Active gear gate slot ring highlights current slot on open billet plate
-    const engagedSlot = SHIFTER_SLOTS[state.gear];
+    const engagedSlot = getLayoutSlot3D(this.activeShifterLayout, state.gear);
     this.activeSlotMarker.position.set(
       engagedSlot.x,
       0.0152,
@@ -4918,7 +4996,8 @@ export class CockpitRig extends xb.Script {
     this.drawShifterBadge(
       state.gear,
       inputs.clutchDepressed > 0.55,
-      this.shifterMechState.grindTimerSec > 0
+      this.shifterMechState.grindTimerSec > 0,
+      state.lastShiftBlockReason
     );
 
     const targetHbX = inputs.handbrake ? 0.34 : 0.02;
@@ -6703,10 +6782,12 @@ export class CockpitRig extends xb.Script {
   private drawShifterBadge(
     gear: Gear,
     clutchIn: boolean,
-    isGrind: boolean
+    isGrind: boolean,
+    blockReason: DrivetrainState['lastShiftBlockReason'] = 'none'
   ): void {
+    const layout = this.activeShifterLayout;
     const accent = this.activeSpec.dialAccentHex;
-    const key = `${gear}|${clutchIn ? 1 : 0}|${isGrind ? 1 : 0}|${accent}`;
+    const key = `${layout.id}|${gear}|${clutchIn ? 1 : 0}|${isGrind ? 1 : 0}|${blockReason}|${accent}`;
     if (key === this.lastShifterBadgeKey) return;
     this.lastShifterBadgeKey = key;
 
@@ -6743,41 +6824,44 @@ export class CockpitRig extends xb.Script {
     ctx.font = '800 84px "Oxanium", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(GEAR_LABELS[gear], 64, 66);
+    ctx.fillText(GEAR_LABELS[gear] ?? 'N', 64, 66);
 
-    // Mini 4-column H-gate diagram on right half showing active slot
-    const cols = [138, 166, 194, 222];
+    // Mini dynamic H-gate diagram on right half matching active car layout
+    const colCount = layout.columns.length;
+    const leftX = colCount <= 3 ? 148 : 132;
+    const rightX = colCount <= 3 ? 212 : 228;
+    const colXs = layout.columns.map((_, idx) =>
+      colCount <= 1 ? 180 : leftX + ((rightX - leftX) * idx) / (colCount - 1)
+    );
     const topY = 30;
     const midY = 54;
     const botY = 78;
     ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = colCount >= 5 ? 4.2 : 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cols[0], midY);
-    ctx.lineTo(cols[3], midY);
-    for (let i = 0; i < 3; i++) {
-      ctx.moveTo(cols[i], topY);
-      ctx.lineTo(cols[i], botY);
+    ctx.moveTo(colXs[0], midY);
+    ctx.lineTo(colXs[colCount - 1], midY);
+    for (let i = 0; i < colCount; i++) {
+      const col = layout.columns[i];
+      const startY = col.top !== null ? topY : midY;
+      const endY = col.bottom !== null ? botY : midY;
+      ctx.moveTo(colXs[i], startY);
+      ctx.lineTo(colXs[i], endY);
     }
-    ctx.moveTo(cols[3], midY);
-    ctx.lineTo(cols[3], botY);
     ctx.stroke();
 
-    const dotMap: Record<Gear, [number, number]> = {
-      1: [cols[0], topY],
-      2: [cols[0], botY],
-      3: [cols[1], topY],
-      4: [cols[1], botY],
-      5: [cols[2], topY],
-      6: [cols[2], botY],
-      [-1]: [cols[3], botY],
-      0: [(cols[1] + cols[2]) * 0.5, midY],
-    };
-    const [dx, dy] = dotMap[gear];
+    const activeSlot = getLayoutSlot2D(layout, gear);
+    const dx = colXs[activeSlot.col] ?? colXs[0];
+    const dy =
+      activeSlot.row === 'top'
+        ? topY
+        : activeSlot.row === 'bottom'
+          ? botY
+          : midY;
     ctx.fillStyle = gearColor;
     ctx.beginPath();
-    ctx.arc(dx, dy, 9, 0, Math.PI * 2);
+    ctx.arc(dx, dy, colCount >= 5 ? 8 : 9, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
@@ -6789,13 +6873,18 @@ export class CockpitRig extends xb.Script {
       : clutchIn
         ? '#6ee7b7'
         : '#cbd5e1';
-    ctx.font = '700 20px "JetBrains Mono", monospace';
+    ctx.font = '700 18px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(
-      isGrind ? 'GRIND!' : clutchIn ? 'CLUTCH' : 'GEAR',
-      180,
-      108
-    );
+    const tag = isGrind
+      ? blockReason === 'overspeed'
+        ? 'OVER-REV!'
+        : blockReason === 'direction'
+          ? 'REV LOCK!'
+          : 'GRIND!'
+      : clutchIn
+        ? 'CLUTCH IN'
+        : layout.badge;
+    ctx.fillText(tag, 180, 108);
 
     ctx.restore();
     this.shifterBadgeTex.needsUpdate = true;

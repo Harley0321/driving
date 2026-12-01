@@ -1,3 +1,8 @@
+import {
+  type ShifterLayoutSpec,
+  getLayoutSlot3D,
+  getShifterLayoutByFamily,
+} from '../sim/shifterLayouts';
 import type {CarId, CarPreset, Gear} from '../types';
 
 export type InteriorTrimKind =
@@ -40,14 +45,15 @@ export const SHIFTER_ROW_BOT = 0.040;
 export const SHIFTER_PIVOT_TO_GATE_M = 0.086;
 
 /**
- * Accurate 4-column 6-speed + dedicated Reverse H-pattern gate coordinates (meters):
+ * Default 4-column 6-speed + dedicated Reverse H-pattern gate coordinates (meters):
  *   1   3   5
  *   |   |   |
  *   +---+---+---+ (Neutral crossbar)
  *   |   |   |   |
  *   2   4   6   R
  */
-export const SHIFTER_SLOTS: Record<Gear, ShifterGateCoord> = {
+export const SHIFTER_SLOTS: Partial<Record<Gear, ShifterGateCoord>> &
+  Record<-1 | 0 | 1 | 2 | 3 | 4 | 5 | 6, ShifterGateCoord> = {
   [-1]: {x: SHIFTER_COLUMNS[3], z: SHIFTER_ROW_BOT}, // Reverse: dedicated far-right 4th gate
   0: {x: 0, z: 0}, // Neutral: center crossbar
   1: {x: SHIFTER_COLUMNS[0], z: SHIFTER_ROW_TOP}, // 1st: top-left
@@ -58,6 +64,8 @@ export const SHIFTER_SLOTS: Record<Gear, ShifterGateCoord> = {
   6: {x: SHIFTER_COLUMNS[2], z: SHIFTER_ROW_BOT}, // 6th: bottom-center-right
 };
 
+const DEFAULT_GATE_LAYOUT = getShifterLayoutByFamily('bottom_right_6');
+
 export interface ShifterMechanicalState {
   pos: ShifterGateCoord;
   collarLift: number;
@@ -67,9 +75,12 @@ export interface ShifterMechanicalState {
   grindOffsetZ: number;
 }
 
-export function createInitialShifterMechanicalState(): ShifterMechanicalState {
+export function createInitialShifterMechanicalState(
+  layout?: ShifterLayoutSpec
+): ShifterMechanicalState {
+  const start = layout ? getLayoutSlot3D(layout, 0) : SHIFTER_SLOTS[0];
   return {
-    pos: {...SHIFTER_SLOTS[0]},
+    pos: {x: start.x, z: start.z},
     collarLift: 0,
     grindTimerSec: 0,
     grindTargetGear: null,
@@ -86,9 +97,12 @@ export function createInitialShifterMechanicalState(): ShifterMechanicalState {
 export function stepShifterGatePosition(
   current: ShifterGateCoord,
   targetGear: Gear,
-  dt: number
+  dt: number,
+  layout?: ShifterLayoutSpec
 ): ShifterGateCoord {
-  const target = SHIFTER_SLOTS[targetGear];
+  const target = layout
+    ? getLayoutSlot3D(layout, targetGear)
+    : (SHIFTER_SLOTS[targetGear] ?? getLayoutSlot3D(DEFAULT_GATE_LAYOUT, targetGear));
   const clampedDt = Math.min(0.06, Math.max(0, dt));
   const step = Math.min(1, clampedDt * 30);
   const dx = Math.abs(target.x - current.x);
@@ -118,11 +132,18 @@ export function stepShifterMechanicalState(
   engagedGear: Gear,
   requestedGear: Gear,
   shiftGrindTriggered: boolean,
-  dt: number
+  dt: number,
+  layout?: ShifterLayoutSpec
 ): ShifterMechanicalState {
-  const nextPos = stepShifterGatePosition(state.pos, engagedGear, dt);
-  const enteringReverse =
-    engagedGear === -1 || nextPos.x > SHIFTER_COLUMNS[2] + 0.008;
+  const activeLayout = layout ?? DEFAULT_GATE_LAYOUT;
+  const nextPos = stepShifterGatePosition(state.pos, engagedGear, dt, layout);
+  const revSlot = activeLayout.slots3d[-1];
+  const nearReverseCol =
+    revSlot !== undefined &&
+    Math.abs(nextPos.x - revSlot.x) < 0.011 &&
+    Math.sign(nextPos.z) === Math.sign(revSlot.z) &&
+    Math.abs(nextPos.z) > 0.012;
+  const enteringReverse = engagedGear === -1 || nearReverseCol;
   const targetCollarLift = enteringReverse ? 1 : 0;
   const collarRate = 1 - Math.exp(-18 * Math.max(0, dt));
   const collarLift = state.collarLift + (targetCollarLift - state.collarLift) * collarRate;
@@ -139,7 +160,9 @@ export function stepShifterMechanicalState(
   if (grindTimerSec > 0 && grindTargetGear !== null) {
     const progress = 1 - grindTimerSec / 0.28;
     const envelope = Math.sin(progress * Math.PI) * Math.exp(-progress * 1.4);
-    const attemptSlot = SHIFTER_SLOTS[grindTargetGear];
+    const attemptSlot = layout
+      ? getLayoutSlot3D(layout, grindTargetGear)
+      : (SHIFTER_SLOTS[grindTargetGear] ?? getLayoutSlot3D(activeLayout, grindTargetGear));
     const dirX = attemptSlot.x - nextPos.x;
     const dirZ = attemptSlot.z - nextPos.z;
     const chatter = 1 + 0.28 * Math.sin(progress * Math.PI * 6);

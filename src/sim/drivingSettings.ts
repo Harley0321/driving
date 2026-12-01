@@ -10,6 +10,8 @@ export interface DrivingSettings {
   driftStrength: number;
   /** Graphics preset or 'auto' adaptive detection */
   graphicsQuality: GraphicsQuality;
+  /** Optional Clutch-Assist mode: automatically actuates clutch on shifts, takeoff & anti-stall */
+  clutchAssist: boolean;
 }
 
 export interface ResolvedGraphicsConfig {
@@ -42,6 +44,7 @@ export const DEFAULT_DRIVING_SETTINGS: DrivingSettings = {
   tireGripMultiplier: 1.0,
   driftStrength: 1.0,
   graphicsQuality: 'auto',
+  clutchAssist: false,
 };
 
 export const GRAPHICS_QUALITY_ORDER: GraphicsQuality[] = [
@@ -90,11 +93,14 @@ export function clampDrivingSettings(
   const graphicsQuality: GraphicsQuality =
     q === 'low' || q === 'medium' || q === 'high' || q === 'auto' ? q : 'auto';
 
+  const clutchAssist = Boolean(raw.clutchAssist);
+
   return {
     steeringSensitivity,
     tireGripMultiplier,
     driftStrength,
     graphicsQuality,
+    clutchAssist,
   };
 }
 

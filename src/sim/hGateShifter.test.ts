@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CAR_PRESETS} from '../constants';
 import {
   H_GATE_NEUTRAL_REST_X,
   H_GATE_SLOT_Y,
@@ -8,8 +9,10 @@ import {
   getGateSlotCoords,
   moveHGateToward,
   releaseHGateKnob,
+  setHGateLayout,
   stepHGateSpring,
 } from './hGateShifter';
+import {getCarShifterLayout} from './shifterLayouts';
 
 test('H-gate blocks engaging 1st gear without clutch depressed and emits clutch grind', () => {
   const shifter = createHGateShifterState(0);
@@ -169,3 +172,92 @@ test('H-gate funnels slightly off-center diagonal swipes cleanly into target col
   assert.equal(res3.gearChange, 3);
   assert.equal(shifter.engagedGear, 3);
 });
+
+test('Pagani 7-speed dogleg engages R (top-left), 1st (bottom-left), and 7th (bottom-right) in real positions', () => {
+  const paganiLayout = getCarShifterLayout('pagani');
+  const shifter = createHGateShifterState(0, paganiLayout);
+  shifter.dragging = true;
+
+  // Bottom-left is 1st gear in dogleg
+  const slot1 = getGateSlotCoords(1, paganiLayout);
+  const res1 = moveHGateToward(shifter, slot1.x, slot1.y, {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 1200,
+    speedMs: 0,
+    car: CAR_PRESETS.pagani,
+    nowMs: 1000,
+  });
+  assert.equal(res1.gearChange, 1);
+  assert.equal(shifter.engagedGear, 1);
+
+  // Diagonal omnidirectional swipe from 1st (bottom-left) across Neutral up-right into 2nd (col 1 top)
+  const slot2 = getGateSlotCoords(2, paganiLayout);
+  const res2 = moveHGateToward(shifter, slot2.x, slot2.y, {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 5000,
+    speedMs: 22,
+    car: CAR_PRESETS.pagani,
+    nowMs: 1100,
+  });
+  assert.equal(res2.gearChange, 2);
+  assert.equal(res2.crossedNeutral, true);
+
+  // Move to 7th (col 3 bottom)
+  const toN = moveHGateToward(shifter, slot2.x, 0, {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 5000,
+    speedMs: 65,
+    car: CAR_PRESETS.pagani,
+    nowMs: 1200,
+  });
+  assert.equal(toN.gearChange, 0);
+
+  const slot7 = getGateSlotCoords(7, paganiLayout);
+  const res7 = moveHGateToward(shifter, slot7.x, slot7.y, {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 6500,
+    speedMs: 75,
+    car: CAR_PRESETS.pagani,
+    nowMs: 1300,
+  });
+  assert.equal(res7.gearChange, 7);
+});
+
+test('5-speed classic and Porsche 7-speed euro gate honor blank stops and overspeed money-shift lockout', () => {
+  const shifter = createHGateShifterState(0, getCarShifterLayout('gt3rs'));
+  shifter.dragging = true;
+
+  // Far-left bottom on GT3 RS euro_7 has NO gear (R is top-left, bottom-left is blank billet)
+  const slotR = getGateSlotCoords(-1, shifter.layout);
+  const blankRes = moveHGateToward(shifter, slotR.x, 0.85, {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 1500,
+    speedMs: 0,
+    car: CAR_PRESETS.gt3rs,
+    nowMs: 1000,
+  });
+  assert.equal(blankRes.gearChange, null);
+  assert.ok(shifter.y <= 0.23, `blank lower-left stop should block travel, got y=${shifter.y}`);
+
+  // Overspeed money-shift protection: trying to grab 1st gear at 75 m/s (270 km/h) blocks even with clutch depressed!
+  setHGateLayout(shifter, getCarShifterLayout('corvette_z06'), 0);
+  shifter.dragging = true;
+  const slot1 = getGateSlotCoords(1, shifter.layout);
+  const moneyShift = moveHGateToward(shifter, slot1.x, slot1.y, {
+    clutchDepressed: 1.0,
+    engineRunning: true,
+    rpm: 6000,
+    speedMs: 75,
+    car: CAR_PRESETS.corvette_z06,
+    nowMs: 2000,
+  });
+  assert.equal(moneyShift.gearChange, null);
+  assert.equal(moneyShift.grindReason, 'overspeed');
+  assert.equal(shifter.synchroBlockedReason, 'overspeed');
+});
+

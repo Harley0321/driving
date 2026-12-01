@@ -1,4 +1,4 @@
-export type Gear = -1 | 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type Gear = -1 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type ScenarioId = 'tutorial' | 'city' | 'hills' | 'highway' | 'race';
 
@@ -205,7 +205,8 @@ export interface CarPreset {
   engineInertia: number;
   wheelRadiusM: number;
   finalDriveRatio: number;
-  gearRatios: Record<Gear, number>;
+  gearRatios: Partial<Record<Gear, number>> &
+    Record<-1 | 0 | 1 | 2 | 3 | 4 | 5, number>;
   idleRpm: number;
   stallRpm: number;
   optimalRpmLow: number;
@@ -287,8 +288,8 @@ export interface DrivetrainState {
   fuelRateL100Km: number;
   /** Shift quality feedback event emitted on recent gear change */
   lastShiftQuality: 'none' | 'perfect' | 'good' | 'rough' | 'grind';
-  /** Reason a shift attempt was blocked ('clutch' | 'direction' | 'none') */
-  lastShiftBlockReason: 'none' | 'clutch' | 'direction';
+  /** Reason a shift attempt was blocked ('clutch' | 'direction' | 'overspeed' | 'none') */
+  lastShiftBlockReason: 'none' | 'clutch' | 'direction' | 'overspeed';
   /** Active ABS modulation */
   absActive: boolean;
   /** Active traction / wheelspin slip */

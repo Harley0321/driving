@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAR_ORDER, CAR_PRESETS, WEATHER_PRESETS} from '../constants';
+import {getMaxForwardGear} from './shifterLayouts';
 import {
   attemptIgnition,
   computeBiteHapticStrength,
@@ -9,7 +10,7 @@ import {
   lookupMaxEngineTorque,
   stepDrivetrain,
 } from './drivetrain';
-import type {ControlInputs} from '../types';
+import type {ControlInputs, Gear} from '../types';
 
 function makeInputs(overrides: Partial<ControlInputs> = {}): ControlInputs {
   return {
@@ -111,7 +112,7 @@ test('snow weather increases braking distance / triggers ABS easier than clear d
   assert.equal(snow.absActive, true);
 });
 
-test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h in 6th gear', () => {
+test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h across 7-speed dogleg gearbox', () => {
   const pagani = CAR_PRESETS.pagani;
   const state = createInitialDrivetrainState(true, pagani);
   const inputs = makeInputs({clutchDepressed: 1.0, requestedGear: 1});
@@ -128,20 +129,20 @@ test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h in 6th gear', () => 
     `expected Pagani 0-100 km/h in ~3.0s, got ${state.speedKmh.toFixed(1)} km/h`
   );
 
-  // Shift progressively through 2 -> 6 and hold WOT to test hypercar Vmax
-  for (const gear of [2, 3, 4, 5, 6] as const) {
+  // Shift progressively through 2 -> 7 and hold WOT to test hypercar Vmax
+  for (const gear of [2, 3, 4, 5, 6, 7] as const) {
     inputs.clutchDepressed = 1.0;
     inputs.requestedGear = gear;
     stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
     inputs.clutchDepressed = 0.0;
-    const steps = gear === 6 ? 420 : 220;
+    const steps = gear === 7 ? 420 : 200;
     for (let i = 0; i < steps; i++) {
       stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
     }
   }
   assert.ok(
-    state.speedKmh >= 350 && state.speedKmh <= 398,
-    `expected Pagani top speed 350-398 km/h, got ${state.speedKmh.toFixed(1)} km/h`
+    state.speedKmh >= 350 && state.speedKmh <= 410,
+    `expected Pagani top speed 350-410 km/h, got ${state.speedKmh.toFixed(1)} km/h`
   );
 });
 
@@ -157,9 +158,10 @@ test('all 34 hypercar, supercar, and luxury presets have valid dyno curves and R
   }
 });
 
-test('all 34 vehicles achieve realistic top speeds near their rated topSpeedKmh', () => {
+test('all 34 vehicles achieve realistic top speeds near their rated topSpeedKmh using their real gear count', () => {
   const runTopSpeed = (carId: (typeof CAR_ORDER)[number]) => {
     const car = CAR_PRESETS[carId];
+    const maxGear = getMaxForwardGear(car);
     const state = createInitialDrivetrainState(true, car);
     const inputs = makeInputs({clutchDepressed: 1.0, requestedGear: 1});
     stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, car);
@@ -168,12 +170,13 @@ test('all 34 vehicles achieve realistic top speeds near their rated topSpeedKmh'
     for (let i = 0; i < 160; i++) {
       stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, car);
     }
-    for (const gear of [2, 3, 4, 5, 6] as const) {
+    for (let g = 2; g <= maxGear; g++) {
+      const gear = g as Gear;
       inputs.clutchDepressed = 1.0;
       inputs.requestedGear = gear;
       stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, car);
       inputs.clutchDepressed = 0.0;
-      const steps = gear === 6 ? 1600 : 200;
+      const steps = g === maxGear ? 1600 : 200;
       for (let i = 0; i < steps; i++) {
         stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, car);
       }
@@ -191,7 +194,7 @@ test('all 34 vehicles achieve realistic top speeds near their rated topSpeedKmh'
   }
 });
 
-test('reverse gear lockout blocks shifting into reverse while rolling forward fast, allows when nearly stopped', () => {
+test('reverse gear lockout, overspeed protection, and non-existent gear guards behave realistically', () => {
   const state = createInitialDrivetrainState(true);
   state.gear = 2;
   state.speedMs = 12; // ~43 km/h forward
@@ -203,7 +206,26 @@ test('reverse gear lockout blocks shifting into reverse while rolling forward fa
   assert.equal(state.lastShiftBlockReason, 'direction');
   assert.equal(inputs.requestedGear, 2);
 
+  // Overspeed protection: trying to grab 1st gear at 75 m/s blocks shift with overspeed reason
+  state.gear = 5;
+  state.speedMs = 75;
+  inputs.requestedGear = 1;
+  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
+  assert.equal(state.gear, 5);
+  assert.equal(state.lastShiftQuality, 'grind');
+  assert.equal(state.lastShiftBlockReason, 'overspeed');
+
+  // 5-speed car ignores requests for 6th gear cleanly
+  const phantom = CAR_PRESETS.rolls_phantom;
+  const phantomState = createInitialDrivetrainState(true, phantom);
+  phantomState.gear = 5;
+  const phantomInputs = makeInputs({clutchDepressed: 1.0, requestedGear: 6});
+  stepDrivetrain(phantomState, phantomInputs, WEATHER_PRESETS.clear, 0, 0.016, phantom);
+  assert.equal(phantomState.gear, 5);
+  assert.equal(phantomInputs.requestedGear, 5);
+
   // Slow below threshold (<= 1.5 m/s) -> Reverse engages smoothly
+  state.gear = 0;
   state.speedMs = 0.4;
   inputs.requestedGear = -1;
   stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016);
@@ -218,4 +240,5 @@ test('reverse gear lockout blocks shifting into reverse while rolling forward fa
   assert.equal(state.lastShiftQuality, 'grind');
   assert.equal(state.lastShiftBlockReason, 'direction');
 });
+
 

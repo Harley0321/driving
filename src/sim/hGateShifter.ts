@@ -1,12 +1,18 @@
 import {DEFAULT_CAR} from '../constants';
-import {computeWheelSyncRpm} from './drivetrain';
 import type {CarPreset, Gear} from '../types';
+import {computeWheelSyncRpm} from './drivetrain';
+import {
+  type ShifterColumnSpec,
+  type ShifterLayoutSpec,
+  getLayoutSlot2D,
+  getShifterLayoutByFamily,
+} from './shifterLayouts';
 
 export interface HGateColumn {
   index: number;
   x: number;
   topGear: Gear | null;
-  bottomGear: Gear;
+  bottomGear: Gear | null;
 }
 
 export const H_GATE_COLUMNS: readonly HGateColumn[] = [
@@ -25,9 +31,10 @@ export const H_GATE_ALIGN_TOLERANCE_X = 0.23;
 export const H_GATE_SYNCHRO_BLOCK_Y = 0.44;
 const GRIND_COOLDOWN_MS = 380;
 
-export type SynchroBlockReason = 'none' | 'clutch' | 'direction';
+export type SynchroBlockReason = 'none' | 'clutch' | 'direction' | 'overspeed';
 
 export interface HGateShifterState {
+  layout: ShifterLayoutSpec;
   x: number;
   y: number;
   dragging: boolean;
@@ -58,11 +65,24 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-export function getGateSlotCoords(gear: Gear): {
+function getColumnAlignToleranceX(layout: ShifterLayoutSpec): number {
+  if (layout.columns.length <= 1) return H_GATE_ALIGN_TOLERANCE_X;
+  const stepX = Math.abs(layout.columns[1].x2d - layout.columns[0].x2d);
+  return clamp(stepX * 0.46, 0.16, 0.28);
+}
+
+export function getGateSlotCoords(
+  gear: Gear,
+  layout?: ShifterLayoutSpec
+): {
   x: number;
   y: number;
   column: number;
 } {
+  if (layout) {
+    const slot = getLayoutSlot2D(layout, gear);
+    return {x: slot.x, y: slot.y, column: slot.col};
+  }
   if (gear === 0) {
     return {x: H_GATE_NEUTRAL_REST_X, y: 0, column: 1};
   }
@@ -77,9 +97,13 @@ export function getGateSlotCoords(gear: Gear): {
   return {x: H_GATE_NEUTRAL_REST_X, y: 0, column: 1};
 }
 
-export function createHGateShifterState(initialGear: Gear = 0): HGateShifterState {
-  const slot = getGateSlotCoords(initialGear);
+export function createHGateShifterState(
+  initialGear: Gear = 0,
+  layout: ShifterLayoutSpec = getShifterLayoutByFamily('bottom_right_6')
+): HGateShifterState {
+  const slot = getGateSlotCoords(initialGear, layout);
   return {
+    layout,
     x: slot.x,
     y: slot.y,
     dragging: false,
@@ -92,13 +116,34 @@ export function createHGateShifterState(initialGear: Gear = 0): HGateShifterStat
   };
 }
 
-export function findNearestHGateColumn(x: number): HGateColumn {
-  let best = H_GATE_COLUMNS[0];
-  let bestDist = Math.abs(x - best.x);
-  for (let i = 1; i < H_GATE_COLUMNS.length; i++) {
-    const dist = Math.abs(x - H_GATE_COLUMNS[i].x);
+export function setHGateLayout(
+  state: HGateShifterState,
+  layout: ShifterLayoutSpec,
+  gear: Gear = 0
+): void {
+  state.layout = layout;
+  const safeGear: Gear = layout.slots2d[gear] ? gear : 0;
+  const slot = getGateSlotCoords(safeGear, layout);
+  state.engagedGear = safeGear;
+  state.activeColumn = slot.column;
+  state.x = slot.x;
+  state.y = slot.y;
+  state.synchroBlockedReason = 'none';
+  state.dragging = false;
+  state.activePointerId = null;
+}
+
+export function findNearestHGateColumn(
+  x: number,
+  layout: ShifterLayoutSpec = getShifterLayoutByFamily('bottom_right_6')
+): ShifterColumnSpec {
+  const cols = layout.columns;
+  let best = cols[0];
+  let bestDist = Math.abs(x - best.x2d);
+  for (let i = 1; i < cols.length; i++) {
+    const dist = Math.abs(x - cols[i].x2d);
     if (dist < bestDist) {
-      best = H_GATE_COLUMNS[i];
+      best = cols[i];
       bestDist = dist;
     }
   }
@@ -116,10 +161,19 @@ export function checkHGateSynchro(
   ) {
     return 'direction';
   }
-  if (ctx.clutchDepressed >= 0.58) return 'none';
 
   const car = ctx.car ?? DEFAULT_CAR;
   const syncRpm = computeWheelSyncRpm(ctx.speedMs, targetGear, car);
+  if (
+    targetGear >= 1 &&
+    ctx.speedMs > 2.0 &&
+    syncRpm > car.maxRpm * 1.06
+  ) {
+    return 'overspeed';
+  }
+
+  if (ctx.clutchDepressed >= 0.58) return 'none';
+
   if (ctx.engineRunning && Math.abs(ctx.rpm - syncRpm) <= 220) {
     return 'none';
   }
@@ -132,7 +186,13 @@ export function moveHGateToward(
   rawTargetY: number,
   ctx: HGateContext
 ): HGateMoveResult {
-  const targetX = clamp(rawTargetX, -0.82, 0.82);
+  const layout = state.layout;
+  const cols = layout.columns;
+  const minX = cols[0]?.x2d ?? -0.75;
+  const maxX = cols[cols.length - 1]?.x2d ?? 0.75;
+  const alignTolX = getColumnAlignToleranceX(layout);
+
+  const targetX = clamp(rawTargetX, minX - 0.08, maxX + 0.08);
   const targetY = clamp(rawTargetY, -0.92, 0.92);
   const prevGear = state.engagedGear;
   const prevInNeutral = Math.abs(state.y) <= H_GATE_NEUTRAL_HALF_Y;
@@ -144,18 +204,17 @@ export function moveHGateToward(
   let steppedThroughNeutral = false;
 
   // Step 1: If currently in a vertical gear leg, stay constrained on that column's rail
-  // until pulling back into the neutral crossbar.
+  // while deep in the slot, or cross smoothly into Neutral when pulling back / swiping diagonally.
   if (Math.abs(state.y) > H_GATE_NEUTRAL_HALF_Y) {
-    const col = H_GATE_COLUMNS[state.activeColumn] ?? findNearestHGateColumn(state.x);
-    nextX = col.x;
+    const col = cols[state.activeColumn] ?? findNearestHGateColumn(state.x, layout);
+    nextX = col.x2d;
 
-    // Allow vertical travel along the leg; if user drags across 0 toward another column,
-    // stop at 0 first so Step 2 can smoothly slide along the neutral crossbar.
-    const wantsCrossNeutral =
-      (state.y < 0 && targetY >= -H_GATE_NEUTRAL_HALF_Y && Math.abs(targetX - col.x) > H_GATE_ALIGN_TOLERANCE_X) ||
-      (state.y > 0 && targetY <= H_GATE_NEUTRAL_HALF_Y && Math.abs(targetX - col.x) > H_GATE_ALIGN_TOLERANCE_X);
+    const pullingOutTowardOtherCol =
+      Math.abs(targetX - col.x2d) > alignTolX &&
+      (Math.sign(targetY) !== Math.sign(state.y) ||
+        Math.abs(targetY) <= H_GATE_DISENGAGE_Y);
 
-    nextY = wantsCrossNeutral ? 0 : targetY;
+    nextY = pullingOutTowardOtherCol ? 0 : targetY;
     if (Math.abs(nextY) <= H_GATE_NEUTRAL_HALF_Y) {
       steppedThroughNeutral = true;
     }
@@ -166,25 +225,25 @@ export function moveHGateToward(
     }
   }
 
-  // Step 2: Inside neutral crossbar (or just entered neutral from Step 1), allow horizontal
-  // gate selection and controlled entry into an aligned vertical gear leg.
+  // Step 2: Inside neutral crossbar (or just entered neutral from Step 1), allow smooth
+  // horizontal gate selection and entry into any aligned valid gear leg.
   if (Math.abs(nextY) <= H_GATE_NEUTRAL_HALF_Y) {
-    nextX = clamp(targetX, -0.78, 0.78);
-    const col = findNearestHGateColumn(nextX);
-    state.activeColumn = col.index;
+    nextX = clamp(targetX, minX - 0.03, maxX + 0.03);
+    const col = findNearestHGateColumn(nextX, layout);
+    state.activeColumn = col.col;
 
     const wantsVerticalEntry = Math.abs(targetY) > H_GATE_NEUTRAL_HALF_Y;
-    const alignedWithColumn = Math.abs(nextX - col.x) <= H_GATE_ALIGN_TOLERANCE_X;
+    const alignedWithColumn = Math.abs(nextX - col.x2d) <= alignTolX;
 
     if (wantsVerticalEntry && alignedWithColumn) {
-      const candidateGear = targetY < 0 ? col.topGear : col.bottomGear;
+      const candidateGear = targetY < 0 ? col.top : col.bottom;
       if (candidateGear === null) {
-        // Solid machined Reverse lockout wall above column 3
+        // Solid machined billet wall where no gear exists in this half of the column
         nextY = clamp(targetY, -H_GATE_NEUTRAL_HALF_Y, H_GATE_NEUTRAL_HALF_Y);
         state.synchroBlockedReason = 'none';
       } else {
-        // Pull knob into column rail as it enters the slot
-        nextX = col.x;
+        // Funnel cleanly into column rail
+        nextX = col.x2d;
         const block = checkHGateSynchro(candidateGear, ctx);
         if (block !== 'none') {
           const sign = Math.sign(targetY);
@@ -211,11 +270,14 @@ export function moveHGateToward(
       state.synchroBlockedReason = 'none';
     }
   } else {
-    // Still inside vertical leg after Step 1 (e.g. sliding up/down same column or pushing into gear)
-    const col = H_GATE_COLUMNS[state.activeColumn] ?? findNearestHGateColumn(nextX);
-    const candidateGear = nextY < 0 ? col.topGear : col.bottomGear;
+    // Still inside vertical leg after Step 1 (sliding up/down same column or pushing into gear)
+    const col = cols[state.activeColumn] ?? findNearestHGateColumn(nextX, layout);
+    const candidateGear = nextY < 0 ? col.top : col.bottom;
     if (candidateGear === null) {
-      nextY = Math.max(-H_GATE_NEUTRAL_HALF_Y, nextY);
+      nextY =
+        nextY < 0
+          ? Math.max(-H_GATE_NEUTRAL_HALF_Y, nextY)
+          : Math.min(H_GATE_NEUTRAL_HALF_Y, nextY);
       state.synchroBlockedReason = 'none';
     } else if (state.engagedGear !== candidateGear) {
       const block = checkHGateSynchro(candidateGear, ctx);
@@ -279,8 +341,9 @@ export function stepHGateSpring(
   }
 
   state.rattlePhase = 0;
-  state.engagedGear = drivetrainGear;
-  const target = getGateSlotCoords(drivetrainGear);
+  const safeGear: Gear = state.layout.slots2d[drivetrainGear] ? drivetrainGear : 0;
+  state.engagedGear = safeGear;
+  const target = getGateSlotCoords(safeGear, state.layout);
   state.activeColumn = target.column;
   const blend = Math.min(1, dt * 18);
   state.x += (target.x - state.x) * blend;

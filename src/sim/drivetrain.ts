@@ -14,6 +14,7 @@ import type {
   HandlingPresetId,
   WeatherPreset,
 } from '../types';
+import {getMaxForwardGear} from './shifterLayouts';
 import {
   INITIAL_TIRE_TEMP_C,
   classifyTireCondition,
@@ -105,7 +106,7 @@ export function computeWheelSyncRpm(
   gear: Gear,
   car: CarPreset = DEFAULT_CAR
 ): number {
-  const ratio = car.gearRatios[gear];
+  const ratio = car.gearRatios[gear] ?? 0;
   if (ratio === 0) return 0;
   const wheelRpm = (speedMs / (2 * Math.PI * car.wheelRadiusM)) * 60;
   return wheelRpm * ratio * car.finalDriveRatio;
@@ -123,11 +124,13 @@ export function recommendGearForSpeed(
   if (currentGear === -1) {
     return {recommendedGear: -1, shiftSuggestion: 'ok'};
   }
+  const maxGear = getMaxForwardGear(car);
   const modeShiftScale = DRIVE_MODE_PRESETS[driveMode].shiftScale;
   const scale = (car.topSpeedKmh / 375) * modeShiftScale;
   let ideal: Gear = 1;
-  if (speedKmh >= 220 * scale) ideal = 6;
-  else if (speedKmh >= 150 * scale) ideal = 5;
+  if (maxGear >= 7 && speedKmh >= 275 * scale) ideal = 7;
+  else if (maxGear >= 6 && speedKmh >= 215 * scale) ideal = 6;
+  else if (speedKmh >= 145 * scale) ideal = 5;
   else if (speedKmh >= 95 * scale) ideal = 4;
   else if (speedKmh >= 55 * scale) ideal = 3;
   else if (speedKmh >= 22 * modeShiftScale) ideal = 2;
@@ -224,7 +227,7 @@ export function attemptIgnition(
     return {started: true, reason: 'started'};
   }
   // Attempting to crank in gear without clutch depressed lurches slightly
-  state.speedMs += Math.sign(car.gearRatios[state.gear]) * 0.25;
+  state.speedMs += Math.sign(car.gearRatios[state.gear] ?? 0) * 0.25;
   return {started: false, reason: 'clutch_required'};
 }
 
@@ -268,52 +271,67 @@ export function stepDrivetrain(
   if (inputs.requestedGear !== state.gear) {
     if (inputs.requestedGear === 0) {
       state.gear = 0;
+    } else if (!(car.gearRatios[inputs.requestedGear] ?? 0)) {
+      // Gear does not exist in this car's manual gearbox (e.g. 6th/7th on a 5/6-speed car)
+      inputs.requestedGear = state.gear;
     } else {
       const directionalLockout =
         (inputs.requestedGear === -1 && state.speedMs > 1.5) ||
         (inputs.requestedGear >= 1 && state.speedMs < -1.5);
 
       if (directionalLockout) {
-        // Prevent engaging reverse while rolling forward (or 1-6 while reversing fast)
+        // Prevent engaging reverse while rolling forward (or forward gears while reversing fast)
         state.lastShiftQuality = 'grind';
         state.lastShiftBlockReason = 'direction';
         inputs.requestedGear = state.gear;
       } else {
         const targetSync = computeWheelSyncRpm(state.speedMs, inputs.requestedGear, car);
-        const clutchOpenEnough = inputs.clutchDepressed >= 0.58;
-        const isDownshift =
+        const overspeedLockout =
           inputs.requestedGear >= 1 &&
-          (state.gear === 0 || inputs.requestedGear < state.gear);
+          state.speedMs > 2.0 &&
+          targetSync > car.maxRpm * 1.06;
 
-        // Electronic Auto Rev-Match downshift throttle blip
-        if (
-          state.autoRevMatchEnabled &&
-          state.engineRunning &&
-          clutchOpenEnough &&
-          isDownshift &&
-          state.speedMs > 2.5 &&
-          targetSync > state.rpm &&
-          targetSync < car.redlineRpm * 0.96
-        ) {
-          state.rpm = clamp(targetSync, car.idleRpm, car.redlineRpm - 120);
-          state.revMatchBlipActive = true;
-        }
-
-        const rpmDiff = Math.abs(state.rpm - targetSync);
-        const revMatchedFloating = rpmDiff <= 220 && state.engineRunning;
-
-        if (clutchOpenEnough || revMatchedFloating) {
-          state.gear = inputs.requestedGear;
-          if (state.engineRunning && Math.abs(state.speedMs) > 1.2) {
-            if (rpmDiff <= 320) state.lastShiftQuality = 'perfect';
-            else if (rpmDiff <= 850) state.lastShiftQuality = 'good';
-            else state.lastShiftQuality = 'rough';
-          }
-        } else {
-          // Gear grind! Refuse engagement and emit grind feedback
+        if (overspeedLockout) {
+          // Money-shift protection: block downshift that would catastrophically over-rev the engine
           state.lastShiftQuality = 'grind';
-          state.lastShiftBlockReason = 'clutch';
+          state.lastShiftBlockReason = 'overspeed';
           inputs.requestedGear = state.gear;
+        } else {
+          const clutchOpenEnough = inputs.clutchDepressed >= 0.58;
+          const isDownshift =
+            inputs.requestedGear >= 1 &&
+            (state.gear === 0 || inputs.requestedGear < state.gear);
+
+          // Electronic Auto Rev-Match downshift throttle blip
+          if (
+            state.autoRevMatchEnabled &&
+            state.engineRunning &&
+            clutchOpenEnough &&
+            isDownshift &&
+            state.speedMs > 2.5 &&
+            targetSync > state.rpm &&
+            targetSync < car.redlineRpm * 0.96
+          ) {
+            state.rpm = clamp(targetSync, car.idleRpm, car.redlineRpm - 120);
+            state.revMatchBlipActive = true;
+          }
+
+          const rpmDiff = Math.abs(state.rpm - targetSync);
+          const revMatchedFloating = rpmDiff <= 220 && state.engineRunning;
+
+          if (clutchOpenEnough || revMatchedFloating) {
+            state.gear = inputs.requestedGear;
+            if (state.engineRunning && Math.abs(state.speedMs) > 1.2) {
+              if (rpmDiff <= 320) state.lastShiftQuality = 'perfect';
+              else if (rpmDiff <= 850) state.lastShiftQuality = 'good';
+              else state.lastShiftQuality = 'rough';
+            }
+          } else {
+            // Gear grind! Refuse engagement and emit grind feedback
+            state.lastShiftQuality = 'grind';
+            state.lastShiftBlockReason = 'clutch';
+            inputs.requestedGear = state.gear;
+          }
         }
       }
     }
@@ -344,7 +362,7 @@ export function stepDrivetrain(
   });
   state.brakeTempC = brakeThermal.brakeTempC;
 
-  const ratio = car.gearRatios[state.gear];
+  const ratio = car.gearRatios[state.gear] ?? 0;
   const totalRatio = ratio * car.finalDriveRatio;
   const subSteps = 4;
   const subDt = dt / subSteps;

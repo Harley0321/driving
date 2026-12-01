@@ -4,6 +4,7 @@ import {
   type HGateContext,
   type SynchroBlockReason,
 } from './hGateShifter';
+import {getMaxForwardGear} from './shifterLayouts';
 import type {Gear} from '../types';
 
 export type SwipeDirection = 'up' | 'down';
@@ -102,7 +103,7 @@ export interface SwipeStepLabels {
   downLabel: string | null;
 }
 
-const ORDERED_GEARS: readonly Gear[] = [-1, 0, 1, 2, 3, 4, 5, 6] as const;
+const ORDERED_GEARS: readonly Gear[] = [-1, 0, 1, 2, 3, 4, 5, 6, 7] as const;
 const REST_DEADZONE_PX = 5;
 const CLUTCH_RETRY_WINDOW_MS = 500;
 
@@ -133,19 +134,24 @@ export function createSwipeShifterState(): SwipeShifterState {
 
 export function computeSwipeTargetGear(
   currentGear: Gear,
-  direction: SwipeDirection
+  direction: SwipeDirection,
+  maxForwardGear: 5 | 6 | 7 = 6
 ): Gear | null {
   const idx = ORDERED_GEARS.indexOf(currentGear);
   if (idx < 0) return direction === 'up' ? 1 : 0;
   if (direction === 'up') {
-    return idx < ORDERED_GEARS.length - 1 ? ORDERED_GEARS[idx + 1] : null;
+    const next = idx < ORDERED_GEARS.length - 1 ? ORDERED_GEARS[idx + 1] : null;
+    return next !== null && next <= maxForwardGear ? next : null;
   }
   return idx > 0 ? ORDERED_GEARS[idx - 1] : null;
 }
 
-export function getSwipeStepLabels(currentGear: Gear): SwipeStepLabels {
-  const upGear = computeSwipeTargetGear(currentGear, 'up');
-  const downGear = computeSwipeTargetGear(currentGear, 'down');
+export function getSwipeStepLabels(
+  currentGear: Gear,
+  maxForwardGear: 5 | 6 | 7 = 6
+): SwipeStepLabels {
+  const upGear = computeSwipeTargetGear(currentGear, 'up', maxForwardGear);
+  const downGear = computeSwipeTargetGear(currentGear, 'down', maxForwardGear);
   return {
     upGear,
     downGear,
@@ -232,7 +238,8 @@ function commitSwipeDirection(
   }
 
   state.triggeredThisGesture = true;
-  const targetGear = computeSwipeTargetGear(currentGear, direction);
+  const maxGear = ctx.car ? getMaxForwardGear(ctx.car) : 6;
+  const targetGear = computeSwipeTargetGear(currentGear, direction, maxGear);
   if (targetGear === null) {
     // At gear limit (6th or R): give tactile end-stop bump
     state.throwOffsetY = direction === 'up' ? -0.48 : 0.48;
@@ -316,7 +323,8 @@ export function tryCompletePendingSwipeShift(
   }
 
   const dir = state.pendingClutchRetryDir;
-  const targetGear = computeSwipeTargetGear(currentGear, dir);
+  const maxGear = ctx.car ? getMaxForwardGear(ctx.car) : 6;
+  const targetGear = computeSwipeTargetGear(currentGear, dir, maxGear);
   if (targetGear === null) {
     state.pendingClutchRetryDir = null;
     return {outcome: 'none', previewNormY: state.previewNormY};

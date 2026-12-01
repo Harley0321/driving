@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import {
-  SHIFTER_COLUMNS,
+  type ShifterLayoutSpec,
+  getShifterLayoutByFamily,
+} from '../sim/shifterLayouts';
+import {
   SHIFTER_PLATE_DEPTH_M,
   SHIFTER_PLATE_WIDTH_M,
   SHIFTER_ROW_BOT,
@@ -2370,7 +2373,8 @@ export function createSpeakerMeshTexture(maxAnisotropy = 4): THREE.CanvasTexture
 
 export function createShiftGatePlateTexture(
   accentHex = '#38bdf8',
-  maxAnisotropy = 4
+  maxAnisotropy = 4,
+  layout: ShifterLayoutSpec = getShifterLayoutByFamily('bottom_right_6')
 ): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -2403,68 +2407,92 @@ export function createShiftGatePlateTexture(
 
   const toPxX = (xM: number) => (0.5 + xM / SHIFTER_PLATE_WIDTH_M) * size;
   const toPxY = (zM: number) => (0.5 + zM / SHIFTER_PLATE_DEPTH_M) * size;
-  const cols = SHIFTER_COLUMNS.map(toPxX);
+  const colInfos = layout.columns.map((c) => ({
+    ...c,
+    px: toPxX(c.x3d),
+  }));
   const topY = toPxY(SHIFTER_ROW_TOP);
   const midY = toPxY(0);
   const botY = toPxY(SHIFTER_ROW_BOT);
+  const minPx = colInfos[0].px;
+  const maxPx = colInfos[colInfos.length - 1].px;
+  const slotWidth = colInfos.length >= 5 ? 24 : 28;
+  const halfSlot = slotWidth * 0.5 + 1;
 
-  // Subtle crimson lockout dog-leg surround for 4th column Reverse spur
-  ctx.fillStyle = 'rgba(185, 28, 28, 0.14)';
-  ctx.fillRect(cols[3] - 26, midY - 12, 52, botY - midY + 34);
+  // Subtle crimson lockout dog-leg surround for whichever half holds Reverse
+  for (const col of colInfos) {
+    if (col.top === -1) {
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.14)';
+      ctx.fillRect(col.px - 24, topY - 22, 48, midY - topY + 34);
+    }
+    if (col.bottom === -1) {
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.14)';
+      ctx.fillRect(col.px - 24, midY - 12, 48, botY - midY + 34);
+    }
+  }
 
-  // Machined H-gate dark recesses (3 full columns 1/2, 3/4, 5/6 + downward-only Reverse column)
+  // Machined H-gate dark recesses (neutral crossbar + occupied vertical legs)
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = '#070a10';
-  ctx.lineWidth = 28;
+  ctx.lineWidth = slotWidth;
 
   ctx.beginPath();
-  ctx.moveTo(cols[0], midY);
-  ctx.lineTo(cols[3], midY);
-  for (let i = 0; i < 3; i++) {
-    ctx.moveTo(cols[i], topY);
-    ctx.lineTo(cols[i], botY);
+  ctx.moveTo(minPx, midY);
+  ctx.lineTo(maxPx, midY);
+  for (const col of colInfos) {
+    const startY = col.top !== null ? topY : midY;
+    const endY = col.bottom !== null ? botY : midY;
+    ctx.moveTo(col.px, startY);
+    ctx.lineTo(col.px, endY);
   }
-  ctx.moveTo(cols[3], midY);
-  ctx.lineTo(cols[3], botY);
   ctx.stroke();
 
-  // Inner metallic chamfer bevel along each slot wall
-  ctx.strokeStyle = 'rgba(226, 232, 240, 0.36)';
+  // Inner metallic chamfer bevel along each active slot wall
   ctx.lineWidth = 2;
-  for (let i = 0; i < 3; i++) {
-    ctx.strokeRect(cols[i] - 15, topY - 15, 30, botY - topY + 30);
+  for (const col of colInfos) {
+    const startY = col.top !== null ? topY : midY;
+    const endY = col.bottom !== null ? botY : midY;
+    const hasRev = col.top === -1 || col.bottom === -1;
+    ctx.strokeStyle = hasRev
+      ? 'rgba(248, 113, 113, 0.52)'
+      : 'rgba(226, 232, 240, 0.36)';
+    ctx.strokeRect(
+      col.px - halfSlot,
+      startY - halfSlot,
+      halfSlot * 2,
+      endY - startY + halfSlot * 2
+    );
   }
-  ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
-  ctx.strokeRect(cols[3] - 15, midY - 15, 30, botY - midY + 30);
 
-  // Crisp engraved numerals directly aligned over each slot
-  const labels: Array<{text: string; x: number; y: number; color: string}> = [
-    {text: '1', x: cols[0], y: topY - 48, color: '#0f172a'},
-    {text: '3', x: cols[1], y: topY - 48, color: '#0f172a'},
-    {text: '5', x: cols[2], y: topY - 48, color: '#0f172a'},
-    {text: '2', x: cols[0], y: botY + 50, color: '#0f172a'},
-    {text: '4', x: cols[1], y: botY + 50, color: '#0f172a'},
-    {text: '6', x: cols[2], y: botY + 50, color: '#0f172a'},
-    {text: 'R', x: cols[3], y: botY + 50, color: '#b91c1c'},
-  ];
-  ctx.font = '800 32px "Oxanium", sans-serif';
+  // Crisp engraved numerals directly aligned over each active slot
+  const fontPx = colInfos.length >= 5 ? 26 : 31;
+  ctx.font = `800 ${fontPx}px "Oxanium", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const item of labels) {
-    ctx.fillStyle = 'rgba(255,255,255,0.48)';
-    ctx.fillText(item.text, item.x, item.y + 2);
-    ctx.fillStyle = item.color;
-    ctx.fillText(item.text, item.x, item.y);
+  for (const col of colInfos) {
+    if (col.top !== null) {
+      const label = col.top === -1 ? 'R' : String(col.top);
+      const y = topY - 48;
+      ctx.fillStyle = 'rgba(255,255,255,0.48)';
+      ctx.fillText(label, col.px, y + 2);
+      ctx.fillStyle = col.top === -1 ? '#b91c1c' : '#0f172a';
+      ctx.fillText(label, col.px, y);
+    }
+    if (col.bottom !== null) {
+      const label = col.bottom === -1 ? 'R' : String(col.bottom);
+      const y = botY + 50;
+      ctx.fillStyle = 'rgba(255,255,255,0.48)';
+      ctx.fillText(label, col.px, y + 2);
+      ctx.fillStyle = col.bottom === -1 ? '#b91c1c' : '#0f172a';
+      ctx.fillText(label, col.px, y);
+    }
   }
 
-  // Engraved "N" neutral reference & accent center pip
-  ctx.font = '700 22px "Oxanium", sans-serif';
-  ctx.fillStyle = 'rgba(15,23,42,0.72)';
-  ctx.fillText('N', cols[3], topY - 42);
+  // Accent center pip on Neutral rest column
   ctx.fillStyle = accentHex;
   ctx.beginPath();
-  ctx.arc((cols[1] + cols[2]) * 0.5, midY, 4.5, 0, Math.PI * 2);
+  ctx.arc(toPxX(layout.neutralX3d), midY, 4.5, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -2473,7 +2501,10 @@ export function createShiftGatePlateTexture(
   return tex;
 }
 
-export function createShiftGateAOTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+export function createShiftGateAOTexture(
+  maxAnisotropy = 4,
+  layout: ShifterLayoutSpec = getShifterLayoutByFamily('bottom_right_6')
+): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -2489,7 +2520,10 @@ export function createShiftGateAOTexture(maxAnisotropy = 4): THREE.CanvasTexture
 
   const toPxX = (xM: number) => (0.5 + xM / SHIFTER_PLATE_WIDTH_M) * size;
   const toPxY = (zM: number) => (0.5 + zM / SHIFTER_PLATE_DEPTH_M) * size;
-  const cols = SHIFTER_COLUMNS.map(toPxX);
+  const colInfos = layout.columns.map((c) => ({
+    ...c,
+    px: toPxX(c.x3d),
+  }));
   const topY = toPxY(SHIFTER_ROW_TOP);
   const midY = toPxY(0);
   const botY = toPxY(SHIFTER_ROW_BOT);
@@ -2497,20 +2531,20 @@ export function createShiftGateAOTexture(maxAnisotropy = 4): THREE.CanvasTexture
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(28, 28, 28, 0.55)';
-  ctx.lineWidth = 24;
+  ctx.lineWidth = colInfos.length >= 5 ? 20 : 24;
   ctx.beginPath();
-  ctx.moveTo(cols[0], midY);
-  ctx.lineTo(cols[3], midY);
-  for (let i = 0; i < 3; i++) {
-    ctx.moveTo(cols[i], topY);
-    ctx.lineTo(cols[i], botY);
+  ctx.moveTo(colInfos[0].px, midY);
+  ctx.lineTo(colInfos[colInfos.length - 1].px, midY);
+  for (const col of colInfos) {
+    const startY = col.top !== null ? topY : midY;
+    const endY = col.bottom !== null ? botY : midY;
+    ctx.moveTo(col.px, startY);
+    ctx.lineTo(col.px, endY);
   }
-  ctx.moveTo(cols[3], midY);
-  ctx.lineTo(cols[3], botY);
   ctx.stroke();
 
   ctx.strokeStyle = '#141414';
-  ctx.lineWidth = 14;
+  ctx.lineWidth = colInfos.length >= 5 ? 12 : 14;
   ctx.stroke();
 
   for (const bx of [20, 236]) {
@@ -2534,7 +2568,8 @@ export function createShiftGateAOTexture(maxAnisotropy = 4): THREE.CanvasTexture
 
 export function createShiftKnobCapTexture(
   accentHex = '#ef4444',
-  maxAnisotropy = 4
+  maxAnisotropy = 4,
+  layout: ShifterLayoutSpec = getShifterLayoutByFamily('bottom_right_6')
 ): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -2560,34 +2595,41 @@ export function createShiftKnobCapTexture(
   ctx.arc(cx, cy, 114, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Authentic 4-column 6-speed + dedicated R diagram matching the physical H-gate
-  const xs = [68, 108, 148, 188];
+  const count = layout.columns.length;
+  const halfSpan = count <= 3 ? 48 : count === 4 ? 60 : 68;
+  const xs = layout.columns.map((_, idx) =>
+    count <= 1 ? cx : cx + ((idx / (count - 1)) * 2 - 1) * halfSpan
+  );
+
   ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = count >= 5 ? 5 : 6;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(xs[0], cy);
-  ctx.lineTo(xs[3], cy);
-  for (let i = 0; i < 3; i++) {
-    ctx.moveTo(xs[i], 88);
-    ctx.lineTo(xs[i], 168);
+  ctx.lineTo(xs[xs.length - 1], cy);
+  for (let i = 0; i < count; i++) {
+    const col = layout.columns[i];
+    const startY = col.top !== null ? 88 : cy;
+    const endY = col.bottom !== null ? 168 : cy;
+    ctx.moveTo(xs[i], startY);
+    ctx.lineTo(xs[i], endY);
   }
-  ctx.moveTo(xs[3], cy);
-  ctx.lineTo(xs[3], 168);
   ctx.stroke();
 
-  ctx.font = '800 26px "Oxanium", sans-serif';
+  ctx.font = `800 ${count >= 5 ? 22 : 25}px "Oxanium", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText('1', xs[0], 58);
-  ctx.fillText('3', xs[1], 58);
-  ctx.fillText('5', xs[2], 58);
-  ctx.fillText('2', xs[0], 198);
-  ctx.fillText('4', xs[1], 198);
-  ctx.fillText('6', xs[2], 198);
-  ctx.fillStyle = accentHex;
-  ctx.fillText('R', xs[3], 198);
+  for (let i = 0; i < count; i++) {
+    const col = layout.columns[i];
+    if (col.top !== null) {
+      ctx.fillStyle = col.top === -1 ? accentHex : '#f8fafc';
+      ctx.fillText(col.top === -1 ? 'R' : String(col.top), xs[i], 58);
+    }
+    if (col.bottom !== null) {
+      ctx.fillStyle = col.bottom === -1 ? accentHex : '#f8fafc';
+      ctx.fillText(col.bottom === -1 ? 'R' : String(col.bottom), xs[i], 198);
+    }
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
