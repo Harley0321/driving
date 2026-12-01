@@ -261,3 +261,29 @@ test('5-speed classic and Porsche 7-speed euro gate honor blank stops and oversp
   assert.equal(shifter.synchroBlockedReason, 'overspeed');
 });
 
+test('same-column 1st-to-2nd swipe crosses Neutral cleanly even if 2nd synchro blocks, and 5-speed stops at 5', () => {
+  const classic5Layout = getCarShifterLayout('rolls_phantom');
+  const shifter = createHGateShifterState(1, classic5Layout);
+  shifter.dragging = true;
+  const col1 = getGateSlotCoords(1, classic5Layout);
+
+  // Swiping straight down from 1st to 2nd WITHOUT clutch must drop out of 1st into Neutral and grind 2nd
+  const blockedRes = moveHGateToward(shifter, col1.x, 0.82, {
+    clutchDepressed: 0.0,
+    engineRunning: true,
+    rpm: 2800,
+    speedMs: 5,
+    car: CAR_PRESETS.rolls_phantom,
+    nowMs: 1000,
+  });
+  assert.equal(blockedRes.crossedNeutral, true);
+  assert.equal(blockedRes.grindReason, 'clutch');
+  assert.equal(shifter.engagedGear, 0);
+
+  // Bottom-right on classic_5 is Reverse, and 6/7 do not exist in slots2d
+  assert.equal(classic5Layout.forwardGears, 5);
+  assert.equal(classic5Layout.slots2d[6], undefined);
+  const slotR = getGateSlotCoords(-1, classic5Layout);
+  assert.ok(slotR.x > 0 && slotR.y > 0);
+});
+

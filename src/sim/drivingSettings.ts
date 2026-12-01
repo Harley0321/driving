@@ -1,5 +1,7 @@
 export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
 export type ResolvedGraphicsTier = 'low' | 'medium' | 'high';
+export type TouchHandedness = 'right' | 'left';
+export type TouchShifterMode = 'gate' | 'swipe';
 
 export interface DrivingSettings {
   /** Global steering sensitivity multiplier [0.5 .. 2.0] (1.0 = 100%) */
@@ -12,6 +14,10 @@ export interface DrivingSettings {
   graphicsQuality: GraphicsQuality;
   /** Optional Clutch-Assist mode: automatically actuates clutch on shifts, takeoff & anti-stall */
   clutchAssist: boolean;
+  /** Ergonomic mobile layout handedness: right-handed (wheel left, shifter/gas right) or left-handed mirror */
+  touchHandedness: TouchHandedness;
+  /** Preferred mobile touch shifter mode: full H-pattern gate (default) or sequential swipe */
+  touchShifterMode: TouchShifterMode;
 }
 
 export interface ResolvedGraphicsConfig {
@@ -45,6 +51,8 @@ export const DEFAULT_DRIVING_SETTINGS: DrivingSettings = {
   driftStrength: 1.0,
   graphicsQuality: 'auto',
   clutchAssist: false,
+  touchHandedness: 'right',
+  touchShifterMode: 'gate',
 };
 
 export const GRAPHICS_QUALITY_ORDER: GraphicsQuality[] = [
@@ -57,8 +65,8 @@ export const GRAPHICS_QUALITY_ORDER: GraphicsQuality[] = [
 export const GRAPHICS_QUALITY_LABELS: Record<GraphicsQuality, string> = {
   auto: 'Auto',
   low: 'Low (60 FPS)',
-  medium: 'Medium',
   high: 'High',
+  medium: 'Medium',
 };
 
 function clamp(v: number, min: number, max: number): number {
@@ -94,6 +102,10 @@ export function clampDrivingSettings(
     q === 'low' || q === 'medium' || q === 'high' || q === 'auto' ? q : 'auto';
 
   const clutchAssist = Boolean(raw.clutchAssist);
+  const touchHandedness: TouchHandedness =
+    raw.touchHandedness === 'left' ? 'left' : 'right';
+  const touchShifterMode: TouchShifterMode =
+    raw.touchShifterMode === 'swipe' ? 'swipe' : 'gate';
 
   return {
     steeringSensitivity,
@@ -101,6 +113,8 @@ export function clampDrivingSettings(
     driftStrength,
     graphicsQuality,
     clutchAssist,
+    touchHandedness,
+    touchShifterMode,
   };
 }
 

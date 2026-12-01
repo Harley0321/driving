@@ -1933,7 +1933,7 @@ export function computeEngineLoad(
     liveTech?.wheelTorqueNm !== undefined && gear !== 0
       ? clamp01(
           Math.max(0, liveTech.wheelTorqueNm) /
-            Math.max(450, car.peakTorqueNm * Math.abs(car.gearRatios[gear]) * 1.15)
+            Math.max(450, car.peakTorqueNm * Math.abs(car.gearRatios[gear] ?? 0) * 1.15)
         )
       : t * gearCoupling;
   const gradeDemand =

@@ -94,3 +94,24 @@ test('clutchAssist prevents stall when stopped in 1st gear with brake or low RPM
   }
   assert.ok(clutch >= 0.8, `expected anti-stall clutch >= 0.8, got ${clutch}`);
 });
+
+test('clutchAssist opens clutch immediately (>= 0.9) on the first frame of a gear shift request', () => {
+  const tracker = createClutchAssistTracker(0);
+  const clutch = stepClutchAssist(
+    tracker,
+    {
+      enabled: true,
+      engineRunning: true,
+      currentGear: 0,
+      requestedGear: 1,
+      speedKmh: 0,
+      rpm: 800,
+      idleRpm: 750,
+      throttle: 0,
+      brake: 0,
+      isShifterDragging: false,
+    },
+    0.016
+  );
+  assert.ok(clutch >= 0.9, `expected immediate synchro clutch >= 0.9 on first frame, got ${clutch}`);
+});

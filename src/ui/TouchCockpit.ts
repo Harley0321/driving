@@ -1,14 +1,22 @@
 import {DEFAULT_CAR, GEAR_LABELS} from '../constants';
+import type {TouchHandedness, TouchShifterMode} from '../sim/drivingSettings';
 import {
   H_GATE_NEUTRAL_HALF_Y,
   type HGateContext,
   type HGateShifterState,
   type SynchroBlockReason,
   createHGateShifterState,
+  getGateSlotCoords,
   moveHGateToward,
   releaseHGateKnob,
+  setHGateLayout,
   stepHGateSpring,
 } from '../sim/hGateShifter';
+import {
+  type ShifterLayoutSpec,
+  getCarShifterLayout,
+  getMaxForwardGear,
+} from '../sim/shifterLayouts';
 import {
   DEFAULT_SWIPE_SHIFTER_CONFIG,
   type SwipeShifterConfig,
@@ -48,7 +56,7 @@ function normToSvgY(normY: number): number {
 export interface HGateShifterWidgetCallbacks {
   getContext: () => HGateContext;
   onGearChange: (gear: Gear) => void;
-  onGrind: (reason: 'clutch' | 'direction') => void;
+  onGrind: (reason: Exclude<SynchroBlockReason, 'none'>) => void;
   isHapticsEnabled: () => boolean;
   onRequestSwipeMode?: () => void;
 }
@@ -56,12 +64,15 @@ export interface HGateShifterWidgetCallbacks {
 export class HGateShifterWidget {
   readonly element: HTMLElement;
   private svg: SVGSVGElement;
-  private stalkLine: SVGLineElement;
-  private knobGroup: SVGGElement;
-  private knobRing: SVGCircleElement;
-  private knobGearText: SVGTextElement;
+  private stalkLine!: SVGLineElement;
+  private knobGroup!: SVGGElement;
+  private knobRing!: SVGCircleElement;
+  private knobGearText!: SVGTextElement;
+  private layoutBadgeEl: HTMLElement;
   private statusBadge: HTMLElement;
   private slotGroups = new Map<Gear, SVGGElement>();
+  private layout: ShifterLayoutSpec;
+  private variant: 'dock' | 'touch';
   private state: HGateShifterState;
   private callbacks: HGateShifterWidgetCallbacks;
   private rafId: number | null = null;
@@ -70,18 +81,37 @@ export class HGateShifterWidget {
   private cachedClutchReady = false;
   private cachedDrivetrainGear: Gear = 0;
 
-  constructor(callbacks: HGateShifterWidgetCallbacks, variant: 'dock' | 'touch' = 'touch') {
+  constructor(
+    callbacks: HGateShifterWidgetCallbacks,
+    variant: 'dock' | 'touch' = 'touch',
+    initialCar: CarPreset = DEFAULT_CAR
+  ) {
     this.callbacks = callbacks;
-    this.state = createHGateShifterState(0);
+    this.variant = variant;
+    this.layout = getCarShifterLayout(initialCar.id);
+    this.state = createHGateShifterState(0, this.layout);
 
     this.element = document.createElement('div');
     this.element.className =
       variant === 'touch' ? 'cc-hgate-box cc-hgate-box-touch' : 'cc-hgate-box cc-hgate-box-dock';
     this.element.dataset.testid = variant === 'touch' ? 'touch-hgate-shifter' : 'dock-hgate-shifter';
+    this.element.dataset.layoutFamily = this.layout.id;
 
     const head = document.createElement('div');
     head.className = 'cc-hgate-box-head';
-    head.innerHTML = `<span class="cc-hgate-box-title">H-Gate Shifter</span>`;
+
+    const headLeft = document.createElement('div');
+    headLeft.className = 'cc-hgate-head-left';
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'cc-hgate-box-title';
+    titleSpan.textContent = variant === 'touch' ? 'GATE' : 'H-Gate';
+    this.layoutBadgeEl = document.createElement('span');
+    this.layoutBadgeEl.className = 'cc-hgate-layout-badge';
+    this.layoutBadgeEl.dataset.testid =
+      variant === 'touch' ? 'touch-hgate-layout-badge' : 'dock-hgate-layout-badge';
+    this.layoutBadgeEl.textContent = this.layout.badge;
+    headLeft.append(titleSpan, this.layoutBadgeEl);
+
     const headRight = document.createElement('div');
     headRight.className = 'cc-hgate-head-right';
     this.statusBadge = document.createElement('span');
@@ -95,109 +125,163 @@ export class HGateShifterWidget {
       swipeSwitchBtn.className = 'cc-shifter-mode-pill';
       swipeSwitchBtn.dataset.testid = 'touch-shifter-to-swipe-btn';
       swipeSwitchBtn.textContent = 'SWIPE';
-      swipeSwitchBtn.title = 'Switch back to Mobile Swipe Shifter';
+      swipeSwitchBtn.title = 'Switch to Sequential Swipe Shifter';
       swipeSwitchBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       swipeSwitchBtn.addEventListener('click', () => callbacks.onRequestSwipeMode?.());
       headRight.appendChild(swipeSwitchBtn);
     }
-    head.appendChild(headRight);
+    head.append(headLeft, headRight);
 
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.setAttribute('viewBox', `0 0 ${GATE_W} ${GATE_H}`);
     this.svg.setAttribute('class', 'cc-hgate-svg');
     this.svg.setAttribute('role', 'slider');
-    this.svg.setAttribute('aria-label', 'Interactive H-pattern manual gear shifter');
+    this.svg.setAttribute('aria-label', 'Interactive car-exact H-pattern manual gear shifter');
     this.svg.dataset.testid = variant === 'touch' ? 'touch-hgate-svg' : 'dock-hgate-svg';
 
-    const colXs = [-0.75, -0.25, 0.25, 0.75].map(normToSvgX);
+    this.rebuildGatePlateSvg();
+    this.element.append(head, this.svg);
+
+    this.svg.addEventListener('pointerdown', this.handlePointerDown);
+    this.svg.addEventListener('pointermove', this.handlePointerMove);
+    this.svg.addEventListener('pointerup', this.handlePointerUp);
+    this.svg.addEventListener('pointercancel', this.handlePointerUp);
+
+    this.renderKnobTransform();
+  }
+
+  private rebuildGatePlateSvg(): void {
+    this.slotGroups.clear();
+    const layout = this.layout;
+    const cols = layout.columns;
+    const colXs = cols.map((c) => normToSvgX(c.x2d));
     const topY = normToSvgY(-0.82);
     const botY = normToSvgY(0.82);
     const midY = GATE_CY;
+    const neutralX = normToSvgX(layout.neutralX2d);
+    const isFiveCol = cols.length >= 5;
+    const ringR = isFiveCol ? 12.5 : 14;
+    const knobR = isFiveCol ? 16 : 18;
+    const gateStroke = isFiveCol ? 16 : 18;
+
+    const channelLines = cols
+      .map((col, idx) => {
+        const x = colXs[idx];
+        const y1 = col.top !== null ? topY : midY;
+        const y2 = col.bottom !== null ? botY : midY;
+        return `<line x1="${x.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+      })
+      .join('');
+
+    const crossbarLine = `<line x1="${colXs[0].toFixed(1)}" y1="${midY}" x2="${colXs[colXs.length - 1].toFixed(1)}" y2="${midY}"/>`;
+
+    // Machined billet stop blocks on blank half-columns + Reverse lockout collar cue
+    const lockoutBlocks: string[] = [];
+    for (let idx = 0; idx < cols.length; idx++) {
+      const col = cols[idx];
+      const x = colXs[idx];
+      if (col.top === null) {
+        const hasRevBelow = col.bottom === -1;
+        lockoutBlocks.push(
+          `<rect x="${(x - 10).toFixed(1)}" y="${(topY - 7).toFixed(1)}" width="20" height="33" rx="5" fill="${hasRevBelow ? 'rgba(239,68,68,0.12)' : 'rgba(148,163,184,0.06)'}" stroke="${hasRevBelow ? 'rgba(239,68,68,0.42)' : 'rgba(148,163,184,0.18)'}" stroke-width="1.1" stroke-dasharray="3 2"/>` +
+            (hasRevBelow
+              ? `<text x="${x.toFixed(1)}" y="${(topY + 12).toFixed(1)}" text-anchor="middle" fill="#fca5a5" font-size="7.5" font-weight="700" font-family="JetBrains Mono, monospace">LOCK</text>`
+              : '')
+        );
+      }
+      if (col.bottom === null) {
+        const hasRevAbove = col.top === -1;
+        lockoutBlocks.push(
+          `<rect x="${(x - 10).toFixed(1)}" y="${(botY - 26).toFixed(1)}" width="20" height="33" rx="5" fill="${hasRevAbove ? 'rgba(239,68,68,0.12)' : 'rgba(148,163,184,0.06)'}" stroke="${hasRevAbove ? 'rgba(239,68,68,0.42)' : 'rgba(148,163,184,0.18)'}" stroke-width="1.1" stroke-dasharray="3 2"/>` +
+            (hasRevAbove
+              ? `<text x="${x.toFixed(1)}" y="${(botY - 7).toFixed(1)}" text-anchor="middle" fill="#fca5a5" font-size="7.5" font-weight="700" font-family="JetBrains Mono, monospace">LOCK</text>`
+              : '')
+        );
+      }
+    }
+
+    const lockoutTag =
+      layout.reverseLockout === 'pull-collar'
+        ? 'LIFT R'
+        : layout.reverseLockout === 'push-down'
+          ? 'PUSH R'
+          : 'R GATE';
 
     this.svg.innerHTML = `
       <defs>
-        <linearGradient id="ccPlateGrad_${variant}" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="ccPlateGrad_${this.variant}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#1e293b"/>
           <stop offset="50%" stop-color="#0f172a"/>
           <stop offset="100%" stop-color="#090e1a"/>
         </linearGradient>
-        <radialGradient id="ccKnobGrad_${variant}" cx="36%" cy="30%" r="68%">
+        <radialGradient id="ccKnobGrad_${this.variant}" cx="36%" cy="30%" r="68%">
           <stop offset="0%" stop-color="#64748b"/>
           <stop offset="45%" stop-color="#1e293b"/>
           <stop offset="100%" stop-color="#020617"/>
         </radialGradient>
       </defs>
       <rect x="4" y="4" width="${GATE_W - 8}" height="${GATE_H - 8}" rx="16"
-        fill="url(#ccPlateGrad_${variant})" stroke="rgba(148,163,184,0.32)" stroke-width="1.5"/>
+        fill="url(#ccPlateGrad_${this.variant})" stroke="rgba(148,163,184,0.32)" stroke-width="1.5"/>
       <circle cx="17" cy="17" r="3" fill="#475569"/>
       <circle cx="${GATE_W - 17}" cy="17" r="3" fill="#475569"/>
       <circle cx="17" cy="${GATE_H - 17}" r="3" fill="#475569"/>
       <circle cx="${GATE_W - 17}" cy="${GATE_H - 17}" r="3" fill="#475569"/>
+      <text x="${GATE_W - 26}" y="19" text-anchor="end" fill="rgba(148,163,184,0.45)"
+        font-size="7" font-weight="700" font-family="JetBrains Mono, monospace">${lockoutTag}</text>
 
       <!-- Machined gate rail cutouts -->
-      <g stroke="#020617" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none">
-        <line x1="${colXs[0]}" y1="${topY}" x2="${colXs[0]}" y2="${botY}"/>
-        <line x1="${colXs[1]}" y1="${topY}" x2="${colXs[1]}" y2="${botY}"/>
-        <line x1="${colXs[2]}" y1="${topY}" x2="${colXs[2]}" y2="${botY}"/>
-        <line x1="${colXs[3]}" y1="${midY}" x2="${colXs[3]}" y2="${botY}"/>
-        <line x1="${colXs[0]}" y1="${midY}" x2="${colXs[3]}" y2="${midY}"/>
+      <g stroke="#020617" stroke-width="${gateStroke}" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        ${channelLines}
+        ${crossbarLine}
       </g>
       <!-- Inner bevel highlight along H-gate channels -->
-      <g stroke="rgba(148,163,184,0.16)" stroke-width="2" stroke-linecap="round" fill="none">
-        <line x1="${colXs[0]}" y1="${topY}" x2="${colXs[0]}" y2="${botY}"/>
-        <line x1="${colXs[1]}" y1="${topY}" x2="${colXs[1]}" y2="${botY}"/>
-        <line x1="${colXs[2]}" y1="${topY}" x2="${colXs[2]}" y2="${botY}"/>
-        <line x1="${colXs[3]}" y1="${midY}" x2="${colXs[3]}" y2="${botY}"/>
-        <line x1="${colXs[0]}" y1="${midY}" x2="${colXs[3]}" y2="${midY}"/>
+      <g stroke="rgba(148,163,184,0.18)" stroke-width="2" stroke-linecap="round" fill="none">
+        ${channelLines}
+        ${crossbarLine}
       </g>
 
-      <!-- Reverse Lockout Block above R slot -->
-      <rect x="${colXs[3] - 11}" y="${topY - 8}" width="22" height="36" rx="6"
-        fill="rgba(239,68,68,0.14)" stroke="rgba(239,68,68,0.45)" stroke-width="1.2" stroke-dasharray="3 2"/>
-      <text x="${colXs[3]}" y="${topY + 13}" text-anchor="middle" fill="#fca5a5"
-        font-size="8" font-weight="700" font-family="JetBrains Mono, monospace">LOCK</text>
+      ${lockoutBlocks.join('\n')}
 
       <!-- Neutral gate center marker -->
-      <text x="${colXs[1]}" y="${midY + 3}" text-anchor="middle" fill="rgba(148,163,184,0.42)"
+      <text x="${neutralX.toFixed(1)}" y="${midY + 3}" text-anchor="middle" fill="rgba(148,163,184,0.42)"
         font-size="9" font-weight="700" font-family="Oxanium, sans-serif">N</text>
     `;
 
-    const slotDefs: Array<{gear: Gear; label: string; x: number; y: number; isRev?: boolean}> = [
-      {gear: 1, label: '1', x: colXs[0], y: topY},
-      {gear: 2, label: '2', x: colXs[0], y: botY},
-      {gear: 3, label: '3', x: colXs[1], y: topY},
-      {gear: 4, label: '4', x: colXs[1], y: botY},
-      {gear: 5, label: '5', x: colXs[2], y: topY},
-      {gear: 6, label: '6', x: colXs[2], y: botY},
-      {gear: -1, label: 'R', x: colXs[3], y: botY, isRev: true},
-    ];
+    for (let idx = 0; idx < cols.length; idx++) {
+      const col = cols[idx];
+      const x = colXs[idx];
+      const entries: Array<{gear: Gear; y: number}> = [];
+      if (col.top !== null) entries.push({gear: col.top, y: topY});
+      if (col.bottom !== null) entries.push({gear: col.bottom, y: botY});
 
-    for (const slot of slotDefs) {
-      const g = document.createElementNS(SVG_NS, 'g');
-      g.setAttribute('class', `cc-hgate-slot ${slot.isRev ? 'is-rev' : ''}`);
-      g.setAttribute('data-gear', String(slot.gear));
+      for (const entry of entries) {
+        const isRev = entry.gear === -1;
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.setAttribute('class', `cc-hgate-slot ${isRev ? 'is-rev' : ''}`);
+        g.setAttribute('data-gear', String(entry.gear));
 
-      const ring = document.createElementNS(SVG_NS, 'circle');
-      ring.setAttribute('cx', String(slot.x));
-      ring.setAttribute('cy', String(slot.y));
-      ring.setAttribute('r', '14');
-      ring.setAttribute('class', 'cc-hgate-slot-ring');
+        const ring = document.createElementNS(SVG_NS, 'circle');
+        ring.setAttribute('cx', x.toFixed(1));
+        ring.setAttribute('cy', entry.y.toFixed(1));
+        ring.setAttribute('r', String(ringR));
+        ring.setAttribute('class', 'cc-hgate-slot-ring');
 
-      const txt = document.createElementNS(SVG_NS, 'text');
-      txt.setAttribute('x', String(slot.x));
-      txt.setAttribute('y', String(slot.y + 4));
-      txt.setAttribute('text-anchor', 'middle');
-      txt.setAttribute('class', 'cc-hgate-slot-label');
-      txt.textContent = slot.label;
+        const txt = document.createElementNS(SVG_NS, 'text');
+        txt.setAttribute('x', x.toFixed(1));
+        txt.setAttribute('y', (entry.y + 4).toFixed(1));
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('class', 'cc-hgate-slot-label');
+        txt.textContent = GEAR_LABELS[entry.gear] ?? String(entry.gear);
 
-      g.append(ring, txt);
-      this.svg.appendChild(g);
-      this.slotGroups.set(slot.gear, g);
+        g.append(ring, txt);
+        this.svg.appendChild(g);
+        this.slotGroups.set(entry.gear, g);
+      }
     }
 
     // Boot / base pivot grommet
     const bootGrommet = document.createElementNS(SVG_NS, 'circle');
-    bootGrommet.setAttribute('cx', String(colXs[1]));
+    bootGrommet.setAttribute('cx', neutralX.toFixed(1));
     bootGrommet.setAttribute('cy', String(midY));
     bootGrommet.setAttribute('r', '9');
     bootGrommet.setAttribute('fill', '#020617');
@@ -207,12 +291,12 @@ export class HGateShifterWidget {
 
     // Steel shifter stalk
     this.stalkLine = document.createElementNS(SVG_NS, 'line');
-    this.stalkLine.setAttribute('x1', String(colXs[1]));
+    this.stalkLine.setAttribute('x1', neutralX.toFixed(1));
     this.stalkLine.setAttribute('y1', String(midY));
     this.stalkLine.setAttribute('x2', String(normToSvgX(this.state.x)));
     this.stalkLine.setAttribute('y2', String(normToSvgY(this.state.y)));
     this.stalkLine.setAttribute('stroke', '#94a3b8');
-    this.stalkLine.setAttribute('stroke-width', '7');
+    this.stalkLine.setAttribute('stroke-width', isFiveCol ? '6' : '7');
     this.stalkLine.setAttribute('stroke-linecap', 'round');
     this.svg.appendChild(this.stalkLine);
 
@@ -220,24 +304,24 @@ export class HGateShifterWidget {
     this.knobGroup = document.createElementNS(SVG_NS, 'g');
     this.knobGroup.setAttribute('class', 'cc-hgate-knob');
     this.knobGroup.dataset.testid =
-      variant === 'touch' ? 'touch-hgate-knob' : 'dock-hgate-knob';
+      this.variant === 'touch' ? 'touch-hgate-knob' : 'dock-hgate-knob';
 
     const shadow = document.createElementNS(SVG_NS, 'circle');
     shadow.setAttribute('cx', '0');
     shadow.setAttribute('cy', '4');
-    shadow.setAttribute('r', '18');
+    shadow.setAttribute('r', String(knobR));
     shadow.setAttribute('fill', 'rgba(0,0,0,0.55)');
 
     const ball = document.createElementNS(SVG_NS, 'circle');
     ball.setAttribute('cx', '0');
     ball.setAttribute('cy', '0');
-    ball.setAttribute('r', '18');
-    ball.setAttribute('fill', `url(#ccKnobGrad_${variant})`);
+    ball.setAttribute('r', String(knobR));
+    ball.setAttribute('fill', `url(#ccKnobGrad_${this.variant})`);
 
     this.knobRing = document.createElementNS(SVG_NS, 'circle');
     this.knobRing.setAttribute('cx', '0');
     this.knobRing.setAttribute('cy', '0');
-    this.knobRing.setAttribute('r', '16.5');
+    this.knobRing.setAttribute('r', String(knobR - 1.5));
     this.knobRing.setAttribute('fill', 'none');
     this.knobRing.setAttribute('stroke', '#38bdf8');
     this.knobRing.setAttribute('stroke-width', '2');
@@ -247,22 +331,31 @@ export class HGateShifterWidget {
     this.knobGearText.setAttribute('y', '4.5');
     this.knobGearText.setAttribute('text-anchor', 'middle');
     this.knobGearText.setAttribute('fill', '#f8fafc');
-    this.knobGearText.setAttribute('font-size', '13');
+    this.knobGearText.setAttribute('font-size', isFiveCol ? '12' : '13');
     this.knobGearText.setAttribute('font-weight', '800');
     this.knobGearText.setAttribute('font-family', 'Oxanium, sans-serif');
     this.knobGearText.textContent = 'N';
 
     this.knobGroup.append(shadow, ball, this.knobRing, this.knobGearText);
     this.svg.appendChild(this.knobGroup);
+  }
 
-    this.element.append(head, this.svg);
-
-    this.svg.addEventListener('pointerdown', this.handlePointerDown);
-    this.svg.addEventListener('pointermove', this.handlePointerMove);
-    this.svg.addEventListener('pointerup', this.handlePointerUp);
-    this.svg.addEventListener('pointercancel', this.handlePointerUp);
-
+  setLayout(layout: ShifterLayoutSpec, drivetrainGear?: Gear): void {
+    const nextGear = drivetrainGear ?? this.cachedDrivetrainGear;
+    if (this.layout.id === layout.id) return;
+    this.layout = layout;
+    this.element.dataset.layoutFamily = layout.id;
+    this.layoutBadgeEl.textContent = layout.badge;
+    setHGateLayout(this.state, layout, nextGear);
+    this.cachedDrivetrainGear = nextGear;
+    this.rebuildGatePlateSvg();
+    this.lastKnobRenderKey = '';
+    this.lastSlotStatesKey = '';
     this.renderKnobTransform();
+  }
+
+  isDragging(): boolean {
+    return this.state.dragging;
   }
 
   private mapClientToNorm(clientX: number, clientY: number): {x: number; y: number} {
@@ -323,6 +416,7 @@ export class HGateShifterWidget {
     }
     const disengageGear = releaseHGateKnob(this.state);
     if (disengageGear !== null) {
+      this.cachedDrivetrainGear = disengageGear;
       this.vibrate(8);
       this.callbacks.onGearChange(disengageGear);
     }
@@ -336,6 +430,7 @@ export class HGateShifterWidget {
     const res = moveHGateToward(this.state, target.x, target.y, ctx);
 
     if (res.gearChange !== null) {
+      this.cachedDrivetrainGear = res.gearChange;
       this.vibrate(res.gearChange === 0 ? 8 : 16);
       this.callbacks.onGearChange(res.gearChange);
     } else if (res.crossedNeutral) {
@@ -371,24 +466,8 @@ export class HGateShifterWidget {
   }
 
   private getTargetRest(gear: Gear): {x: number; y: number} {
-    switch (gear) {
-      case 1:
-        return {x: -0.75, y: -0.82};
-      case 2:
-        return {x: -0.75, y: 0.82};
-      case 3:
-        return {x: -0.25, y: -0.82};
-      case 4:
-        return {x: -0.25, y: 0.82};
-      case 5:
-        return {x: 0.25, y: -0.82};
-      case 6:
-        return {x: 0.25, y: 0.82};
-      case -1:
-        return {x: 0.75, y: 0.82};
-      default:
-        return {x: -0.25, y: 0};
-    }
+    const slot = getGateSlotCoords(gear, this.state.layout);
+    return {x: slot.x, y: slot.y};
   }
 
   syncState(
@@ -465,28 +544,31 @@ export class HGateShifterWidget {
     this.knobRing.setAttribute('stroke', ringColor);
 
     if (this.state.synchroBlockedReason === 'clutch') {
-      this.statusBadge.textContent = 'HOLD CLUTCH!';
+      this.statusBadge.textContent = 'CLUTCH!';
       this.statusBadge.dataset.tone = 'warn';
     } else if (this.state.synchroBlockedReason === 'direction') {
-      this.statusBadge.textContent = 'REV LOCKOUT';
+      this.statusBadge.textContent = 'LOCKOUT';
+      this.statusBadge.dataset.tone = 'warn';
+    } else if (this.state.synchroBlockedReason === 'overspeed') {
+      this.statusBadge.textContent = 'OVER-REV';
       this.statusBadge.dataset.tone = 'warn';
     } else if (this.state.engagedGear !== 0) {
-      this.statusBadge.textContent = `IN GEAR ${GEAR_LABELS[this.state.engagedGear]}`;
+      this.statusBadge.textContent = `GEAR ${GEAR_LABELS[this.state.engagedGear]}`;
       this.statusBadge.dataset.tone = this.state.engagedGear === -1 ? 'rev' : 'gear';
     } else if (this.cachedClutchReady) {
-      this.statusBadge.textContent = 'CLUTCH READY';
+      this.statusBadge.textContent = 'CLUTCH OK';
       this.statusBadge.dataset.tone = 'ready';
     } else if (this.cachedSuggestedGear !== null) {
-      this.statusBadge.textContent = `SHIFT → ${GEAR_LABELS[this.cachedSuggestedGear]}`;
+      this.statusBadge.textContent = `→ ${GEAR_LABELS[this.cachedSuggestedGear]}`;
       this.statusBadge.dataset.tone = 'suggest';
     } else {
-      this.statusBadge.textContent = 'NEUTRAL';
+      this.statusBadge.textContent = 'N';
       this.statusBadge.dataset.tone = 'neutral';
     }
   }
 
   reset(gear: Gear = 0): void {
-    this.state = createHGateShifterState(gear);
+    this.state = createHGateShifterState(gear, this.layout);
     this.cachedDrivetrainGear = gear;
     this.lastKnobRenderKey = '';
     this.lastSlotStatesKey = '';
@@ -508,7 +590,7 @@ export class HGateShifterWidget {
 export interface SwipeShifterWidgetCallbacks {
   getContext: () => HGateContext;
   onGearChange: (gear: Gear) => void;
-  onGrind: (reason: 'clutch' | 'direction') => void;
+  onGrind: (reason: Exclude<SynchroBlockReason, 'none'>) => void;
   isHapticsEnabled: () => boolean;
   onRequestGateMode: () => void;
 }
@@ -531,6 +613,7 @@ export class SwipeShifterWidget {
   private cachedDrivetrainGear: Gear = 0;
   private cachedSuggestedGear: Gear | null = null;
   private cachedClutchReady = false;
+  private maxForwardGear: 5 | 6 | 7 = 6;
   private lastRenderKey = '';
 
   constructor(callbacks: SwipeShifterWidgetCallbacks) {
@@ -829,10 +912,21 @@ export class SwipeShifterWidget {
     this.renderVisual();
   }
 
+  setMaxForwardGear(max: 5 | 6 | 7): void {
+    if (this.maxForwardGear === max) return;
+    this.maxForwardGear = max;
+    this.lastRenderKey = '';
+    this.renderVisual();
+  }
+
+  isDragging(): boolean {
+    return this.state.activePointerId !== null;
+  }
+
   private renderVisual(): void {
     const gear = this.cachedDrivetrainGear;
     const gearStr = GEAR_LABELS[gear] ?? 'N';
-    const labels = getSwipeStepLabels(gear);
+    const labels = getSwipeStepLabels(gear, this.maxForwardGear);
 
     const rattleX =
       this.state.synchroBlockedReason !== 'none' && this.state.rattlePhase > 0
@@ -858,9 +952,11 @@ export class SwipeShifterWidget {
         ? 'CLUTCH'
         : this.state.synchroBlockedReason === 'direction'
           ? 'SLOW <5'
-          : this.state.triggeredThisGesture
-            ? 'LATCHED'
-            : 'SWIPE';
+          : this.state.synchroBlockedReason === 'overspeed'
+            ? 'OVER-REV'
+            : this.state.triggeredThisGesture
+              ? 'LATCHED'
+              : 'SWIPE';
 
     const suggestUp =
       this.cachedSuggestedGear !== null && this.cachedSuggestedGear > gear;
@@ -868,8 +964,7 @@ export class SwipeShifterWidget {
       this.cachedSuggestedGear !== null && this.cachedSuggestedGear < gear;
 
     const tone =
-      this.state.synchroBlockedReason === 'clutch' ||
-      this.state.synchroBlockedReason === 'direction'
+      this.state.synchroBlockedReason !== 'none'
         ? 'warn'
         : gear === -1
           ? 'rev'
@@ -881,7 +976,7 @@ export class SwipeShifterWidget {
                 ? 'suggest'
                 : 'neutral';
 
-    const key = `${xStr}|${yStr}|${gearStr}|${labels.upLabel ?? 'x'}|${labels.downLabel ?? 'x'}|${this.state.feedbackTone}|${this.state.synchroBlockedReason}|${tone}|${pullDir}|${knobHintText}|${suggestUp ? 1 : 0}|${suggestDown ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}|${this.cachedClutchReady ? 1 : 0}`;
+    const key = `${xStr}|${yStr}|${gearStr}|${this.maxForwardGear}|${labels.upLabel ?? 'x'}|${labels.downLabel ?? 'x'}|${this.state.feedbackTone}|${this.state.synchroBlockedReason}|${tone}|${pullDir}|${knobHintText}|${suggestUp ? 1 : 0}|${suggestDown ? 1 : 0}|${this.cachedSuggestedGear ?? 'x'}|${this.cachedClutchReady ? 1 : 0}`;
     if (key === this.lastRenderKey) return;
     this.lastRenderKey = key;
 
@@ -915,6 +1010,9 @@ export class SwipeShifterWidget {
       this.statusBadge.dataset.tone = 'warn';
     } else if (this.state.synchroBlockedReason === 'direction') {
       this.statusBadge.textContent = 'REV LOCKOUT';
+      this.statusBadge.dataset.tone = 'warn';
+    } else if (this.state.synchroBlockedReason === 'overspeed') {
+      this.statusBadge.textContent = 'OVER-REV!';
       this.statusBadge.dataset.tone = 'warn';
     } else if (gear !== 0) {
       this.statusBadge.textContent = `IN GEAR ${gearStr}`;
@@ -973,6 +1071,9 @@ export class TouchPedalControl {
   private lastRenderedPct = -1;
   private lastRenderedState = '';
 
+  private padHintEl: HTMLElement;
+  private assistMode = false;
+
   constructor(opts: TouchPedalOptions) {
     this.kind = opts.kind;
     this.onChange = opts.onChange;
@@ -1005,7 +1106,11 @@ export class TouchPedalControl {
 
     this.padEl = document.createElement('div');
     this.padEl.className = 'cc-tpedal-pad';
-    this.padEl.innerHTML = `<span>${opts.label}</span><small>SLIDE</small>`;
+    const padLabelSpan = document.createElement('span');
+    padLabelSpan.textContent = opts.label;
+    this.padHintEl = document.createElement('small');
+    this.padHintEl.textContent = 'SLIDE';
+    this.padEl.append(padLabelSpan, this.padHintEl);
 
     this.trackEl.append(this.fillEl, this.padEl);
 
@@ -1118,6 +1223,13 @@ export class TouchPedalControl {
       this.locked = false;
       this.lockBtn?.classList.remove('is-active');
     }
+  }
+
+  setAssistMode(enabled: boolean): void {
+    if (this.kind !== 'clutch' || this.assistMode === enabled) return;
+    this.assistMode = enabled;
+    this.element.dataset.assist = enabled ? '1' : '0';
+    this.padHintEl.textContent = enabled ? 'AUTO' : 'SLIDE';
   }
 
   reset(): void {
@@ -1263,7 +1375,7 @@ export class TouchSteeringWheel {
 export interface TouchDriverCockpitCallbacks {
   getShifterContext: () => HGateContext;
   onGearChange: (gear: Gear) => void;
-  onGrind: (reason: 'clutch' | 'direction') => void;
+  onGrind: (reason: Exclude<SynchroBlockReason, 'none'>) => void;
   onTouchSteer: (steer: number | null) => void;
   onTouchClutch: (val: number | null) => void;
   onTouchBrake: (val: number | null) => void;
@@ -1271,6 +1383,8 @@ export interface TouchDriverCockpitCallbacks {
   onIgnition: () => void;
   onHandbrakeToggle: () => void;
   onHorn: () => void;
+  onClutchAssistToggle?: () => void;
+  onShifterModeChange?: (mode: TouchShifterMode) => void;
   isHapticsEnabled: () => boolean;
 }
 
@@ -1278,14 +1392,19 @@ export class TouchDriverCockpit {
   readonly element: HTMLElement;
   readonly swipeShifter: SwipeShifterWidget;
   readonly shifter: HGateShifterWidget;
+  private callbacks: TouchDriverCockpitCallbacks;
   private shifterDeckEl: HTMLElement;
-  private shifterMode: 'swipe' | 'gate' = 'swipe';
+  private shifterMode: TouchShifterMode = 'gate';
   private wheel: TouchSteeringWheel;
   private clutchPedal: TouchPedalControl;
   private brakePedal: TouchPedalControl;
   private throttlePedal: TouchPedalControl;
   private ignBtn: HTMLButtonElement;
+  private ignLabelEl!: HTMLElement;
   private parkBtn: HTMLButtonElement;
+  private parkLabelEl!: HTMLElement;
+  private assistBtn: HTMLButtonElement | null = null;
+  private assistLabelEl: HTMLElement | null = null;
   private centerGearEl: HTMLElement;
   private centerSpeedEl: HTMLElement;
   private centerClutchEl: HTMLElement;
@@ -1303,10 +1422,12 @@ export class TouchDriverCockpit {
   private lastPhilosophy = '';
   private lastShiftKey = '';
 
-  constructor(callbacks: TouchDriverCockpitCallbacks) {
+  constructor(callbacks: TouchDriverCockpitCallbacks, initialCar: CarPreset = DEFAULT_CAR) {
+    this.callbacks = callbacks;
     this.element = document.createElement('div');
     this.element.className = 'cc-touch-cockpit';
     this.element.dataset.testid = 'touch-driver-cockpit';
+    this.element.dataset.handedness = 'right';
     this.element.hidden = true;
 
     const leftZone = document.createElement('div');
@@ -1391,7 +1512,8 @@ export class TouchDriverCockpit {
     this.ignBtn.className = 'cc-mini-btn cc-btn-ign';
     this.ignBtn.dataset.testid = 'touch-ign-btn';
     this.ignBtn.setAttribute('aria-label', 'Engine Start and Stop');
-    this.ignBtn.textContent = 'IGN';
+    this.ignBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 2v8"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg><span data-ref="lbl">IGN</span>`;
+    this.ignLabelEl = this.ignBtn.querySelector('[data-ref="lbl"]')!;
     this.ignBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.ignBtn.addEventListener('click', () => callbacks.onIgnition());
 
@@ -1400,7 +1522,8 @@ export class TouchDriverCockpit {
     this.parkBtn.className = 'cc-mini-btn';
     this.parkBtn.dataset.testid = 'touch-park-btn';
     this.parkBtn.setAttribute('aria-label', 'Toggle Handbrake');
-    this.parkBtn.textContent = 'PARK';
+    this.parkBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/></svg><span data-ref="lbl">PARK</span>`;
+    this.parkLabelEl = this.parkBtn.querySelector('[data-ref="lbl"]')!;
     this.parkBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.parkBtn.addEventListener('click', () => callbacks.onHandbrakeToggle());
 
@@ -1408,11 +1531,25 @@ export class TouchDriverCockpit {
     hornBtn.type = 'button';
     hornBtn.className = 'cc-mini-btn';
     hornBtn.setAttribute('aria-label', 'Sound Horn');
-    hornBtn.textContent = 'HORN';
+    hornBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>HORN</span>`;
     hornBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     hornBtn.addEventListener('click', () => callbacks.onHorn());
 
     quickRow.append(this.ignBtn, this.parkBtn, hornBtn);
+
+    if (callbacks.onClutchAssistToggle) {
+      this.assistBtn = document.createElement('button');
+      this.assistBtn.type = 'button';
+      this.assistBtn.className = 'cc-mini-btn cc-btn-assist';
+      this.assistBtn.dataset.testid = 'touch-clutch-assist-btn';
+      this.assistBtn.setAttribute('aria-label', 'Toggle Clutch Assist');
+      this.assistBtn.title = 'Clutch Assist: Auto-clutch during gear changes & launches';
+      this.assistBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg><span data-ref="lbl">MANUAL</span>`;
+      this.assistLabelEl = this.assistBtn.querySelector('[data-ref="lbl"]')!;
+      this.assistBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      this.assistBtn.addEventListener('click', () => callbacks.onClutchAssistToggle?.());
+      quickRow.appendChild(this.assistBtn);
+    }
 
     const rightControls = document.createElement('div');
     rightControls.className = 'cc-touch-right-main';
@@ -1437,8 +1574,9 @@ export class TouchDriverCockpit {
       onGearChange: callbacks.onGearChange,
       onGrind: callbacks.onGrind,
       isHapticsEnabled: callbacks.isHapticsEnabled,
-      onRequestGateMode: () => this.setShifterMode('gate'),
+      onRequestGateMode: () => this.setShifterMode('gate', true),
     });
+    this.swipeShifter.setMaxForwardGear(getMaxForwardGear(initialCar.id));
 
     this.shifter = new HGateShifterWidget(
       {
@@ -1446,15 +1584,16 @@ export class TouchDriverCockpit {
         onGearChange: callbacks.onGearChange,
         onGrind: callbacks.onGrind,
         isHapticsEnabled: callbacks.isHapticsEnabled,
-        onRequestSwipeMode: () => this.setShifterMode('swipe'),
+        onRequestSwipeMode: () => this.setShifterMode('swipe', true),
       },
-      'touch'
+      'touch',
+      initialCar
     );
 
     this.shifterDeckEl = document.createElement('div');
     this.shifterDeckEl.className = 'cc-touch-shifter-deck';
     this.shifterDeckEl.append(this.swipeShifter.element, this.shifter.element);
-    this.setShifterMode('swipe');
+    this.setShifterMode('gate', false);
 
     rightControls.append(pedalPair, this.shifterDeckEl);
     rightZone.append(quickRow, rightControls);
@@ -1462,11 +1601,42 @@ export class TouchDriverCockpit {
     this.element.append(leftZone, centerZone, rightZone);
   }
 
-  setShifterMode(mode: 'swipe' | 'gate'): void {
+  setShifterMode(mode: TouchShifterMode, notify = false): void {
+    const changed = this.shifterMode !== mode;
     this.shifterMode = mode;
     this.swipeShifter.element.hidden = mode !== 'swipe';
     this.shifter.element.hidden = mode !== 'gate';
     this.element.dataset.shifterMode = mode;
+    if (notify && changed) {
+      this.callbacks.onShifterModeChange?.(mode);
+    }
+  }
+
+  setCar(car: CarPreset): void {
+    this.shifter.setLayout(getCarShifterLayout(car.id));
+    this.swipeShifter.setMaxForwardGear(getMaxForwardGear(car.id));
+  }
+
+  setHandedness(handedness: TouchHandedness): void {
+    this.element.dataset.handedness = handedness;
+  }
+
+  setClutchAssist(enabled: boolean): void {
+    this.element.dataset.clutchAssist = enabled ? '1' : '0';
+    this.clutchPedal.setAssistMode(enabled);
+    if (this.assistBtn) {
+      this.assistBtn.dataset.on = enabled ? '1' : '0';
+      this.assistBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    if (this.assistLabelEl) {
+      this.assistLabelEl.textContent = enabled ? 'ASSIST' : 'MANUAL';
+    }
+  }
+
+  isShifterDragging(): boolean {
+    return this.shifterMode === 'gate'
+      ? this.shifter.isDragging()
+      : this.swipeShifter.isDragging();
   }
 
   setVisible(visible: boolean): void {
@@ -1502,7 +1672,7 @@ export class TouchDriverCockpit {
     const ignKey = `${ignText}:${ignRunning}`;
     if (ignKey !== this.lastIgnKey) {
       this.lastIgnKey = ignKey;
-      this.ignBtn.textContent = ignText;
+      this.ignLabelEl.textContent = ignText;
       this.ignBtn.dataset.running = ignRunning;
     }
 
@@ -1511,7 +1681,7 @@ export class TouchDriverCockpit {
     const parkKey = `${parkText}:${parkOn}`;
     if (parkKey !== this.lastParkKey) {
       this.lastParkKey = parkKey;
-      this.parkBtn.textContent = parkText;
+      this.parkLabelEl.textContent = parkText;
       this.parkBtn.dataset.on = parkOn;
     }
 

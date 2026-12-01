@@ -214,12 +214,19 @@ export function moveHGateToward(
       (Math.sign(targetY) !== Math.sign(state.y) ||
         Math.abs(targetY) <= H_GATE_DISENGAGE_Y);
 
+    const crossingNeutralInSameCol =
+      Math.sign(targetY) !== 0 &&
+      Math.sign(targetY) !== Math.sign(state.y);
+
     nextY = pullingOutTowardOtherCol ? 0 : targetY;
-    if (Math.abs(nextY) <= H_GATE_NEUTRAL_HALF_Y) {
+    if (Math.abs(nextY) <= H_GATE_NEUTRAL_HALF_Y || crossingNeutralInSameCol) {
       steppedThroughNeutral = true;
     }
 
-    if (prevGear !== 0 && Math.abs(nextY) <= H_GATE_DISENGAGE_Y) {
+    if (
+      prevGear !== 0 &&
+      (Math.abs(nextY) <= H_GATE_DISENGAGE_Y || crossingNeutralInSameCol)
+    ) {
       state.engagedGear = 0;
       gearChange = 0;
     }

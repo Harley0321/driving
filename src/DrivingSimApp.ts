@@ -16,7 +16,15 @@ import {
   type DrivingSettings,
   type GraphicsQuality,
   type ResolvedGraphicsConfig,
+  type TouchHandedness,
+  type TouchShifterMode,
 } from './sim/drivingSettings';
+import {
+  createClutchAssistTracker,
+  resetClutchAssistTracker,
+  stepClutchAssist,
+} from './sim/clutchAssist';
+import {getMaxForwardGear} from './sim/shifterLayouts';
 import {
   attemptIgnition,
   createInitialDrivetrainState,
@@ -126,6 +134,7 @@ export class DrivingSimApp extends xb.Script {
     false,
     CAR_PRESETS[DEFAULT_CAR_ID]
   );
+  private clutchAssistTracker = createClutchAssistTracker(0);
   private tutorialProgress = createTutorialProgress();
   private analytics = new SessionAnalytics();
   private audio = new AudioEngine();
@@ -417,6 +426,7 @@ export class DrivingSimApp extends xb.Script {
       this.timeOfDayId = urlTime;
     }
 
+    this.input.setMaxForwardGear(getMaxForwardGear(this.carId));
     this.cockpit.applyCar(this.getActiveCar());
     this.showroomStage.applyCar(this.getActiveCar());
     this.world.setVehicleTechState(this.carId, this.driveMode);
@@ -470,17 +480,28 @@ export class DrivingSimApp extends xb.Script {
     }
 
     const urlQuality = params.get('quality') as GraphicsQuality | null;
+    const urlClutchAssist = params.get('clutchAssist');
+    const urlHandedness = params.get('handedness') as TouchHandedness | null;
+    const urlShifter = params.get('shifter') as TouchShifterMode | null;
+    const nextSettings: DrivingSettings = {...this.drivingSettings};
     if (
       urlQuality === 'auto' ||
       urlQuality === 'low' ||
       urlQuality === 'medium' ||
       urlQuality === 'high'
     ) {
-      this.drivingSettings = clampDrivingSettings({
-        ...this.drivingSettings,
-        graphicsQuality: urlQuality,
-      });
+      nextSettings.graphicsQuality = urlQuality;
     }
+    if (urlClutchAssist === '1' || urlClutchAssist === '0') {
+      nextSettings.clutchAssist = urlClutchAssist === '1';
+    }
+    if (urlHandedness === 'left' || urlHandedness === 'right') {
+      nextSettings.touchHandedness = urlHandedness;
+    }
+    if (urlShifter === 'gate' || urlShifter === 'swipe') {
+      nextSettings.touchShifterMode = urlShifter;
+    }
+    this.drivingSettings = clampDrivingSettings(nextSettings);
     this.setDrivingSettings(this.drivingSettings, false);
 
     if (!this.isSoftwareGl && renderer instanceof THREE.WebGLRenderer) {
@@ -721,6 +742,7 @@ export class DrivingSimApp extends xb.Script {
     this.carId = id;
     this.driveMode = getVehicleTechProfile(id).defaultDriveMode;
     this.world.setVehicleTechState(id, this.driveMode);
+    this.input.setMaxForwardGear(getMaxForwardGear(car.id));
     this.ui.setSelectedCar(id);
     this.cockpit.applyCar(car);
     this.showroomStage.applyCar(car);
@@ -746,6 +768,7 @@ export class DrivingSimApp extends xb.Script {
       this.drivetrain.distanceM = prevDistanceM;
       this.prevStalled = false;
       this.prevGear = this.drivetrain.gear;
+      resetClutchAssistTracker(this.clutchAssistTracker, this.drivetrain.gear);
       resetShiftShake(this.shiftShake);
       this.rearCabinGlanceActive = false;
       this.driverLookYaw = 0;
@@ -1031,20 +1054,21 @@ export class DrivingSimApp extends xb.Script {
       const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush?.();
       if (!sync) {
-        this.softwareFrameTimer = window.setTimeout(cb, 20);
+        this.softwareFrameTimer = window.setTimeout(cb, 80);
         return;
       }
+      const pollStartedMs = performance.now();
       const poll = () => {
         if (this.isDisposed) {
           gl.deleteSync(sync);
           return;
         }
         const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
+        if (state === gl.UNSIGNALED && performance.now() - pollStartedMs < 200) {
           this.softwareFrameTimer = window.setTimeout(poll, 5);
         } else {
           gl.deleteSync(sync);
-          this.softwareFrameTimer = window.setTimeout(cb, 20);
+          this.softwareFrameTimer = window.setTimeout(cb, 80);
         }
       };
       this.softwareFrameTimer = window.setTimeout(poll, 5);
@@ -1057,8 +1081,11 @@ export class DrivingSimApp extends xb.Script {
         const coreAny = xb.core as unknown as {
           update?: (time: number, frame?: XRFrame) => void;
         };
-        coreAny.update?.(now);
-        afterDraw(tick);
+        try {
+          coreAny.update?.(now);
+        } finally {
+          afterDraw(tick);
+        }
       });
     };
 
@@ -1146,10 +1173,12 @@ export class DrivingSimApp extends xb.Script {
     this.prevStalled = false;
     this.prevRaceFinished = false;
     this.prevGear = this.drivetrain.gear;
+    resetClutchAssistTracker(this.clutchAssistTracker, this.drivetrain.gear);
     resetShiftShake(this.shiftShake);
     this.rearCabinGlanceActive = false;
     this.driverLookYaw = 0;
     this.driverLookPitch = 0;
+    this.input.setMaxForwardGear(getMaxForwardGear(car.id));
     this.input.resetControls();
     this.ui?.resetHudControls();
     this.ui?.setCabinGlance(false, car);
@@ -1292,7 +1321,7 @@ export class DrivingSimApp extends xb.Script {
     }
   }
 
-  private handleShifterGrind(reason: 'clutch' | 'direction'): void {
+  private handleShifterGrind(reason: 'clutch' | 'direction' | 'overspeed'): void {
     if (this.gameState !== 'playing') return;
     this.audio.unlock();
     this.audio.playGearGrind();
@@ -1316,6 +1345,11 @@ export class DrivingSimApp extends xb.Script {
     if (reason === 'direction') {
       this.showToast(
         'Slow below 5 km/h before switching between forward gears and Reverse!',
+        'warn'
+      );
+    } else if (reason === 'overspeed') {
+      this.showToast(
+        'Too fast for that gear — slow down first to avoid over-rev!',
         'warn'
       );
     } else {
@@ -1546,6 +1580,7 @@ export class DrivingSimApp extends xb.Script {
 
     const weather = WEATHER_PRESETS[this.weatherId];
     let inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
+    let lastEffectiveClutch = inputs.clutchDepressed;
     let raceSnap = this.world.getRaceSnapshot();
 
     for (let step = 0; step < subSteps; step++) {
@@ -1560,10 +1595,32 @@ export class DrivingSimApp extends xb.Script {
       const stepInputs = isRaceCountdown
         ? {...inputs, brake: 1, handbrake: true}
         : inputs;
+      const assistedClutch = stepClutchAssist(
+        this.clutchAssistTracker,
+        {
+          enabled: this.drivingSettings.clutchAssist,
+          engineRunning: this.drivetrain.engineRunning,
+          currentGear: this.drivetrain.gear,
+          requestedGear: stepInputs.requestedGear,
+          speedKmh: this.drivetrain.speedKmh,
+          rpm: this.drivetrain.rpm,
+          idleRpm: car.idleRpm,
+          throttle: stepInputs.throttle,
+          brake: stepInputs.brake,
+          isShifterDragging: this.ui.isShifterDragging(),
+        },
+        dt
+      );
+      const effectiveClutch = Math.max(stepInputs.clutchDepressed, assistedClutch);
+      lastEffectiveClutch = effectiveClutch;
+      const physicsInputs =
+        effectiveClutch !== stepInputs.clutchDepressed
+          ? {...stepInputs, clutchDepressed: effectiveClutch}
+          : stepInputs;
       const stepGradeRad = isRaceCountdown ? 0 : this.world.currentGradeRad;
       stepDrivetrain(
         this.drivetrain,
-        stepInputs,
+        physicsInputs,
         weather,
         stepGradeRad,
         dt,
@@ -1582,7 +1639,9 @@ export class DrivingSimApp extends xb.Script {
       if (isRaceCountdown) {
         this.drivetrain.speedMs = 0;
         this.drivetrain.speedKmh = 0;
-        inputs.requestedGear = stepInputs.requestedGear;
+        inputs.requestedGear = physicsInputs.requestedGear;
+      } else {
+        inputs.requestedGear = physicsInputs.requestedGear;
       }
       // Sync requestedGear back if a grind rejected engagement
       if (inputs.requestedGear !== this.input.getRequestedGear()) {
@@ -1605,6 +1664,11 @@ export class DrivingSimApp extends xb.Script {
           if (this.drivetrain.lastShiftBlockReason === 'direction') {
             this.showToast(
               'Slow below 5 km/h before switching between forward gears and Reverse!',
+              'warn'
+            );
+          } else if (this.drivetrain.lastShiftBlockReason === 'overspeed') {
+            this.showToast(
+              'Too fast for that gear — slow down first to avoid over-rev!',
               'warn'
             );
           } else {
@@ -1718,12 +1782,17 @@ export class DrivingSimApp extends xb.Script {
       car
     );
 
+    const displayInputs =
+      lastEffectiveClutch > inputs.clutchDepressed
+        ? {...inputs, clutchDepressed: lastEffectiveClutch}
+        : inputs;
+
     const activeStep = getActiveTutorialStep(this.tutorialProgress);
     const activeAtm = this.world.getActiveAtmosphere();
     this.cockpit.updateCockpit(
       totalDt,
       this.drivetrain,
-      inputs,
+      displayInputs,
       this.weatherId,
       this.scenarioId,
       activeStep,
@@ -1740,7 +1809,7 @@ export class DrivingSimApp extends xb.Script {
         : undefined;
     this.ui.updateHud(
       this.drivetrain,
-      inputs,
+      displayInputs,
       this.scenarioId,
       activeStep,
       this.tutorialProgress.completed,

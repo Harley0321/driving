@@ -19,7 +19,10 @@ import {
   clampDrivingSettings,
   type DrivingSettings,
   type GraphicsQuality,
+  type TouchHandedness,
+  type TouchShifterMode,
 } from '../sim/drivingSettings';
+import {getCarShifterLayout} from '../sim/shifterLayouts';
 import {
   DEFAULT_HAPTIC_INTENSITY_PCT,
   clampHapticIntensityPercent,
@@ -121,7 +124,7 @@ export interface OverlayActions {
   onTouchThrottle: (val: number | null) => void;
   onTouchBrake: (val: number | null) => void;
   onTouchClutch: (val: number | null) => void;
-  onShifterGrind: (reason: 'clutch' | 'direction') => void;
+  onShifterGrind: (reason: 'clutch' | 'direction' | 'overspeed') => void;
   onOpenCalibration: () => void;
   onSaveCalibration: (cal: WheelCalibration) => void;
   onResetCalibration: () => WheelCalibration;
@@ -163,9 +166,13 @@ export class OverlayUI {
   private showroomBeamsBtn!: HTMLButtonElement;
   private stageHintEl!: HTMLElement;
   private hudFocusBtn!: HTMLButtonElement;
+  private hudFocusLabelEl!: HTMLElement;
   private hudCabinGlanceBtn!: HTMLButtonElement;
   private pauseFocusBtn!: HTMLButtonElement;
   private pauseTouchBtn!: HTMLButtonElement;
+  private pauseClutchBtn!: HTMLButtonElement;
+  private pauseHandBtn!: HTMLButtonElement;
+  private pauseShifterBtn!: HTMLButtonElement;
   private hudMinimalFocus = false;
   private cabinGlanceActive = false;
 
@@ -217,6 +224,12 @@ export class OverlayUI {
   private titleDriftSlider!: HTMLInputElement;
   private titleDriftValEl!: HTMLElement;
   private titleGfxButtons = new Map<GraphicsQuality, HTMLButtonElement>();
+  private titleClutchManualBtn!: HTMLButtonElement;
+  private titleClutchAssistBtn!: HTMLButtonElement;
+  private titleHandRightBtn!: HTMLButtonElement;
+  private titleHandLeftBtn!: HTMLButtonElement;
+  private titleShifterGateBtn!: HTMLButtonElement;
+  private titleShifterSwipeBtn!: HTMLButtonElement;
   private hudSteerSensSlider!: HTMLInputElement;
   private hudSteerSensValEl!: HTMLElement;
   private hudGripSlider!: HTMLInputElement;
@@ -224,6 +237,12 @@ export class OverlayUI {
   private hudDriftSlider!: HTMLInputElement;
   private hudDriftValEl!: HTMLElement;
   private hudGfxButtons = new Map<GraphicsQuality, HTMLButtonElement>();
+  private hudClutchManualBtn!: HTMLButtonElement;
+  private hudClutchAssistBtn!: HTMLButtonElement;
+  private hudHandRightBtn!: HTMLButtonElement;
+  private hudHandLeftBtn!: HTMLButtonElement;
+  private hudShifterGateBtn!: HTMLButtonElement;
+  private hudShifterSwipeBtn!: HTMLButtonElement;
   private hudDomCache = new Map<string, string>();
   private hudWorldDrawerEl!: HTMLElement;
   private hudWorldToggleBtn!: HTMLButtonElement;
@@ -292,6 +311,7 @@ export class OverlayUI {
   private hudSignalLeftBtn!: HTMLButtonElement;
   private hudSignalRightBtn!: HTMLButtonElement;
   private hudMuteBtn!: HTMLButtonElement;
+  private hudMuteLabelEl!: HTMLElement;
   private hudAlertBannerEl!: HTMLElement;
   private hudDriveModeBtn!: HTMLButtonElement;
   private hudTcsBtn!: HTMLButtonElement;
@@ -400,16 +420,25 @@ export class OverlayUI {
 
   private getShifterContext = (): HGateContext => {
     const base = this.latestShifterContext;
-    const clutch =
+    const rawClutch =
       this.instantClutchDepressed !== null
         ? Math.max(base.clutchDepressed, this.instantClutchDepressed)
         : base.clutchDepressed;
+    const clutch = this.currentDrivingSettings.clutchAssist
+      ? Math.max(rawClutch, 1.0)
+      : rawClutch;
     return {
       ...base,
       clutchDepressed: clutch,
       nowMs: performance.now(),
     };
   };
+
+  isShifterDragging(): boolean {
+    return Boolean(
+      this.touchDriverCockpit?.isShifterDragging() || this.dockHGateShifter?.isDragging()
+    );
+  }
 
   private buildDom(): void {
     this.root.innerHTML = '';
@@ -1006,15 +1035,15 @@ export class OverlayUI {
     const hintLine = document.createElement('p');
     hintLine.className = 'cc-controls-hint';
     hintLine.innerHTML =
-      '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code>/<code>Scroll</code> Bite · <code>1–6/E/R/V</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>M</code> Mode · <code>T</code> TCS · <code>G</code> Rev';
+      '<strong>Controls:</strong> <code>I</code> Ignition · <code>Shift</code>/<code>C</code> Clutch · <code>Q</code>/<code>Scroll</code> Bite · <code>1–7/E/R/V</code> Gears · <code>W/S</code> Gas/Brake · <code>A/D</code> Steer · <code>M</code> Mode · <code>T</code> TCS · <code>G</code> Rev';
 
     const titleTuningCard = document.createElement('div');
     titleTuningCard.className = 'cc-tuning-card';
     titleTuningCard.setAttribute('data-testid', 'title-driving-tuning');
     titleTuningCard.innerHTML = `
       <div class="cc-tuning-head">
-        <span class="cc-tuning-title">Handling, Drift &amp; Performance</span>
-        <button type="button" class="cc-mini-btn" data-testid="title-reset-tuning" data-ref="titleResetTuning" title="Reset steering, grip, drift, and graphics quality to defaults">Reset</button>
+        <span class="cc-tuning-title">Handling, Assist &amp; Touch Setup</span>
+        <button type="button" class="cc-mini-btn" data-testid="title-reset-tuning" data-ref="titleResetTuning" title="Reset steering, grip, drift, assist, and graphics quality to defaults">Reset</button>
       </div>
       <div class="cc-tuning-grid">
         <div class="cc-tuning-item">
@@ -1050,6 +1079,29 @@ export class OverlayUI {
         <span class="cc-traffic-label">Graphics</span>
         <div class="cc-gfx-group" role="group" aria-label="Graphics quality preset" data-ref="titleGfxGroup"></div>
       </div>
+      <div class="cc-assist-prefs-grid">
+        <div class="cc-pref-pair">
+          <span class="cc-traffic-label">Clutch</span>
+          <div class="cc-seg-group" role="group" aria-label="Clutch assist mode">
+            <button type="button" class="cc-mini-btn" data-testid="title-clutch-manual" data-ref="titleClutchManual" aria-pressed="true">Manual</button>
+            <button type="button" class="cc-mini-btn" data-testid="title-clutch-assist" data-ref="titleClutchAssist" aria-pressed="false">Assist</button>
+          </div>
+        </div>
+        <div class="cc-pref-pair">
+          <span class="cc-traffic-label">Handed</span>
+          <div class="cc-seg-group" role="group" aria-label="Touch control handedness">
+            <button type="button" class="cc-mini-btn" data-testid="title-hand-right" data-ref="titleHandRight" aria-pressed="true">Right</button>
+            <button type="button" class="cc-mini-btn" data-testid="title-hand-left" data-ref="titleHandLeft" aria-pressed="false">Left</button>
+          </div>
+        </div>
+        <div class="cc-pref-pair">
+          <span class="cc-traffic-label">Shifter</span>
+          <div class="cc-seg-group" role="group" aria-label="Mobile touch shifter style">
+            <button type="button" class="cc-mini-btn" data-testid="title-shifter-gate" data-ref="titleShifterGate" aria-pressed="true">H-Gate</button>
+            <button type="button" class="cc-mini-btn" data-testid="title-shifter-swipe" data-ref="titleShifterSwipe" aria-pressed="false">Swipe</button>
+          </div>
+        </div>
+      </div>
     `;
 
     this.titleSteerSensSlider = titleTuningCard.querySelector('[data-ref="titleSteerSens"]')!;
@@ -1060,6 +1112,31 @@ export class OverlayUI {
     this.titleDriftValEl = titleTuningCard.querySelector('[data-ref="titleDriftVal"]')!;
     this.titleHapticsSlider = titleTuningCard.querySelector('[data-ref="titleHapticsSlider"]')!;
     this.titleHapticsValEl = titleTuningCard.querySelector('[data-ref="titleHapticsVal"]')!;
+    this.titleClutchManualBtn = titleTuningCard.querySelector('[data-ref="titleClutchManual"]')!;
+    this.titleClutchAssistBtn = titleTuningCard.querySelector('[data-ref="titleClutchAssist"]')!;
+    this.titleHandRightBtn = titleTuningCard.querySelector('[data-ref="titleHandRight"]')!;
+    this.titleHandLeftBtn = titleTuningCard.querySelector('[data-ref="titleHandLeft"]')!;
+    this.titleShifterGateBtn = titleTuningCard.querySelector('[data-ref="titleShifterGate"]')!;
+    this.titleShifterSwipeBtn = titleTuningCard.querySelector('[data-ref="titleShifterSwipe"]')!;
+
+    this.titleClutchManualBtn.addEventListener('click', () =>
+      this.emitDrivingSettings({clutchAssist: false})
+    );
+    this.titleClutchAssistBtn.addEventListener('click', () =>
+      this.emitDrivingSettings({clutchAssist: true})
+    );
+    this.titleHandRightBtn.addEventListener('click', () =>
+      this.emitDrivingSettings({touchHandedness: 'right'})
+    );
+    this.titleHandLeftBtn.addEventListener('click', () =>
+      this.emitDrivingSettings({touchHandedness: 'left'})
+    );
+    this.titleShifterGateBtn.addEventListener('click', () =>
+      this.emitDrivingSettings({touchShifterMode: 'gate'})
+    );
+    this.titleShifterSwipeBtn.addEventListener('click', () =>
+      this.emitDrivingSettings({touchShifterMode: 'swipe'})
+    );
 
     const titleGfxGroup = titleTuningCard.querySelector('[data-ref="titleGfxGroup"]')!;
     GRAPHICS_QUALITY_ORDER.forEach((q) => {
@@ -1427,7 +1504,8 @@ export class OverlayUI {
     this.hudMuteBtn = document.createElement('button');
     this.hudMuteBtn.type = 'button';
     this.hudMuteBtn.className = 'cc-util-btn cc-util-secondary';
-    this.hudMuteBtn.textContent = 'Audio On';
+    this.hudMuteBtn.innerHTML = `<svg class="cc-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span data-ref="lbl">Audio On</span>`;
+    this.hudMuteLabelEl = this.hudMuteBtn.querySelector('[data-ref="lbl"]')!;
     this.hudMuteBtn.addEventListener('click', () => this.actions.onMuteToggle());
 
     const hudCalBtn = document.createElement('button');
@@ -1446,7 +1524,7 @@ export class OverlayUI {
     this.hudWorldToggleBtn = document.createElement('button');
     this.hudWorldToggleBtn.type = 'button';
     this.hudWorldToggleBtn.className = 'cc-util-btn cc-util-secondary';
-    this.hudWorldToggleBtn.textContent = 'Settings';
+    this.hudWorldToggleBtn.innerHTML = `<svg class="cc-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span>`;
     this.hudWorldToggleBtn.setAttribute('aria-expanded', 'false');
     this.hudWorldToggleBtn.addEventListener('click', () => {
       this.worldDrawerOpen = !this.worldDrawerOpen;
@@ -1482,19 +1560,20 @@ export class OverlayUI {
     const pauseBtn = document.createElement('button');
     pauseBtn.type = 'button';
     pauseBtn.className = 'cc-util-btn';
-    pauseBtn.textContent = 'Pause';
+    pauseBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg><span>Pause</span>`;
     pauseBtn.addEventListener('click', () => this.actions.onPauseToggle());
 
     const endBtn = document.createElement('button');
     endBtn.type = 'button';
     endBtn.className = 'cc-util-btn cc-util-accent';
-    endBtn.textContent = 'End & Report';
+    endBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg><span>End &amp; Report</span>`;
     endBtn.addEventListener('click', () => this.actions.onEndSession());
 
     this.hudFocusBtn = document.createElement('button');
     this.hudFocusBtn.type = 'button';
     this.hudFocusBtn.className = 'cc-util-btn';
-    this.hudFocusBtn.textContent = 'Clean HUD';
+    this.hudFocusBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span data-ref="lbl">Clean HUD</span>`;
+    this.hudFocusLabelEl = this.hudFocusBtn.querySelector('[data-ref="lbl"]')!;
     this.hudFocusBtn.dataset.testid = 'hud-focus-btn';
     this.hudFocusBtn.title = 'Minimize HUD overlays to showcase the 3D cockpit & windshield PHUD';
     this.hudFocusBtn.setAttribute('aria-pressed', 'false');
@@ -1506,7 +1585,7 @@ export class OverlayUI {
     this.hudTouchToggleBtn = document.createElement('button');
     this.hudTouchToggleBtn.type = 'button';
     this.hudTouchToggleBtn.className = 'cc-util-btn';
-    this.hudTouchToggleBtn.textContent = 'Touch';
+    this.hudTouchToggleBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg><span>Touch</span>`;
     this.hudTouchToggleBtn.dataset.testid = 'hud-touch-toggle-btn';
     this.hudTouchToggleBtn.title = 'Toggle mobile/tablet split-thumb driver cockpit & H-gate shifter';
     this.hudTouchToggleBtn.setAttribute('aria-pressed', this.touchCockpitMode ? 'true' : 'false');
@@ -1547,6 +1626,24 @@ export class OverlayUI {
     quickBar.setAttribute('aria-label', 'Settings panel');
     quickBar.hidden = !this.worldDrawerOpen;
     this.hudWorldDrawerEl = quickBar;
+
+    const quickHeader = document.createElement('div');
+    quickHeader.className = 'cc-quick-drawer-head';
+    quickHeader.innerHTML = `<span class="cc-traffic-label">Quick Settings</span>`;
+    const closeQuickBtn = document.createElement('button');
+    closeQuickBtn.type = 'button';
+    closeQuickBtn.className = 'cc-mini-btn cc-quick-close-btn';
+    closeQuickBtn.dataset.testid = 'hud-settings-close';
+    closeQuickBtn.setAttribute('aria-label', 'Close settings');
+    closeQuickBtn.textContent = 'Done';
+    closeQuickBtn.addEventListener('click', () => {
+      this.worldDrawerOpen = false;
+      this.hudWorldDrawerEl.hidden = true;
+      this.hudWorldToggleBtn.classList.remove('is-active');
+      this.hudWorldToggleBtn.setAttribute('aria-expanded', 'false');
+    });
+    quickHeader.appendChild(closeQuickBtn);
+    quickBar.appendChild(quickHeader);
 
     const scenarioShortLabels: Record<ScenarioId, string> = {
       tutorial: 'Academy',
@@ -1782,6 +1879,29 @@ export class OverlayUI {
         </div>
       </div>
       <div class="cc-quick-group cc-gfx-group" role="group" aria-label="Graphics quality preset" data-ref="hudGfxGroup"></div>
+      <div class="cc-assist-prefs-grid cc-hud-assist-prefs">
+        <div class="cc-pref-pair">
+          <span class="cc-traffic-label">Clutch</span>
+          <div class="cc-seg-group" role="group" aria-label="Clutch assist mode">
+            <button type="button" class="cc-mini-btn" data-testid="hud-clutch-manual" data-ref="hudClutchManual" aria-pressed="true">Manual</button>
+            <button type="button" class="cc-mini-btn" data-testid="hud-clutch-assist" data-ref="hudClutchAssist" aria-pressed="false">Assist</button>
+          </div>
+        </div>
+        <div class="cc-pref-pair">
+          <span class="cc-traffic-label">Handed</span>
+          <div class="cc-seg-group" role="group" aria-label="Touch control handedness">
+            <button type="button" class="cc-mini-btn" data-testid="hud-hand-right" data-ref="hudHandRight" aria-pressed="true">Right</button>
+            <button type="button" class="cc-mini-btn" data-testid="hud-hand-left" data-ref="hudHandLeft" aria-pressed="false">Left</button>
+          </div>
+        </div>
+        <div class="cc-pref-pair">
+          <span class="cc-traffic-label">Shifter</span>
+          <div class="cc-seg-group" role="group" aria-label="Mobile touch shifter style">
+            <button type="button" class="cc-mini-btn" data-testid="hud-shifter-gate" data-ref="hudShifterGate" aria-pressed="true">H-Gate</button>
+            <button type="button" class="cc-mini-btn" data-testid="hud-shifter-swipe" data-ref="hudShifterSwipe" aria-pressed="false">Swipe</button>
+          </div>
+        </div>
+      </div>
     `;
     this.hudSteerSensSlider = hudTuningBlock.querySelector('[data-ref="hudSteerSens"]')!;
     this.hudSteerSensValEl = hudTuningBlock.querySelector('[data-ref="hudSteerSensVal"]')!;
@@ -1789,6 +1909,37 @@ export class OverlayUI {
     this.hudGripValEl = hudTuningBlock.querySelector('[data-ref="hudGripVal"]')!;
     this.hudDriftSlider = hudTuningBlock.querySelector('[data-ref="hudDrift"]')!;
     this.hudDriftValEl = hudTuningBlock.querySelector('[data-ref="hudDriftVal"]')!;
+    this.hudClutchManualBtn = hudTuningBlock.querySelector('[data-ref="hudClutchManual"]')!;
+    this.hudClutchAssistBtn = hudTuningBlock.querySelector('[data-ref="hudClutchAssist"]')!;
+    this.hudHandRightBtn = hudTuningBlock.querySelector('[data-ref="hudHandRight"]')!;
+    this.hudHandLeftBtn = hudTuningBlock.querySelector('[data-ref="hudHandLeft"]')!;
+    this.hudShifterGateBtn = hudTuningBlock.querySelector('[data-ref="hudShifterGate"]')!;
+    this.hudShifterSwipeBtn = hudTuningBlock.querySelector('[data-ref="hudShifterSwipe"]')!;
+
+    this.hudClutchManualBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({clutchAssist: false});
+      this.hudClutchManualBtn.blur();
+    });
+    this.hudClutchAssistBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({clutchAssist: true});
+      this.hudClutchAssistBtn.blur();
+    });
+    this.hudHandRightBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({touchHandedness: 'right'});
+      this.hudHandRightBtn.blur();
+    });
+    this.hudHandLeftBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({touchHandedness: 'left'});
+      this.hudHandLeftBtn.blur();
+    });
+    this.hudShifterGateBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({touchShifterMode: 'gate'});
+      this.hudShifterGateBtn.blur();
+    });
+    this.hudShifterSwipeBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({touchShifterMode: 'swipe'});
+      this.hudShifterSwipeBtn.blur();
+    });
 
     const hudGfxGroup = hudTuningBlock.querySelector('[data-ref="hudGfxGroup"]')!;
     GRAPHICS_QUALITY_ORDER.forEach((q) => {
@@ -1952,7 +2103,7 @@ export class OverlayUI {
         </div>
         <div class="cc-shift-steps">
           <div class="cc-step-pill" data-ref="step1"><strong>1</strong> Clutch <kbd>Shift</kbd></div>
-          <div class="cc-step-pill" data-ref="step2"><strong>2</strong> Gate <kbd>1–6</kbd></div>
+          <div class="cc-step-pill" data-ref="step2"><strong>2</strong> Gate <kbd>1–7</kbd></div>
           <div class="cc-step-pill" data-ref="step3"><strong>3</strong> Bite + <kbd>W</kbd></div>
         </div>
         <div class="cc-hgate-row" data-ref="dockHGateRow">
@@ -2041,6 +2192,12 @@ export class OverlayUI {
       onIgnition: () => this.actions.onIgnition(),
       onHandbrakeToggle: () => this.actions.onHandbrakeToggle(),
       onHorn: () => this.actions.onHorn(),
+      onClutchAssistToggle: () =>
+        this.emitDrivingSettings({
+          clutchAssist: !this.currentDrivingSettings.clutchAssist,
+        }),
+      onShifterModeChange: (mode) =>
+        this.emitDrivingSettings({touchShifterMode: mode}),
       isHapticsEnabled: () => this.currentHapticsIntensityPct > 0,
     });
     hud.appendChild(this.touchDriverCockpit.element);
@@ -2190,6 +2347,9 @@ export class OverlayUI {
           <button type="button" class="cc-btn cc-btn-primary" data-action="resume">Resume Driving</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="focus" data-testid="pause-focus-btn" aria-pressed="false">HUD Layout: Full (Switch to Clean HUD)</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="touch" data-testid="pause-touch-btn" aria-pressed="false">Touch Cockpit: Off</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="clutch" data-testid="pause-clutch-assist-btn" aria-pressed="false">Clutch Mode: Manual (Full Pedal)</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="hand" data-testid="pause-handedness-btn" aria-pressed="false">Touch Layout: Right-Handed</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="shifter" data-testid="pause-shifter-mode-btn" aria-pressed="false">Touch Shifter: H-Gate Pattern</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="cal">Wheel &amp; Pedals Setup</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Restart Scenario</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="end">Finish &amp; View Analytics</button>
@@ -2199,6 +2359,9 @@ export class OverlayUI {
     `;
     this.pauseFocusBtn = this.pauseEl.querySelector('[data-action="focus"]')!;
     this.pauseTouchBtn = this.pauseEl.querySelector('[data-action="touch"]')!;
+    this.pauseClutchBtn = this.pauseEl.querySelector('[data-action="clutch"]')!;
+    this.pauseHandBtn = this.pauseEl.querySelector('[data-action="hand"]')!;
+    this.pauseShifterBtn = this.pauseEl.querySelector('[data-action="shifter"]')!;
     this.pauseEl
       .querySelector('[data-action="resume"]')!
       .addEventListener('click', () => this.actions.onResume());
@@ -2207,6 +2370,21 @@ export class OverlayUI {
     });
     this.pauseTouchBtn.addEventListener('click', () => {
       this.setTouchCockpitMode(!this.touchCockpitMode);
+    });
+    this.pauseClutchBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({
+        clutchAssist: !this.currentDrivingSettings.clutchAssist,
+      });
+    });
+    this.pauseHandBtn.addEventListener('click', () => {
+      const next: TouchHandedness =
+        this.currentDrivingSettings.touchHandedness === 'right' ? 'left' : 'right';
+      this.emitDrivingSettings({touchHandedness: next});
+    });
+    this.pauseShifterBtn.addEventListener('click', () => {
+      const next: TouchShifterMode =
+        this.currentDrivingSettings.touchShifterMode === 'gate' ? 'swipe' : 'gate';
+      this.emitDrivingSettings({touchShifterMode: next});
     });
     this.pauseEl
       .querySelector('[data-action="cal"]')!
@@ -2277,6 +2455,7 @@ export class OverlayUI {
       if (this.spotTechRowEl) {
         const tech = getVehicleTechProfile(car.id);
         const interiorSpec = getCarInteriorSpec(car);
+        const shifterLayout = getCarShifterLayout(car.id);
         const powertrainMeta =
           tech.maxBoostBar > 0 && tech.hybridPeakKw > 0
             ? `${tech.maxBoostBar.toFixed(1)} bar + ${tech.hybridPeakKw} kW`
@@ -2287,6 +2466,7 @@ export class OverlayUI {
                 : 'Naturally Aspirated';
         this.spotTechRowEl.innerHTML = `
           <span class="cc-tech-pill ${tech.layout === 'AWD' ? 'is-awd' : ''}">${tech.layout}</span>
+          <span class="cc-tech-pill is-gearbox" data-testid="spot-gearbox-pill" title="${escapeHtml(`${shifterLayout.badge} · R: ${shifterLayout.reverseLabel}`)}">${escapeHtml(shifterLayout.badge)}</span>
           <span class="cc-tech-pill is-cabin-${interiorSpec.cabinPhilosophy}" title="${escapeHtml(interiorSpec.philosophySummary)}">Cabin: ${escapeHtml(interiorSpec.philosophyBadge)}</span>
           <span class="cc-tech-pill">${escapeHtml(powertrainMeta)}</span>
           <span class="cc-tech-pill">${escapeHtml(tech.aeroLabel)}</span>
@@ -2300,6 +2480,9 @@ export class OverlayUI {
       this.hudMapPlayerHaloEl.style.fill = `${car.accentHex}38`;
       this.hudMapPlayerHaloEl.style.stroke = `${car.accentHex}99`;
     }
+    const carShifterLayout = getCarShifterLayout(car.id);
+    this.dockHGateShifter?.setLayout(carShifterLayout);
+    this.touchDriverCockpit?.setCar(car);
     this.setCabinGlance(this.cabinGlanceActive, car);
   }
 
@@ -2512,7 +2695,9 @@ export class OverlayUI {
     }
     if (this.hudFocusBtn) {
       this.hudFocusBtn.classList.toggle('is-active', minimal);
-      this.hudFocusBtn.textContent = minimal ? 'Full HUD' : 'Clean HUD';
+      if (this.hudFocusLabelEl) {
+        this.hudFocusLabelEl.textContent = minimal ? 'Full HUD' : 'Clean HUD';
+      }
       this.hudFocusBtn.setAttribute('aria-pressed', minimal ? 'true' : 'false');
     }
     if (this.pauseFocusBtn) {
@@ -2715,7 +2900,74 @@ export class OverlayUI {
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
-    this.touchDriverCockpit?.setSteeringSensitivity(clamped.steeringSensitivity);
+    const syncTogglePair = (
+      aBtn: HTMLButtonElement | undefined,
+      bBtn: HTMLButtonElement | undefined,
+      bActive: boolean
+    ) => {
+      if (aBtn) {
+        aBtn.classList.toggle('is-active', !bActive);
+        aBtn.setAttribute('aria-pressed', !bActive ? 'true' : 'false');
+      }
+      if (bBtn) {
+        bBtn.classList.toggle('is-active', bActive);
+        bBtn.setAttribute('aria-pressed', bActive ? 'true' : 'false');
+      }
+    };
+
+    syncTogglePair(this.titleClutchManualBtn, this.titleClutchAssistBtn, clamped.clutchAssist);
+    syncTogglePair(this.hudClutchManualBtn, this.hudClutchAssistBtn, clamped.clutchAssist);
+    syncTogglePair(
+      this.titleHandRightBtn,
+      this.titleHandLeftBtn,
+      clamped.touchHandedness === 'left'
+    );
+    syncTogglePair(
+      this.hudHandRightBtn,
+      this.hudHandLeftBtn,
+      clamped.touchHandedness === 'left'
+    );
+    syncTogglePair(
+      this.titleShifterGateBtn,
+      this.titleShifterSwipeBtn,
+      clamped.touchShifterMode === 'swipe'
+    );
+    syncTogglePair(
+      this.hudShifterGateBtn,
+      this.hudShifterSwipeBtn,
+      clamped.touchShifterMode === 'swipe'
+    );
+
+    if (this.pauseClutchBtn) {
+      this.pauseClutchBtn.classList.toggle('is-active', clamped.clutchAssist);
+      this.pauseClutchBtn.setAttribute('aria-pressed', clamped.clutchAssist ? 'true' : 'false');
+      this.pauseClutchBtn.textContent = clamped.clutchAssist
+        ? 'Clutch Mode: Auto Assist'
+        : 'Clutch Mode: Manual (Full Pedal)';
+    }
+    if (this.pauseHandBtn) {
+      const isLeft = clamped.touchHandedness === 'left';
+      this.pauseHandBtn.classList.toggle('is-active', isLeft);
+      this.pauseHandBtn.setAttribute('aria-pressed', isLeft ? 'true' : 'false');
+      this.pauseHandBtn.textContent = isLeft
+        ? 'Touch Layout: Left-Handed'
+        : 'Touch Layout: Right-Handed';
+    }
+    if (this.pauseShifterBtn) {
+      const isSwipe = clamped.touchShifterMode === 'swipe';
+      this.pauseShifterBtn.classList.toggle('is-active', isSwipe);
+      this.pauseShifterBtn.setAttribute('aria-pressed', isSwipe ? 'true' : 'false');
+      this.pauseShifterBtn.textContent = isSwipe
+        ? 'Touch Shifter: Sequential Swipe'
+        : 'Touch Shifter: H-Gate Pattern';
+    }
+
+    if (this.touchDriverCockpit) {
+      this.touchDriverCockpit.setSteeringSensitivity(clamped.steeringSensitivity);
+      this.touchDriverCockpit.setHandedness(clamped.touchHandedness);
+      this.touchDriverCockpit.setClutchAssist(clamped.clutchAssist);
+      this.touchDriverCockpit.setShifterMode(clamped.touchShifterMode, false);
+    }
   }
 
   private setTextCached(key: string, el: HTMLElement | undefined | null, val: string): void {
@@ -2726,7 +2978,10 @@ export class OverlayUI {
   }
 
   setMuted(muted: boolean): void {
-    this.hudMuteBtn.textContent = muted ? 'Audio Off' : 'Audio On';
+    if (this.hudMuteLabelEl) {
+      this.hudMuteLabelEl.textContent = muted ? 'Audio Off' : 'Audio On';
+    }
+    this.hudMuteBtn.classList.toggle('is-muted', muted);
   }
 
   syncVehicleTechControls(

@@ -123,11 +123,17 @@ export function stepClutchAssist(
     }
   }
 
-  // Asymmetric actuation rate: fast press (avoid grinding), progressive bite release
-  const rate = targetClutch > tracker.assistedClutch ? 24 : 5.2;
+  // Asymmetric actuation rate: instant synchro open on active shift request, progressive bite release
+  if (ctx.requestedGear !== ctx.currentGear) {
+    tracker.assistedClutch = Math.max(tracker.assistedClutch, 0.94);
+  }
+  const rate = targetClutch > tracker.assistedClutch ? (ctx.isShifterDragging ? 38 : 24) : 5.2;
   const blend = Math.min(1, dt * rate);
   tracker.assistedClutch = clamp01(
     tracker.assistedClutch + (targetClutch - tracker.assistedClutch) * blend
   );
+  if (ctx.requestedGear !== ctx.currentGear) {
+    tracker.assistedClutch = Math.max(tracker.assistedClutch, 0.94);
+  }
   return tracker.assistedClutch;
 }

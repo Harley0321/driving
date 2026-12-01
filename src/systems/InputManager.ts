@@ -43,6 +43,7 @@ const DRIVING_KEY_CODES = new Set([
   'Digit4',
   'Digit5',
   'Digit6',
+  'Digit7',
   'Digit0',
   'Backquote',
 ]);
@@ -75,6 +76,7 @@ export class InputManager {
   private precisionClutchHold: number | null = null;
   private handbrakeActive = false;
   private requestedGear: Gear = 0;
+  private maxForwardGear: 5 | 6 | 7 = 6;
   private turnSignal: 'none' | 'left' | 'right' = 'none';
 
   // XR interactive overrides (steering wheel grab / triggers)
@@ -153,7 +155,18 @@ export class InputManager {
     };
   }
 
+  setMaxForwardGear(max: 5 | 6 | 7): void {
+    this.maxForwardGear = max;
+    if (this.requestedGear > max) {
+      this.requestedGear = max;
+    }
+  }
+
   setGear(gear: Gear): void {
+    if (gear > this.maxForwardGear) {
+      this.requestedGear = this.maxForwardGear;
+      return;
+    }
     this.requestedGear = gear;
   }
 
@@ -163,7 +176,7 @@ export class InputManager {
 
   shiftUp(): void {
     if (this.requestedGear === -1) this.requestedGear = 0;
-    else if (this.requestedGear < 6) {
+    else if (this.requestedGear < this.maxForwardGear) {
       this.requestedGear = (this.requestedGear + 1) as Gear;
     }
   }
@@ -356,8 +369,16 @@ export class InputManager {
         this.requestedGear = 5;
         break;
       case 'Digit6':
-        if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
-        this.requestedGear = 6;
+        if (this.maxForwardGear >= 6) {
+          if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+          this.requestedGear = 6;
+        }
+        break;
+      case 'Digit7':
+        if (this.maxForwardGear >= 7) {
+          if (isClutchKeyHeld()) this.kbClutch = Math.max(this.kbClutch, 0.88);
+          this.requestedGear = 7;
+        }
         break;
       case 'Digit0':
       case 'Backquote':

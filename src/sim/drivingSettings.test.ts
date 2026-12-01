@@ -14,16 +14,29 @@ test('clampDrivingSettings clamps all numeric ranges and validates graphics qual
     driftStrength: 9.0,
     graphicsQuality: 'invalid' as 'auto',
     clutchAssist: true,
+    touchHandedness: 'left',
+    touchShifterMode: 'swipe',
   });
   assert.equal(clamped.steeringSensitivity, 2.0);
   assert.equal(clamped.tireGripMultiplier, 0.65);
   assert.equal(clamped.driftStrength, 1.6);
   assert.equal(clamped.graphicsQuality, 'auto');
   assert.equal(clamped.clutchAssist, true);
+  assert.equal(clamped.touchHandedness, 'left');
+  assert.equal(clamped.touchShifterMode, 'swipe');
+
+  const invalidMobile = clampDrivingSettings({
+    touchHandedness: 'center' as 'right',
+    touchShifterMode: 'paddle' as 'gate',
+  });
+  assert.equal(invalidMobile.touchHandedness, 'right');
+  assert.equal(invalidMobile.touchShifterMode, 'gate');
 
   const defaults = clampDrivingSettings(undefined);
   assert.deepEqual(defaults, DEFAULT_DRIVING_SETTINGS);
   assert.equal(defaults.clutchAssist, false);
+  assert.equal(defaults.touchHandedness, 'right');
+  assert.equal(defaults.touchShifterMode, 'gate');
 });
 
 test('detectMobileOrTabletDevice identifies touch phones and tablets cleanly', () => {
