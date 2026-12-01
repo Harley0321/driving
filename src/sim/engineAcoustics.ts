@@ -5,16 +5,15 @@ export type CrankArchitecture =
   | 'cross_plane'
   | 'odd_fire'
   | 'even_v10'
-  | 'boxer'
+  | 'flat_6'
   | 'v12_na'
   | 'v12_tt'
   | 'v12_luxury'
-  | 'v16_cross'
   | 'v6_tt_90'
   | 'v6_tt_60';
 
 export interface EngineAcousticParams {
-  cylinders: 6 | 8 | 10 | 12 | 16;
+  cylinders: 6 | 8 | 10 | 12;
   crankType: CrankArchitecture;
   isTurbocharged: boolean;
   gatedShifter: boolean;
@@ -68,7 +67,7 @@ export interface EngineAcousticParams {
 }
 
 export interface CarAcousticSpec {
-  cylinders: 6 | 8 | 10 | 12 | 16;
+  cylinders: 6 | 8 | 10 | 12;
   crankType: CrankArchitecture;
   isTurbocharged: boolean;
   gatedShifter: boolean;
@@ -220,10 +219,10 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.15,
   },
 
-  // 2026 Alsatia Souverain V16: 8.3L NA Cross-Plane V16 (9,000 RPM) + Tri-Motor Hybrid E-Axle
-  alsatia_souverain: {
-    cylinders: 16,
-    crankType: 'v16_cross',
+  // 2026 Bellerive Souverain H12: 7.2L Twin-Scroll V12 (9,000 RPM) + Tri-Motor Hybrid E-Axle
+  bellerive_souverain: {
+    cylinders: 12,
+    crankType: 'v12_na',
     isTurbocharged: false,
     gatedShifter: false,
     bankDetune: 1.0032,
@@ -239,7 +238,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     order4Base: 0.05,
     order4Span: 0.11,
     lopeOrderRatio: 0.25,
-    lopeDepth: 0.18, // Cross-plane V16 raw low-RPM bass gurgle tapering cleanly at high RPM
+    lopeDepth: 0.14, // Twin-scroll V12 low-RPM bass cadence tapering cleanly at high RPM
     exhaustDrive: 1.28,
     cutoffMin: 365,
     cutoffSpan: 4100,
@@ -271,8 +270,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Ferroviere Etna H12: 6.5L NA 60deg V12 (9,500 RPM) + Tri-Motor Hybrid, fierce Bologna rasp & crackles
-  ferroviere_etna: {
+  // Zondria Etna H12: 6.2L NA 60deg V12 (9,250 RPM) + Tri-Motor Hybrid, fierce Como rasp & crackles
+  zondria_etna: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -373,8 +372,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Britannia Albion 740: 4.0L TT Flat-Plane V8 tuned specifically for 8th-order harmonics & Intake Sound Generator
-  britannia_albion: {
+  // Hartwell Albion 740: 4.0L TT Flat-Plane V8 tuned specifically for 8th-order harmonics & Intake Sound Generator
+  hartwell_albion: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -424,10 +423,10 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.0,
   },
 
-  // Kesslerwerk Renn-6 Track: 4.0L NA Boxer Flat-6 (9,000 RPM), ITB bark + metallic cup-car wail
-  kessler_renn6: {
+  // Halden Corsa-6 Track: 4.2L NA Opposed Flat-6 (8,800 RPM), ITB bark + metallic cup-car wail
+  halden_corsa6: {
     cylinders: 6,
-    crankType: 'boxer',
+    crankType: 'flat_6',
     isTurbocharged: false,
     gatedShifter: false,
     bankDetune: 1.012,
@@ -443,7 +442,7 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     order4Base: 0.04,
     order4Span: 0.11,
     lopeOrderRatio: 0.5,
-    lopeDepth: 0.14, // Boxer opposed-bank cadence at low RPM
+    lopeDepth: 0.14, // Opposed-bank cadence at low RPM
     exhaustDrive: 1.24,
     cutoffMin: 340,
     cutoffSpan: 3900,
@@ -475,8 +474,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Britannia Aether R12: 6.5L NA V12 (11,000+ RPM) + KERS Hybrid, brutal prototype intake + straight-cut gear whine
-  britannia_aether: {
+  // Hartwell Aether R12: 6.5L NA V12 (10,500+ RPM) + KERS Hybrid, brutal prototype intake + straight-cut gear whine
+  hartwell_aether: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -577,8 +576,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Veltari Solaris H12: 6.3L NA 65deg V12 + Kinetic Hybrid, soaring scream + e-motor assist
-  veltari_solaris: {
+  // Veltari Stellare H12: 6.1L NA 65deg V12 + Kinetic Hybrid, soaring scream + e-motor assist
+  veltari_stellare: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -628,8 +627,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Britannia Vortex H8: 3.8L TT Flat-Plane V8 Hybrid, ferocious boost + wastegate hiss + e-motor fill
-  britannia_vortex: {
+  // Hartwell Vortex H8: 4.2L TT Flat-Plane V8 Hybrid, ferocious boost + wastegate hiss + e-motor fill
+  hartwell_vortex: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -679,8 +678,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.15,
   },
 
-  // Kesslerwerk Apex-9 H8: 4.6L NA 180deg Flat-Plane V8 Hybrid with Top-Exit Exhaust (9,000+ RPM)
-  kessler_apex9: {
+  // Halden Apex-9 H8: 4.4L NA 180deg Flat-Plane V8 Hybrid with Rear-Deck Slot Extractor (9,000 RPM)
+  halden_apex9: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: false,
@@ -781,8 +780,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.1,
   },
 
-  // Kesslerwerk Falke V10: 5.7L NA 68deg Motorsport V10 + walnut gated manual
-  kessler_falke: {
+  // Halden Saker V10: 5.4L NA 68deg Motorsport V10 + walnut gated manual
+  halden_saker: {
     cylinders: 10,
     crankType: 'even_v10',
     isTurbocharged: false,
@@ -883,8 +882,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Ferroviere Lampo R10: 5.2L NA 90deg Odd-Fire (54/90deg split-pin) V10 jagged snarl + loud overruns
-  ferroviere_lampo: {
+  // Zondria Lampo R10: 5.0L NA 90deg Odd-Fire (54/90deg split-pin) V10 jagged snarl + loud overruns
+  zondria_lampo: {
     cylinders: 10,
     crankType: 'odd_fire',
     isTurbocharged: false,
@@ -934,8 +933,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Caldera Canyon LM6: 3.5L Twin-Turbo 60deg V6, boost-heavy growl + prominent compressor air rush
-  caldera_canyon: {
+  // Caldera Strike LM6: 3.8L Twin-Turbo 60deg V6, boost-heavy growl + prominent compressor air rush
+  caldera_strike: {
     cylinders: 6,
     crankType: 'v6_tt_60',
     isTurbocharged: true,
@@ -1546,8 +1545,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.55,
   },
 
-  // Britannia Halberd V8: 4.0L Twin-Turbo Cross-Plane V8, deep guttural bass growl
-  britannia_halberd: {
+  // Hartwell Halberd V8: 4.0L Twin-Turbo Cross-Plane V8, deep guttural bass growl
+  hartwell_halberd: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1597,8 +1596,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.68,
   },
 
-  // Veltari Serena GT: 3.9L Twin-Turbo Flat-Plane V8, GPF-damped elegance opening into crisp flat-plane edge
-  veltari_serena: {
+  // Veltari Bellagio GT: 3.9L Twin-Turbo Flat-Plane V8, GPF-damped elegance opening into crisp flat-plane edge
+  veltari_bellagio: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -1648,8 +1647,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.65,
   },
 
-  // Kesslerwerk Kontinent E8: 4.0L TT Cross-Plane V8 PHEV (771 hp)
-  kessler_kontinent: {
+  // Halden Meridian E8: 4.0L TT Cross-Plane V8 PHEV (785 hp)
+  halden_meridian: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1801,8 +1800,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Alsatia Lumiere V12: 6.3L NA Front-Mid V12, satin sculpted baritone-to-tenor GT howl & insulated cabin
-  alsatia_lumiere: {
+  // Bellerive Lumiere V12: 6.3L NA Front-Mid V12, satin sculpted baritone-to-tenor GT howl & insulated cabin
+  bellerive_lumiere: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -1889,13 +1888,13 @@ export interface EngineLoadProfile {
 }
 
 const STRAIGHT_CUT_WHINE_CARS = new Set<CarId>([
-  'kessler_renn6',
-  'britannia_aether',
+  'halden_corsa6',
+  'hartwell_aether',
   'nordmark_kronos',
-  'ferroviere_lampo',
+  'zondria_lampo',
   'caldera_riptide',
   'eisenhart_sturm',
-  'caldera_canyon',
+  'caldera_strike',
 ]);
 
 /**
@@ -2024,7 +2023,9 @@ export function computeEngineAcoustics(
   // Cross-plane / odd-fire lope: strongest at idle/midrange, intensifies under lugging strain & overrun
   const lopeHz = Math.max(8, firingHz * spec.lopeOrderRatio);
   const lopeTaper =
-    spec.crankType === 'v16_cross' ? 1 - rpmNorm * 0.48 : 1 - rpmNorm * 0.25;
+    spec.crankType === 'v12_na' && spec.lopeDepth > 0.1
+      ? 1 - rpmNorm * 0.44
+      : 1 - rpmNorm * 0.25;
   const lopeDepth =
     spec.lopeDepth * lopeTaper + luggingDepth * 0.18 + overrunLoad * 0.04;
 

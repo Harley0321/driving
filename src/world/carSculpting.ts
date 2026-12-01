@@ -330,25 +330,22 @@ export function buildFlyingButtressGeo(
 }
 
 /**
- * Builds an original triple-bar chevron claw LED signature (fictional racing DRL / tail blade).
+ * Builds an original swept twin-slash angular lightning blade LED signature (fictional racing DRL / tail blade).
  */
 export function buildTriBarClawGeo(scale = 0.14, depthZ = 0.032): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const w = scale;
-  const h = scale * 0.76;
-  const t = scale * 0.14;
-  // Angular stepped triple-chevron blade with central prism spine
-  s.moveTo(-w * 0.58, -h * 0.12);
-  s.lineTo(-w * 0.06, -h * 0.12);
-  s.lineTo(w * 0.34, -h * 0.56);
-  s.lineTo(w * 0.54, -h * 0.44);
-  s.lineTo(w * 0.22, -t * 0.3);
-  s.lineTo(w * 0.62, 0);
-  s.lineTo(w * 0.22, t * 0.3);
-  s.lineTo(w * 0.54, h * 0.44);
-  s.lineTo(w * 0.34, h * 0.56);
-  s.lineTo(-w * 0.06, h * 0.12);
-  s.lineTo(-w * 0.58, h * 0.12);
+  const h = scale * 0.78;
+  // Angular stepped twin-slash lightning chevron with tapered inner wing
+  s.moveTo(-w * 0.60, -h * 0.10);
+  s.lineTo(-w * 0.14, -h * 0.10);
+  s.lineTo(w * 0.22, -h * 0.54);
+  s.lineTo(w * 0.56, -h * 0.38);
+  s.lineTo(w * 0.18, 0);
+  s.lineTo(w * 0.56, h * 0.38);
+  s.lineTo(w * 0.22, h * 0.54);
+  s.lineTo(-w * 0.14, h * 0.10);
+  s.lineTo(-w * 0.60, h * 0.10);
   s.closePath();
   return extrudeFrontProfile(s, depthZ, 0.003, 6);
 }
@@ -436,15 +433,15 @@ export function buildArchedGrilleFrame(
       for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
       p.closePath();
     } else if (archStyle === 'vortex_arch') {
-      // Swept sculpted hexagonal-bridge arch (original touring marque grille)
+      // Wide faceted kite-diamond intake surround (distinct angular Bellerive motif)
       const pts: [number, number][] = [
-        [-w * 0.68, -h],
-        [w * 0.68, -h],
-        [w, -h * 0.12],
-        [w * 0.78, h * 0.88],
-        [0, h * 1.04],
-        [-w * 0.78, h * 0.88],
-        [-w, -h * 0.12],
+        [-w * 0.88, -h * 0.72],
+        [0, -h * 1.0],
+        [w * 0.88, -h * 0.72],
+        [w, h * 0.08],
+        [w * 0.62, h * 0.92],
+        [-w * 0.62, h * 0.92],
+        [-w, h * 0.08],
       ];
       if (cw) pts.reverse();
       p.moveTo(pts[0][0], pts[0][1]);
@@ -1030,17 +1027,22 @@ export function buildBrandBadgeGeo(
     bolt.closePath();
     pushShape(bolt, 1.15);
   } else if (emblemKind === 'crest_bar') {
-    const shield = new THREE.Shape();
-    shield.moveTo(-s * 0.78, s * 0.82);
-    shield.lineTo(s * 0.78, s * 0.82);
-    shield.lineTo(s * 0.72, -s * 0.25);
-    shield.lineTo(0, -s * 0.94);
-    shield.lineTo(-s * 0.72, -s * 0.25);
-    shield.closePath();
-    pushShape(shield, 0.9);
-    const crossH = new THREE.BoxGeometry(s * 1.15, s * 0.18, depthZ * 1.2);
-    const crossV = new THREE.BoxGeometry(s * 0.18, s * 1.35, depthZ * 1.2);
-    parts.push(crossH, crossV);
+    const hexShield = new THREE.Shape();
+    hexShield.moveTo(0, s * 0.96);
+    hexShield.lineTo(s * 0.82, s * 0.48);
+    hexShield.lineTo(s * 0.64, -s * 0.56);
+    hexShield.lineTo(0, -s * 0.98);
+    hexShield.lineTo(-s * 0.64, -s * 0.56);
+    hexShield.lineTo(-s * 0.82, s * 0.48);
+    hexShield.closePath();
+    pushShape(hexShield, 0.88);
+    const speedBarA = new THREE.BoxGeometry(s * 1.15, s * 0.15, depthZ * 1.25);
+    speedBarA.rotateZ(0.38);
+    speedBarA.translate(0, s * 0.14, 0);
+    const speedBarB = new THREE.BoxGeometry(s * 1.15, s * 0.15, depthZ * 1.25);
+    speedBarB.rotateZ(0.38);
+    speedBarB.translate(0, -s * 0.22, 0);
+    parts.push(speedBarA, speedBarB);
   } else if (emblemKind === 'twin_wing') {
     const wing = new THREE.Shape();
     wing.moveTo(-s * 1.15, s * 0.44);
@@ -1054,25 +1056,35 @@ export function buildBrandBadgeGeo(
     wing.closePath();
     pushShape(wing);
   } else if (emblemKind === 'monolith_crest') {
-    const frame = new THREE.Shape();
-    frame.moveTo(-s * 0.68, -s * 0.86);
-    frame.lineTo(s * 0.68, -s * 0.86);
-    frame.lineTo(s * 0.68, s * 0.86);
-    frame.lineTo(-s * 0.68, s * 0.86);
-    frame.closePath();
+    const oct = new THREE.Shape();
+    oct.moveTo(-s * 0.42, -s * 0.92);
+    oct.lineTo(s * 0.42, -s * 0.92);
+    oct.lineTo(s * 0.86, -s * 0.42);
+    oct.lineTo(s * 0.86, s * 0.42);
+    oct.lineTo(s * 0.42, s * 0.92);
+    oct.lineTo(-s * 0.42, s * 0.92);
+    oct.lineTo(-s * 0.86, s * 0.42);
+    oct.lineTo(-s * 0.86, -s * 0.42);
+    oct.closePath();
     const hole = new THREE.Path();
-    hole.moveTo(-s * 0.46, -s * 0.62);
-    hole.lineTo(-s * 0.46, s * 0.62);
-    hole.lineTo(s * 0.46, s * 0.62);
-    hole.lineTo(s * 0.46, -s * 0.62);
+    hole.moveTo(-s * 0.28, -s * 0.66);
+    hole.lineTo(-s * 0.62, -s * 0.28);
+    hole.lineTo(-s * 0.62, s * 0.28);
+    hole.lineTo(-s * 0.28, s * 0.66);
+    hole.lineTo(s * 0.28, s * 0.66);
+    hole.lineTo(s * 0.62, s * 0.28);
+    hole.lineTo(s * 0.62, -s * 0.28);
+    hole.lineTo(s * 0.28, -s * 0.66);
     hole.closePath();
-    frame.holes.push(hole);
-    pushShape(frame);
-    for (const px of [-s * 0.22, 0, s * 0.22]) {
-      const slat = new THREE.BoxGeometry(s * 0.11, s * 1.05, depthZ * 1.1);
-      slat.translate(px, 0, 0);
-      parts.push(slat);
-    }
+    oct.holes.push(hole);
+    pushShape(oct);
+    const prism = new THREE.Shape();
+    prism.moveTo(0, s * 0.56);
+    prism.lineTo(s * 0.44, 0);
+    prism.lineTo(0, -s * 0.56);
+    prism.lineTo(-s * 0.44, 0);
+    prism.closePath();
+    pushShape(prism, 1.15);
   } else if (emblemKind === 'split_chevron') {
     const ring = new THREE.TorusGeometry(s * 0.78, s * 0.12, 8, 20);
     parts.push(ring);
@@ -1088,14 +1100,27 @@ export function buildBrandBadgeGeo(
       pushShape(chev, 1.1);
     }
   } else if (emblemKind === 'katana_tri') {
-    const ring = new THREE.TorusGeometry(s * 0.80, s * 0.11, 8, 22);
-    parts.push(ring);
-    for (let i = 0; i < 3; i++) {
-      const blade = new THREE.BoxGeometry(s * 0.18, s * 0.88, depthZ * 1.1);
-      blade.translate(0, s * 0.34, 0);
-      blade.rotateZ((i / 3) * Math.PI * 2);
-      parts.push(blade);
+    const hex = new THREE.Shape();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      if (i === 0) hex.moveTo(Math.cos(a) * s * 0.9, Math.sin(a) * s * 0.9);
+      else hex.lineTo(Math.cos(a) * s * 0.9, Math.sin(a) * s * 0.9);
     }
+    hex.closePath();
+    const inner = new THREE.Path();
+    for (let i = 5; i >= 0; i--) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      if (i === 5) inner.moveTo(Math.cos(a) * s * 0.64, Math.sin(a) * s * 0.64);
+      else inner.lineTo(Math.cos(a) * s * 0.64, Math.sin(a) * s * 0.64);
+    }
+    inner.closePath();
+    hex.holes.push(inner);
+    pushShape(hex);
+    const slash = new THREE.BoxGeometry(s * 1.45, s * 0.16, depthZ * 1.18);
+    slash.rotateZ(0.62);
+    const rivet = new THREE.CylinderGeometry(s * 0.18, s * 0.18, depthZ * 1.25, 10);
+    rivet.rotateX(Math.PI / 2);
+    parts.push(slash, rivet);
   } else {
     // 'caldera_delta'
     const delta = new THREE.Shape();

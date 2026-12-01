@@ -83,7 +83,7 @@ test('computeRoadSteerKinematics scales steering yaw rate cleanly with sensitivi
   const base = computeRoadSteerKinematics({
     steer: 0.25,
     speedMs: 16,
-    carId: 'aurelia_gt',
+    carId: 'bellerive_lumiere',
     driveMode: 'sport',
     isRace: true,
     speedSensitiveEnabled: true,
@@ -92,7 +92,7 @@ test('computeRoadSteerKinematics scales steering yaw rate cleanly with sensitivi
   const sharp = computeRoadSteerKinematics({
     steer: 0.25,
     speedMs: 16,
-    carId: 'aurelia_gt',
+    carId: 'bellerive_lumiere',
     driveMode: 'sport',
     isRace: true,
     speedSensitiveEnabled: true,

@@ -81,7 +81,7 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
       frontNoseMinZ < -spec.lengthM * 0.5 - 0.005,
       `${car.id} front grille/splitter trim must protrude ahead of painted frontCap (-lengthM/2)`
     );
-    if (car.id === 'bmw_m8') {
+    if (car.id === 'eisenhart_greif') {
       const trimPos = geoSet.trimGeo.getAttribute('position');
       let hasLeftFront = false;
       let hasRightFront = false;
@@ -91,7 +91,7 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
           if (trimPos.getX(i) > 0.1) hasRightFront = true;
         }
       }
-      assert.ok(hasLeftFront && hasRightFront, 'bmw_m8 must have both left and right kidney grilles on front nose');
+      assert.ok(hasLeftFront && hasRightFront, 'eisenhart_greif must have symmetrical split-chevron grille frame on front nose');
     }
     assert.ok(geoSet.bodyGeo.getAttribute('position').count > 20);
     assert.ok(geoSet.glassGeo.getAttribute('position').count > 12);
@@ -128,70 +128,77 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
     wheelGeos.caliperGeo.dispose();
   }
 
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_cullinan).style, 'suv');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_cullinan).archetype, 'luxury_rolls');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_cullinan).darkChrome, true);
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.maybach_gls600).style, 'suv');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.maybach_gls600).archetype, 'luxury_maybach');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.bentley_bentayga).style, 'suv');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.bentley_bentayga).archetype, 'luxury_bentley');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).archetype, 'porsche_panamera');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.porsche_panamera).style, 'sedan');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.ferrari).archetype, 'super_daytona');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.lamborghini).archetype, 'hyper_revuelto');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.huracan_sto).archetype, 'super_huracan_sto');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.p1).archetype, 'hyper_p1');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.mclaren).archetype, 'super_750s');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.ford_gt).archetype, 'track_ford_gt');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.amg_gt_black).archetype, 'track_amg_gt');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.rolls_ghost).darkChrome, true);
-  const aureliaSpec = getShowroomSpecForCar(CAR_PRESETS.aurelia_gt);
-  assert.equal(aureliaSpec.archetype, 'luxury_aurelia');
-  assert.equal(aureliaSpec.wheelStyle, 'forged_concave');
-  assert.equal(aureliaSpec.wingStyle, 'active_curved');
-  const aureliaShowroom = buildShowroomCarGeometries(aureliaSpec);
-  assert.ok(aureliaShowroom.forgedCarbonGeo && aureliaShowroom.forgedCarbonGeo.getAttribute('position').count > 20);
-  assert.ok(aureliaShowroom.brushedAluminumGeo && aureliaShowroom.brushedAluminumGeo.getAttribute('position').count > 20);
-  aureliaShowroom.geoSet.bodyGeo.computeBoundingBox();
-  aureliaShowroom.forgedCarbonGeo?.computeBoundingBox();
-  const aureliaFrontZ = -aureliaSpec.lengthM * 0.5;
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_bastion).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_bastion).archetype, 'luxury_aureon');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_bastion).darkChrome, true);
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.eisenhart_colossus).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.eisenhart_colossus).archetype, 'luxury_eisenhart');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_citadel).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_citadel).archetype, 'luxury_regent');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.halden_meridian).archetype, 'halden_meridian');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.halden_meridian).style, 'sedan');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.veltari_ardente).archetype, 'super_ardente');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.zondria_etna).archetype, 'hyper_etna');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.zondria_lampo).archetype, 'super_lampo');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.hartwell_vortex).archetype, 'hyper_vortex');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.hartwell_albion).archetype, 'super_albion');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.caldera_strike).archetype, 'track_strike');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.eisenhart_sturm).archetype, 'track_sturm');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_nocturne).darkChrome, true);
+  const lumiereSpec = getShowroomSpecForCar(CAR_PRESETS.bellerive_lumiere);
+  assert.equal(lumiereSpec.archetype, 'luxury_lumiere');
+  assert.equal(lumiereSpec.wheelStyle, 'deep_helix');
+  assert.equal(lumiereSpec.wingStyle, 'active_curved');
+  const lumiereShowroom = buildShowroomCarGeometries(lumiereSpec);
+  assert.ok(lumiereShowroom.forgedCarbonGeo && lumiereShowroom.forgedCarbonGeo.getAttribute('position').count > 20);
+  assert.ok(lumiereShowroom.brushedAluminumGeo && lumiereShowroom.brushedAluminumGeo.getAttribute('position').count > 20);
+  lumiereShowroom.geoSet.bodyGeo.computeBoundingBox();
+  lumiereShowroom.forgedCarbonGeo?.computeBoundingBox();
+  const lumiereFrontZ = -lumiereSpec.lengthM * 0.5;
   assert.ok(
-    (aureliaShowroom.geoSet.bodyGeo.boundingBox?.min.z ?? -99) >= aureliaFrontZ + 0.004,
-    'aurelia_gt painted frontCap must remain recessed behind frontZ so its forged-carbon grille stays visible'
+    (lumiereShowroom.geoSet.bodyGeo.boundingBox?.min.z ?? -99) >= lumiereFrontZ + 0.004,
+    'bellerive_lumiere painted frontCap must remain recessed behind frontZ so its forged-carbon grille stays visible'
   );
-  const fcPos = aureliaShowroom.forgedCarbonGeo!.getAttribute('position');
-  const aureliaTrimPos = aureliaShowroom.geoSet.trimGeo.getAttribute('position');
-  let hasAureliaFrontGrille = false;
-  let maxAureliaGrilleY = 0;
+  const fcPos = lumiereShowroom.forgedCarbonGeo!.getAttribute('position');
+  const lumiereTrimPos = lumiereShowroom.geoSet.trimGeo.getAttribute('position');
+  let hasLumiereFrontGrille = false;
+  let maxLumiereGrilleY = 0;
   for (let i = 0; i < fcPos.count; i++) {
     if (
-      fcPos.getZ(i) < aureliaFrontZ - 0.005 &&
-      fcPos.getY(i) > aureliaSpec.groundClearanceM + 0.06 &&
+      fcPos.getZ(i) < lumiereFrontZ - 0.005 &&
+      fcPos.getY(i) > lumiereSpec.groundClearanceM + 0.06 &&
       Math.abs(fcPos.getX(i)) < 0.45
     ) {
-      hasAureliaFrontGrille = true;
-      maxAureliaGrilleY = Math.max(maxAureliaGrilleY, fcPos.getY(i));
+      hasLumiereFrontGrille = true;
+      maxLumiereGrilleY = Math.max(maxLumiereGrilleY, fcPos.getY(i));
     }
   }
-  let hasAureliaDarkBacking = false;
-  for (let i = 0; i < aureliaTrimPos.count; i++) {
+  let hasLumiereDarkBacking = false;
+  for (let i = 0; i < lumiereTrimPos.count; i++) {
     if (
-      aureliaTrimPos.getZ(i) < aureliaFrontZ - 0.005 &&
-      aureliaTrimPos.getY(i) > aureliaSpec.groundClearanceM + 0.24 &&
-      Math.abs(aureliaTrimPos.getX(i)) < 0.45
+      lumiereTrimPos.getZ(i) < lumiereFrontZ - 0.005 &&
+      lumiereTrimPos.getY(i) > lumiereSpec.groundClearanceM + 0.24 &&
+      Math.abs(lumiereTrimPos.getX(i)) < 0.45
     ) {
-      hasAureliaDarkBacking = true;
+      hasLumiereDarkBacking = true;
       break;
     }
   }
-  assert.ok(hasAureliaFrontGrille, 'aurelia_gt forgedCarbonGeo must include unoccluded front grille blades ahead of frontCap');
-  assert.ok(maxAureliaGrilleY > aureliaSpec.groundClearanceM + 0.28, 'aurelia_gt front grille must sit cleanly in the upper nose');
-  assert.ok(hasAureliaDarkBacking, 'aurelia_gt trimGeo must expose a dark recessed grille mouth backing');
-  Object.values(aureliaShowroom.geoSet).forEach((g) => g.dispose());
-  aureliaShowroom.forgedCarbonGeo?.dispose();
-  aureliaShowroom.brushedAluminumGeo?.dispose();
+  assert.ok(hasLumiereFrontGrille, 'bellerive_lumiere forgedCarbonGeo must include unoccluded front grille blades ahead of frontCap');
+  assert.ok(maxLumiereGrilleY > lumiereSpec.groundClearanceM + 0.28, 'bellerive_lumiere front grille must sit cleanly in the upper nose');
+  assert.ok(hasLumiereDarkBacking, 'bellerive_lumiere trimGeo must expose a dark recessed grille mouth backing');
+  Object.values(lumiereShowroom.geoSet).forEach((g) => g.dispose());
+  lumiereShowroom.forgedCarbonGeo?.dispose();
+  lumiereShowroom.brushedAluminumGeo?.dispose();
 
-  for (const id of ['bugatti', 'gt3rs', 'bmw_m8', 'rolls_phantom', 'aston_db12', 'lexus_lc500'] as const) {
+  for (const id of [
+    'bellerive_souverain',
+    'halden_corsa6',
+    'eisenhart_greif',
+    'aureon_sovereign',
+    'hartwell_halberd',
+    'kurogane_raijin',
+  ] as const) {
     const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
     const geoSet = buildTrafficCarGeometries(spec);
     geoSet.bodyGeo.computeBoundingBox();
@@ -212,7 +219,7 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
     Object.values(geoSet).forEach((g) => g.dispose());
   }
 
-  for (const id of ['mclaren', 'ferrari', 'lamborghini'] as const) {
+  for (const id of ['hartwell_albion', 'veltari_ardente', 'zondria_etna'] as const) {
     const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
     const geoSet = buildTrafficCarGeometries(spec);
     geoSet.headlightGeo.computeBoundingBox();
@@ -236,12 +243,12 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
 
 test('ShowroomCarStage builds overhead volumetric spotlight, soft floor shadows, and updates cleanly', () => {
   const stage = new ShowroomCarStage(false);
-  stage.applyCar(CAR_PRESETS.aurelia_gt);
+  stage.applyCar(CAR_PRESETS.bellerive_lumiere);
   stage.update(0.016);
-  stage.applyCar(CAR_PRESETS.pagani);
+  stage.applyCar(CAR_PRESETS.veltari_canto);
   stage.update(0.016);
   stage.rotateBy(0.25);
-  stage.applyCar(CAR_PRESETS.maybach_s680);
+  stage.applyCar(CAR_PRESETS.eisenhart_archon);
   stage.update(0.032);
 
   let spotCount = 0;

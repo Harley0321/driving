@@ -23,7 +23,7 @@ test('getNextHandlingPreset cycles cleanly across all handling presets', () => {
 });
 
 test('weight transfer shifts normal load forward under braking and rearward under acceleration', () => {
-  const car = CAR_PRESETS.aurelia_gt;
+  const car = CAR_PRESETS.bellerive_lumiere;
   const brakeDyn = createInitialVehicleDynamicsState(car);
   brakeDyn.prevSpeedMs = 30;
   stepVehicleDynamics(brakeDyn, {
@@ -70,7 +70,7 @@ test('weight transfer shifts normal load forward under braking and rearward unde
 });
 
 test('handbrake + steering initiates physical drift with speed scrub and countersteer recovery', () => {
-  const car = CAR_PRESETS.aurelia_gt;
+  const car = CAR_PRESETS.bellerive_lumiere;
   const dyn = createInitialVehicleDynamicsState(car);
   dyn.prevSpeedMs = 24;
 
@@ -129,7 +129,7 @@ test('handbrake + steering initiates physical drift with speed scrub and counter
 });
 
 test('baseline cornering stays planted without runaway spinout when steering is released', () => {
-  const car = CAR_PRESETS.aurelia_gt;
+  const car = CAR_PRESETS.bellerive_lumiere;
   const dyn = createInitialVehicleDynamicsState(car);
   dyn.prevSpeedMs = 30;
 
@@ -184,7 +184,7 @@ test('baseline cornering stays planted without runaway spinout when steering is 
 });
 
 test('resolveBarrierInteraction deflects angled guardrail contact smoothly without pinning yaw', () => {
-  const car = CAR_PRESETS.aurelia_gt;
+  const car = CAR_PRESETS.bellerive_lumiere;
   const dyn = createInitialVehicleDynamicsState(car);
   dyn.latVelMs = 12.0;
   dyn.yawRateRadSec = 1.4;
@@ -249,7 +249,7 @@ test('resolveTrackSurface detects asphalt, race kerbs, gravel shoulders, rain, a
 });
 
 test('tireGripScale and driftStrength customize cornering hold and sustained drift angle', () => {
-  const car = CAR_PRESETS.aurelia_gt;
+  const car = CAR_PRESETS.bellerive_lumiere;
   const highGripDyn = createInitialVehicleDynamicsState(car);
   const driftDyn = createInitialVehicleDynamicsState(car);
   highGripDyn.prevSpeedMs = 28;
@@ -309,7 +309,7 @@ test('tireGripScale and driftStrength customize cornering hold and sustained dri
 });
 
 test('high-speed driving at 320 km/h stays stable and settles micro-yaw oscillation', () => {
-  const car = CAR_PRESETS.koenigsegg;
+  const car = CAR_PRESETS.nordmark_fenris;
   const dyn = createInitialVehicleDynamicsState(car);
   dyn.prevSpeedMs = 88.9;
   dyn.yawRateRadSec = 0.22;

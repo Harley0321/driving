@@ -51,7 +51,7 @@ export function computeOutsideNoiseIsolation(
 
 /**
  * Procedural Hypercar, Supercar & Luxury Acoustic Synthesizer:
- * - True 4-stroke firing frequency per cylinder count (Flat-6, V6, V8, V10, V12, V16)
+ * - True 4-stroke firing frequency per cylinder count (Flat-6, V6, V8, V10, V12)
  * - Crankshaft firing topology: cross-plane lope vs flat-plane alternating vs odd-fire V10
  * - Dual-bank phase detune + collector 5th harmonic + 8th/4th-order overtone scream
  * - Dynamic exhaust saturation drive, dual exhaust formants & active bypass valve
@@ -202,7 +202,7 @@ export class AudioEngine {
       const subMix = ctx.createGain();
       subMix.gain.value = 0.32;
 
-      // Crankshaft firing lope modulator (cross-plane V8/V16 rumble & odd-fire V10/90deg V6 snarl)
+      // Crankshaft firing lope modulator (cross-plane V8/V12 rumble & odd-fire V10/90deg V6 snarl)
       const lopeOsc = ctx.createOscillator();
       lopeOsc.type = 'sine';
       lopeOsc.frequency.value = 22;

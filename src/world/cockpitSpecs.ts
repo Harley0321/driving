@@ -309,47 +309,47 @@ const GATED_MANUAL_IDS = new Set<CarId>([
   'veltari_canto',
   'nordmark_kronos',
   'veltari_ardente',
-  'kessler_falke',
-  'ferroviere_etna',
-  'ferroviere_lampo',
+  'halden_saker',
+  'zondria_etna',
+  'zondria_lampo',
   'veltari_scatto',
 ]);
 
-const FERROVIERE_IDS = new Set<CarId>(['ferroviere_etna', 'ferroviere_lampo']);
-const VELTARI_IDS = new Set<CarId>(['veltari_ardente', 'veltari_solaris', 'veltari_serena']);
-const KESSLER_IDS = new Set<CarId>([
-  'kessler_renn6',
-  'kessler_apex9',
-  'kessler_falke',
-  'kessler_kontinent',
+const ZONDRIA_IDS = new Set<CarId>(['zondria_etna', 'zondria_lampo']);
+const VELTARI_IDS = new Set<CarId>(['veltari_ardente', 'veltari_stellare', 'veltari_bellagio']);
+const HALDEN_IDS = new Set<CarId>([
+  'halden_corsa6',
+  'halden_apex9',
+  'halden_saker',
+  'halden_meridian',
 ]);
 const TRACK_PULL_STRAP_IDS = new Set<CarId>([
-  'kessler_renn6',
-  'ferroviere_lampo',
+  'halden_corsa6',
+  'zondria_lampo',
   'nordmark_kronos',
-  'britannia_aether',
+  'hartwell_aether',
   'eisenhart_sturm',
-  'britannia_albion',
+  'hartwell_albion',
 ]);
 const ROLL_CAGE_IDS = new Set<CarId>([
-  'kessler_renn6',
-  'ferroviere_lampo',
+  'halden_corsa6',
+  'zondria_lampo',
   'eisenhart_sturm',
-  'britannia_aether',
+  'hartwell_aether',
 ]);
 const PASSENGER_DISPLAY_IDS = new Set<CarId>([
-  'ferroviere_etna',
-  'veltari_serena',
-  'kessler_kontinent',
+  'zondria_etna',
+  'veltari_bellagio',
+  'halden_meridian',
   'eisenhart_archon',
   'eisenhart_colossus',
   'aureon_regent',
   'aureon_citadel',
   'aureon_consort',
-  'britannia_halberd',
+  'hartwell_halberd',
   'eisenhart_greif',
   'kurogane_akira',
-  'alsatia_lumiere',
+  'bellerive_lumiere',
   'nordmark_fenris',
 ]);
 const ART_SHOWCASE_IDS = new Set<CarId>([
@@ -365,30 +365,30 @@ const AMBIENT_CANOPY_IDS = new Set<CarId>([
   'eisenhart_colossus',
 ]);
 const FORGED_CARBON_IDS = new Set<CarId>([
-  'ferroviere_etna',
-  'ferroviere_lampo',
-  'britannia_aether',
+  'zondria_etna',
+  'zondria_lampo',
+  'hartwell_aether',
   'eisenhart_sturm',
 ]);
 
 const ACOUSTIC_ISOLATION_DB: Partial<Record<CarId, number>> = {
   veltari_canto: 11,
   nordmark_fenris: 10,
-  alsatia_souverain: 14,
-  ferroviere_etna: 11,
-  britannia_aether: 6,
+  bellerive_souverain: 14,
+  zondria_etna: 11,
+  hartwell_aether: 6,
   nordmark_kronos: 7,
-  veltari_solaris: 10,
-  britannia_vortex: 9,
-  kessler_apex9: 11,
+  veltari_stellare: 10,
+  hartwell_vortex: 9,
+  halden_apex9: 11,
   caldera_taipan: 8,
   veltari_ardente: 20,
-  britannia_albion: 19,
-  kessler_renn6: 17,
-  kessler_falke: 16,
+  hartwell_albion: 19,
+  halden_corsa6: 17,
+  halden_saker: 16,
   kurogane_raijin: 20,
-  ferroviere_lampo: 16,
-  caldera_canyon: 17,
+  zondria_lampo: 16,
+  caldera_strike: 17,
   caldera_riptide: 21,
   eisenhart_sturm: 19,
   veltari_scatto: 21,
@@ -400,12 +400,12 @@ const ACOUSTIC_ISOLATION_DB: Partial<Record<CarId, number>> = {
   aureon_regent: 36,
   aureon_citadel: 36,
   aureon_consort: 32,
-  britannia_halberd: 30,
-  veltari_serena: 29,
-  kessler_kontinent: 34,
+  hartwell_halberd: 30,
+  veltari_bellagio: 29,
+  halden_meridian: 34,
   eisenhart_greif: 31,
   kurogane_akira: 30,
-  alsatia_lumiere: 32,
+  bellerive_lumiere: 32,
 };
 
 function withCabinPhilosophy(
@@ -445,7 +445,7 @@ function withCabinPhilosophy(
       car.id === 'eisenhart_colossus' ||
       car.id === 'aureon_regent' ||
       car.id === 'aureon_citadel' ||
-      car.id === 'kessler_kontinent';
+      car.id === 'halden_meridian';
     return {
       ...base,
       cabinPhilosophy,
@@ -526,8 +526,8 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
     };
   }
 
-  // Alsatia Souverain: fixed-hub horology cluster, sapphire-titanium finish & machined aluminum bridge
-  if (car.id === 'alsatia_souverain') {
+  // Bellerive Souverain: fixed-hub horology cluster, sapphire-titanium finish & machined aluminum bridge
+  if (car.id === 'bellerive_souverain') {
     return {
       trimKind: 'titanium',
       wheelStyle: 'hyper_flat',
@@ -548,7 +548,7 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xf5d08a,
       dialFaceHex: '#0a1120',
       dialAccentHex: '#60a5fa',
-      cabinLabel: 'ALSATIA · SOUVERAIN V16',
+      cabinLabel: 'BELLERIVE · SOUVERAIN V12',
       hasWheelShiftLeds: true,
       hasStarterCover: false,
       hasPassengerDisplay: false,
@@ -594,8 +594,8 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
     };
   }
 
-  // Kesslerwerk Falke: dark basalt leather, raised magnesium bridge & laminated walnut teardrop knob
-  if (car.id === 'kessler_falke') {
+  // Halden Saker: dark basalt leather, raised magnesium bridge & laminated walnut teardrop knob
+  if (car.id === 'halden_saker') {
     return {
       trimKind: 'aluminum',
       wheelStyle: 'sport_round',
@@ -616,7 +616,7 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xfef3c7,
       dialFaceHex: '#111318',
       dialAccentHex: '#f59e0b',
-      cabinLabel: 'KESSLERWERK · FALKE V10',
+      cabinLabel: 'HALDEN · SAKER V10',
       hasWheelShiftLeds: false,
       hasStarterCover: false,
       hasPassengerDisplay: false,
@@ -628,8 +628,8 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
     };
   }
 
-  // Ferroviere Squadra: forged carbon, Y-spine console, hex jet vents, red flip-up starter cover & pistol grip
-  if (FERROVIERE_IDS.has(car.id)) {
+  // Zondria Squadra: forged carbon, Y-spine console, hex jet vents, red flip-up starter cover & pistol grip
+  if (ZONDRIA_IDS.has(car.id)) {
     return {
       trimKind: 'forged_carbon',
       wheelStyle: 'hyper_flat',
@@ -650,7 +650,7 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xef4444,
       dialFaceHex: '#090c14',
       dialAccentHex: car.accentHex,
-      cabinLabel: `FERROVIERE · ${car.shortName.toUpperCase()}`,
+      cabinLabel: `ZONDRIA · ${car.shortName.toUpperCase()}`,
       hasWheelShiftLeds: true,
       hasStarterCover: true,
       hasPassengerDisplay,
@@ -664,24 +664,24 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
 
   // Veltari Vermilion GT family: Dual-cockpit cowl arch, saddle/crimson leather, saffron tach, LED shift wheel
   if (VELTARI_IDS.has(car.id)) {
-    const isSerena = car.id === 'veltari_serena';
+    const isBellagio = car.id === 'veltari_bellagio';
     const isGated = car.id === 'veltari_ardente';
     return {
-      trimKind: isSerena ? 'aluminum' : 'carbon',
-      wheelStyle: isSerena ? 'sport_round' : 'hyper_flat',
+      trimKind: isBellagio ? 'aluminum' : 'carbon',
+      wheelStyle: isBellagio ? 'sport_round' : 'hyper_flat',
       shifterStyle: isGated ? 'gated_billet' : 'booted_sport',
       clusterTheme: 'vermilion',
-      consoleStyle: isSerena ? 'grand_tunnel' : 'sculpted_bridge',
+      consoleStyle: isBellagio ? 'grand_tunnel' : 'sculpted_bridge',
       knobShape: isGated ? 'sphere' : 'teardrop',
       ventStyle: 'turbine',
       seatPattern: 'quilted_diamond',
       dashArchitecture: 'dual_cowl',
-      upholsteryHex: isSerena ? 0x241a18 : 0x17181c,
-      secondaryLeatherHex: isSerena ? 0x6d3b26 : 0x5c231c,
-      stitchHex: isSerena ? 0xfca5a5 : 0xfacc15,
-      luxuryPipingHex: isSerena ? 0xf3d5c0 : 0xfacc15,
+      upholsteryHex: isBellagio ? 0x241a18 : 0x17181c,
+      secondaryLeatherHex: isBellagio ? 0x6d3b26 : 0x5c231c,
+      stitchHex: isBellagio ? 0xfca5a5 : 0xfacc15,
+      luxuryPipingHex: isBellagio ? 0xf3d5c0 : 0xfacc15,
       metalHex: 0xb8c0cc,
-      knobHex: isSerena ? 0x1f242c : 0xd1d5db,
+      knobHex: isBellagio ? 0x1f242c : 0xd1d5db,
       ambientHex: 0xef4444,
       ambientSecondaryHex: 0xfacc15,
       dialFaceHex: '#eab308',
@@ -698,26 +698,26 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
     };
   }
 
-  // Kesslerwerk precision family
-  if (KESSLER_IDS.has(car.id)) {
-    const isKontinent = car.id === 'kessler_kontinent';
-    const isApex9 = car.id === 'kessler_apex9';
+  // Halden precision family
+  if (HALDEN_IDS.has(car.id)) {
+    const isMeridian = car.id === 'halden_meridian';
+    const isApex9 = car.id === 'halden_apex9';
     return {
-      trimKind: isKontinent ? 'aluminum' : 'carbon',
-      wheelStyle: isKontinent ? 'sport_round' : 'hyper_flat',
+      trimKind: isMeridian ? 'aluminum' : 'carbon',
+      wheelStyle: isMeridian ? 'sport_round' : 'hyper_flat',
       shifterStyle: 'booted_sport',
       clusterTheme: 'five_ring',
       consoleStyle: isApex9
         ? 'raised_magnesium'
-        : isKontinent
+        : isMeridian
           ? 'grand_tunnel'
           : 'sculpted_bridge',
-      knobShape: isKontinent ? 'pistol' : 'teardrop',
+      knobShape: isMeridian ? 'pistol' : 'teardrop',
       ventStyle: 'turbine',
-      seatPattern: isKontinent ? 'quilted_diamond' : 'ribbed_sport',
-      dashArchitecture: isKontinent ? 'royal_gallery' : 'winged_monolith',
+      seatPattern: isMeridian ? 'quilted_diamond' : 'ribbed_sport',
+      dashArchitecture: isMeridian ? 'royal_gallery' : 'winged_monolith',
       upholsteryHex: 0x181a1f,
-      secondaryLeatherHex: isKontinent ? 0x2a2422 : 0x22252b,
+      secondaryLeatherHex: isMeridian ? 0x2a2422 : 0x22252b,
       stitchHex: safeAccentNum,
       luxuryPipingHex: safeAccentNum,
       metalHex: 0xbac4d1,
@@ -726,8 +726,8 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       ambientSecondaryHex: 0xe2e8f0,
       dialFaceHex: '#0f141d',
       dialAccentHex: car.accentHex,
-      cabinLabel: `KESSLERWERK · ${car.shortName.toUpperCase()}`,
-      hasWheelShiftLeds: !isKontinent,
+      cabinLabel: `HALDEN · ${car.shortName.toUpperCase()}`,
+      hasWheelShiftLeds: !isMeridian,
       hasStarterCover: false,
       hasPassengerDisplay,
       hasArtShowcase: false,
@@ -770,7 +770,7 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
           ? 0x7a6552
           : car.id === 'aureon_bastion'
             ? 0x3b2a2c
-            : car.id === 'britannia_halberd'
+            : car.id === 'hartwell_halberd'
               ? 0x1d342d
               : car.id === 'aureon_regent'
                 ? 0x3b2a20
@@ -778,7 +778,7 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
                   ? 0x2b241d
                   : car.id === 'aureon_consort'
                     ? 0x26352e
-                    : car.id === 'alsatia_lumiere'
+                    : car.id === 'bellerive_lumiere'
                       ? 0x252b36
                       : 0x282b33,
       stitchHex: safeAccentNum,
@@ -786,11 +786,11 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
         ? 0xf3e5d0
         : isAureonGrand
           ? 0xe6c39c
-          : car.id === 'alsatia_lumiere'
+          : car.id === 'bellerive_lumiere'
             ? 0xd0d7e2
             : safeAccentNum,
-      metalHex: isDarkTrim ? 0x94a3b8 : car.id === 'alsatia_lumiere' ? 0xe2e8f0 : 0xdce2ea,
-      knobHex: isWood ? 0x4b2e1b : car.id === 'alsatia_lumiere' ? 0xcbd5e1 : 0x232730,
+      metalHex: isDarkTrim ? 0x94a3b8 : car.id === 'bellerive_lumiere' ? 0xe2e8f0 : 0xdce2ea,
+      knobHex: isWood ? 0x4b2e1b : car.id === 'bellerive_lumiere' ? 0xcbd5e1 : 0x232730,
       ambientHex: safeAccentNum,
       ambientSecondaryHex: isAureonFlagship || isAureonGrand ? 0xf6d38b : 0xe2e8f0,
       dialFaceHex: '#101622',
@@ -810,9 +810,9 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
   // Hypercars & Track Supercars
   const isGated = GATED_MANUAL_IDS.has(car.id);
   const isPistolGrip =
-    car.id === 'britannia_albion' ||
-    car.id === 'britannia_vortex' ||
-    car.id === 'britannia_aether';
+    car.id === 'hartwell_albion' ||
+    car.id === 'hartwell_vortex' ||
+    car.id === 'hartwell_aether';
   const isDualCowl = car.id === 'caldera_riptide';
   return {
     trimKind: isForgedCarbon ? 'forged_carbon' : 'carbon',

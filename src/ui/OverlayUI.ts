@@ -684,7 +684,7 @@ export class OverlayUI {
     this.garageSearchEl = document.createElement('input');
     this.garageSearchEl.type = 'text';
     this.garageSearchEl.className = 'cc-garage-search';
-    this.garageSearchEl.placeholder = 'Search model or engine (e.g. V12, Porsche, Rolls)...';
+    this.garageSearchEl.placeholder = 'Search model or engine (e.g. V12, Veltari, Aureon)...';
     this.garageSearchEl.setAttribute('aria-label', 'Search vehicles');
     this.garageSearchEl.addEventListener('input', applyGarageFilters);
     this.garageSearchEl.addEventListener('keydown', (ev) => {
@@ -867,17 +867,17 @@ export class OverlayUI {
         <div class="cc-spot-titles">
           <div class="cc-spot-cat-row">
             <span class="cc-spot-swatch" data-ref="spotAccent"></span>
-            <span class="cc-spot-cat" data-ref="spotCategory">Hypercar · 6.0L Twin-Turbo V12</span>
+            <span class="cc-spot-cat" data-ref="spotCategory">Luxury · 6.3L NA V12</span>
           </div>
-          <h2 class="cc-spot-name" data-ref="spotName">Pagani Utopia V12</h2>
+          <h2 class="cc-spot-name" data-ref="spotName">Bellerive Lumiere V12</h2>
         </div>
       </div>
       <p class="cc-spot-summary" data-ref="spotSummary"></p>
       <div class="cc-spot-metrics">
-        <div class="cc-spot-stat"><span>Power</span><strong data-ref="spotPower">864 hp</strong></div>
-        <div class="cc-spot-stat"><span>Torque</span><strong data-ref="spotTorque">920 Nm</strong></div>
-        <div class="cc-spot-stat"><span>0–100</span><strong data-ref="spotZero">2.8 s</strong></div>
-        <div class="cc-spot-stat"><span>Top Speed</span><strong data-ref="spotTop">375 km/h</strong></div>
+        <div class="cc-spot-stat"><span>Power</span><strong data-ref="spotPower">815 hp</strong></div>
+        <div class="cc-spot-stat"><span>Torque</span><strong data-ref="spotTorque">760 Nm</strong></div>
+        <div class="cc-spot-stat"><span>0–100</span><strong data-ref="spotZero">2.9 s</strong></div>
+        <div class="cc-spot-stat"><span>Top Speed</span><strong data-ref="spotTop">342 km/h</strong></div>
       </div>
       <div class="cc-spot-tech-row" data-ref="spotTechRow" data-testid="spot-tech-row"></div>
       <div class="cc-spot-mobile-jump">
@@ -1312,7 +1312,7 @@ export class OverlayUI {
     this.mobileLaunchBarEl.innerHTML = `
       <div class="cc-mobile-launch-meta">
         <span class="cc-mobile-launch-kicker">SELECTED</span>
-        <strong class="cc-mobile-launch-car" data-ref="mobileStartCar">Pagani Utopia · 864 hp</strong>
+        <strong class="cc-mobile-launch-car" data-ref="mobileStartCar">Bellerive Lumiere · 815 hp</strong>
       </div>
       <div class="cc-mobile-launch-actions">
         <button type="button" class="cc-btn cc-btn-secondary cc-mobile-cal-btn" data-ref="mobileCalBtn" aria-label="Wheel and Pedals Setup">Wheel</button>
@@ -4588,43 +4588,48 @@ export class OverlayUI {
 }
 
 const SVG_WINGED_IDS = new Set<CarId>([
-  'valkyrie',
-  'gt3rs',
-  'huracan_sto',
-  'amg_gt_black',
-  'ford_gt',
-  'venom_f5',
+  'nordmark_fenris',
+  'hartwell_aether',
+  'halden_corsa6',
+  'zondria_lampo',
+  'eisenhart_sturm',
+  'caldera_strike',
+  'caldera_taipan',
+  'hartwell_vortex',
+  'hartwell_albion',
+  'caldera_riptide',
 ]);
 
 const SVG_SALOON_IDS = new Set<CarId>([
-  'rolls_phantom',
-  'rolls_ghost',
-  'maybach_s680',
-  'bentley_flying_spur',
+  'aureon_sovereign',
+  'aureon_nocturne',
+  'eisenhart_archon',
+  'aureon_regent',
 ]);
 
-const SVG_FASTBACK_IDS = new Set<CarId>(['porsche_panamera']);
+const SVG_FASTBACK_IDS = new Set<CarId>(['halden_meridian']);
 
 const SVG_COUPE_IDS = new Set<CarId>([
-  'bentley_continental',
-  'aston_db12',
-  'ferrari_roma',
-  'bmw_m8',
-  'lexus_lc500',
-  'amg_gt_black',
+  'aureon_consort',
+  'hartwell_halberd',
+  'veltari_bellagio',
+  'eisenhart_greif',
+  'kurogane_akira',
+  'eisenhart_sturm',
+  'bellerive_lumiere',
 ]);
 
-const SVG_PORSCHE_IDS = new Set<CarId>(['gt3rs', 'porsche918', 'carreragt']);
+const SVG_TAPERED_IDS = new Set<CarId>(['halden_corsa6', 'halden_apex9', 'halden_saker']);
 
-const SVG_WEDGE_IDS = new Set<CarId>(['lamborghini', 'huracan_sto']);
+const SVG_WEDGE_IDS = new Set<CarId>(['zondria_etna', 'zondria_lampo']);
 
-const SVG_SUV_IDS = new Set<CarId>(['rolls_cullinan', 'maybach_gls600', 'bentley_bentayga']);
+const SVG_SUV_IDS = new Set<CarId>(['aureon_bastion', 'eisenhart_colossus', 'aureon_citadel']);
 
 const SVG_MONOBLOCK_IDS = new Set<CarId>([
-  'rolls_phantom',
-  'rolls_ghost',
-  'maybach_s680',
-  'maybach_gls600',
+  'aureon_sovereign',
+  'aureon_nocturne',
+  'eisenhart_archon',
+  'eisenhart_colossus',
 ]);
 
 function buildCarProfileSvg(car: CarPreset): string {
@@ -4635,10 +4640,10 @@ function buildCarProfileSvg(car: CarPreset): string {
   const isSaloon = SVG_SALOON_IDS.has(car.id);
   const isFastback = SVG_FASTBACK_IDS.has(car.id);
   const isCoupe = SVG_COUPE_IDS.has(car.id);
-  const isPorsche = SVG_PORSCHE_IDS.has(car.id);
+  const isTapered = SVG_TAPERED_IDS.has(car.id);
   const isWedge = SVG_WEDGE_IDS.has(car.id);
-  const isValkyrie = car.id === 'valkyrie';
-  const isBugatti = car.id === 'bugatti';
+  const isAether = car.id === 'hartwell_aether';
+  const isSouverain = car.id === 'bellerive_souverain';
   const hasWing = SVG_WINGED_IDS.has(car.id);
 
   // Silhouette coordinates inside 180 x 62 viewBox (car faces right)
@@ -4652,7 +4657,7 @@ function buildCarProfileSvg(car: CarPreset): string {
   let wr = 11.2;
 
   if (isSuv) {
-    // Tall coachbuilt two-box ultra-luxury SUV (Cullinan / Maybach GLS / Bentayga)
+    // Tall coachbuilt two-box ultra-luxury SUV (Aureon Bastion / Citadel / Eisenhart Colossus)
     fx = 141;
     rx = 39;
     wy = 46;
@@ -4676,7 +4681,7 @@ function buildCarProfileSvg(car: CarPreset): string {
     detailPath =
       '<path d="M84,14 L84,23 M165,26 L165,37" stroke="rgba(226,232,240,0.48)" stroke-width="1.1"/><path d="M28,28 L148,29" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>';
   } else if (isFastback) {
-    // Porsche Panamera 4-door luxury fastback
+    // Halden Meridian 4-door luxury fastback
     fx = 140;
     rx = 40;
     wy = 46.5;
@@ -4688,7 +4693,7 @@ function buildCarProfileSvg(car: CarPreset): string {
     detailPath =
       '<path d="M85,14 L85,23 M112,33 L130,33" stroke="rgba(255,255,255,0.24)" stroke-width="0.95"/>';
   } else if (isCoupe) {
-    // Sculpted long-hood front-mid GT coupe (AMG GT / Conti GT / DB12 / Roma / LC500 / M8)
+    // Sculpted long-hood front-mid GT coupe (Lumiere / Consort / Halberd / Bellagio / Akira / Greif / Sturm)
     fx = 139;
     rx = 41;
     wy = 46.5;
@@ -4703,8 +4708,8 @@ function buildCarProfileSvg(car: CarPreset): string {
       wingPath =
         '<path d="M18,24 L25,24 L24,16 L13,15 L14,18 L21,19 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
     }
-  } else if (isValkyrie) {
-    // Aston Martin Valkyrie Venturi aero hypercar with undercut underfloor tunnels
+  } else if (isAether) {
+    // Hartwell Aether Venturi aero hypercar with undercut underfloor tunnels
     fx = 139;
     rx = 41;
     wy = 47;
@@ -4718,7 +4723,7 @@ function buildCarProfileSvg(car: CarPreset): string {
     wingPath =
       '<path d="M18,25 L26,25 L24,15 L11,14 L12,17 L21,18 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
   } else if (isWedge) {
-    // Sharp Lamborghini angular wedge + optional STO roof scoop/wing
+    // Sharp Zondria angular wedge + optional Lampo roof scoop/wing
     fx = 138;
     rx = 42;
     wy = 47;
@@ -4733,8 +4738,8 @@ function buildCarProfileSvg(car: CarPreset): string {
       wingPath =
         '<path d="M17,25 L26,25 L23,16 L11,15 L12,18 L20,19 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
     }
-  } else if (isPorsche) {
-    // Porsche 911 GT3 RS / 918 / Carrera GT teardrop flyline
+  } else if (isTapered) {
+    // Halden Corsa6 / Apex9 / Saker tapered aero flyline
     fx = 138;
     rx = 42;
     wy = 47;
@@ -4759,8 +4764,8 @@ function buildCarProfileSvg(car: CarPreset): string {
       'M15,44 L16,35 C18,29 24,26 37,25 L62,15 C76,12 103,13 117,21 L143,26 C158,28 166,32 167,39 L166,44 L150,45 C150,34 124,34 124,45 L55,45 C55,34 29,34 29,45 Z';
     glassPath =
       'M59,24 L69,16 L106,16 L124,24 Z';
-    detailPath = isBugatti
-      ? '<path d="M68,16 C82,16 86,28 84,38 C82,42 74,42 64,41" stroke="rgba(226,232,240,0.65)" stroke-width="1.3" fill="none"/>'
+    detailPath = isSouverain
+      ? '<path d="M55,24 L84,21 M60,34 L82,27 L98,35" stroke="rgba(226,232,240,0.65)" stroke-width="1.25" stroke-linecap="round" fill="none"/>'
       : '<path d="M35,34 L145,35 M56,29 C65,28 70,32 70,38" stroke="rgba(255,255,255,0.24)" stroke-width="0.95" stroke-linecap="round" fill="none"/>';
     if (hasWing) {
       wingPath =

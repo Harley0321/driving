@@ -155,11 +155,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Triplex Damper + RWS',
     defaultDriveMode: 'track',
   },
-  alsatia_souverain: {
-    id: 'alsatia_souverain',
+  bellerive_souverain: {
+    id: 'bellerive_souverain',
     layout: 'AWD',
     architecture: 'NA_HYBRID',
-    powertrainBadge: '8.3L NA V16 + Tri-Motor',
+    powertrainBadge: '7.2L Twin-Scroll V12 + Tri-Motor',
     maxBoostBar: 0,
     hasAntiLagFill: true,
     hybridPeakKw: 588,
@@ -176,11 +176,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'e-Torque Vector AWD',
     defaultDriveMode: 'sport',
   },
-  ferroviere_etna: {
-    id: 'ferroviere_etna',
+  zondria_etna: {
+    id: 'zondria_etna',
     layout: 'AWD',
     architecture: 'NA_HYBRID',
-    powertrainBadge: '6.5L NA V12 + Tri-Motor',
+    powertrainBadge: '6.2L NA V12 + Tri-Motor',
     maxBoostBar: 0,
     hasAntiLagFill: true,
     hybridPeakKw: 140,
@@ -197,8 +197,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Torque-Vector AWD + RWS',
     defaultDriveMode: 'sport',
   },
-  britannia_aether: {
-    id: 'britannia_aether',
+  hartwell_aether: {
+    id: 'hartwell_aether',
     layout: 'RWD',
     architecture: 'NA_HYBRID',
     powertrainBadge: '6.5L NA V12 + KERS',
@@ -239,11 +239,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '986 kg Ground-Suction Tub',
     defaultDriveMode: 'track',
   },
-  veltari_solaris: {
-    id: 'veltari_solaris',
+  veltari_stellare: {
+    id: 'veltari_stellare',
     layout: 'RWD',
     architecture: 'NA_HYBRID',
-    powertrainBadge: '6.3L NA V12 KERS',
+    powertrainBadge: '6.1L NA V12 KERS',
     maxBoostBar: 0,
     hasAntiLagFill: true,
     hybridPeakKw: 120,
@@ -260,11 +260,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Traction Vector + Active Diff',
     defaultDriveMode: 'track',
   },
-  britannia_vortex: {
-    id: 'britannia_vortex',
+  hartwell_vortex: {
+    id: 'hartwell_vortex',
     layout: 'RWD',
     architecture: 'TT_HYBRID',
-    powertrainBadge: '3.8L TT V8 + E-Assist',
+    powertrainBadge: '4.2L TT V8 + E-Assist',
     maxBoostBar: 2.4,
     hasAntiLagFill: true,
     hybridPeakKw: 131,
@@ -281,11 +281,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'RaceActive Hydraulic Roll',
     defaultDriveMode: 'track',
   },
-  kessler_apex9: {
-    id: 'kessler_apex9',
+  halden_apex9: {
+    id: 'halden_apex9',
     layout: 'AWD',
     architecture: 'NA_HYBRID',
-    powertrainBadge: '4.6L NA V8 + Dual E-Drive',
+    powertrainBadge: '4.4L NA V8 + Dual E-Drive',
     maxBoostBar: 0,
     hasAntiLagFill: true,
     hybridPeakKw: 210,
@@ -306,7 +306,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     id: 'caldera_taipan',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.6L Twin-Turbo V8',
+    powertrainBadge: '6.8L Twin-Turbo V8',
     maxBoostBar: 1.6,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -344,8 +344,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Side-Slip Control 6.1',
     defaultDriveMode: 'sport',
   },
-  britannia_albion: {
-    id: 'britannia_albion',
+  hartwell_albion: {
+    id: 'hartwell_albion',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '4.0L Twin-Scroll TT V8',
@@ -365,11 +365,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Proactive Electro-Hydraulic',
     defaultDriveMode: 'sport',
   },
-  kessler_renn6: {
-    id: 'kessler_renn6',
+  halden_corsa6: {
+    id: 'halden_corsa6',
     layout: 'RWD',
     architecture: 'NA',
-    powertrainBadge: '4.0L NA Flat-6 9k',
+    powertrainBadge: '4.2L NA Flat-6 8.8k',
     maxBoostBar: 0,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -386,11 +386,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Active Dampers + RWS',
     defaultDriveMode: 'track',
   },
-  kessler_falke: {
-    id: 'kessler_falke',
+  halden_saker: {
+    id: 'halden_saker',
     layout: 'RWD',
     architecture: 'NA',
-    powertrainBadge: '5.7L NA Motorsport V10',
+    powertrainBadge: '5.4L NA Motorsport V10',
     maxBoostBar: 0,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -428,11 +428,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '65% CFRP Transaxle',
     defaultDriveMode: 'sport',
   },
-  ferroviere_lampo: {
-    id: 'ferroviere_lampo',
+  zondria_lampo: {
+    id: 'zondria_lampo',
     layout: 'RWD',
     architecture: 'NA',
-    powertrainBadge: '5.2L NA Odd-Fire V10',
+    powertrainBadge: '5.0L NA Odd-Fire V10',
     maxBoostBar: 0,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -449,11 +449,11 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Magnetic Ride + RWS',
     defaultDriveMode: 'track',
   },
-  caldera_canyon: {
-    id: 'caldera_canyon',
+  caldera_strike: {
+    id: 'caldera_strike',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
-    powertrainBadge: '3.5L Anti-Lag TT V6',
+    powertrainBadge: '3.8L Anti-Lag TT V6',
     maxBoostBar: 1.65,
     hasAntiLagFill: true,
     hybridPeakKw: 0,
@@ -537,7 +537,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     id: 'aureon_sovereign',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.75L Twin-Turbo V12',
+    powertrainBadge: '6.6L Twin-Turbo V12',
     maxBoostBar: 1.05,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -558,7 +558,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     id: 'aureon_nocturne',
     layout: 'AWD',
     architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.75L Nocturne TT V12',
+    powertrainBadge: '6.6L Nocturne TT V12',
     maxBoostBar: 1.15,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -579,7 +579,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     id: 'aureon_bastion',
     layout: 'AWD',
     architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.75L Nocturne TT V12',
+    powertrainBadge: '6.6L Nocturne TT V12',
     maxBoostBar: 1.2,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -642,7 +642,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     id: 'aureon_regent',
     layout: 'AWD',
     architecture: 'TT_HYBRID',
-    powertrainBadge: '4.0L TT V8 PHEV',
+    powertrainBadge: '4.2L TT V8 PHEV',
     maxBoostBar: 1.5,
     hasAntiLagFill: true,
     hybridPeakKw: 140,
@@ -663,7 +663,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     id: 'aureon_citadel',
     layout: 'AWD',
     architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.0L Twin-Turbo W12',
+    powertrainBadge: '6.2L Twin-Turbo W12',
     maxBoostBar: 1.35,
     hasAntiLagFill: false,
     hybridPeakKw: 0,
@@ -684,7 +684,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     id: 'aureon_consort',
     layout: 'AWD',
     architecture: 'TT_HYBRID',
-    powertrainBadge: '4.0L TT V8 PHEV',
+    powertrainBadge: '4.2L TT V8 PHEV',
     maxBoostBar: 1.5,
     hasAntiLagFill: true,
     hybridPeakKw: 140,
@@ -701,8 +701,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '48V Dynamic Ride + RWS',
     defaultDriveMode: 'sport',
   },
-  britannia_halberd: {
-    id: 'britannia_halberd',
+  hartwell_halberd: {
+    id: 'hartwell_halberd',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '4.0L Hot-V TT V8',
@@ -722,8 +722,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Adaptive DTX + e-Diff',
     defaultDriveMode: 'sport',
   },
-  veltari_serena: {
-    id: 'veltari_serena',
+  veltari_bellagio: {
+    id: 'veltari_bellagio',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '3.9L Flat-Plane TT V8',
@@ -743,8 +743,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Side-Slip Control 6.0',
     defaultDriveMode: 'sport',
   },
-  kessler_kontinent: {
-    id: 'kessler_kontinent',
+  halden_meridian: {
+    id: 'halden_meridian',
     layout: 'AWD',
     architecture: 'TT_HYBRID',
     powertrainBadge: '4.0L TT V8 PHEV',
@@ -806,8 +806,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Variable-Ratio Steer + RWS',
     defaultDriveMode: 'sport',
   },
-  alsatia_lumiere: {
-    id: 'alsatia_lumiere',
+  bellerive_lumiere: {
+    id: 'bellerive_lumiere',
     layout: 'RWD',
     architecture: 'NA',
     powertrainBadge: '6.3L Front-Mid NA V12',

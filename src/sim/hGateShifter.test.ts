@@ -177,32 +177,32 @@ test('H-gate funnels slightly off-center diagonal swipes cleanly into target col
   assert.equal(shifter.engagedGear, 3);
 });
 
-test('Pagani 7-speed dogleg engages R (top-left), 1st (bottom-left), and 7th (bottom-right) in real positions', () => {
-  const paganiLayout = getCarShifterLayout('pagani');
-  const shifter = createHGateShifterState(0, paganiLayout);
+test('Veltari Canto R12 7-speed dogleg engages R (top-left), 1st (bottom-left), and 7th (bottom-right) in real positions', () => {
+  const cantoLayout = getCarShifterLayout('veltari_canto');
+  const shifter = createHGateShifterState(0, cantoLayout);
   shifter.dragging = true;
 
   // Bottom-left is 1st gear in dogleg
-  const slot1 = getGateSlotCoords(1, paganiLayout);
+  const slot1 = getGateSlotCoords(1, cantoLayout);
   const res1 = moveHGateToward(shifter, slot1.x, slot1.y, {
     clutchDepressed: 1.0,
     engineRunning: true,
     rpm: 1200,
     speedMs: 0,
-    car: CAR_PRESETS.pagani,
+    car: CAR_PRESETS.veltari_canto,
     nowMs: 1000,
   });
   assert.equal(res1.gearChange, 1);
   assert.equal(shifter.engagedGear, 1);
 
   // Diagonal omnidirectional swipe from 1st (bottom-left) across Neutral up-right into 2nd (col 1 top)
-  const slot2 = getGateSlotCoords(2, paganiLayout);
+  const slot2 = getGateSlotCoords(2, cantoLayout);
   const res2 = moveHGateToward(shifter, slot2.x, slot2.y, {
     clutchDepressed: 1.0,
     engineRunning: true,
     rpm: 5000,
     speedMs: 22,
-    car: CAR_PRESETS.pagani,
+    car: CAR_PRESETS.veltari_canto,
     nowMs: 1100,
   });
   assert.equal(res2.gearChange, 2);
@@ -214,42 +214,42 @@ test('Pagani 7-speed dogleg engages R (top-left), 1st (bottom-left), and 7th (bo
     engineRunning: true,
     rpm: 5000,
     speedMs: 65,
-    car: CAR_PRESETS.pagani,
+    car: CAR_PRESETS.veltari_canto,
     nowMs: 1200,
   });
   assert.equal(toN.gearChange, 0);
 
-  const slot7 = getGateSlotCoords(7, paganiLayout);
+  const slot7 = getGateSlotCoords(7, cantoLayout);
   const res7 = moveHGateToward(shifter, slot7.x, slot7.y, {
     clutchDepressed: 1.0,
     engineRunning: true,
     rpm: 6500,
     speedMs: 75,
-    car: CAR_PRESETS.pagani,
+    car: CAR_PRESETS.veltari_canto,
     nowMs: 1300,
   });
   assert.equal(res7.gearChange, 7);
 });
 
-test('5-speed classic and Porsche 7-speed euro gate honor blank stops and overspeed money-shift lockout', () => {
-  const shifter = createHGateShifterState(0, getCarShifterLayout('gt3rs'));
+test('5-speed classic and Halden 7-speed euro gate honor blank stops and overspeed money-shift lockout', () => {
+  const shifter = createHGateShifterState(0, getCarShifterLayout('halden_corsa6'));
   shifter.dragging = true;
 
-  // Far-left bottom on GT3 RS euro_7 has NO gear (R is top-left, bottom-left is blank billet)
+  // Far-left bottom on Corsa-6 euro_7 has NO gear (R is top-left, bottom-left is blank billet)
   const slotR = getGateSlotCoords(-1, shifter.layout);
   const blankRes = moveHGateToward(shifter, slotR.x, 0.85, {
     clutchDepressed: 1.0,
     engineRunning: true,
     rpm: 1500,
     speedMs: 0,
-    car: CAR_PRESETS.gt3rs,
+    car: CAR_PRESETS.halden_corsa6,
     nowMs: 1000,
   });
   assert.equal(blankRes.gearChange, null);
   assert.ok(shifter.y <= 0.23, `blank lower-left stop should block travel, got y=${shifter.y}`);
 
   // Overspeed money-shift protection: trying to grab 1st gear at 75 m/s (270 km/h) blocks even with clutch depressed!
-  setHGateLayout(shifter, getCarShifterLayout('corvette_z06'), 0);
+  setHGateLayout(shifter, getCarShifterLayout('caldera_riptide'), 0);
   shifter.dragging = true;
   const slot1 = getGateSlotCoords(1, shifter.layout);
   const moneyShift = moveHGateToward(shifter, slot1.x, slot1.y, {
@@ -257,7 +257,7 @@ test('5-speed classic and Porsche 7-speed euro gate honor blank stops and oversp
     engineRunning: true,
     rpm: 6000,
     speedMs: 75,
-    car: CAR_PRESETS.corvette_z06,
+    car: CAR_PRESETS.caldera_riptide,
     nowMs: 2000,
   });
   assert.equal(moneyShift.gearChange, null);
@@ -266,7 +266,7 @@ test('5-speed classic and Porsche 7-speed euro gate honor blank stops and oversp
 });
 
 test('same-column 1st-to-2nd swipe crosses Neutral cleanly even if 2nd synchro blocks, and 5-speed stops at 5', () => {
-  const classic5Layout = getCarShifterLayout('rolls_phantom');
+  const classic5Layout = getCarShifterLayout('aureon_sovereign');
   const shifter = createHGateShifterState(1, classic5Layout);
   shifter.dragging = true;
   const col1 = getGateSlotCoords(1, classic5Layout);
@@ -277,7 +277,7 @@ test('same-column 1st-to-2nd swipe crosses Neutral cleanly even if 2nd synchro b
     engineRunning: true,
     rpm: 2800,
     speedMs: 5,
-    car: CAR_PRESETS.rolls_phantom,
+    car: CAR_PRESETS.aureon_sovereign,
     nowMs: 1000,
   });
   assert.equal(blockedRes.crossedNeutral, true);
@@ -293,14 +293,14 @@ test('same-column 1st-to-2nd swipe crosses Neutral cleanly even if 2nd synchro b
 });
 
 test('relative omni-directional H-swipe shifts left, right, up, down, and diagonally from anywhere on pad', () => {
-  const layout = getCarShifterLayout('ferrari'); // bottom_right_6: N at col 1 (-0.25, 0)
+  const layout = getCarShifterLayout('veltari_ardente'); // bottom_right_6: N at col 1 (-0.25, 0)
   const shifter = createHGateShifterState(0, layout);
   const ctx = {
     clutchDepressed: 1.0,
     engineRunning: true,
     rpm: 3000,
     speedMs: 12,
-    car: CAR_PRESETS.ferrari,
+    car: CAR_PRESETS.veltari_ardente,
     nowMs: 1000,
   };
 
@@ -328,14 +328,14 @@ test('relative omni-directional H-swipe shifts left, right, up, down, and diagon
 });
 
 test('brisk flick velocity completes H-gate engagement on release and returns cleanly to Neutral when flicked out', () => {
-  const layout = getCarShifterLayout('corvette_z06'); // tremec_7
+  const layout = getCarShifterLayout('caldera_riptide'); // transaxle_7
   const shifter = createHGateShifterState(0, layout);
   const ctx = {
     clutchDepressed: 1.0,
     engineRunning: true,
     rpm: 2200,
     speedMs: 25,
-    car: CAR_PRESETS.corvette_z06,
+    car: CAR_PRESETS.caldera_riptide,
     nowMs: 2000,
   };
 
@@ -356,7 +356,7 @@ test('brisk flick velocity completes H-gate engagement on release and returns cl
 });
 
 test('holding knob against synchro clutch block slips smoothly into gear when clutch is pressed and flags billet walls', () => {
-  const layout = getCarShifterLayout('gt3rs'); // euro_7: R top-left, bottom-left is blank wall
+  const layout = getCarShifterLayout('halden_corsa6'); // euro_7: R top-left, bottom-left is blank wall
   const shifter = createHGateShifterState(0, layout);
 
   // Push into 1st without clutch -> synchro blocks
@@ -366,7 +366,7 @@ test('holding knob against synchro clutch block slips smoothly into gear when cl
     engineRunning: true,
     rpm: 1200,
     speedMs: 0,
-    car: CAR_PRESETS.gt3rs,
+    car: CAR_PRESETS.halden_corsa6,
     nowMs: 1000,
   });
   assert.equal(shifter.synchroBlockedReason, 'clutch');
@@ -378,14 +378,14 @@ test('holding knob against synchro clutch block slips smoothly into gear when cl
     engineRunning: true,
     rpm: 1200,
     speedMs: 0,
-    car: CAR_PRESETS.gt3rs,
+    car: CAR_PRESETS.halden_corsa6,
     nowMs: 1120,
   });
   assert.equal(retry.gearChange, 1);
   assert.equal(shifter.engagedGear, 1);
   releaseHGateKnob(shifter);
 
-  // Push into blank bottom-left stop on GT3 RS -> wallBlocked=true, no wrong gear
+  // Push into blank bottom-left stop on Corsa-6 -> wallBlocked=true, no wrong gear
   shifter.dragging = true;
   const slotR = getGateSlotCoords(-1, layout);
   moveHGateToward(shifter, slot1.x, 0, {
@@ -393,7 +393,7 @@ test('holding knob against synchro clutch block slips smoothly into gear when cl
     engineRunning: true,
     rpm: 1200,
     speedMs: 0,
-    car: CAR_PRESETS.gt3rs,
+    car: CAR_PRESETS.halden_corsa6,
     nowMs: 1300,
   });
   const wallRes = moveHGateToward(shifter, slotR.x, 0.85, {
@@ -401,7 +401,7 @@ test('holding knob against synchro clutch block slips smoothly into gear when cl
     engineRunning: true,
     rpm: 1200,
     speedMs: 0,
-    car: CAR_PRESETS.gt3rs,
+    car: CAR_PRESETS.halden_corsa6,
     nowMs: 1400,
   });
   assert.equal(wallRes.gearChange, null);

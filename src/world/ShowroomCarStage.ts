@@ -22,14 +22,14 @@ import {computeShowroomKeyShadowConfig} from './shadowLighting';
 
 const WINGED_CAR_IDS = new Set<CarId>([
   'nordmark_fenris',
-  'britannia_aether',
-  'kessler_renn6',
-  'ferroviere_lampo',
+  'hartwell_aether',
+  'halden_corsa6',
+  'zondria_lampo',
   'eisenhart_sturm',
-  'caldera_canyon',
+  'caldera_strike',
   'caldera_taipan',
-  'britannia_vortex',
-  'britannia_albion',
+  'hartwell_vortex',
+  'hartwell_albion',
   'caldera_riptide',
 ]);
 
@@ -38,14 +38,14 @@ const LUXURY_SALOON_IDS = new Set<CarId>([
   'aureon_nocturne',
   'eisenhart_archon',
   'aureon_regent',
-  'kessler_kontinent',
+  'halden_meridian',
 ]);
 
 const LUXURY_COUPE_IDS = new Set<CarId>([
-  'alsatia_lumiere',
+  'bellerive_lumiere',
   'aureon_consort',
-  'britannia_halberd',
-  'veltari_serena',
+  'hartwell_halberd',
+  'veltari_bellagio',
   'eisenhart_greif',
   'kurogane_akira',
 ]);
@@ -59,21 +59,21 @@ const LUXURY_SUV_IDS = new Set<CarId>([
 const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   veltari_canto: 'hyper_canto',
   nordmark_fenris: 'hyper_fenris',
-  alsatia_souverain: 'hyper_souverain',
-  ferroviere_etna: 'hyper_etna',
+  bellerive_souverain: 'hyper_souverain',
+  zondria_etna: 'hyper_etna',
   veltari_ardente: 'super_ardente',
-  britannia_albion: 'super_albion',
-  kessler_renn6: 'kessler_renn',
-  britannia_aether: 'hyper_aether',
+  hartwell_albion: 'super_albion',
+  halden_corsa6: 'halden_corsa',
+  hartwell_aether: 'hyper_aether',
   nordmark_kronos: 'hyper_kronos',
-  veltari_solaris: 'hyper_solaris',
-  britannia_vortex: 'hyper_vortex',
-  kessler_apex9: 'hyper_apex9',
+  veltari_stellare: 'hyper_stellare',
+  hartwell_vortex: 'hyper_vortex',
+  halden_apex9: 'hyper_apex9',
   caldera_taipan: 'hyper_taipan',
-  kessler_falke: 'kessler_falke',
+  halden_saker: 'halden_saker',
   kurogane_raijin: 'super_raijin',
-  ferroviere_lampo: 'super_lampo',
-  caldera_canyon: 'track_canyon',
+  zondria_lampo: 'super_lampo',
+  caldera_strike: 'track_strike',
   caldera_riptide: 'super_riptide',
   eisenhart_sturm: 'track_sturm',
   veltari_scatto: 'super_scatto',
@@ -85,12 +85,12 @@ const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   aureon_regent: 'luxury_regent',
   aureon_citadel: 'luxury_regent',
   aureon_consort: 'luxury_regent',
-  britannia_halberd: 'luxury_halberd',
-  veltari_serena: 'luxury_serena',
-  kessler_kontinent: 'kessler_kontinent',
+  hartwell_halberd: 'luxury_halberd',
+  veltari_bellagio: 'luxury_bellagio',
+  halden_meridian: 'halden_meridian',
   eisenhart_greif: 'luxury_greif',
   kurogane_akira: 'luxury_akira',
-  alsatia_lumiere: 'luxury_lumiere',
+  bellerive_lumiere: 'luxury_lumiere',
 };
 
 const CAR_DIMENSION_OVERRIDES: Partial<
@@ -112,21 +112,21 @@ const CAR_DIMENSION_OVERRIDES: Partial<
 > = {
   veltari_canto: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'chrono_blade', wingStyle: 'none'},
   nordmark_fenris: {frontOverhangShare: 0.47, cabinShiftZ: -0.22, wheelStyle: 'chrono_blade', wingStyle: 'twin_fins'},
-  alsatia_souverain: {frontOverhangShare: 0.48, cabinShiftZ: -0.14, wheelStyle: 'chrono_blade', wingStyle: 'ducktail'},
-  ferroviere_etna: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
-  britannia_aether: {frontOverhangShare: 0.49, cabinShiftZ: -0.22, wheelStyle: 'chrono_blade', wingStyle: 'swan_neck'},
+  bellerive_souverain: {frontOverhangShare: 0.48, cabinShiftZ: -0.14, wheelStyle: 'chrono_blade', wingStyle: 'ducktail'},
+  zondria_etna: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  hartwell_aether: {frontOverhangShare: 0.49, cabinShiftZ: -0.22, wheelStyle: 'chrono_blade', wingStyle: 'swan_neck'},
   nordmark_kronos: {frontOverhangShare: 0.49, cabinShiftZ: -0.20, wheelStyle: 'star_trident', wingStyle: 'none'},
-  veltari_solaris: {frontOverhangShare: 0.50, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
-  britannia_vortex: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
-  kessler_apex9: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  veltari_stellare: {frontOverhangShare: 0.50, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
+  hartwell_vortex: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
+  halden_apex9: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
   caldera_taipan: {frontOverhangShare: 0.48, cabinShiftZ: -0.18, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
   veltari_ardente: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'none'},
-  britannia_albion: {frontOverhangShare: 0.51, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
-  kessler_renn6: {frontOverhangShare: 0.485, cabinShiftZ: -0.02, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
-  kessler_falke: {frontOverhangShare: 0.50, cabinShiftZ: -0.12, wheelStyle: 'star_trident', wingStyle: 'none'},
+  hartwell_albion: {frontOverhangShare: 0.51, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
+  halden_corsa6: {frontOverhangShare: 0.485, cabinShiftZ: -0.02, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
+  halden_saker: {frontOverhangShare: 0.50, cabinShiftZ: -0.12, wheelStyle: 'star_trident', wingStyle: 'none'},
   kurogane_raijin: {frontOverhangShare: 0.48, cabinShiftZ: 0.14, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
-  ferroviere_lampo: {frontOverhangShare: 0.50, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
-  caldera_canyon: {frontOverhangShare: 0.51, cabinShiftZ: -0.20, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
+  zondria_lampo: {frontOverhangShare: 0.50, cabinShiftZ: -0.16, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
+  caldera_strike: {frontOverhangShare: 0.51, cabinShiftZ: -0.20, wheelStyle: 'star_trident', wingStyle: 'active_curved'},
   caldera_riptide: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'swan_neck'},
   eisenhart_sturm: {frontOverhangShare: 0.46, cabinShiftZ: 0.22, wheelStyle: 'star_trident', wingStyle: 'dual_tier'},
   veltari_scatto: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
@@ -138,12 +138,12 @@ const CAR_DIMENSION_OVERRIDES: Partial<
   aureon_regent: {frontOverhangShare: 0.46, wheelStyle: 'turbine_mesh', wingStyle: 'none'},
   aureon_citadel: {frontOverhangShare: 0.46, wheelStyle: 'turbine_mesh', wingStyle: 'none'},
   aureon_consort: {frontOverhangShare: 0.46, cabinShiftZ: 0.14, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
-  britannia_halberd: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
-  veltari_serena: {frontOverhangShare: 0.48, cabinShiftZ: 0.18, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
-  kessler_kontinent: {frontOverhangShare: 0.46, cabinShiftZ: 0.02, wheelStyle: 'turbine_mesh', wingStyle: 'none'},
+  hartwell_halberd: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
+  veltari_bellagio: {frontOverhangShare: 0.48, cabinShiftZ: 0.18, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
+  halden_meridian: {frontOverhangShare: 0.46, cabinShiftZ: 0.02, wheelStyle: 'turbine_mesh', wingStyle: 'none'},
   eisenhart_greif: {frontOverhangShare: 0.46, cabinShiftZ: 0.16, wheelStyle: 'star_trident', wingStyle: 'ducktail'},
   kurogane_akira: {frontOverhangShare: 0.47, cabinShiftZ: 0.16, wheelStyle: 'turbine_mesh', wingStyle: 'ducktail'},
-  alsatia_lumiere: {
+  bellerive_lumiere: {
     frontOverhangShare: 0.441176,
     cabinShiftZ: 0.30,
     wheelStyle: 'deep_helix',
@@ -214,7 +214,7 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     rearTrackM: car.rearTrackM,
     frontAxleZ,
     rearAxleZ,
-    groundClearanceM: car.id === 'alsatia_lumiere' ? 0.105 : car.groundClearanceM,
+    groundClearanceM: car.id === 'bellerive_lumiere' ? 0.105 : car.groundClearanceM,
     hasWing: WINGED_CAR_IDS.has(car.id),
     quadExhaust: (!isSaloon && !isSuv) || car.powerHp >= 600,
   };
@@ -890,7 +890,7 @@ export class ShowroomCarStage extends THREE.Group {
       this.cachedGeos.set(car.id, cached);
     }
 
-    const isLumiere = car.id === 'alsatia_lumiere';
+    const isLumiere = car.id === 'bellerive_lumiere';
     const bodyMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
           color: car.paintHex,

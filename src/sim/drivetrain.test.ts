@@ -112,37 +112,37 @@ test('snow weather increases braking distance / triggers ABS easier than clear d
   assert.equal(snow.absActive, true);
 });
 
-test('Pagani V12 reaches 100 km/h in ~3s and tops 350+ km/h across 7-speed dogleg gearbox', () => {
-  const pagani = CAR_PRESETS.pagani;
-  const state = createInitialDrivetrainState(true, pagani);
+test('Veltari Canto R12 reaches 100 km/h in ~3s and tops 350+ km/h across 7-speed dogleg gearbox', () => {
+  const canto = CAR_PRESETS.veltari_canto;
+  const state = createInitialDrivetrainState(true, canto);
   const inputs = makeInputs({clutchDepressed: 1.0, requestedGear: 1});
-  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
+  stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, canto);
 
   // Quick clutch release launch to 100 km/h in 1st gear (~3.0 seconds)
   inputs.throttle = 1.0;
   inputs.clutchDepressed = 0.0;
   for (let i = 0; i < 190; i++) {
-    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
+    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, canto);
   }
   assert.ok(
     state.speedKmh >= 98,
-    `expected Pagani 0-100 km/h in ~3.0s, got ${state.speedKmh.toFixed(1)} km/h`
+    `expected Canto R12 0-100 km/h in ~3.0s, got ${state.speedKmh.toFixed(1)} km/h`
   );
 
   // Shift progressively through 2 -> 7 and hold WOT to test hypercar Vmax
   for (const gear of [2, 3, 4, 5, 6, 7] as const) {
     inputs.clutchDepressed = 1.0;
     inputs.requestedGear = gear;
-    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
+    stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, canto);
     inputs.clutchDepressed = 0.0;
     const steps = gear === 7 ? 420 : 200;
     for (let i = 0; i < steps; i++) {
-      stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, pagani);
+      stepDrivetrain(state, inputs, WEATHER_PRESETS.clear, 0, 0.016, canto);
     }
   }
   assert.ok(
     state.speedKmh >= 350 && state.speedKmh <= 410,
-    `expected Pagani top speed 350-410 km/h, got ${state.speedKmh.toFixed(1)} km/h`
+    `expected Canto R12 top speed 350-410 km/h, got ${state.speedKmh.toFixed(1)} km/h`
   );
 });
 
@@ -216,13 +216,13 @@ test('reverse gear lockout, overspeed protection, and non-existent gear guards b
   assert.equal(state.lastShiftBlockReason, 'overspeed');
 
   // 5-speed car ignores requests for 6th gear cleanly
-  const phantom = CAR_PRESETS.rolls_phantom;
-  const phantomState = createInitialDrivetrainState(true, phantom);
-  phantomState.gear = 5;
-  const phantomInputs = makeInputs({clutchDepressed: 1.0, requestedGear: 6});
-  stepDrivetrain(phantomState, phantomInputs, WEATHER_PRESETS.clear, 0, 0.016, phantom);
-  assert.equal(phantomState.gear, 5);
-  assert.equal(phantomInputs.requestedGear, 5);
+  const sovereign = CAR_PRESETS.aureon_sovereign;
+  const sovereignState = createInitialDrivetrainState(true, sovereign);
+  sovereignState.gear = 5;
+  const sovereignInputs = makeInputs({clutchDepressed: 1.0, requestedGear: 6});
+  stepDrivetrain(sovereignState, sovereignInputs, WEATHER_PRESETS.clear, 0, 0.016, sovereign);
+  assert.equal(sovereignState.gear, 5);
+  assert.equal(sovereignInputs.requestedGear, 5);
 
   // Slow below threshold (<= 1.5 m/s) -> Reverse engages smoothly
   state.gear = 0;

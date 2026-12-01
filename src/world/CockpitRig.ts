@@ -1335,7 +1335,7 @@ export class CockpitRig extends xb.Script {
       this.add(consoleEdgeLed);
     }
 
-    // Rolls-Royce Crystal "Gallery" glass art showcase across passenger fascia
+    // Bespoke Crystal "Gallery" glass art showcase across passenger fascia
     this.galleryGlassGroup.position.set(0.675, 0.798, -0.492);
     this.galleryGlassGroup.rotation.y = 0.03;
     const galleryFrame = new THREE.Mesh(
@@ -1416,7 +1416,7 @@ export class CockpitRig extends xb.Script {
     binnacleBackWall.xb = {pointerEvents: 'none'};
     this.add(binnacleBackWall);
 
-    // Dual-Cowl Solid Sculpted Passenger Brow Pad + Swept Console Edge Bolster (Ferrari / Corvette Z06)
+    // Dual-Cowl Solid Sculpted Passenger Brow Pad + Swept Console Edge Bolster (GT sport layout)
     const paxBrowShape = new THREE.Shape();
     paxBrowShape.moveTo(-0.18, 0);
     paxBrowShape.quadraticCurveTo(-0.14, 0.032, 0, 0.034);
@@ -1492,7 +1492,7 @@ export class CockpitRig extends xb.Script {
       this.add(turbineG);
       this.ventStyleGroups.turbine.push(turbineG);
 
-      // B: Hexagonal Lamborghini fighter-jet vents
+      // B: Hexagonal fighter-jet vents
       const hexG = new THREE.Group();
       hexG.position.set(vx, vy, vz);
       hexG.rotation.y = yaw;
@@ -1511,7 +1511,7 @@ export class CockpitRig extends xb.Script {
       this.add(hexG);
       this.ventStyleGroups.hex_jet.push(hexG);
 
-      // C: Classic Rolls-Royce / Bentley chrome organ-stop vents
+      // C: Classic coachbuilt chrome organ-stop vents
       const organG = new THREE.Group();
       organG.position.set(vx, vy, vz);
       organG.rotation.y = yaw;
@@ -1548,7 +1548,7 @@ export class CockpitRig extends xb.Script {
     tunnelFloor.xb = {pointerEvents: 'none'};
     this.add(tunnelFloor);
 
-    // Console A: Sculpted Bridge (Pagani / Ferrari / Lambo / McLaren)
+    // Console A: Sculpted Bridge (Hypercar / Supercar layout)
     const scBridge = this.consoleStyleGroups.sculpted_bridge;
     this.add(scBridge);
     const scBody = new THREE.Mesh(
@@ -1573,7 +1573,7 @@ export class CockpitRig extends xb.Script {
     scRailR.position.set(0.395, 0.698, -0.24);
     scBridge.add(scBody, scDeck, scRailL, scRailR);
 
-    // Console B: Raised Magnesium Floating Bridge (Porsche Carrera GT / 918 / GMA T.50)
+    // Console B: Raised Magnesium Floating Bridge (Halden / Nordmark Kronos)
     const magBridge = this.consoleStyleGroups.raised_magnesium;
     this.add(magBridge);
     const magPillar = new THREE.Mesh(
@@ -1589,7 +1589,7 @@ export class CockpitRig extends xb.Script {
     magTop.position.set(0.27, 0.696, -0.27);
     magBridge.add(magPillar, magTop);
 
-    // Console C: Grand Luxury Veneer Tunnel (Rolls-Royce / Bentley / Maybach / Aston / Roma)
+    // Console C: Grand Luxury Veneer Tunnel (Coachbuilt Saloon / Grand Tourer)
     const grandTunnel = this.consoleStyleGroups.grand_tunnel;
     this.add(grandTunnel);
     const grandBody = new THREE.Mesh(
@@ -1647,7 +1647,7 @@ export class CockpitRig extends xb.Script {
       this.add(pad, kStitch);
     }
 
-    // Sculpted Lamborghini Y-Spine Structural Console Arch (Revuelto / Huracan STO)
+    // Sculpted Y-Spine Structural Console Arch (Zondria hypercar/supercar layout)
     for (const side of [-1, 1]) {
       const yArm = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.024, 0.020, 0.30)),
@@ -2045,7 +2045,7 @@ export class CockpitRig extends xb.Script {
     chmslLens.position.set(shell.centerX, 1.565, 0.715);
     this.add(chmslHousing, chmslLens);
 
-    // Lightweight Titanium / Carbon Rear Roll-Cage (GT3 RS / Huracan STO / AMG GT Black / Valkyrie)
+    // Lightweight Titanium / Carbon Rear Roll-Cage (Halden Corsa6 / Zondria Lampo / Sturm / Aether)
     const cageHoop = new THREE.Mesh(
       this.trackGeo(new THREE.TorusGeometry(0.46, 0.020, 12, 32, Math.PI)),
       this.metalTrimMat
@@ -2221,7 +2221,7 @@ export class CockpitRig extends xb.Script {
       this.add(readLens);
     }
 
-    // Bespoke fiber-optic Starlight Headliner (96 varied stars spanning full Rolls-Royce / Maybach roof canopy)
+    // Bespoke fiber-optic Starlight Headliner (96 varied stars spanning full flagship luxury roof canopy)
     this.starlightLedMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0xf1f5f9,
@@ -2631,7 +2631,7 @@ export class CockpitRig extends xb.Script {
       doorHandle.position.set(doorX + insetSign * 0.016, 0.725, -0.30);
       this.add(doorHandle);
 
-      // Lightweight woven motorsport fabric door pull-strap (GT3 RS / STO / Valkyrie / T.50)
+      // Lightweight woven motorsport fabric door pull-strap (Track / Lightweight GT layout)
       const strapGroup = new THREE.Group();
       const strapAnchor = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.014, 0.026, 0.024)),
@@ -3177,7 +3177,7 @@ export class CockpitRig extends xb.Script {
       pod.position.set(side * 0.088, -0.005, 0.004);
       g.add(pod);
 
-      // Subtle backlit steering-wheel switchgear pips + Aston/Revuelto knurled thumb roller
+      // Subtle backlit steering-wheel switchgear pips + knurled thumb roller
       const btnPipGeo = this.trackGeo(new THREE.BoxGeometry(0.0065, 0.0045, 0.003));
       for (const py of [-0.004, 0.005]) {
         const pip = new THREE.Mesh(btnPipGeo, this.steeringButtonBacklightMat);
@@ -3353,7 +3353,7 @@ export class CockpitRig extends xb.Script {
     );
     g.add(rim);
 
-    // Classic chrome inner horn ring (Rolls-Royce / Maybach / vintage grand tourer touch)
+    // Classic chrome inner horn ring (Bespoke coachbuilt & vintage grand tourer touch)
     const innerChromeRing = new THREE.Mesh(
       this.trackGeo(new THREE.TorusGeometry(0.125, 0.0032, 10, 42)),
       this.chromeMat
@@ -3691,7 +3691,7 @@ export class CockpitRig extends xb.Script {
       switchPod.add(dialHalo, dial);
     }
 
-    // Center anodized Start/Stop Ignition Button (+ backlit outer ring + Lamborghini red flip-up missile cover)
+    // Center anodized Start/Stop Ignition Button (+ backlit outer ring + Zondria red flip-up missile cover)
     const startBezel = new THREE.Mesh(
       this.trackGeo(new THREE.CylinderGeometry(0.017, 0.018, 0.008, 20)),
       this.chromeMat
@@ -3962,7 +3962,7 @@ export class CockpitRig extends xb.Script {
     pedestalSkirt.position.y = -0.042;
     this.shifterAssemblyRoot.add(pedestalSkirt);
 
-    // Style A: CNC Billet 4-Column Exposed H-Gate & Mechanical Linkage (Pagani Utopia / GMA T.50 / Carrera GT / Ferrari SP3 / Lamborghini)
+    // Style A: CNC Billet 4-Column Exposed H-Gate & Mechanical Linkage (Canto / Kronos / Saker / Ardente / Zondria)
     this.shifterAssemblyRoot.add(this.gatedPlateGroup);
 
     // Sunken matte-black mechanical linkage well underneath the open gate plate
@@ -4138,7 +4138,7 @@ export class CockpitRig extends xb.Script {
     this.bootMidRing.add(midPleatMesh);
     this.bootedGaiterGroup.add(this.bootMidRing);
 
-    // Forward-edge angled illuminated 4-column shift diagram bezel (Porsche GT3 / Aston / Luxury style)
+    // Forward-edge angled illuminated 4-column shift diagram bezel (Precision sport / Grand Tourer style)
     const legendHousing = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(0.090, 0.011, 0.040)),
       this.metalTrimMat
@@ -4262,7 +4262,7 @@ export class CockpitRig extends xb.Script {
     collarTrimRing.position.y = 0.006;
     this.reverseCollarGroup.add(collarSleeve, collarFlange, collarTrimRing);
 
-    // Knob 1: Machined Sphere (Pagani / Ferrari SP3 / GMA T.50)
+    // Knob 1: Machined Sphere (Canto / Ardente / Kronos)
     const sphereG = this.knobShapeGroups.sphere;
     this.shifterPivot.add(sphereG);
     const sphereKnob = new THREE.Mesh(
@@ -4273,7 +4273,7 @@ export class CockpitRig extends xb.Script {
     sphereKnob.scale.set(1, 1.08, 1);
     sphereG.add(sphereKnob);
 
-    // Knob 2: Sculpted Beechwood / Motorsport Teardrop (Carrera GT / GT3 RS / 918)
+    // Knob 2: Sculpted Beechwood / Motorsport Teardrop (Halden Saker / Corsa6 / Apex9)
     const tearG = this.knobShapeGroups.teardrop;
     this.shifterPivot.add(tearG);
     const tearPts = [
@@ -4289,7 +4289,7 @@ export class CockpitRig extends xb.Script {
     tearMesh.position.y = 0.152;
     tearG.add(tearMesh);
 
-    // Knob 3: Fighter-Jet Pistol Selector Grip (Lamborghini / McLaren / Valkyrie)
+    // Knob 3: Fighter-Jet Pistol Selector Grip (Zondria / Hartwell Aero)
     const pistolG = this.knobShapeGroups.pistol;
     this.shifterPivot.add(pistolG);
     const pistolBody = new THREE.Mesh(
@@ -4305,7 +4305,7 @@ export class CockpitRig extends xb.Script {
     pistolTrigger.position.set(0, 0.172, -0.024);
     pistolG.add(pistolBody, pistolTrigger);
 
-    // Knob 4: Faceted Luxury Crystal Crown (Rolls-Royce / Maybach)
+    // Knob 4: Faceted Luxury Crystal Crown (Aureon / Eisenhart Flagships)
     const crystalG = this.knobShapeGroups.crystal;
     this.shifterPivot.add(crystalG);
     const crystalBase = new THREE.Mesh(
@@ -4757,11 +4757,11 @@ export class CockpitRig extends xb.Script {
     // Toggle car-specific cabin architecture & luxury appointments
     this.starterCoverPivot.visible = spec.hasStarterCover;
     this.passengerDisplayGroup.visible = spec.hasPassengerDisplay;
-    this.galleryGlassGroup.visible = spec.hasGalleryGlass;
+    this.galleryGlassGroup.visible = spec.hasArtShowcase;
     this.dualCowlArchGroup.visible = spec.dashArchitecture === 'dual_cowl';
     this.centerSpineYGroup.visible = spec.hasCenterSpineY;
     this.rollCageGroup.visible = spec.hasRollCage;
-    this.starlightGroup.visible = spec.hasStarlightRoof;
+    this.starlightGroup.visible = spec.hasAmbientCanopy;
     for (const strap of this.trackPullStrapGroups) {
       strap.visible = spec.hasTrackPullStraps;
     }
@@ -5008,7 +5008,7 @@ export class CockpitRig extends xb.Script {
       dt
     );
 
-    // Flip-up starter cover opens smoothly once engine cranks/runs on Lamborghinis
+    // Flip-up starter cover opens smoothly once engine cranks/runs on Zondria vehicles
     const targetCoverX = state.engineRunning ? -1.45 : -0.18;
     this.starterCoverPivot.rotation.x = THREE.MathUtils.damp(
       this.starterCoverPivot.rotation.x,
@@ -5118,7 +5118,7 @@ export class CockpitRig extends xb.Script {
       10,
       dt
     );
-    if (this.activeSpec.hasStarlightRoof) {
+    if (this.activeSpec.hasAmbientCanopy) {
       const shimmer = 0.55 + Math.sin(this.signalBlinkTime * 2.1) * 0.16;
       this.starlightLedMat.opacity = Math.min(0.95, shimmer + cabinLighting.darknessFactor * 0.28);
     }
@@ -5174,7 +5174,7 @@ export class CockpitRig extends xb.Script {
 
     this.galleryArtMat.emissiveIntensity = THREE.MathUtils.damp(
       this.galleryArtMat.emissiveIntensity,
-      this.activeSpec.hasGalleryGlass ? cabinLighting.galleryGlowIntensity : 0,
+      this.activeSpec.hasArtShowcase ? cabinLighting.galleryGlowIntensity : 0,
       8.5,
       dt
     );
@@ -5362,21 +5362,21 @@ export class CockpitRig extends xb.Script {
     const H = 360;
     const spec = this.activeSpec;
     const theme = spec.clusterTheme;
-    const isFerrari = theme === 'ferrari';
+    const isVermilion = theme === 'vermilion';
     const isLuxury = theme === 'luxury';
-    const isHorology = theme === 'pagani';
-    const isBugatti = theme === 'bugatti';
-    const isPorsche = theme === 'porsche';
+    const isHorology = theme === 'horology';
+    const isTourbillon = theme === 'tourbillon';
+    const isFiveRing = theme === 'five_ring';
     const isHyper = theme === 'hyper';
 
     ctx.save();
     ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
 
-    ctx.fillStyle = isBugatti ? '#050914' : isHorology ? '#080b12' : '#060910';
+    ctx.fillStyle = isTourbillon ? '#050914' : isHorology ? '#080b12' : '#060910';
     ctx.fillRect(0, 0, W, H);
 
     // Subtle perimeter bezel frame
-    ctx.strokeStyle = isBugatti
+    ctx.strokeStyle = isTourbillon
       ? '#475569'
       : isHorology
         ? '#3e4858'
@@ -5455,8 +5455,8 @@ export class CockpitRig extends xb.Script {
       ctx.fillText('▶', centerX + spread, y);
     };
 
-    if (isPorsche) {
-      // --- PORSCHE SIGNATURE 5-RING CHRONO COCKPIT: Dominant Centered Tachometer ---
+    if (isFiveRing) {
+      // --- HALDEN SIGNATURE 5-RING CHRONO COCKPIT: Dominant Centered Tachometer ---
       const cx = 512;
       const cy = 176;
       const r = 148;
@@ -5654,8 +5654,8 @@ export class CockpitRig extends xb.Script {
       return;
     }
 
-    if (isBugatti) {
-      // --- BUGATTI TOURBILLON SWISS SAPPHIRE-TITANIUM SKELETONIZED WATCHMAKER CLUSTER ---
+    if (isTourbillon) {
+      // --- BELLERIVE SOUVERAIN SWISS SAPPHIRE-TITANIUM SKELETONIZED WATCHMAKER CLUSTER ---
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(10, 10, W - 20, H - 20);
@@ -5839,7 +5839,7 @@ export class CockpitRig extends xb.Script {
       return;
     }
 
-    // --- STANDARD / HOROLOGY / HYPER / FERRARI / LUXURY 3-ZONE LAYOUT ---
+    // --- STANDARD / HOROLOGY / HYPER / VERMILION / LUXURY 3-ZONE LAYOUT ---
     const cx = 195;
     const cy = 186;
     const r = 136;
@@ -5848,7 +5848,7 @@ export class CockpitRig extends xb.Script {
     const sweep = endAngle - startAngle;
 
     if (isHyper) {
-      // Fighter-Jet Angular Framing for Revuelto / McLaren / Koenigsegg / Valkyrie
+      // Fighter-Jet Angular Framing for Zondria / Hartwell / Nordmark / Caldera
       ctx.strokeStyle = spec.dialAccentHex;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -5866,7 +5866,7 @@ export class CockpitRig extends xb.Script {
     // --- LEFT DIAL ---
     ctx.beginPath();
     ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
-    ctx.fillStyle = isFerrari
+    ctx.fillStyle = isVermilion
       ? '#ca8a04'
       : isHorology
         ? '#0d121d'
@@ -5926,7 +5926,7 @@ export class CockpitRig extends xb.Script {
     } else {
       ctx.beginPath();
       ctx.arc(cx, cy, r - 6, startAngle, endAngle);
-      ctx.strokeStyle = isFerrari ? 'rgba(15,23,42,0.28)' : '#1e293b';
+      ctx.strokeStyle = isVermilion ? 'rgba(15,23,42,0.28)' : '#1e293b';
       ctx.lineWidth = isLuxury ? 8 : 14;
       ctx.stroke();
 
@@ -5935,7 +5935,7 @@ export class CockpitRig extends xb.Script {
         const ecoEnd = startAngle + (car.optimalRpmHigh / maxRpm) * sweep;
         ctx.beginPath();
         ctx.arc(cx, cy, r - 6, ecoStart, ecoEnd);
-        ctx.strokeStyle = isFerrari ? '#15803d' : '#10b981';
+        ctx.strokeStyle = isVermilion ? '#15803d' : '#10b981';
         ctx.lineWidth = 8;
         ctx.stroke();
       }
@@ -5960,7 +5960,7 @@ export class CockpitRig extends xb.Script {
       ctx.strokeStyle =
         k >= redK
           ? '#ef4444'
-          : isFerrari
+          : isVermilion
             ? '#0f172a'
             : isHorology
               ? '#d4a373'
@@ -5968,7 +5968,7 @@ export class CockpitRig extends xb.Script {
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      ctx.fillStyle = isFerrari ? '#090d14' : isHorology ? '#f8fafc' : '#e2e8f0';
+      ctx.fillStyle = isVermilion ? '#090d14' : isHorology ? '#f8fafc' : '#e2e8f0';
       ctx.font = isHorology ? 'bold 20px Georgia, serif' : 'bold 20px monospace';
       ctx.fillText(String(k), cx + Math.cos(a) * (r - 38), cy + Math.sin(a) * (r - 38));
     }
@@ -5982,7 +5982,7 @@ export class CockpitRig extends xb.Script {
       ctx.moveTo(cx, cy);
     }
     ctx.lineTo(cx + Math.cos(needleAngle) * (r - 16), cy + Math.sin(needleAngle) * (r - 16));
-    ctx.strokeStyle = isFerrari
+    ctx.strokeStyle = isVermilion
       ? '#dc2626'
       : state.rpm > car.redlineRpm - 300
         ? '#ef4444'
@@ -5997,10 +5997,10 @@ export class CockpitRig extends xb.Script {
     ctx.fillStyle = isHorology ? '#d4a373' : '#cbd5e1';
     ctx.fill();
 
-    ctx.fillStyle = isFerrari ? '#0f172a' : '#cbd5e1';
+    ctx.fillStyle = isVermilion ? '#0f172a' : '#cbd5e1';
     ctx.font = 'bold 18px sans-serif';
     ctx.fillText('RPM x1000', cx, cy + 48);
-    ctx.fillStyle = isFerrari ? '#090d14' : '#f8fafc';
+    ctx.fillStyle = isVermilion ? '#090d14' : '#f8fafc';
     ctx.font = 'bold 28px monospace';
     ctx.fillText(`${Math.round(state.rpm)}`, cx, cy + 78);
 
@@ -6092,7 +6092,7 @@ export class CockpitRig extends xb.Script {
       const cageRot = this.signalBlinkTime * (0.9 + rpmRatio * 2.4);
       this.drawHorologyGear(ctx, rcx, rcy - 18, 48, 14, cageRot, 'rgba(212, 163, 115, 0.24)', '#64748b', spec.dialAccentHex);
     } else if (isLuxury) {
-      // Authentic Rolls-Royce / Luxury "POWER RESERVE %" Gauge with physical watch needle
+      // Coachbuilt Luxury "POWER RESERVE %" Gauge with physical watch needle
       const reservePct = Math.round((1 - torqueRatio * 0.72) * 100);
       const prStart = Math.PI * 0.82;
       const prEnd = Math.PI * 2.18;

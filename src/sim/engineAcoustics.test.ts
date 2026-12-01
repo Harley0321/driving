@@ -6,43 +6,43 @@ import {computeEngineAcoustics, computeEngineLoad, getCarAcousticSpec} from './e
 
 test('4-stroke firing frequencies match cylinder count at 6000 RPM across all engine layouts', () => {
   // Firing Hz = (6000 / 60) * (cylinders / 2) = 50 * cylinders
-  const gt3 = computeEngineAcoustics(CAR_PRESETS.gt3rs, 6000, 0.8, 1.0);
-  const jesko = computeEngineAcoustics(CAR_PRESETS.koenigsegg, 6000, 0.8, 1.0);
-  const flyingSpur = computeEngineAcoustics(CAR_PRESETS.bentley_flying_spur, 6000, 0.8, 1.0);
-  const lfa = computeEngineAcoustics(CAR_PRESETS.lfa, 6000, 0.8, 1.0);
-  const pagani = computeEngineAcoustics(CAR_PRESETS.pagani, 6000, 0.8, 1.0);
-  const bugatti = computeEngineAcoustics(CAR_PRESETS.bugatti, 6000, 0.8, 1.0);
+  const corsa6 = computeEngineAcoustics(CAR_PRESETS.halden_corsa6, 6000, 0.8, 1.0);
+  const fenris = computeEngineAcoustics(CAR_PRESETS.nordmark_fenris, 6000, 0.8, 1.0);
+  const regent = computeEngineAcoustics(CAR_PRESETS.aureon_regent, 6000, 0.8, 1.0);
+  const raijin = computeEngineAcoustics(CAR_PRESETS.kurogane_raijin, 6000, 0.8, 1.0);
+  const canto = computeEngineAcoustics(CAR_PRESETS.veltari_canto, 6000, 0.8, 1.0);
+  const souverain = computeEngineAcoustics(CAR_PRESETS.bellerive_souverain, 6000, 0.8, 1.0);
 
-  assert.equal(gt3.firingHz, 300); // Flat-6: 3 pulses/rev -> 300 Hz
-  assert.equal(jesko.firingHz, 400); // Flat-plane V8: 4 pulses/rev -> 400 Hz
-  assert.equal(flyingSpur.firingHz, 400); // 2025 4.0L V8 PHEV: 4 pulses/rev -> 400 Hz
-  assert.equal(lfa.firingHz, 500); // V10: 5 pulses/rev -> 500 Hz
-  assert.equal(pagani.firingHz, 600); // V12: 6 pulses/rev -> 600 Hz
-  assert.equal(bugatti.firingHz, 800); // V16: 8 pulses/rev -> 800 Hz
+  assert.equal(corsa6.firingHz, 300); // Flat-6: 3 pulses/rev -> 300 Hz
+  assert.equal(fenris.firingHz, 400); // Flat-plane V8: 4 pulses/rev -> 400 Hz
+  assert.equal(regent.firingHz, 400); // Cross-plane V8: 4 pulses/rev -> 400 Hz
+  assert.equal(raijin.firingHz, 500); // V10: 5 pulses/rev -> 500 Hz
+  assert.equal(canto.firingHz, 600); // V12: 6 pulses/rev -> 600 Hz
+  assert.equal(souverain.firingHz, 600); // 7.2L V12: 6 pulses/rev -> 600 Hz
 });
 
 test('turbocharged cars produce turbo whistle while naturally aspirated cars stay pure NA across all 34 cars', () => {
   const turboIds = new Set([
-    'pagani',
-    'koenigsegg',
-    'mclaren',
-    'p1',
-    'venom_f5',
-    'ford_gt',
-    'amg_gt_black',
-    'maserati_mc20',
-    'rolls_phantom',
-    'rolls_ghost',
-    'rolls_cullinan',
-    'maybach_s680',
-    'maybach_gls600',
-    'bentley_flying_spur',
-    'bentley_bentayga',
-    'bentley_continental',
-    'aston_db12',
-    'ferrari_roma',
-    'porsche_panamera',
-    'bmw_m8',
+    'veltari_canto',
+    'nordmark_fenris',
+    'hartwell_albion',
+    'hartwell_vortex',
+    'caldera_taipan',
+    'caldera_strike',
+    'eisenhart_sturm',
+    'veltari_scatto',
+    'aureon_sovereign',
+    'aureon_nocturne',
+    'aureon_bastion',
+    'eisenhart_archon',
+    'eisenhart_colossus',
+    'aureon_regent',
+    'aureon_citadel',
+    'aureon_consort',
+    'hartwell_halberd',
+    'veltari_bellagio',
+    'halden_meridian',
+    'eisenhart_greif',
   ]);
   assert.equal(CAR_ORDER.length, 34);
   for (const id of CAR_ORDER) {
@@ -63,73 +63,73 @@ test('turbocharged cars produce turbo whistle while naturally aspirated cars sta
 });
 
 test('cross-plane V8s have pronounced crank lope while flat-plane V8s fire symmetrically with 8th-order prominence', () => {
-  const venom = computeEngineAcoustics(CAR_PRESETS.venom_f5, 2200, 0.7, 1.0);
-  const bmwM8 = computeEngineAcoustics(CAR_PRESETS.bmw_m8, 2200, 0.7, 1.0);
-  const jesko = computeEngineAcoustics(CAR_PRESETS.koenigsegg, 7200, 0.9, 1.0);
-  const mclaren750s = computeEngineAcoustics(CAR_PRESETS.mclaren, 7200, 0.9, 1.0);
-  const amgBlack = computeEngineAcoustics(CAR_PRESETS.amg_gt_black, 6500, 0.9, 1.0);
+  const taipan = computeEngineAcoustics(CAR_PRESETS.caldera_taipan, 2200, 0.7, 1.0);
+  const greif = computeEngineAcoustics(CAR_PRESETS.eisenhart_greif, 2200, 0.7, 1.0);
+  const fenris = computeEngineAcoustics(CAR_PRESETS.nordmark_fenris, 7200, 0.9, 1.0);
+  const albion = computeEngineAcoustics(CAR_PRESETS.hartwell_albion, 7200, 0.9, 1.0);
+  const vortex = computeEngineAcoustics(CAR_PRESETS.hartwell_vortex, 6500, 0.9, 1.0);
 
-  assert.equal(venom.crankType, 'cross_plane');
-  assert.equal(bmwM8.crankType, 'cross_plane');
-  assert.ok(venom.lopeDepth > 0.25);
-  assert.ok(bmwM8.lopeDepth > 0.20);
+  assert.equal(taipan.crankType, 'cross_plane');
+  assert.equal(greif.crankType, 'cross_plane');
+  assert.ok(taipan.lopeDepth > 0.25);
+  assert.ok(greif.lopeDepth > 0.20);
 
-  assert.equal(jesko.crankType, 'flat_plane');
-  assert.equal(mclaren750s.crankType, 'flat_plane');
-  assert.equal(amgBlack.crankType, 'flat_plane');
-  assert.equal(jesko.lopeDepth, 0);
-  assert.equal(mclaren750s.lopeDepth, 0);
-  assert.ok(mclaren750s.overtoneGain > venom.overtoneGain, '750S emphasizes 8th-order overtones');
+  assert.equal(fenris.crankType, 'flat_plane');
+  assert.equal(albion.crankType, 'flat_plane');
+  assert.equal(vortex.crankType, 'flat_plane');
+  assert.equal(fenris.lopeDepth, 0);
+  assert.equal(albion.lopeDepth, 0);
+  assert.ok(albion.overtoneGain > taipan.overtoneGain, 'Albion emphasizes 8th-order overtones');
 });
 
-test('V10 and V12/V16 flagships preserve distinct odd-fire, surge-tank, twin-turbo deep, and hybrid traits', () => {
-  const sto = computeEngineAcoustics(CAR_PRESETS.huracan_sto, 6500, 0.9, 1.0);
-  const lfa = computeEngineAcoustics(CAR_PRESETS.lfa, 7800, 0.9, 1.0);
-  const utopia = computeEngineAcoustics(CAR_PRESETS.pagani, 6500, 0.9, 1.0);
-  const sp3 = computeEngineAcoustics(CAR_PRESETS.ferrari, 8500, 0.9, 1.0);
-  const tourbillon = computeEngineAcoustics(CAR_PRESETS.bugatti, 3200, 0.8, 1.0);
-  const valkyrie = computeEngineAcoustics(CAR_PRESETS.valkyrie, 9800, 1.0, 1.0);
+test('V10 and V12 flagships preserve distinct odd-fire, surge-tank, twin-turbo deep, and hybrid traits', () => {
+  const lampo = computeEngineAcoustics(CAR_PRESETS.zondria_lampo, 6500, 0.9, 1.0);
+  const raijin = computeEngineAcoustics(CAR_PRESETS.kurogane_raijin, 7800, 0.9, 1.0);
+  const canto = computeEngineAcoustics(CAR_PRESETS.veltari_canto, 6500, 0.9, 1.0);
+  const ardente = computeEngineAcoustics(CAR_PRESETS.veltari_ardente, 8500, 0.9, 1.0);
+  const souverain = computeEngineAcoustics(CAR_PRESETS.bellerive_souverain, 3200, 0.8, 1.0);
+  const aether = computeEngineAcoustics(CAR_PRESETS.hartwell_aether, 9800, 1.0, 1.0);
 
-  // Huracan STO 90deg odd-fire V10 vs LFA 72deg even-fire Yamaha V10
-  assert.equal(sto.crankType, 'odd_fire');
-  assert.ok(sto.lopeDepth > 0.15);
-  assert.equal(lfa.crankType, 'even_v10');
-  assert.equal(lfa.lopeDepth, 0);
-  assert.ok(lfa.secondaryPeakHz > 3000, 'LFA carbon surge-tank upper formant');
+  // Zondria Lampo 90deg odd-fire V10 vs Kurogane Raijin 72deg even-fire V10
+  assert.equal(lampo.crankType, 'odd_fire');
+  assert.ok(lampo.lopeDepth > 0.15);
+  assert.equal(raijin.crankType, 'even_v10');
+  assert.equal(raijin.lopeDepth, 0);
+  assert.ok(raijin.secondaryPeakHz > 3000, 'Raijin carbon surge-tank upper formant');
 
-  // Pagani Utopia AMG M158 TT V12 is deeper & warmer than NA Ferrari SP3 V12
-  assert.equal(utopia.crankType, 'v12_tt');
-  assert.ok(utopia.filterCutoffHz < sp3.filterCutoffHz);
-  assert.ok(utopia.subGain > sp3.subGain);
+  // Veltari Canto TT V12 is deeper & warmer than NA Veltari Ardente V12
+  assert.equal(canto.crankType, 'v12_tt');
+  assert.ok(canto.filterCutoffHz < ardente.filterCutoffHz);
+  assert.ok(canto.subGain > ardente.subGain);
 
-  // Bugatti Tourbillon cross-plane V16 has low-RPM bass lope + hybrid e-axle whine + zero turbo
-  assert.equal(tourbillon.crankType, 'v16_cross');
-  assert.ok(tourbillon.lopeDepth > 0.1);
-  assert.ok(tourbillon.hybridWhineGain > 0.008);
-  const tourbillonHigh = computeEngineAcoustics(CAR_PRESETS.bugatti, 7500, 1.0, 1.0);
-  assert.ok(tourbillonHigh.hybridWhineGain > 0.015);
-  assert.equal(tourbillon.isTurbocharged, false);
+  // Bellerive Souverain 7.2L V12 has low-RPM bass lope + hybrid e-axle whine + zero turbo
+  assert.equal(souverain.crankType, 'v12_na');
+  assert.ok(souverain.lopeDepth > 0.1);
+  assert.ok(souverain.hybridWhineGain > 0.008);
+  const souverainHigh = computeEngineAcoustics(CAR_PRESETS.bellerive_souverain, 7500, 1.0, 1.0);
+  assert.ok(souverainHigh.hybridWhineGain > 0.015);
+  assert.equal(souverain.isTurbocharged, false);
 
-  // Aston Valkyrie straight-cut gearbox & KERS whine dominates track screamers
-  assert.ok(valkyrie.hybridWhineGain > tourbillon.hybridWhineGain);
+  // Hartwell Aether straight-cut gearbox & KERS whine dominates track screamers
+  assert.ok(aether.hybridWhineGain > souverain.hybridWhineGain);
 });
 
 test('ultra-luxury flagships suppress distortion, road noise, and overrun pops compared to track supercars', () => {
-  const phantom = computeEngineAcoustics(CAR_PRESETS.rolls_phantom, 3500, 0.5, 1.0);
-  const revuelto = computeEngineAcoustics(CAR_PRESETS.lamborghini, 8200, 1.0, 1.0);
+  const sovereign = computeEngineAcoustics(CAR_PRESETS.aureon_sovereign, 3500, 0.5, 1.0);
+  const etna = computeEngineAcoustics(CAR_PRESETS.zondria_etna, 8200, 1.0, 1.0);
 
-  assert.ok(phantom.cabinIsolation >= 0.85);
-  assert.ok(phantom.exhaustDrive < 0.6);
-  assert.equal(phantom.overrunPopCount, 0);
-  assert.equal(phantom.overrunPopIntensity, 0);
+  assert.ok(sovereign.cabinIsolation >= 0.85);
+  assert.ok(sovereign.exhaustDrive < 0.6);
+  assert.equal(sovereign.overrunPopCount, 0);
+  assert.equal(sovereign.overrunPopIntensity, 0);
 
-  assert.ok(revuelto.exhaustDrive > 1.3);
-  assert.ok(revuelto.overrunPopCount >= 4);
-  assert.ok(revuelto.overrunPopIntensity > 1.0);
+  assert.ok(etna.exhaustDrive > 1.3);
+  assert.ok(etna.overrunPopCount >= 4);
+  assert.ok(etna.overrunPopIntensity > 1.0);
 });
 
 test('rev limiter gate modulates gain near redline under throttle', () => {
-  const car = CAR_PRESETS.ferrari;
+  const car = CAR_PRESETS.veltari_ardente;
   const normal = computeEngineAcoustics(car, 7000, 1.0, 0.01);
   assert.equal(normal.limiterGate, 1.0);
 
@@ -139,7 +139,7 @@ test('rev limiter gate modulates gain near redline under throttle', () => {
 });
 
 test('engine load differentiates free-revving in neutral from coupled uphill/torque acceleration and lugging', () => {
-  const car = CAR_PRESETS.porsche_panamera;
+  const car = CAR_PRESETS.halden_meridian;
   const freeRev = computeEngineAcoustics(car, 4200, 0.75, 1.0, {
     gear: 0,
     clutchEngagement: 1,
@@ -161,7 +161,7 @@ test('engine load differentiates free-revving in neutral from coupled uphill/tor
   assert.ok(loadedPull.masterEngineGain > freeRev.masterEngineGain);
   assert.ok(loadedPull.turboSpoolLevel > freeRev.turboSpoolLevel);
 
-  const lugging = computeEngineLoad(CAR_PRESETS.bmw_m8, 1250, 0.85, {
+  const lugging = computeEngineLoad(CAR_PRESETS.eisenhart_greif, 1250, 0.85, {
     gear: 5,
     clutchEngagement: 1,
     wheelTorqueNm: 900,
@@ -172,18 +172,18 @@ test('engine load differentiates free-revving in neutral from coupled uphill/tor
 });
 
 test('closed-throttle engine braking produces overrun load while transmission gear whine scales with gear and speed', () => {
-  const gt3 = CAR_PRESETS.gt3rs;
-  const neutralCoast = computeEngineAcoustics(gt3, 5600, 0.0, 1.0, {
+  const corsa6 = CAR_PRESETS.halden_corsa6;
+  const neutralCoast = computeEngineAcoustics(corsa6, 5600, 0.0, 1.0, {
     gear: 0,
     clutchEngagement: 1,
     speedKmh: 120,
   });
-  const gearCoast = computeEngineAcoustics(gt3, 5600, 0.0, 1.0, {
+  const gearCoast = computeEngineAcoustics(corsa6, 5600, 0.0, 1.0, {
     gear: 3,
     clutchEngagement: 1,
     speedKmh: 120,
   });
-  const reverse = computeEngineAcoustics(gt3, 3200, 0.35, 1.0, {
+  const reverse = computeEngineAcoustics(corsa6, 3200, 0.35, 1.0, {
     gear: -1,
     clutchEngagement: 1,
     speedKmh: 24,
@@ -200,14 +200,14 @@ test('closed-throttle engine braking produces overrun load while transmission ge
 });
 
 test('upshift torque-cut envelope attenuates master engine gain during gear changes', () => {
-  const ferrari = CAR_PRESETS.ferrari;
-  const fullPull = computeEngineAcoustics(ferrari, 8200, 1.0, 1.0, {
+  const ardente = CAR_PRESETS.veltari_ardente;
+  const fullPull = computeEngineAcoustics(ardente, 8200, 1.0, 1.0, {
     gear: 2,
     clutchEngagement: 1,
     speedKmh: 135,
     shiftDipAmount: 0,
   });
-  const midShiftDip = computeEngineAcoustics(ferrari, 8200, 1.0, 1.0, {
+  const midShiftDip = computeEngineAcoustics(ardente, 8200, 1.0, 1.0, {
     gear: 3,
     clutchEngagement: 1,
     speedKmh: 135,
@@ -218,19 +218,19 @@ test('upshift torque-cut envelope attenuates master engine gain during gear chan
 });
 
 test('outside-world traffic horn and road-tire hiss are heavily muffled inside ultra-luxury cabins compared to stripped hypercars', () => {
-  const cullinanSpec = getCarAcousticSpec('rolls_cullinan');
-  const phantomSpec = getCarAcousticSpec('rolls_phantom');
-  const valkyrieSpec = getCarAcousticSpec('valkyrie');
-  const paganiSpec = getCarAcousticSpec('pagani');
+  const bastionSpec = getCarAcousticSpec('aureon_bastion');
+  const sovereignSpec = getCarAcousticSpec('aureon_sovereign');
+  const aetherSpec = getCarAcousticSpec('hartwell_aether');
+  const cantoSpec = getCarAcousticSpec('veltari_canto');
 
-  const cullinanIso = computeOutsideNoiseIsolation(cullinanSpec.cabinIsolation);
-  const phantomIso = computeOutsideNoiseIsolation(phantomSpec.cabinIsolation);
-  const valkyrieIso = computeOutsideNoiseIsolation(valkyrieSpec.cabinIsolation);
-  const paganiIso = computeOutsideNoiseIsolation(paganiSpec.cabinIsolation);
+  const bastionIso = computeOutsideNoiseIsolation(bastionSpec.cabinIsolation);
+  const sovereignIso = computeOutsideNoiseIsolation(sovereignSpec.cabinIsolation);
+  const aetherIso = computeOutsideNoiseIsolation(aetherSpec.cabinIsolation);
+  const cantoIso = computeOutsideNoiseIsolation(cantoSpec.cabinIsolation);
 
-  assert.ok(cullinanIso.hornGainScale < valkyrieIso.hornGainScale * 0.45);
-  assert.ok(phantomIso.hornFilterHz < valkyrieIso.hornFilterHz * 0.65);
-  assert.ok(cullinanIso.roadLevelScale < paganiIso.roadLevelScale * 0.65);
-  assert.ok(cullinanIso.roadCutoffScale < paganiIso.roadCutoffScale);
-  assert.ok(cullinanIso.hornGainScale > 0 && cullinanIso.roadLevelScale > 0);
+  assert.ok(bastionIso.hornGainScale < aetherIso.hornGainScale * 0.45);
+  assert.ok(sovereignIso.hornFilterHz < aetherIso.hornFilterHz * 0.65);
+  assert.ok(bastionIso.roadLevelScale < cantoIso.roadLevelScale * 0.65);
+  assert.ok(bastionIso.roadCutoffScale < cantoIso.roadCutoffScale);
+  assert.ok(bastionIso.hornGainScale > 0 && bastionIso.roadLevelScale > 0);
 });

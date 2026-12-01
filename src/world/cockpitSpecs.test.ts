@@ -60,80 +60,80 @@ test('all 33 vehicles resolve valid interior specs with category-faithful trim a
       `${id} should have valid piping and secondary ambient hex colors`
     );
     assert.equal(typeof spec.hasPassengerDisplay, 'boolean');
-    assert.equal(typeof spec.hasStarlightRoof, 'boolean');
+    assert.equal(typeof spec.hasAmbientCanopy, 'boolean');
     assert.equal(typeof spec.hasTrackPullStraps, 'boolean');
-    assert.equal(typeof spec.hasGalleryGlass, 'boolean');
+    assert.equal(typeof spec.hasArtShowcase, 'boolean');
     assert.equal(typeof spec.hasCenterSpineY, 'boolean');
     assert.equal(typeof spec.hasRollCage, 'boolean');
   }
 });
 
-test('signature automotive interiors match real-world vehicle cues', () => {
-  const pagani = getCarInteriorSpec(CAR_PRESETS.pagani);
-  assert.equal(pagani.trimKind, 'titanium');
-  assert.equal(pagani.shifterStyle, 'gated_billet');
-  assert.equal(pagani.clusterTheme, 'pagani');
-  assert.equal(pagani.dashArchitecture, 'horology_bridge');
-  assert.equal(pagani.knobShape, 'sphere');
-  assert.equal(pagani.ventStyle, 'turbine');
-  assert.equal(pagani.seatPattern, 'quilted_diamond');
-  assert.equal(pagani.hasPassengerDisplay, false);
+test('signature automotive interiors match original marque cues', () => {
+  const canto = getCarInteriorSpec(CAR_PRESETS.veltari_canto);
+  assert.equal(canto.trimKind, 'titanium');
+  assert.equal(canto.shifterStyle, 'gated_billet');
+  assert.equal(canto.clusterTheme, 'horology');
+  assert.equal(canto.dashArchitecture, 'horology_bridge');
+  assert.equal(canto.knobShape, 'sphere');
+  assert.equal(canto.ventStyle, 'turbine');
+  assert.equal(canto.seatPattern, 'quilted_diamond');
+  assert.equal(canto.hasPassengerDisplay, false);
 
-  const bugatti = getCarInteriorSpec(CAR_PRESETS.bugatti);
-  assert.equal(bugatti.clusterTheme, 'bugatti');
-  assert.equal(bugatti.trimKind, 'titanium');
-  assert.equal(bugatti.dashArchitecture, 'horology_bridge');
-  assert.equal(bugatti.hasCenterSpineY, false);
+  const souverain = getCarInteriorSpec(CAR_PRESETS.bellerive_souverain);
+  assert.equal(souverain.clusterTheme, 'tourbillon');
+  assert.equal(souverain.trimKind, 'titanium');
+  assert.equal(souverain.dashArchitecture, 'horology_bridge');
+  assert.equal(souverain.hasCenterSpineY, false);
 
-  const carreraGt = getCarInteriorSpec(CAR_PRESETS.carreragt);
-  assert.equal(carreraGt.shifterStyle, 'gated_billet');
-  assert.equal(carreraGt.consoleStyle, 'raised_magnesium');
-  assert.equal(carreraGt.knobShape, 'teardrop');
-  assert.equal(carreraGt.knobHex, 0xc28e5c);
-  assert.equal(carreraGt.seatPattern, 'ribbed_sport');
-  assert.equal(carreraGt.hasPassengerDisplay, false);
+  const saker = getCarInteriorSpec(CAR_PRESETS.halden_saker);
+  assert.equal(saker.shifterStyle, 'gated_billet');
+  assert.equal(saker.consoleStyle, 'raised_magnesium');
+  assert.equal(saker.knobShape, 'teardrop');
+  assert.equal(saker.knobHex, 0xc28e5c);
+  assert.equal(saker.seatPattern, 'ribbed_sport');
+  assert.equal(saker.hasPassengerDisplay, false);
 
-  const lambo = getCarInteriorSpec(CAR_PRESETS.lamborghini);
-  assert.equal(lambo.trimKind, 'forged_carbon');
-  assert.equal(lambo.ventStyle, 'hex_jet');
-  assert.equal(lambo.hasStarterCover, true);
-  assert.equal(lambo.hasPassengerDisplay, true);
-  assert.equal(lambo.hasCenterSpineY, true);
-  assert.equal(lambo.dashArchitecture, 'winged_monolith');
-  assert.equal(lambo.knobShape, 'pistol');
-  assert.equal(lambo.seatPattern, 'ribbed_sport');
+  const etna = getCarInteriorSpec(CAR_PRESETS.zondria_etna);
+  assert.equal(etna.trimKind, 'forged_carbon');
+  assert.equal(etna.ventStyle, 'hex_jet');
+  assert.equal(etna.hasStarterCover, true);
+  assert.equal(etna.hasPassengerDisplay, true);
+  assert.equal(etna.hasCenterSpineY, true);
+  assert.equal(etna.dashArchitecture, 'winged_monolith');
+  assert.equal(etna.knobShape, 'pistol');
+  assert.equal(etna.seatPattern, 'ribbed_sport');
 
-  const gt3rs = getCarInteriorSpec(CAR_PRESETS.gt3rs);
-  assert.equal(gt3rs.clusterTheme, 'porsche');
-  assert.equal(gt3rs.hasTrackPullStraps, true);
-  assert.equal(gt3rs.hasRollCage, true);
-  assert.equal(gt3rs.hasPassengerDisplay, false);
+  const corsa6 = getCarInteriorSpec(CAR_PRESETS.halden_corsa6);
+  assert.equal(corsa6.clusterTheme, 'five_ring');
+  assert.equal(corsa6.hasTrackPullStraps, true);
+  assert.equal(corsa6.hasRollCage, true);
+  assert.equal(corsa6.hasPassengerDisplay, false);
 
-  const rolls = getCarInteriorSpec(CAR_PRESETS.rolls_phantom);
-  assert.equal(rolls.trimKind, 'walnut');
-  assert.equal(rolls.wheelStyle, 'luxury_classic');
-  assert.equal(rolls.shifterStyle, 'luxury_crest');
-  assert.equal(rolls.consoleStyle, 'grand_tunnel');
-  assert.equal(rolls.dashArchitecture, 'royal_gallery');
-  assert.equal(rolls.hasGalleryGlass, true);
-  assert.equal(rolls.knobShape, 'crystal');
-  assert.equal(rolls.ventStyle, 'classic_organ');
-  assert.equal(rolls.clusterTheme, 'luxury');
-  assert.equal(rolls.seatPattern, 'quilted_diamond');
-  assert.equal(rolls.hasStarlightRoof, true);
-  assert.equal(rolls.hasPassengerDisplay, false);
+  const sovereign = getCarInteriorSpec(CAR_PRESETS.aureon_sovereign);
+  assert.equal(sovereign.trimKind, 'walnut');
+  assert.equal(sovereign.wheelStyle, 'luxury_classic');
+  assert.equal(sovereign.shifterStyle, 'luxury_crest');
+  assert.equal(sovereign.consoleStyle, 'grand_tunnel');
+  assert.equal(sovereign.dashArchitecture, 'royal_gallery');
+  assert.equal(sovereign.hasArtShowcase, true);
+  assert.equal(sovereign.knobShape, 'crystal');
+  assert.equal(sovereign.ventStyle, 'classic_organ');
+  assert.equal(sovereign.clusterTheme, 'luxury');
+  assert.equal(sovereign.seatPattern, 'quilted_diamond');
+  assert.equal(sovereign.hasAmbientCanopy, true);
+  assert.equal(sovereign.hasPassengerDisplay, false);
 
-  const ferrari = getCarInteriorSpec(CAR_PRESETS.ferrari);
-  assert.equal(ferrari.clusterTheme, 'ferrari');
-  assert.equal(ferrari.dashArchitecture, 'dual_cowl');
-  assert.equal(ferrari.dialFaceHex, '#eab308');
-  assert.equal(ferrari.hasWheelShiftLeds, true);
-  assert.equal(ferrari.shifterStyle, 'gated_billet');
-  assert.equal(ferrari.seatPattern, 'quilted_diamond');
+  const ardente = getCarInteriorSpec(CAR_PRESETS.veltari_ardente);
+  assert.equal(ardente.clusterTheme, 'vermilion');
+  assert.equal(ardente.dashArchitecture, 'dual_cowl');
+  assert.equal(ardente.dialFaceHex, '#eab308');
+  assert.equal(ardente.hasWheelShiftLeds, true);
+  assert.equal(ardente.shifterStyle, 'gated_billet');
+  assert.equal(ardente.seatPattern, 'quilted_diamond');
 
-  const roma = getCarInteriorSpec(CAR_PRESETS.ferrari_roma);
-  assert.equal(roma.dashArchitecture, 'dual_cowl');
-  assert.equal(roma.hasPassengerDisplay, true);
+  const bellagio = getCarInteriorSpec(CAR_PRESETS.veltari_bellagio);
+  assert.equal(bellagio.dashArchitecture, 'dual_cowl');
+  assert.equal(bellagio.hasPassengerDisplay, true);
 });
 
 test('two-phase H-gate shifter kinematics pulls through neutral before crossing gates', () => {
@@ -247,30 +247,30 @@ test('all 34 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin desi
 
   assert.deepEqual(counts, {hypercar: 10, supercar: 10, luxury: 14});
 
-  const pagani = getCarInteriorSpec(CAR_PRESETS.pagani);
-  const gt3rs = getCarInteriorSpec(CAR_PRESETS.gt3rs);
-  const phantom = getCarInteriorSpec(CAR_PRESETS.rolls_phantom);
-  const cullinan = getCarInteriorSpec(CAR_PRESETS.rolls_cullinan);
-  const gls600 = getCarInteriorSpec(CAR_PRESETS.maybach_gls600);
-  const bentayga = getCarInteriorSpec(CAR_PRESETS.bentley_bentayga);
+  const canto = getCarInteriorSpec(CAR_PRESETS.veltari_canto);
+  const corsa6 = getCarInteriorSpec(CAR_PRESETS.halden_corsa6);
+  const sovereign = getCarInteriorSpec(CAR_PRESETS.aureon_sovereign);
+  const bastion = getCarInteriorSpec(CAR_PRESETS.aureon_bastion);
+  const colossus = getCarInteriorSpec(CAR_PRESETS.eisenhart_colossus);
+  const citadel = getCarInteriorSpec(CAR_PRESETS.aureon_citadel);
 
-  assert.equal(cullinan.hasStarlightRoof, true);
-  assert.equal(cullinan.hasGalleryGlass, true);
-  assert.equal(cullinan.hasRearLounge, true);
-  assert.equal(cullinan.acousticIsolationDb, 41);
-  assert.equal(gls600.hasStarlightRoof, true);
-  assert.equal(gls600.hasPassengerDisplay, true);
-  assert.equal(gls600.acousticIsolationDb, 39);
-  assert.equal(bentayga.hasRearLounge, true);
-  assert.equal(bentayga.acousticIsolationDb, 36);
+  assert.equal(bastion.hasAmbientCanopy, true);
+  assert.equal(bastion.hasArtShowcase, true);
+  assert.equal(bastion.hasRearLounge, true);
+  assert.equal(bastion.acousticIsolationDb, 41);
+  assert.equal(colossus.hasAmbientCanopy, true);
+  assert.equal(colossus.hasPassengerDisplay, true);
+  assert.equal(colossus.acousticIsolationDb, 39);
+  assert.equal(citadel.hasRearLounge, true);
+  assert.equal(citadel.acousticIsolationDb, 36);
 
   // Supercars angle center controls strongest toward driver line of sight
-  assert.ok(Math.abs(gt3rs.driverCantedYawRad) > Math.abs(pagani.driverCantedYawRad));
-  assert.ok(Math.abs(gt3rs.driverCantedYawRad) > Math.abs(phantom.driverCantedYawRad));
+  assert.ok(Math.abs(corsa6.driverCantedYawRad) > Math.abs(canto.driverCantedYawRad));
+  assert.ok(Math.abs(corsa6.driverCantedYawRad) > Math.abs(sovereign.driverCantedYawRad));
 
   // Luxury flagships provide markedly stronger outside-world acoustic isolation
-  assert.ok(phantom.acousticIsolationDb > gt3rs.acousticIsolationDb);
-  assert.ok(gt3rs.acousticIsolationDb > pagani.acousticIsolationDb);
+  assert.ok(sovereign.acousticIsolationDb > corsa6.acousticIsolationDb);
+  assert.ok(corsa6.acousticIsolationDb > canto.acousticIsolationDb);
 });
 
 test('exterior cabin silhouette builder produces distinct geometry sets per philosophy', () => {

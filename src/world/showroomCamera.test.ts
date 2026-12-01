@@ -36,12 +36,12 @@ test('getShowroomCameraPose computes finite positions and distinct framing acros
     }
   }
 
-  const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.pagani);
-  const heroPose = getShowroomCameraPose('hero', CAR_PRESETS.pagani);
+  const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.veltari_canto);
+  const heroPose = getShowroomCameraPose('hero', CAR_PRESETS.veltari_canto);
   assert.ok(cabinPose.position[2] < heroPose.position[2], 'Cabin peek moves closer to the turntable');
-  assert.equal(getShowroomHeightBoost(CAR_PRESETS.rolls_cullinan), 0.26);
-  assert.equal(getShowroomHeightBoost(CAR_PRESETS.maybach_gls600), 0.26);
-  assert.equal(getShowroomHeightBoost(CAR_PRESETS.bentley_bentayga), 0.26);
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.aureon_bastion), 0.26);
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.eisenhart_colossus), 0.26);
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.aureon_citadel), 0.26);
 });
 
 test('getShowroomOrbitPose orbits smoothly 360 degrees at constant corridor-safe radius for all cars', () => {
@@ -122,13 +122,13 @@ test('solveShowroomCameraFrame pulls portrait camera back inside cyclorama bound
     assert.ok(mobileFrame.position[1] >= 0.92, `${car.id} camera height stays above showroom floor`);
   }
 
-  const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.aurelia_gt);
+  const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.bellerive_lumiere);
   const mobileCabin = solveShowroomCameraFrame({
     position: cabinPose.position,
     lookAt: cabinPose.lookAt,
     fovDeg: cabinPose.fovDeg,
     aspect: mobileAspect,
-    carLengthM: CAR_PRESETS.aurelia_gt.lengthM,
+    carLengthM: CAR_PRESETS.bellerive_lumiere.lengthM,
     preset: 'cabin',
   });
   const cabinDist = Math.hypot(

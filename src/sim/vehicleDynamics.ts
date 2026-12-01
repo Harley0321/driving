@@ -248,7 +248,7 @@ export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDyn
     car.id === 'aureon_nocturne' ||
     car.id === 'eisenhart_archon' ||
     car.id === 'aureon_regent' ||
-    car.id === 'kessler_kontinent';
+    car.id === 'halden_meridian';
   const isTrackHyper = car.category === 'Hypercar';
 
   const wheelbaseM = car.wheelbaseM;

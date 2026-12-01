@@ -32,14 +32,14 @@ test('all 34 vehicles have complete tech profiles matching engine aspiration & a
 });
 
 test('turbocharged cars build realistic boost pressure while NA engines stay 0 bar', () => {
-  const mclaren = CAR_PRESETS.mclaren;
-  const mclarenTech = getVehicleTechProfile('mclaren');
+  const albion = CAR_PRESETS.hartwell_albion;
+  const albionTech = getVehicleTechProfile('hartwell_albion');
   let boostBar = 0;
   for (let i = 0; i < 40; i++) {
     const res = stepTurboBoost({
       currentBoostBar: boostBar,
-      profile: mclarenTech,
-      car: mclaren,
+      profile: albionTech,
+      car: albion,
       rpm: 5600,
       throttle: 1,
       engineRunning: true,
@@ -47,14 +47,14 @@ test('turbocharged cars build realistic boost pressure while NA engines stay 0 b
     });
     boostBar = res.boostBar;
   }
-  assert.ok(boostBar > mclarenTech.maxBoostBar * 0.85, `expected near-full spool, got ${boostBar}`);
+  assert.ok(boostBar > albionTech.maxBoostBar * 0.85, `expected near-full spool, got ${boostBar}`);
 
-  const gt3 = CAR_PRESETS.gt3rs;
-  const gt3Tech = getVehicleTechProfile('gt3rs');
+  const corsa6 = CAR_PRESETS.halden_corsa6;
+  const corsa6Tech = getVehicleTechProfile('halden_corsa6');
   const naRes = stepTurboBoost({
     currentBoostBar: 0,
-    profile: gt3Tech,
-    car: gt3,
+    profile: corsa6Tech,
+    car: corsa6,
     rpm: 8200,
     throttle: 1,
     engineRunning: true,
@@ -65,13 +65,13 @@ test('turbocharged cars build realistic boost pressure while NA engines stay 0 b
 });
 
 test('hybrid powertrains deploy e-boost under acceleration and recharge SoC under braking', () => {
-  const p1 = CAR_PRESETS.p1;
-  const p1Tech = getVehicleTechProfile('p1');
+  const vortex = CAR_PRESETS.hartwell_vortex;
+  const vortexTech = getVehicleTechProfile('hartwell_vortex');
 
   const accel = stepHybridSystem({
     currentSocPct: 70,
-    profile: p1Tech,
-    car: p1,
+    profile: vortexTech,
+    car: vortex,
     rpm: 3500,
     speedMs: 28,
     throttle: 1.0,
@@ -80,14 +80,14 @@ test('hybrid powertrains deploy e-boost under acceleration and recharge SoC unde
     driveMode: 'track',
     dt: 0.1,
   });
-  assert.ok(accel.hybridPowerKw > 60, `expected strong IPAS deploy, got ${accel.hybridPowerKw}`);
+  assert.ok(accel.hybridPowerKw > 60, `expected strong e-assist deploy, got ${accel.hybridPowerKw}`);
   assert.ok(accel.eMotorTorqueNm > 40);
   assert.ok(accel.batterySocPct < 70);
 
   const regen = stepHybridSystem({
     currentSocPct: 50,
-    profile: p1Tech,
-    car: p1,
+    profile: vortexTech,
+    car: vortex,
     rpm: 4800,
     speedMs: 42,
     throttle: 0,
@@ -101,14 +101,14 @@ test('hybrid powertrains deploy e-boost under acceleration and recharge SoC unde
   assert.ok(regen.batterySocPct > 50);
 });
 
-test('active aero deploys DRS on high-speed straights, AIRBRAKE under braking, and GROUND_FAN on T.50', () => {
-  const gt3 = CAR_PRESETS.gt3rs;
-  const gt3Tech = getVehicleTechProfile('gt3rs');
+test('active aero deploys DRS on high-speed straights, AIRBRAKE under braking, and GROUND_FAN on Kronos', () => {
+  const corsa6 = CAR_PRESETS.halden_corsa6;
+  const corsa6Tech = getVehicleTechProfile('halden_corsa6');
 
   const drs = stepActiveAero({
     currentDeploy: 0.5,
-    profile: gt3Tech,
-    car: gt3,
+    profile: corsa6Tech,
+    car: corsa6,
     speedMs: 65, // 234 km/h
     brake: 0,
     throttle: 1,
@@ -121,8 +121,8 @@ test('active aero deploys DRS on high-speed straights, AIRBRAKE under braking, a
 
   const airbrake = stepActiveAero({
     currentDeploy: 0.4,
-    profile: gt3Tech,
-    car: gt3,
+    profile: corsa6Tech,
+    car: corsa6,
     speedMs: 55,
     brake: 0.85,
     throttle: 0,
@@ -134,12 +134,12 @@ test('active aero deploys DRS on high-speed straights, AIRBRAKE under braking, a
   assert.ok(airbrake.dragMultiplier > 1.2);
   assert.ok(airbrake.downforceMultiplier > 1.3);
 
-  const t50 = CAR_PRESETS.gma_t50;
-  const t50Tech = getVehicleTechProfile('gma_t50');
+  const kronos = CAR_PRESETS.nordmark_kronos;
+  const kronosTech = getVehicleTechProfile('nordmark_kronos');
   const fan = stepActiveAero({
     currentDeploy: 0,
-    profile: t50Tech,
-    car: t50,
+    profile: kronosTech,
+    car: kronos,
     speedMs: 25,
     brake: 0,
     throttle: 0.7,
@@ -148,19 +148,19 @@ test('active aero deploys DRS on high-speed straights, AIRBRAKE under braking, a
     dt: 0.1,
   });
   assert.equal(fan.activeAeroMode, 'GROUND_FAN');
-  assert.ok(fan.downforceKg > 250, 'T.50 fan must create significant suction downforce at mid speed');
+  assert.ok(fan.downforceKg > 250, 'Kronos ground-effect suction must create significant downforce at mid speed');
 });
 
 test('AWD launch & wet traction outperforms RWD and TCS intervenes cleanly when enabled', () => {
-  const bugattiTech = getVehicleTechProfile('bugatti');
-  const viperTech = getVehicleTechProfile('venom_f5');
+  const souverainTech = getVehicleTechProfile('bellerive_souverain');
+  const taipanTech = getVehicleTechProfile('caldera_taipan');
   const wet = WEATHER_PRESETS.rain.gripMultiplier;
 
   const awdRes = evaluateTractionAndTcs({
     rawDriveForceN: 14500,
     maxTireForceN: 12000,
     engagement: 1,
-    profile: bugattiTech,
+    profile: souverainTech,
     driveMode: 'sport',
     tcsEnabled: true,
     weatherGripMultiplier: wet,
@@ -171,7 +171,7 @@ test('AWD launch & wet traction outperforms RWD and TCS intervenes cleanly when 
     rawDriveForceN: 14500,
     maxTireForceN: 12000,
     engagement: 1,
-    profile: viperTech,
+    profile: taipanTech,
     driveMode: 'sport',
     tcsEnabled: false,
     weatherGripMultiplier: wet,
@@ -184,7 +184,7 @@ test('AWD launch & wet traction outperforms RWD and TCS intervenes cleanly when 
     rawDriveForceN: 18000,
     maxTireForceN: 10000,
     engagement: 1,
-    profile: viperTech,
+    profile: taipanTech,
     driveMode: 'comfort',
     tcsEnabled: true,
     weatherGripMultiplier: 1.0,
@@ -195,8 +195,8 @@ test('AWD launch & wet traction outperforms RWD and TCS intervenes cleanly when 
 });
 
 test('brake thermal heats under sustained braking and carbon-carbon resists fade longer than steel', () => {
-  const steelTech = getVehicleTechProfile('rolls_phantom');
-  const carbonTech = getVehicleTechProfile('valkyrie');
+  const steelTech = getVehicleTechProfile('aureon_sovereign');
+  const carbonTech = getVehicleTechProfile('hartwell_aether');
 
   let steelTemp = 600;
   let carbonTemp = 600;
@@ -206,7 +206,7 @@ test('brake thermal heats under sustained braking and carbon-carbon resists fade
       profile: steelTech,
       speedMs: 65,
       brake: 1,
-      massKg: 2560,
+      massKg: 2490,
       dt: 0.1,
     }).brakeTempC;
     carbonTemp = stepBrakeThermal({
@@ -224,7 +224,7 @@ test('brake thermal heats under sustained braking and carbon-carbon resists fade
     profile: steelTech,
     speedMs: 50,
     brake: 1,
-    massKg: 2560,
+    massKg: 2490,
     dt: 0.016,
   });
   const carbonFade = stepBrakeThermal({
@@ -244,20 +244,20 @@ test('brake thermal heats under sustained braking and carbon-carbon resists fade
   assert.equal(getNextDriveMode('track'), 'comfort');
 });
 
-test('real-world drivetrain layouts and factory specs match official production data', () => {
-  // Rolls-Royce Phantom VIII is RWD; Ghost Series II BB & Cullinan BB are AWD
-  assert.equal(getVehicleTechProfile('rolls_phantom').layout, 'RWD');
-  assert.equal(getVehicleTechProfile('rolls_ghost').layout, 'AWD');
-  assert.equal(getVehicleTechProfile('rolls_cullinan').layout, 'AWD');
+test('drivetrain layouts and vehicle preset specs remain calibrated across flagship classes', () => {
+  // Aureon Sovereign is RWD; Nocturne & Bastion are AWD
+  assert.equal(getVehicleTechProfile('aureon_sovereign').layout, 'RWD');
+  assert.equal(getVehicleTechProfile('aureon_nocturne').layout, 'AWD');
+  assert.equal(getVehicleTechProfile('aureon_bastion').layout, 'AWD');
 
-  // Pagani Utopia 6.0L AMG M158 Twin-Turbo V12 official specs
-  assert.equal(CAR_PRESETS.pagani.peakTorqueNm, 1100);
-  assert.equal(CAR_PRESETS.pagani.redlineRpm, 6700);
-  assert.equal(CAR_PRESETS.pagani.topSpeedKmh, 350);
+  // Veltari Canto R12 6.0L Twin-Turbo V12 specs
+  assert.equal(CAR_PRESETS.veltari_canto.peakTorqueNm, 1100);
+  assert.equal(CAR_PRESETS.veltari_canto.redlineRpm, 6700);
+  assert.equal(CAR_PRESETS.veltari_canto.topSpeedKmh, 350);
 
-  // Bugatti Tourbillon, Lamborghini Revuelto, and 2025 Bentley Flying Spur Speed official specs
-  assert.equal(CAR_PRESETS.bugatti.massKg, 1995);
-  assert.equal(CAR_PRESETS.lamborghini.massKg, 1772);
-  assert.equal(CAR_PRESETS.bentley_flying_spur.topSpeedKmh, 285);
+  // Bellerive Souverain, Zondria Etna, and Aureon Regent specs
+  assert.equal(CAR_PRESETS.bellerive_souverain.massKg, 1940);
+  assert.equal(CAR_PRESETS.zondria_etna.massKg, 1695);
+  assert.equal(CAR_PRESETS.aureon_regent.topSpeedKmh, 285);
 });
 
