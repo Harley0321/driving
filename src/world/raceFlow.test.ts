@@ -8,26 +8,26 @@ import {
 } from './raceFlow';
 
 test('selectRaceRoster respects mixed and class-specific filters across Hypercar, Supercar, Luxury', () => {
-  const mixed = selectRaceRoster('mixed', 'veltari_canto', 9);
+  const mixed = selectRaceRoster('mixed', 'veltari_solen', 9);
   assert.equal(mixed.length, 9);
   const categories = new Set(mixed.map((c) => c.category));
   assert.ok(categories.has('Hypercar'));
   assert.ok(categories.has('Supercar'));
   assert.ok(categories.has('Luxury'));
-  assert.ok(mixed.every((c) => c.id !== 'veltari_canto'));
+  assert.ok(mixed.every((c) => c.id !== 'veltari_solen'));
 
-  const hypers = selectRaceRoster('Hypercar', 'nordmark_fenris', 6);
-  assert.ok(hypers.every((c) => c.category === 'Hypercar' && c.id !== 'nordmark_fenris'));
+  const hypers = selectRaceRoster('Hypercar', 'nordmark_skagen', 6);
+  assert.ok(hypers.every((c) => c.category === 'Hypercar' && c.id !== 'nordmark_skagen'));
 
-  const supers = selectRaceRoster('Supercar', 'veltari_ardente', 6);
-  assert.ok(supers.every((c) => c.category === 'Supercar' && c.id !== 'veltari_ardente'));
+  const supers = selectRaceRoster('Supercar', 'veltari_rubino', 6);
+  assert.ok(supers.every((c) => c.category === 'Supercar' && c.id !== 'veltari_rubino'));
 
-  const lux = selectRaceRoster('Luxury', 'aureon_regent', 6);
-  assert.ok(lux.every((c) => c.category === 'Luxury' && c.id !== 'aureon_regent'));
+  const lux = selectRaceRoster('Luxury', 'margrave_belgravia', 6);
+  assert.ok(lux.every((c) => c.category === 'Luxury' && c.id !== 'margrave_belgravia'));
 });
 
 test('5-light start countdown transitions to green and launches AI grid', () => {
-  const race = createRaceState('spa', 'mixed', 'veltari_canto', 6);
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', 6);
   assert.equal(race.raceStarted, false);
   assert.equal(race.opponents.length, 6);
   assert.equal(race.playerPosition, 7);
@@ -47,7 +47,7 @@ test('5-light start countdown transitions to green and launches AI grid', () => 
 });
 
 test('overtaking fast player improves live standing and completes laps cleanly', () => {
-  const race = createRaceState('laguna_seca', 'Luxury', 'veltari_canto', 4);
+  const race = createRaceState('laguna_seca', 'Luxury', 'veltari_solen', 4);
   race.raceStarted = true;
   race.countdownSec = 0;
   race.lightsLit = 0;
@@ -122,7 +122,7 @@ test('overtaking fast player improves live standing and completes laps cleanly',
 });
 
 test('race finish recognizes an AI opponent as P1 winner when AI finishes first', () => {
-  const race = createRaceState('spa', 'Hypercar', 'veltari_ardente', 4, 1);
+  const race = createRaceState('spa', 'Hypercar', 'veltari_rubino', 4, 1);
   assert.equal(race.totalLaps, 1);
   race.raceStarted = true;
   race.countdownSec = 0;

@@ -19,15 +19,15 @@ export interface ShowroomCameraPose {
 
 export function getShowroomHeightBoost(car: CarPreset): number {
   const isSuv =
-    car.id === 'aureon_bastion' ||
+    car.id === 'margrave_bastion' ||
     car.id === 'eisenhart_colossus' ||
-    car.id === 'aureon_citadel';
+    car.id === 'margrave_savile';
   if (isSuv) return 0.26;
   const isTallSaloon =
-    car.id === 'aureon_sovereign' ||
-    car.id === 'aureon_nocturne' ||
+    car.id === 'margrave_palladian' ||
+    car.id === 'margrave_nocturne' ||
     car.id === 'eisenhart_archon' ||
-    car.id === 'aureon_regent';
+    car.id === 'margrave_belgravia';
   return isTallSaloon ? 0.14 : car.category === 'Luxury' ? 0.06 : 0;
 }
 

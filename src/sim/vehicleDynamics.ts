@@ -240,15 +240,15 @@ export interface ChassisDynamicsSpec {
 
 export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDynamicsSpec {
   const isSuv =
-    car.id === 'aureon_bastion' ||
+    car.id === 'margrave_bastion' ||
     car.id === 'eisenhart_colossus' ||
-    car.id === 'aureon_citadel';
+    car.id === 'margrave_savile';
   const isSaloon =
-    car.id === 'aureon_sovereign' ||
-    car.id === 'aureon_nocturne' ||
+    car.id === 'margrave_palladian' ||
+    car.id === 'margrave_nocturne' ||
     car.id === 'eisenhart_archon' ||
-    car.id === 'aureon_regent' ||
-    car.id === 'halden_meridian';
+    car.id === 'margrave_belgravia' ||
+    car.id === 'tauern_brenner';
   const isTrackHyper = car.category === 'Hypercar';
 
   const wheelbaseM = car.wheelbaseM;

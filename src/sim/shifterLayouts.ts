@@ -274,41 +274,41 @@ export type ShifterLayoutFamilyId = keyof typeof SHIFTER_LAYOUT_FAMILIES;
 
 export const CAR_SHIFTER_FAMILY: Record<CarId, ShifterLayoutFamilyId> = {
   // Hypercars
-  veltari_canto: 'dogleg_7', // 2026 Veltari Canto R12 — exposed gated 7-speed dogleg manual
-  nordmark_fenris: 'top_left_6', // Nordmark Fenris X9 — 6-speed Nordic gated gearbox (R top-left)
-  bellerive_souverain: 'top_left_6', // Bellerive Souverain H12 — 6-speed gated billet manual
-  zondria_etna: 'bottom_right_6', // Zondria Etna H12 — 6-speed open-gate style (R bottom-right)
-  hartwell_aether: 'top_left_6', // Hartwell Aether R12 — motorsport 6-speed (R top-left)
-  nordmark_kronos: 'top_left_6', // Nordmark Kronos V12 — 6-speed featherweight H-pattern (R top-left collar)
-  veltari_stellare: 'bottom_right_6', // Veltari Stellare H12 — 6-speed gated H-pattern
-  hartwell_vortex: 'top_left_6', // Hartwell Vortex H8 — 6-speed motorsport H-gate
-  halden_apex9: 'euro_7', // Halden Precision Apex-9 H8 — 7-speed H-pattern (R far-left, 7 top-right)
-  caldera_taipan: 'transaxle_7', // Caldera Taipan F9 — 7-speed high-Vmax manual (7 top-right, R bottom-right)
+  veltari_solen: 'dogleg_7', // 2026 Veltari Solen R12 — exposed gated 7-speed dogleg manual
+  nordmark_skagen: 'top_left_6', // Nordmark Skagen X9 — 6-speed Nordic gated gearbox (R top-left)
+  bellerive_couronne: 'top_left_6', // Bellerive Couronne H12 — 6-speed gated billet manual
+  valcaro_breva: 'bottom_right_6', // Valcaro Breva H12 — 6-speed open-gate style (R bottom-right)
+  morven_stratum: 'top_left_6', // Morven Stratum R12 — motorsport 6-speed (R top-left)
+  nordmark_kalmar: 'top_left_6', // Nordmark Kalmar V12 — 6-speed featherweight H-pattern (R top-left collar)
+  veltari_astrale: 'bottom_right_6', // Veltari Astrale H12 — 6-speed gated H-pattern
+  morven_cairn: 'top_left_6', // Morven Cairn H8 — 6-speed motorsport H-gate
+  tauern_grat9: 'euro_7', // Tauern Motorsport Grat-9 H8 — 7-speed H-pattern (R far-left, 7 top-right)
+  caldera_mojave: 'transaxle_7', // Caldera Mojave F9 — 7-speed high-Vmax manual (7 top-right, R bottom-right)
 
   // Supercars
-  veltari_ardente: 'bottom_right_6', // Veltari Ardente V12 — open-gate 6-speed (R bottom-right)
-  hartwell_albion: 'top_left_6', // Hartwell Albion 740 — 6-speed supercar H-gate
-  halden_corsa6: 'euro_7', // Halden Corsa-6 Track — 7-speed H-pattern (R top-left, 7 top-right)
-  halden_saker: 'top_left_6', // Halden Saker V10 — 6-speed walnut-knob manual (R top-left)
+  veltari_rubino: 'bottom_right_6', // Veltari Rubino V12 — open-gate 6-speed (R bottom-right)
+  morven_severn: 'top_left_6', // Morven Severn 740 — 6-speed supercar H-gate
+  tauern_karst6: 'euro_7', // Tauern Karst-6 Track — 7-speed H-pattern (R top-left, 7 top-right)
+  tauern_kamm: 'top_left_6', // Tauern Kamm V10 — 6-speed walnut-knob manual (R top-left)
   kurogane_raijin: 'bottom_right_6', // Kurogane Raijin V10 — 6-speed gated H-pattern
-  zondria_lampo: 'bottom_right_6', // Zondria Lampo R10 — 6-speed track gated H-pattern
-  caldera_strike: 'top_left_6', // Caldera Strike LM6 — 6-speed transaxle H-gate (R top-left)
+  valcaro_saetta: 'bottom_right_6', // Valcaro Saetta R10 — 6-speed track gated H-pattern
+  caldera_redrock: 'top_left_6', // Caldera Redrock LM6 — 6-speed transaxle H-gate (R top-left)
   caldera_riptide: 'transaxle_7', // Caldera Riptide V8 — 7-speed transaxle manual (7 top-right, R bottom-right)
   eisenhart_sturm: 'transaxle_7', // Eisenhart Sturm R8 — 7-speed transaxle H-pattern
-  veltari_scatto: 'bottom_right_6', // Veltari Scatto V6 — 6-speed open-gate H-gate
+  veltari_svelto: 'bottom_right_6', // Veltari Svelto V6 — 6-speed open-gate H-gate
 
   // Luxury GT & Flagships
-  aureon_sovereign: 'classic_5', // Aureon Sovereign V12 — effortless 5-speed long-stride cruiser
-  aureon_nocturne: 'top_left_6', // Aureon Nocturne V12 — 6-speed smooth luxury manual
-  aureon_bastion: 'classic_5', // Aureon Bastion V12 — 5-speed high-torque AWD cruiser
+  margrave_palladian: 'classic_5', // Margrave Palladian V12 — effortless 5-speed long-stride cruiser
+  margrave_nocturne: 'top_left_6', // Margrave Nocturne V12 — 6-speed smooth luxury manual
+  margrave_bastion: 'classic_5', // Margrave Bastion V12 — 5-speed high-torque AWD cruiser
   eisenhart_archon: 'top_left_6', // Eisenhart Archon V12 — 6-speed executive gearbox
   eisenhart_colossus: 'classic_5', // Eisenhart Colossus V8 — 5-speed tall-torque luxury SUV box
-  aureon_regent: 'top_left_6', // Aureon Regent V8 — 6-speed grand tourer
-  aureon_citadel: 'top_left_6', // Aureon Citadel W12 — 6-speed W12 grand tourer
-  aureon_consort: 'transaxle_7', // Aureon Consort GT — 7-speed long-legged grand tourer
-  hartwell_halberd: 'transaxle_7', // Hartwell Halberd V8 — 7-speed grand tourer overdrive
-  veltari_bellagio: 'dogleg_7', // Veltari Bellagio GT — 7-speed gated GT manual
-  halden_meridian: 'euro_7', // Halden Meridian E8 — 7-speed H-pattern
+  margrave_belgravia: 'top_left_6', // Margrave Belgravia V8 — 6-speed grand tourer
+  margrave_savile: 'top_left_6', // Margrave Savile W12 — 6-speed W12 grand tourer
+  margrave_henley: 'transaxle_7', // Margrave Henley GT — 7-speed long-legged grand tourer
+  morven_cambria: 'transaxle_7', // Morven Cambria V8 — 7-speed grand tourer overdrive
+  veltari_lario: 'dogleg_7', // Veltari Lario GT — 7-speed gated GT manual
+  tauern_brenner: 'euro_7', // Tauern Brenner E8 — 7-speed H-pattern
   eisenhart_greif: 'euro_7', // Eisenhart Greif V8 — 7-speed H-pattern (R top-left, 7 top-right)
   kurogane_akira: 'top_left_6', // Kurogane Akira V8 — 6-speed GT cruiser
   bellerive_lumiere: 'bottom_right_6', // Bellerive Lumiere V12 — 6-speed open-gate grand tourer

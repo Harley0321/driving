@@ -85,7 +85,7 @@ test('analytics records lane obstruction horn warnings and adds coaching tip', (
 
 test('analytics builds multi-lap telemetry series and attaches race winner metadata', () => {
   const analytics = new SessionAnalytics();
-  analytics.reset('race', 'clear', 'veltari_scatto');
+  analytics.reset('race', 'clear', 'veltari_svelto');
 
   const state = createInitialDrivetrainState(true);
   state.gear = 2;
@@ -101,7 +101,7 @@ test('analytics builds multi-lap telemetry series and attaches race winner metad
     bestLapSec: 34.2,
     lapsCompleted: 2,
     winnerName: 'You',
-    winnerCarName: 'Veltari Scatto V6',
+    winnerCarName: 'Veltari Svelto V6',
     winnerIsPlayer: true,
     totalRaceTimeSec: 70.4,
   });

@@ -63,26 +63,26 @@ test('all 34 cars map to an authentic H-pattern layout with unique coordinates f
   }
 });
 
-test('Veltari Canto R12 uses 7-speed dogleg with R top-left and 1st bottom-left', () => {
-  const canto = getCarShifterLayout('veltari_canto');
-  assert.equal(canto.forwardGears, 7);
-  assert.equal(canto.doglegFirst, true);
-  assert.equal(canto.reversePlacement, 'top-left');
-  assert.equal(canto.columns[0].top, -1);
-  assert.equal(canto.columns[0].bottom, 1);
-  assert.equal(canto.columns[1].top, 2);
-  assert.equal(canto.columns[1].bottom, 3);
-  assert.equal(canto.columns[3].top, 6);
-  assert.equal(canto.columns[3].bottom, 7);
+test('Veltari Solen R12 uses 7-speed dogleg with R top-left and 1st bottom-left', () => {
+  const solen = getCarShifterLayout('veltari_solen');
+  assert.equal(solen.forwardGears, 7);
+  assert.equal(solen.doglegFirst, true);
+  assert.equal(solen.reversePlacement, 'top-left');
+  assert.equal(solen.columns[0].top, -1);
+  assert.equal(solen.columns[0].bottom, 1);
+  assert.equal(solen.columns[1].top, 2);
+  assert.equal(solen.columns[1].bottom, 3);
+  assert.equal(solen.columns[3].top, 6);
+  assert.equal(solen.columns[3].bottom, 7);
 });
 
-test('Halden Saker V10 uses 6-speed with top-left Reverse lockout and Caldera Riptide V8 uses 7-speed transaxle H-pattern', () => {
-  const saker = getCarShifterLayout('halden_saker');
-  assert.equal(saker.forwardGears, 6);
-  assert.equal(saker.reversePlacement, 'top-left');
-  assert.equal(saker.columns[0].top, -1);
-  assert.equal(saker.columns[0].bottom, null);
-  assert.equal(saker.columns[1].top, 1);
+test('Tauern Kamm V10 uses 6-speed with top-left Reverse lockout and Caldera Riptide V8 uses 7-speed transaxle H-pattern', () => {
+  const kamm = getCarShifterLayout('tauern_kamm');
+  assert.equal(kamm.forwardGears, 6);
+  assert.equal(kamm.reversePlacement, 'top-left');
+  assert.equal(kamm.columns[0].top, -1);
+  assert.equal(kamm.columns[0].bottom, null);
+  assert.equal(kamm.columns[1].top, 1);
 
   const riptide = getCarShifterLayout('caldera_riptide');
   assert.equal(riptide.forwardGears, 7);

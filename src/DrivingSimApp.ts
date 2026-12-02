@@ -480,7 +480,10 @@ export class DrivingSimApp extends xb.Script {
     this.checkVrSupport();
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, {capture: true});
-    window.addEventListener('pointerdown', this.handleFirstGesture, {once: true});
+    window.addEventListener('pointerdown', this.handleFirstGesture, {passive: true});
+    window.addEventListener('touchstart', this.handleFirstGesture, {passive: true});
+    window.addEventListener('keydown', this.handleFirstGesture, {passive: true});
+    document.addEventListener('visibilitychange', this.handleVisibilityAudioResume);
     if (renderer instanceof THREE.WebGLRenderer) {
       this.driverLookCanvas = renderer.domElement;
       this.driverLookCanvas.addEventListener('pointerdown', this.handleDriverLookStart);
@@ -572,6 +575,13 @@ export class DrivingSimApp extends xb.Script {
 
   private handleFirstGesture = (): void => {
     this.audio.unlock();
+    this.audio.preloadCar(this.getActiveCar());
+  };
+
+  private handleVisibilityAudioResume = (): void => {
+    if (document.visibilityState === 'visible' && this.gameState === 'playing') {
+      this.audio.unlock();
+    }
   };
 
   private handleDriverLookStart = (ev: PointerEvent): void => {
@@ -761,6 +771,7 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setSelectedCar(id);
     this.cockpit.applyCar(car);
     this.showroomStage.applyCar(car);
+    this.audio.preloadCar(car);
     this.analytics.setContext(this.scenarioId, this.weatherId, id);
     if (this.gameState === 'title') {
       if (this.showroomSpinActive) {
@@ -1167,6 +1178,7 @@ export class DrivingSimApp extends xb.Script {
     this.lockDriverCamera();
 
     const car = this.getActiveCar();
+    this.audio.preloadCar(car);
     // In non-tutorial scenarios, start engine warmed at idle so user can focus immediately on traffic/hills
     if (this.scenarioId !== 'tutorial') {
       attemptIgnition(this.drivetrain, 1.0, true, car);
@@ -1847,6 +1859,9 @@ export class DrivingSimApp extends xb.Script {
       capture: true,
     });
     window.removeEventListener('pointerdown', this.handleFirstGesture);
+    window.removeEventListener('touchstart', this.handleFirstGesture);
+    window.removeEventListener('keydown', this.handleFirstGesture);
+    document.removeEventListener('visibilitychange', this.handleVisibilityAudioResume);
     if (this.driverLookCanvas) {
       this.driverLookCanvas.removeEventListener('pointerdown', this.handleDriverLookStart);
       this.driverLookCanvas.removeEventListener('dblclick', this.handleDriverLookReset);

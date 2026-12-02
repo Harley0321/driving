@@ -29,32 +29,32 @@ export type {WheelStyle, WingStyle};
 export type TrafficBodyStyle = 'sedan' | 'suv' | 'supercar' | 'coupe';
 
 export type CarVisualArchetype =
-  | 'hyper_canto'
-  | 'hyper_fenris'
-  | 'hyper_souverain'
-  | 'hyper_etna'
-  | 'super_ardente'
-  | 'super_albion'
-  | 'halden_corsa'
-  | 'hyper_aether'
-  | 'hyper_kronos'
-  | 'hyper_stellare'
-  | 'hyper_vortex'
-  | 'hyper_apex9'
-  | 'hyper_taipan'
-  | 'halden_saker'
+  | 'hyper_solen'
+  | 'hyper_skagen'
+  | 'hyper_couronne'
+  | 'hyper_breva'
+  | 'super_rubino'
+  | 'super_severn'
+  | 'tauern_karst'
+  | 'hyper_stratum'
+  | 'hyper_kalmar'
+  | 'hyper_astrale'
+  | 'hyper_cairn'
+  | 'hyper_grat9'
+  | 'hyper_mojave'
+  | 'tauern_kamm'
   | 'super_raijin'
-  | 'super_lampo'
-  | 'track_strike'
+  | 'super_saetta'
+  | 'track_redrock'
   | 'super_riptide'
   | 'track_sturm'
-  | 'super_scatto'
-  | 'luxury_aureon'
+  | 'super_svelto'
+  | 'luxury_margrave'
   | 'luxury_eisenhart'
-  | 'luxury_regent'
-  | 'luxury_halberd'
-  | 'luxury_bellagio'
-  | 'halden_meridian'
+  | 'luxury_belgravia'
+  | 'luxury_cambria'
+  | 'luxury_lario'
+  | 'tauern_brenner'
   | 'luxury_greif'
   | 'luxury_akira'
   | 'luxury_lumiere'
@@ -101,7 +101,7 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     brandId: 'eisenhart',
     style: 'sedan',
     archetype: 'sedan_sport',
-    wheelStyle: 'turbine_mesh',
+    wheelStyle: 'mesh_14',
     wingStyle: 'none',
     name: 'Eisenhart Touring Saloon',
     paintHex: 0xcbd5e1,
@@ -119,12 +119,12 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
   },
   {
     id: 'luxury_suv_obsidian',
-    brandId: 'aureon',
+    brandId: 'margrave',
     style: 'suv',
     archetype: 'suv_luxury',
-    wheelStyle: 'turbine_mesh',
+    wheelStyle: 'mesh_14',
     wingStyle: 'none',
-    name: 'Aureon Urban Estate',
+    name: 'Margrave Urban Estate',
     paintHex: 0x1e293b,
     caliperHex: 0xf59e0b,
     lengthM: 4.82,
@@ -142,8 +142,8 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     id: 'exotic_supercar_rosso',
     brandId: 'veltari',
     style: 'supercar',
-    archetype: 'super_ardente',
-    wheelStyle: 'star_trident',
+    archetype: 'super_rubino',
+    wheelStyle: 'prism_5',
     wingStyle: 'swan_neck',
     cabinShiftZ: -0.14,
     name: 'Veltari Track Coupe',
@@ -165,7 +165,7 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     brandId: 'eisenhart',
     style: 'coupe',
     archetype: 'luxury_greif',
-    wheelStyle: 'star_trident',
+    wheelStyle: 'prism_5',
     wingStyle: 'ducktail',
     cabinShiftZ: 0.14,
     name: 'Eisenhart Fastback GT',
@@ -184,12 +184,12 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
   },
   {
     id: 'suv_pearl',
-    brandId: 'halden',
+    brandId: 'tauern',
     style: 'suv',
     archetype: 'suv_luxury',
-    wheelStyle: 'turbine_mesh',
+    wheelStyle: 'mesh_14',
     wingStyle: 'none',
-    name: 'Halden Touring Crossover',
+    name: 'Tauern Touring Crossover',
     paintHex: 0xe2e8f0,
     caliperHex: 0x0284c7,
     lengthM: 4.74,
@@ -205,12 +205,12 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
   },
   {
     id: 'sedan_emerald',
-    brandId: 'hartwell',
+    brandId: 'morven',
     style: 'sedan',
     archetype: 'sedan_sport',
-    wheelStyle: 'turbine_mesh',
+    wheelStyle: 'mesh_14',
     wingStyle: 'none',
-    name: 'Hartwell Touring Saloon',
+    name: 'Morven Touring Saloon',
     paintHex: 0x065f46,
     caliperHex: 0xd97706,
     lengthM: 4.7,
@@ -226,13 +226,13 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
   },
   {
     id: 'supercar_amber',
-    brandId: 'zondria',
+    brandId: 'valcaro',
     style: 'supercar',
-    archetype: 'super_lampo',
-    wheelStyle: 'star_trident',
+    archetype: 'super_saetta',
+    wheelStyle: 'prism_5',
     wingStyle: 'swan_neck',
     cabinShiftZ: -0.16,
-    name: 'Zondria Aero Coupe',
+    name: 'Valcaro Aero Coupe',
     paintHex: 0xd97706,
     caliperHex: 0x0f172a,
     lengthM: 4.56,
@@ -248,13 +248,13 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
   },
   {
     id: 'coupe_graphite',
-    brandId: 'hartwell',
+    brandId: 'morven',
     style: 'coupe',
-    archetype: 'luxury_halberd',
-    wheelStyle: 'turbine_mesh',
+    archetype: 'luxury_cambria',
+    wheelStyle: 'mesh_14',
     wingStyle: 'ducktail',
     cabinShiftZ: 0.16,
-    name: 'Hartwell Grand Tourer',
+    name: 'Morven Grand Tourer',
     paintHex: 0x334155,
     caliperHex: 0xef4444,
     lengthM: 4.68,
@@ -349,16 +349,16 @@ function resolveArchetype(spec: TrafficCarSpec): CarVisualArchetype {
   if (spec.archetype) return spec.archetype;
   if (spec.style === 'suv') return 'suv_luxury';
   if (spec.style === 'sedan') return 'sedan_sport';
-  if (spec.style === 'coupe') return 'luxury_halberd';
-  return 'hyper_etna';
+  if (spec.style === 'coupe') return 'luxury_cambria';
+  return 'hyper_breva';
 }
 
 function isWedgeArch(arch: CarVisualArchetype): boolean {
-  return arch === 'hyper_wedge' || arch === 'hyper_etna' || arch === 'super_lampo';
+  return arch === 'hyper_wedge' || arch === 'hyper_breva' || arch === 'super_saetta';
 }
 
-function isHartwellAero(arch: CarVisualArchetype): boolean {
-  return arch === 'hyper_aether' || arch === 'hyper_vortex' || arch === 'super_albion';
+function isMorvenAero(arch: CarVisualArchetype): boolean {
+  return arch === 'hyper_stratum' || arch === 'hyper_cairn' || arch === 'super_severn';
 }
 
 function isMidEngineBody(spec: TrafficCarSpec, arch: CarVisualArchetype): boolean {
@@ -366,36 +366,36 @@ function isMidEngineBody(spec: TrafficCarSpec, arch: CarVisualArchetype): boolea
     spec.style === 'supercar' &&
     arch !== 'track_sturm' &&
     arch !== 'super_raijin' &&
-    arch !== 'halden_corsa'
+    arch !== 'tauern_karst'
   );
 }
 
 function resolveWheelStyle(spec: TrafficCarSpec, arch: CarVisualArchetype): WheelStyle {
   if (spec.wheelStyle) return spec.wheelStyle;
-  if (arch === 'luxury_aureon' || arch === 'luxury_eisenhart') return 'sovereign_disc';
+  if (arch === 'luxury_margrave' || arch === 'luxury_eisenhart') return 'monolith_disc';
   if (
-    arch === 'luxury_regent' ||
-    arch === 'luxury_halberd' ||
-    arch === 'luxury_bellagio' ||
+    arch === 'luxury_belgravia' ||
+    arch === 'luxury_cambria' ||
+    arch === 'luxury_lario' ||
     arch === 'luxury_akira' ||
-    arch === 'halden_meridian' ||
+    arch === 'tauern_brenner' ||
     arch === 'sedan_sport' ||
     arch === 'suv_luxury'
   ) {
-    return 'turbine_mesh';
+    return 'mesh_14';
   }
   if (
-    arch === 'hyper_canto' ||
-    arch === 'hyper_fenris' ||
-    arch === 'hyper_souverain' ||
-    arch === 'hyper_kronos'
+    arch === 'hyper_solen' ||
+    arch === 'hyper_skagen' ||
+    arch === 'hyper_couronne' ||
+    arch === 'hyper_kalmar'
   ) {
-    return 'chrono_blade';
+    return 'aero_blade';
   }
   if (arch === 'luxury_lumiere') {
-    return 'deep_helix';
+    return 'helix_10';
   }
-  return 'star_trident';
+  return 'prism_5';
 }
 
 function resolveWingStyle(spec: TrafficCarSpec, arch: CarVisualArchetype): WingStyle {
@@ -403,18 +403,18 @@ function resolveWingStyle(spec: TrafficCarSpec, arch: CarVisualArchetype): WingS
   if (!spec.hasWing) {
     return spec.style === 'coupe' || spec.style === 'supercar' ? 'ducktail' : 'none';
   }
-  if (arch === 'hyper_fenris') return 'twin_fins';
+  if (arch === 'hyper_skagen') return 'twin_fins';
   if (arch === 'track_sturm') return 'dual_tier';
-  if (isHartwellAero(arch) || arch === 'track_gt') return 'active_curved';
+  if (isMorvenAero(arch) || arch === 'track_gt') return 'active_curved';
   return 'swan_neck';
 }
 
 function isTaperedNose(arch: CarVisualArchetype): boolean {
   return (
-    arch === 'halden_corsa' ||
-    arch === 'halden_saker' ||
-    arch === 'hyper_apex9' ||
-    arch === 'halden_meridian'
+    arch === 'tauern_karst' ||
+    arch === 'tauern_kamm' ||
+    arch === 'hyper_grat9' ||
+    arch === 'tauern_brenner'
   );
 }
 
@@ -422,12 +422,12 @@ function isLongHoodFrontMid(arch: CarVisualArchetype): boolean {
   return (
     arch === 'track_sturm' ||
     arch === 'super_raijin' ||
-    arch === 'luxury_halberd' ||
+    arch === 'luxury_cambria' ||
     arch === 'luxury_lumiere' ||
-    arch === 'luxury_bellagio' ||
+    arch === 'luxury_lario' ||
     arch === 'luxury_greif' ||
     arch === 'luxury_akira' ||
-    arch === 'luxury_regent'
+    arch === 'luxury_belgravia'
   );
 }
 
@@ -533,7 +533,7 @@ function buildEndCap(
  * Builds a high-definition sculpted 3D lofted lower body shell with:
  * - Sculpted front fender crests & dipped central hood (supercars/hypercars/track coupes)
  * - Long sculpted front-mid GT hoods vs formal architectural coachbuilt prows
- * - Flared curved wheel-arch fender lips + deep side-door waist tuck (extreme Venturi undercut on Aether)
+ * - Flared curved wheel-arch fender lips + deep side-door waist tuck (extreme Venturi undercut on Stratum)
  * - Smooth quadratic plan-view front & rear bumper curvature
  */
 function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
@@ -550,11 +550,11 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
   const isLongGt = isLongHoodFrontMid(arch);
   const isSuv = spec.style === 'suv';
   const isSaloon = spec.style === 'sedan';
-  const isAureon = arch === 'luxury_aureon';
+  const isMargrave = arch === 'luxury_margrave';
   const isEisenhart = arch === 'luxury_eisenhart';
-  const isRegent = arch === 'luxury_regent';
-  const isAether = arch === 'hyper_aether';
-  const isBastion = spec.carId === 'aureon_bastion';
+  const isBelgravia = arch === 'luxury_belgravia';
+  const isStratum = arch === 'hyper_stratum';
+  const isBastion = spec.carId === 'margrave_bastion';
   const frontWheel = getAxleWheelDimensions(spec, 'front');
   const rearWheel = getAxleWheelDimensions(spec, 'rear');
   const frontArchR = frontWheel.radiusM + (isSuv ? 0.044 : 0.030);
@@ -614,13 +614,13 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
 
   const rawBeltBase = isSuv
     ? 1.01
-    : isAureon
+    : isMargrave
       ? 0.96
-      : isEisenhart || isRegent
+      : isEisenhart || isBelgravia
         ? 0.91
         : isSaloon
           ? 0.88
-          : isAether
+          : isStratum
             ? 0.70
             : isMidEngine
               ? 0.76
@@ -631,19 +631,19 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
     rawBeltBase,
     Math.max(frontWheelCY + frontArchR, rearWheelCY + rearArchR) + (isSuv ? 0.045 : 0.026)
   );
-  const noseH = isAureon
+  const noseH = isMargrave
     ? 0.78
     : isSuv
-      ? (isEisenhart ? 0.74 : isRegent ? 0.72 : 0.73)
+      ? (isEisenhart ? 0.74 : isBelgravia ? 0.72 : 0.73)
       : isEisenhart
         ? 0.62
-        : isRegent
+        : isBelgravia
           ? (isSaloon ? 0.60 : 0.585)
           : isSaloon
-            ? (arch === 'halden_meridian' ? 0.45 : 0.55)
-            : isAether
+            ? (arch === 'tauern_brenner' ? 0.45 : 0.55)
+            : isStratum
               ? 0.34
-              : arch === 'hyper_souverain'
+              : arch === 'hyper_couronne'
                 ? 0.42
                 : isTaperedNose(arch)
                   ? 0.39
@@ -654,11 +654,11 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
                       : 0.48;
   const tailH = isSuv
     ? 1.0
-    : isAureon
+    : isMargrave
       ? 0.95
       : isSaloon
         ? 0.90
-        : isAether
+        : isStratum
           ? 0.71
           : isMidEngine
             ? 0.78
@@ -671,36 +671,36 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
 
     const frontRound = smoothstep(0.0, 0.17, t);
     const rearRound = smoothstep(1.0, 0.85, t);
-    const noseFactor = isAureon
+    const noseFactor = isMargrave
       ? 0.89 + 0.11 * frontRound
       : isSuv || isSaloon
         ? 0.84 + 0.16 * frontRound
-        : isAether
+        : isStratum
           ? 0.74 + 0.26 * frontRound
           : isLumiere
             ? 0.82 + 0.18 * frontRound
             : 0.79 + 0.21 * frontRound;
-    const tailFactor = isAureon ? 0.90 + 0.10 * rearRound : 0.81 + 0.19 * rearRound;
+    const tailFactor = isMargrave ? 0.90 + 0.10 * rearRound : 0.81 + 0.19 * rearRound;
 
     const dFront = Math.abs(z - spec.frontAxleZ);
     const dRear = Math.abs(z - spec.rearAxleZ);
     const frontFlare =
       Math.exp(-(dFront * dFront) / 0.24) *
-      (isAether ? 0.085 : isMidEngine ? 0.044 : isLumiere ? 0.042 : 0.025);
+      (isStratum ? 0.085 : isMidEngine ? 0.044 : isLumiere ? 0.042 : 0.025);
     const rearFlare =
       Math.exp(-(dRear * dRear) / (isLumiere ? 0.30 : 0.24)) *
-      (isAether
+      (isStratum
         ? 0.095
         : isLumiere
           ? 0.092
           : isMidEngine
             ? 0.068
-            : isLongGt || isRegent
+            : isLongGt || isBelgravia
               ? 0.046
               : 0.028);
     const midWaist =
       Math.exp(-Math.pow((z - (isLongGt ? 0.12 : 0.02)) / 0.78, 2)) *
-      (isAether ? -0.155 : isMidEngine ? -0.062 : isLumiere ? -0.048 : isLongGt ? -0.036 : -0.016);
+      (isStratum ? -0.155 : isMidEngine ? -0.062 : isLumiere ? -0.048 : isLongGt ? -0.036 : -0.016);
 
     const wScale = Math.min(noseFactor, tailFactor) + frontFlare + rearFlare + midWaist;
     const stationHalfW = halfW * Math.max(0.73, Math.min(isLumiere ? 1.07 : 1.045, wScale));
@@ -737,10 +737,10 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
         0.038 *
         Math.pow(Math.max(0, 1 - Math.min(1, ratio)), 0.85) *
         smoothstep(1.06, 0.78, ratio);
-    } else if (isAether && z > spec.frontAxleZ + frontArchR && z < spec.rearAxleZ - rearArchR) {
+    } else if (isStratum && z > spec.frontAxleZ + frontArchR && z < spec.rearAxleZ - rearArchR) {
       sillY = spec.groundClearanceM + 0.092;
     }
-    if (t < 0.05) sillY += (0.05 - t) * (isAureon ? 0.45 : isSuv ? 0.55 : 0.42);
+    if (t < 0.05) sillY += (0.05 - t) * (isMargrave ? 0.45 : isSuv ? 0.55 : 0.42);
     if (t > 0.92) sillY += (t - 0.92) * 1.32;
 
     const frontArchTopY = frontWheelCY + frontArchR;
@@ -753,7 +753,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
       ? spec.frontAxleZ * 0.14
       : isLongGt
         ? spec.frontAxleZ * 0.36
-        : isAureon
+        : isMargrave
           ? spec.frontAxleZ * 0.42
           : isSaloon
             ? spec.frontAxleZ * 0.46
@@ -762,7 +762,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
               : spec.frontAxleZ * 0.58 + (spec.cabinShiftZ ?? -0.14) * 0.45;
     if (z < hoodEndZ) {
       const hoodT = smoothstep(frontZ, hoodEndZ, z);
-      const powExp = isAureon || isEisenhart
+      const powExp = isMargrave || isEisenhart
         ? 0.40
         : isTaperedNose(arch)
           ? 0.52
@@ -779,7 +779,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
         fenderCrestY = Math.exp(-(dHaunch * dHaunch) / 0.26) * 0.024;
         beltY += fenderCrestY * 0.65;
       } else if (isMidEngine) {
-        fenderCrestY = Math.exp(-(dFront * dFront) / 0.26) * (isAether ? 0.044 : 0.028);
+        fenderCrestY = Math.exp(-(dFront * dFront) / 0.26) * (isStratum ? 0.044 : 0.028);
         beltY += fenderCrestY * 0.72;
       } else if (isLumiere || isLongGt) {
         fenderCrestY = Math.exp(-(dFront * dFront) / 0.32) * (isLumiere ? 0.026 : 0.022);
@@ -789,7 +789,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
       const rearT = smoothstep(spec.rearAxleZ - 0.34, rearZ, z);
       beltY = beltBase + (tailH - beltBase) * rearT;
       hoodLineY = beltY;
-      if (isMidEngine || isRegent || isLongGt) {
+      if (isMidEngine || isBelgravia || isLongGt) {
         const haunch =
           Math.exp(-(dRear * dRear) / 0.26) * (isLumiere ? 0.052 : isMidEngine ? 0.042 : 0.028);
         beltY += haunch;
@@ -800,7 +800,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
 
     // Broad, smooth wheel-arch fender envelope so front fenders never spike into a hump over the axle
     const frontClearFloor =
-      frontArchTopY + (isSuv ? 0.040 : isAureon || isEisenhart ? 0.034 : 0.024);
+      frontArchTopY + (isSuv ? 0.040 : isMargrave || isEisenhart ? 0.034 : 0.024);
     const broadFrontSpread = Math.max(0.46, frontArchR * 1.45);
     const frontArchEnv = Math.exp(-Math.pow(dFront / broadFrontSpread, 2));
     if (beltY < frontClearFloor && dFront < broadFrontSpread * 1.5) {
@@ -833,7 +833,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
         crownY = beltY + 0.024;
       }
     } else {
-      crownY = beltY + (isAureon ? 0.024 : isLumiere ? 0.036 : isLongGt ? 0.034 : isMidEngine ? 0.014 : 0.024);
+      crownY = beltY + (isMargrave ? 0.024 : isLumiere ? 0.036 : isLongGt ? 0.034 : isMidEngine ? 0.014 : 0.024);
       if (t > 0.945) {
         beltY -= (t - 0.945) * (isBastion ? 1.45 : 1.15);
         crownY -= (t - 0.945) * (isBastion ? 1.40 : 1.05);
@@ -843,7 +843,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
     const cornerPullZ =
       t < 0.12
         ? (1 - t / 0.12) *
-          (isAureon
+          (isMargrave
             ? 0.048
             : isSuv
               ? 0.068
@@ -853,14 +853,14 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
                   ? 0.105
                   : 0.112)
         : t > 0.89
-          ? -((t - 0.89) / 0.11) * (isAureon ? 0.036 : 0.08)
+          ? -((t - 0.89) / 0.11) * (isMargrave ? 0.036 : 0.08)
           : 0;
 
     const frontNoseTip = smoothstep(0.11, 0.0, t);
-    const noseUnderRake = frontNoseTip * (isAureon || isEisenhart ? 0.014 : 0.024);
+    const noseUnderRake = frontNoseTip * (isMargrave || isEisenhart ? 0.014 : 0.024);
     const noseUpperRake =
       frontNoseTip *
-      (isAureon || isEisenhart
+      (isMargrave || isEisenhart
         ? 0.024
         : isSuv
           ? 0.036
@@ -946,7 +946,7 @@ function buildLoftedBodyShell(spec: TrafficCarSpec, arch: CarVisualArchetype): {
   const rSt = stations[stations.length - 1];
   const frontCap = buildEndCap(
     stationsPts[0],
-    [0, (fSt.sillY + fSt.beltY) * 0.46, fSt.z + (isAureon || isEisenhart ? 0.008 : 0.014)],
+    [0, (fSt.sillY + fSt.beltY) * 0.46, fSt.z + (isMargrave || isEisenhart ? 0.008 : 0.014)],
     true
   );
   const rearCap = buildEndCap(
@@ -1029,12 +1029,12 @@ function buildGreenhouseAssembly(
   const isCoupe = spec.style === 'coupe';
   const isSaloon = spec.style === 'sedan';
   const isLumiere = arch === 'luxury_lumiere';
-  const isAureon = arch === 'luxury_aureon';
+  const isMargrave = arch === 'luxury_margrave';
   const isEisenhart = arch === 'luxury_eisenhart';
-  const isMeridian = arch === 'halden_meridian';
-  const isCorsa = arch === 'halden_corsa';
-  const isTarga = arch === 'halden_saker' || arch === 'hyper_apex9';
-  const isAether = arch === 'hyper_aether';
+  const isBrenner = arch === 'tauern_brenner';
+  const isKarst = arch === 'tauern_karst';
+  const isTarga = arch === 'tauern_kamm' || arch === 'hyper_grat9';
+  const isStratum = arch === 'hyper_stratum';
   const isLongGt = isLongHoodFrontMid(arch);
 
   const shiftZ = spec.cabinShiftZ ?? (isLumiere ? 0.30 : isLongGt ? 0.16 : isMid ? -0.14 : 0);
@@ -1054,24 +1054,24 @@ function buildGreenhouseAssembly(
     wsBotZ = spec.frontAxleZ * 0.56 + shiftZ * 0.25;
     wsTopZ = spec.frontAxleZ * 0.22 + shiftZ * 0.25;
     roofRearZ =
-      isAureon
+      isMargrave
         ? rearZ - 0.50
-        : arch === 'luxury_regent'
+        : arch === 'luxury_belgravia'
           ? rearZ - 0.68
           : rearZ - 0.56;
     rearBotZ = rearZ - 0.14;
   } else if (isSaloon) {
     wsBotZ = spec.frontAxleZ * 0.43 + shiftZ * 0.35;
     wsTopZ = spec.frontAxleZ * 0.10 + shiftZ * 0.35;
-    if (isMeridian) {
+    if (isBrenner) {
       roofRearZ = spec.rearAxleZ * 0.68;
       rearBotZ = rearZ - 0.32;
     } else {
-      const isNocturne = spec.carId === 'aureon_nocturne';
-      roofRearZ = spec.rearAxleZ * (isAureon ? (isNocturne ? 0.76 : 0.84) : 0.74);
-      rearBotZ = Math.min(rearZ - 0.42, spec.rearAxleZ + (isAureon ? (isNocturne ? 0.28 : 0.31) : 0.30));
+      const isNocturne = spec.carId === 'margrave_nocturne';
+      roofRearZ = spec.rearAxleZ * (isMargrave ? (isNocturne ? 0.76 : 0.84) : 0.74);
+      rearBotZ = Math.min(rearZ - 0.42, spec.rearAxleZ + (isMargrave ? (isNocturne ? 0.28 : 0.31) : 0.30));
     }
-  } else if (isCorsa) {
+  } else if (isKarst) {
     wsBotZ = spec.frontAxleZ * 0.52 + shiftZ;
     wsTopZ = spec.frontAxleZ * 0.10 + shiftZ;
     roofRearZ = spec.rearAxleZ * 0.48 + shiftZ;
@@ -1080,8 +1080,8 @@ function buildGreenhouseAssembly(
     wsBotZ = spec.frontAxleZ * 0.58 + shiftZ;
     wsTopZ = spec.frontAxleZ * 0.14 + shiftZ;
     roofRearZ =
-      (isAether ? 0.28 : isTarga ? 0.34 : spec.rearAxleZ * 0.36) + shiftZ;
-    rearBotZ = Math.min(rearZ - 0.26, (isAether ? 0.92 : spec.rearAxleZ * 0.88) + shiftZ);
+      (isStratum ? 0.28 : isTarga ? 0.34 : spec.rearAxleZ * 0.36) + shiftZ;
+    rearBotZ = Math.min(rearZ - 0.26, (isStratum ? 0.92 : spec.rearAxleZ * 0.88) + shiftZ);
   } else {
     wsBotZ = spec.frontAxleZ * 0.48 + shiftZ;
     wsTopZ = spec.frontAxleZ * 0.10 + shiftZ;
@@ -1091,11 +1091,11 @@ function buildGreenhouseAssembly(
 
   const baseY = isSuv
     ? 1.00
-    : isAureon
+    : isMargrave
       ? 0.95
       : isSaloon
         ? 0.88
-        : isAether
+        : isStratum
           ? 0.68
           : isMid
             ? 0.74
@@ -1105,8 +1105,8 @@ function buildGreenhouseAssembly(
   const roofY = spec.heightM;
 
   // Tumblehome widths
-  const beltW = halfW * (isAether ? 0.62 : isMid ? 0.78 : isAureon ? 0.85 : isLumiere ? 0.82 : 0.83);
-  const roofW = halfW * (isAether ? 0.44 : isMid ? 0.56 : isSuv ? 0.70 : isAureon ? 0.72 : isLumiere ? 0.62 : 0.64);
+  const beltW = halfW * (isStratum ? 0.62 : isMid ? 0.78 : isMargrave ? 0.85 : isLumiere ? 0.82 : 0.83);
+  const roofW = halfW * (isStratum ? 0.44 : isMid ? 0.56 : isSuv ? 0.70 : isMargrave ? 0.72 : isLumiere ? 0.62 : 0.64);
 
   // 6-station curved glasshouse shell (windshield bow, header, mid-roof dome, rear header, fastback mid, base)
   const wsMidZ = (wsBotZ + wsTopZ) * 0.5 - 0.04;
@@ -1114,7 +1114,7 @@ function buildGreenhouseAssembly(
   const roofMidZ = (wsTopZ + roofRearZ) * 0.5;
   const backMidZ = (roofRearZ + rearBotZ) * 0.5 + 0.025;
   const backMidY =
-    isCorsa || isMeridian || isLumiere
+    isKarst || isBrenner || isLumiere
       ? baseY + (roofY - baseY) * 0.56
       : baseY + (roofY - baseY) * 0.48;
 
@@ -1167,9 +1167,9 @@ function buildGreenhouseAssembly(
     const rw = s.w * 0.96;
     const ry = s.y + 0.012;
     const doubleBubble =
-      (arch === 'hyper_canto' ||
-        arch === 'hyper_etna' ||
-        arch === 'luxury_bellagio' ||
+      (arch === 'hyper_solen' ||
+        arch === 'hyper_breva' ||
+        arch === 'luxury_lario' ||
         arch === 'track_sturm' ||
         arch === 'super_riptide') &&
       idx === 1
@@ -1205,19 +1205,19 @@ function buildGreenhouseAssembly(
     false
   );
   const fullRoofGeo = mergeCarParts([roofShell, roofBottom, roofFrontCap, roofRearCap]);
-  if (isTarga || arch === 'hyper_stellare') {
+  if (isTarga || arch === 'hyper_astrale') {
     trimFrameParts.push(fullRoofGeo); // Exposed carbon targa roof insert
   } else {
     paintedRoofParts.push(fullRoofGeo);
   }
 
-  // Roof ram-air induction scoop (Nordmark Kronos, Hartwell Vortex, Nordmark Fenris, Caldera Taipan, Zondria Lampo)
+  // Roof ram-air induction scoop (Nordmark Kalmar, Morven Cairn, Nordmark Skagen, Caldera Mojave, Valcaro Saetta)
   if (
-    arch === 'hyper_kronos' ||
-    arch === 'hyper_vortex' ||
-    arch === 'hyper_fenris' ||
-    arch === 'hyper_taipan' ||
-    arch === 'super_lampo'
+    arch === 'hyper_kalmar' ||
+    arch === 'hyper_cairn' ||
+    arch === 'hyper_skagen' ||
+    arch === 'hyper_mojave' ||
+    arch === 'super_saetta'
   ) {
     const scoop = new THREE.Shape();
     scoop.moveTo(-0.32, 0);
@@ -1229,7 +1229,7 @@ function buildGreenhouseAssembly(
     scoopGeo.translate(0, roofY + 0.015, roofMidZ - 0.05);
     trimFrameParts.push(scoopGeo);
 
-    if (arch === 'super_lampo') {
+    if (arch === 'super_saetta') {
       // Twin outer roof-edge aero strakes (original twin-strake deck stabilizers)
       const strakeShape = new THREE.Shape();
       strakeShape.moveTo(0, 0);
@@ -1260,7 +1260,7 @@ function buildGreenhouseAssembly(
   }
 
   // 3. Swept Curved A-Pillars
-  const isBlackedVisor = arch === 'hyper_fenris' || arch === 'hyper_stellare' || arch === 'hyper_kronos';
+  const isBlackedVisor = arch === 'hyper_skagen' || arch === 'hyper_astrale' || arch === 'hyper_kalmar';
   for (const side of [-1, 1]) {
     const aPts = [
       new THREE.Vector3(side * (beltW * 0.89), baseY - 0.015, wsBotZ),
@@ -1278,9 +1278,9 @@ function buildGreenhouseAssembly(
 
   // 4. Swept Curved C-Pillars / Flying Buttresses / Targa Nacelles
   if (
-    arch === 'track_strike' ||
-    arch === 'super_ardente' ||
-    arch === 'hyper_etna' ||
+    arch === 'track_redrock' ||
+    arch === 'super_rubino' ||
+    arch === 'hyper_breva' ||
     arch === 'hyper_wedge'
   ) {
     for (const side of [-1, 1]) {
@@ -1316,12 +1316,12 @@ function buildGreenhouseAssembly(
         ),
         new THREE.Vector3(side * (beltW * 0.84), baseY + 0.005, rearBotZ),
       ];
-      const isNocturne = spec.carId === 'aureon_nocturne';
-      const pillarThick = isAureon ? (isNocturne ? 0.036 : 0.044) : isMid ? 0.036 : isLumiere ? 0.034 : 0.030;
-      paintedRoofParts.push(buildSweptCurveBeam(cPts, pillarThick, 1.0, isAureon ? 1.25 : isLumiere ? 1.35 : 1.20, 12, 8));
+      const isNocturne = spec.carId === 'margrave_nocturne';
+      const pillarThick = isMargrave ? (isNocturne ? 0.036 : 0.044) : isMid ? 0.036 : isLumiere ? 0.034 : 0.030;
+      paintedRoofParts.push(buildSweptCurveBeam(cPts, pillarThick, 1.0, isMargrave ? 1.25 : isLumiere ? 1.35 : 1.20, 12, 8));
 
-      // Coachbuilt Aureon saloon privacy C-pillar sail panel
-      if (isAureon && isSaloon) {
+      // Coachbuilt Margrave saloon privacy C-pillar sail panel
+      if (isMargrave && isSaloon) {
         const sailFwd = isNocturne ? 0.22 : 0.34;
         const midY = (roofY + baseY) * 0.5 - 0.016;
         const topHalfH = (roofY - baseY) * 0.5 - 0.018;
@@ -1375,7 +1375,7 @@ function buildGreenhouseAssembly(
         new THREE.Vector3(side * (beltW * 0.86), baseY + 0.008, rearBotZ - 0.14),
       ];
       brushedAlumFrameParts.push(buildSweptCurveBeam(upperSurroundPts, 0.0095, 0.78, 1.0, 22, 6));
-    } else if (isAureon || isEisenhart || arch === 'luxury_regent') {
+    } else if (isMargrave || isEisenhart || arch === 'luxury_belgravia') {
       chromeFrameParts.push(sillTrim);
     } else {
       trimFrameParts.push(sillTrim);
@@ -1388,7 +1388,7 @@ function buildGreenhouseAssembly(
     (arch.startsWith('hyper_')
       ? 'hypercar'
       : arch.startsWith('luxury_') ||
-          arch === 'halden_meridian' ||
+          arch === 'tauern_brenner' ||
           arch === 'sedan_sport' ||
           arch === 'suv_luxury'
         ? 'luxury'
@@ -1462,21 +1462,21 @@ function buildCarGeometriesDetailed(
   const carId = spec.carId;
   const isMid = isMidEngineBody(spec, arch);
   const isWedge = isWedgeArch(arch);
-  const isHartwell = isHartwellAero(arch);
+  const isMorven = isMorvenAero(arch);
   const isSuv = spec.style === 'suv';
-  const isAureon = arch === 'luxury_aureon';
-  const isAureonNocturne = carId === 'aureon_nocturne';
+  const isMargrave = arch === 'luxury_margrave';
+  const isMargraveNocturne = carId === 'margrave_nocturne';
   const isEisenhart = arch === 'luxury_eisenhart';
   const isEisenhartArchon = carId === 'eisenhart_archon';
   const isEisenhartColossus = carId === 'eisenhart_colossus';
-  const isRegent = arch === 'luxury_regent';
-  const isRegentConsort = carId === 'aureon_consort';
+  const isBelgravia = arch === 'luxury_belgravia';
+  const isBelgraviaHenley = carId === 'margrave_henley';
   const isLongGt = isLongHoodFrontMid(arch);
 
   // 3. Teardrop Aerodynamic Wing Mirrors on Swept Stalks
   const mirrorZ =
-    arch === 'hyper_canto'
-      ? Math.max(frontZ + 0.58, spec.frontAxleZ * 0.78) // Veltari Canto front-fender mounted stalk mirrors
+    arch === 'hyper_solen'
+      ? Math.max(frontZ + 0.58, spec.frontAxleZ * 0.78) // Veltari Solen front-fender mounted stalk mirrors
       : isMid
         ? Math.min(-0.48, spec.frontAxleZ * 0.42)
         : isLongGt
@@ -1485,9 +1485,9 @@ function buildCarGeometriesDetailed(
             ? spec.frontAxleZ * 0.40
             : -0.56;
   const mirrorSt = sampleBodyStation(mirrorZ);
-  const mirrorX = mirrorSt.halfW * 0.94 + (arch === 'hyper_canto' ? 0.11 : 0.092);
+  const mirrorX = mirrorSt.halfW * 0.94 + (arch === 'hyper_solen' ? 0.11 : 0.092);
   const mirrorY =
-    arch === 'hyper_canto'
+    arch === 'hyper_solen'
       ? mirrorSt.beltY + 0.12
       : isSuv
         ? mirrorSt.beltY + 0.04
@@ -1515,7 +1515,7 @@ function buildCarGeometriesDetailed(
   }
 
   // 4. Flush Pop-Out / Seamless Aero Door Handles, Fender Vents & Side Strakes
-  const handleY = isSuv ? 0.94 : isMid ? 0.65 : isLumiere ? 0.785 : isAureon ? 0.85 : 0.78;
+  const handleY = isSuv ? 0.94 : isMid ? 0.65 : isLumiere ? 0.785 : isMargrave ? 0.85 : 0.78;
   const handleZ = isLumiere ? 0.34 : isLongGt ? 0.16 : isMid ? -0.05 : -0.04;
   const handleSt = sampleBodyStation(handleZ);
   for (const side of [-1, 1]) {
@@ -1552,7 +1552,7 @@ function buildCarGeometriesDetailed(
     }
 
     // Front fender aerodynamic wheel-arch extractor louvers on supercars & GT coupes
-    if (spec.style === 'supercar' || arch === 'track_sturm' || arch === 'luxury_halberd') {
+    if (spec.style === 'supercar' || arch === 'track_sturm' || arch === 'luxury_cambria') {
       const fVentZ = spec.frontAxleZ + 0.42;
       const fVentSt = sampleBodyStation(fVentZ);
       const fenderRecess = new THREE.BoxGeometry(0.018, 0.11, 0.14);
@@ -1570,8 +1570,8 @@ function buildCarGeometriesDetailed(
       }
     }
 
-    // Aureon & Eisenhart chrome lower sill strip + Hartwell/Sturm side fender strake
-    if (isAureon || isEisenhart) {
+    // Margrave & Eisenhart chrome lower sill strip + Cambria/Sturm side fender strake
+    if (isMargrave || isEisenhart) {
       const sillChrome = buildSweptCurveBeam(
         [
           new THREE.Vector3(
@@ -1592,7 +1592,7 @@ function buildCarGeometriesDetailed(
         6
       );
       chromeParts.push(sillChrome);
-    } else if (arch === 'luxury_halberd' || arch === 'track_sturm') {
+    } else if (arch === 'luxury_cambria' || arch === 'track_sturm') {
       const strakeZ = spec.frontAxleZ + 0.56;
       const strakeSt = sampleBodyStation(strakeZ);
       const strake = new THREE.BoxGeometry(0.022, 0.018, 0.34);
@@ -1616,8 +1616,8 @@ function buildCarGeometriesDetailed(
     skirt.translate(side * (midSt.halfW * 0.90), spec.groundClearanceM + 0.022, 0);
     trimParts.push(skirt);
 
-    if (arch === 'hyper_souverain') {
-      // Bellerive Souverain dual angular upper & lower carbon shoulder aero blades
+    if (arch === 'hyper_couronne') {
+      // Bellerive Couronne dual angular upper & lower carbon shoulder aero blades
       const upperBlade = new THREE.BoxGeometry(0.044, 0.022, 0.48);
       upperBlade.rotateX(0.14);
       upperBlade.rotateY(side * -0.08);
@@ -1639,8 +1639,8 @@ function buildCarGeometriesDetailed(
       upperVane.rotateY(side * -0.10);
       upperVane.translate(side * (midSt.halfW * 0.96), 0.60, 0.46);
       trimParts.push(upperVane);
-    } else if (arch === 'halden_corsa') {
-      // Halden Corsa6 rear-quarter fender air intake ducts ahead of rear wheels
+    } else if (arch === 'tauern_karst') {
+      // Tauern Karst-6 rear-quarter fender air intake ducts ahead of rear wheels
       const qZ = spec.rearAxleZ - 0.50;
       const qSt = sampleBodyStation(qZ);
       const qShape = new THREE.Shape();
@@ -1660,16 +1660,16 @@ function buildCarGeometriesDetailed(
       cIntake.rotateY(side * -0.12);
       cIntake.translate(side * (cSt.halfW * 0.89), cSt.beltY + 0.03, cIntakeZ);
       trimParts.push(cIntake);
-    } else if (arch === 'super_lampo') {
-      // Zondria Lampo rear-fender intake scoops ahead of rear haunches
+    } else if (arch === 'super_saetta') {
+      // Valcaro Saetta rear-fender intake scoops ahead of rear haunches
       const qZ = spec.rearAxleZ - 0.52;
       const qSt = sampleBodyStation(qZ);
       const qIntake = new THREE.BoxGeometry(0.056, 0.14, 0.26);
       qIntake.rotateY(side * -0.08);
       qIntake.translate(side * (qSt.halfW * 0.93), 0.64, qZ);
       trimParts.push(qIntake);
-    } else if (isHartwell) {
-      // Deep sculpted door air channel + upper rear quarter intake on Albion
+    } else if (isMorven) {
+      // Deep sculpted door air channel + upper rear quarter intake on Severn
       const dZ = Math.min(0.42, spec.rearAxleZ * 0.32);
       const dSt = sampleBodyStation(dZ);
       const dScoop = new THREE.Shape();
@@ -1683,7 +1683,7 @@ function buildCarGeometriesDetailed(
       doorChannel.translate(side * (dSt.halfW * 0.93), 0.52, dZ);
       trimParts.push(doorChannel);
 
-      if (arch === 'super_albion') {
+      if (arch === 'super_severn') {
         const qDuctZ = spec.rearAxleZ - 0.42;
         const qSt = sampleBodyStation(qDuctZ);
         const upperDuct = new THREE.BoxGeometry(0.052, 0.072, 0.24);
@@ -1711,7 +1711,7 @@ function buildCarGeometriesDetailed(
   // 6. Curved Front Aero Splitter, Canards & Marque-Signature Grilles
   const frontLipSt = sampleBodyStation(frontZ + 0.08);
   const splitterHalfW = frontLipSt.halfW * (isLumiere ? 0.92 : isMid || isLongGt ? 0.95 : 0.89);
-  if (!isSuv && !isAureon) {
+  if (!isSuv && !isMargrave) {
     const splitter = buildCurvedSplitterGeo(
       splitterHalfW,
       isLumiere ? 0.24 : 0.21,
@@ -1722,7 +1722,7 @@ function buildCarGeometriesDetailed(
     targetForgedCarbon.push(splitter);
   }
 
-  if (isMid || arch === 'track_sturm' || arch === 'track_gt' || arch === 'halden_corsa' || isLumiere) {
+  if (isMid || arch === 'track_sturm' || arch === 'track_gt' || arch === 'tauern_karst' || isLumiere) {
     for (const side of [-1, 1]) {
       const fin = buildAeroEndplateGeo(isLumiere ? 0.068 : 0.072, 0.19, 0.016);
       fin.translate(
@@ -1736,13 +1736,13 @@ function buildCarGeometriesDetailed(
 
   // Hood vents & aero extractor ducts on track supercars & hypercars
   if (
-    arch === 'halden_corsa' ||
-    arch === 'super_ardente' ||
-    arch === 'hyper_canto' ||
+    arch === 'tauern_karst' ||
+    arch === 'super_rubino' ||
+    arch === 'hyper_solen' ||
     isWedge ||
-    arch === 'hyper_vortex' ||
+    arch === 'hyper_cairn' ||
     arch === 'track_sturm' ||
-    arch === 'luxury_halberd'
+    arch === 'luxury_cambria'
   ) {
     const ventZ = isLongGt ? spec.frontAxleZ * 0.72 : spec.frontAxleZ - 0.14;
     const ventSt = sampleBodyStation(ventZ);
@@ -1758,8 +1758,8 @@ function buildCarGeometriesDetailed(
       vent.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.006, ventZ);
       trimParts.push(vent);
 
-      // Halden Corsa6 front fender arch top louvers above front wheels
-      if (arch === 'halden_corsa') {
+      // Tauern Karst-6 front fender arch top louvers above front wheels
+      if (arch === 'tauern_karst') {
         const fArchSt = sampleBodyStation(spec.frontAxleZ);
         for (let li = -1; li <= 1; li++) {
           const fenderSlit = new THREE.BoxGeometry(0.12, 0.012, 0.036);
@@ -1856,17 +1856,17 @@ function buildCarGeometriesDetailed(
     };
   };
 
-  const grilleY = isAureon
+  const grilleY = isMargrave
     ? (isSuv ? 0.55 : 0.52)
     : isSuv
       ? 0.52
       : isEisenhart
         ? 0.43
-        : isRegent
+        : isBelgravia
           ? (spec.style === 'sedan' ? 0.42 : 0.36)
           : isLumiere
             ? spec.groundClearanceM + 0.215
-            : arch === 'hyper_souverain'
+            : arch === 'hyper_couronne'
               ? 0.31
               : isMid
                 ? 0.235
@@ -1874,8 +1874,8 @@ function buildCarGeometriesDetailed(
                   ? 0.39
                   : 0.34;
 
-  if (arch === 'hyper_souverain') {
-    // Bellerive Souverain sculpted vortex-arch grille + wing air curtains + central hood spine
+  if (arch === 'hyper_couronne') {
+    // Bellerive Couronne sculpted vortex-arch grille + wing air curtains + central hood spine
     const {frame, backing} = buildArchedGrilleFrame(0.42, 0.26, 'vortex_arch', 0.068);
     curveFrontGeometry(frame, fNose.halfW, fNose.cornerPullZ * 0.45);
     curveFrontGeometry(backing, fNose.halfW, fNose.cornerPullZ * 0.45);
@@ -1908,9 +1908,9 @@ function buildCarGeometriesDetailed(
       wingBlade.translate(ix, grilleY - 0.035, iz - 0.008);
       targetForgedCarbon.push(wingBlade);
     }
-  } else if (isAureon || isEisenhart) {
-    const gw = isAureon ? 0.68 : 0.72;
-    const gh = isAureon ? (isSuv ? 0.44 : 0.42) : (isSuv ? 0.30 : 0.28);
+  } else if (isMargrave || isEisenhart) {
+    const gw = isMargrave ? 0.68 : 0.72;
+    const gh = isMargrave ? (isSuv ? 0.44 : 0.42) : (isSuv ? 0.30 : 0.28);
     const {frame, backing} = buildArchedGrilleFrame(gw, gh, 'monolith_slat', 0.062);
     curveFrontGeometry(frame, fNose.halfW, fNose.cornerPullZ * 0.5);
     curveFrontGeometry(backing, fNose.halfW, fNose.cornerPullZ * 0.5);
@@ -1956,12 +1956,12 @@ function buildCarGeometriesDetailed(
       }
     }
 
-    if (isAureon && isAureonNocturne) {
+    if (isMargrave && isMargraveNocturne) {
       const illumStrip = new THREE.BoxGeometry(gw * 0.74, 0.010, 0.028);
       illumStrip.translate(0, grilleY + gh * 0.36, frontZ - 0.036);
       headParts.push(illumStrip);
     }
-  } else if (isRegent) {
+  } else if (isBelgravia) {
     const gh = isSuv ? 0.28 : 0.23;
     const {frame, backing} = buildArchedGrilleFrame(0.66, gh, 'prism_bridge', 0.062);
     curveFrontGeometry(frame, fNose.halfW, fNose.cornerPullZ * 0.55);
@@ -2016,7 +2016,7 @@ function buildCarGeometriesDetailed(
       cheekVane.translate(ix, grilleY - 0.018, iz - 0.010);
       targetForgedCarbon.push(cheekVane);
     }
-  } else if (arch === 'luxury_halberd') {
+  } else if (arch === 'luxury_cambria') {
     const gw = frontLipSt.halfW * 1.18;
     const {frame, backing} = buildArchedGrilleFrame(gw, 0.21, 'horizon_blade', 0.064);
     curveFrontGeometry(frame, fNose.halfW, fNose.cornerPullZ * 0.62);
@@ -2032,7 +2032,7 @@ function buildCarGeometriesDetailed(
       vane.translate(0, grilleY + dy, frontZ - 0.028);
       chromeParts.push(vane);
     }
-  } else if (arch === 'luxury_bellagio') {
+  } else if (arch === 'luxury_lario') {
     const gw = frontLipSt.halfW * 1.06;
     const baseDark = new THREE.BoxGeometry(gw, 0.145, 0.056);
     curveFrontGeometry(baseDark, fNose.halfW, fNose.cornerPullZ * 0.60);
@@ -2046,9 +2046,9 @@ function buildCarGeometriesDetailed(
       bodyParts.push(bodyBar);
     }
   } else if (arch === 'luxury_greif') {
-    // Eisenhart Greif unified split-chevron architectural grille + flanking intakes
+    // Eisenhart Greif unified twin-octa architectural grille + flanking intakes
     const gw = frontLipSt.halfW * 0.92;
-    const {frame, backing} = buildArchedGrilleFrame(gw, 0.20, 'split_chevron', 0.060);
+    const {frame, backing} = buildArchedGrilleFrame(gw, 0.20, 'twin_octa', 0.060);
     curveFrontGeometry(frame, fNose.halfW, fNose.cornerPullZ * 0.55);
     curveFrontGeometry(backing, fNose.halfW, fNose.cornerPullZ * 0.55);
     frame.translate(0, grilleY + 0.012, frontZ - 0.016);
@@ -2105,7 +2105,7 @@ function buildCarGeometriesDetailed(
       crossVane.translate(0, grilleY - 0.01 + dy, frontZ - 0.030);
       chromeParts.push(crossVane);
     }
-  } else if (arch === 'hyper_canto') {
+  } else if (arch === 'hyper_solen') {
     const gw = frontLipSt.halfW * 1.16;
     const {frame, backing} = buildArchedGrilleFrame(gw, 0.145, 'prism_bridge', 0.062);
     curveFrontGeometry(frame, fNose.halfW, fNose.cornerPullZ * 0.60);
@@ -2123,7 +2123,7 @@ function buildCarGeometriesDetailed(
     curveFrontGeometry(crossBar, fNose.halfW, fNose.cornerPullZ * 0.60);
     crossBar.translate(0, grilleY, frontZ - 0.028);
     targetForgedCarbon.push(crossBar);
-  } else if (arch === 'super_scatto') {
+  } else if (arch === 'super_svelto') {
     const gw = frontLipSt.halfW * 1.12;
     const {frame, backing} = buildArchedGrilleFrame(gw, 0.145, 'vortex_arch', 0.062);
     curveFrontGeometry(frame, fNose.halfW, fNose.cornerPullZ * 0.60);
@@ -2153,7 +2153,7 @@ function buildCarGeometriesDetailed(
       duct.translate(ix, grilleY - 0.02, frontCornerZ(Math.abs(ix), 0.72) - 0.010);
       trimParts.push(duct);
     }
-  } else if (arch === 'super_ardente') {
+  } else if (arch === 'super_rubino') {
     const lowerMouth = new THREE.BoxGeometry(frontLipSt.halfW * 1.36, 0.125, 0.066);
     curveFrontGeometry(lowerMouth, fNose.halfW, fNose.cornerPullZ * 0.65);
     lowerMouth.translate(0, grilleY - 0.005, frontZ - 0.016);
@@ -2183,7 +2183,7 @@ function buildCarGeometriesDetailed(
       sideDuct.translate(ix, ductY, iz);
       trimParts.push(sideDuct);
 
-      if (arch === 'halden_meridian') {
+      if (arch === 'tauern_brenner') {
         const drlStrip = new THREE.BoxGeometry(frontLipSt.halfW * 0.32, 0.011, 0.050);
         drlStrip.rotateY(side * -0.26);
         drlStrip.translate(ix, ductY + 0.016, iz - 0.014);
@@ -2210,7 +2210,7 @@ function buildCarGeometriesDetailed(
     lowerMouth.translate(0, grilleY, frontZ - 0.012);
     trimParts.push(lowerMouth);
 
-    if (arch === 'hyper_etna' || arch === 'hyper_aether' || isHartwell) {
+    if (arch === 'hyper_breva' || arch === 'hyper_stratum' || isMorven) {
       const nosePylon = new THREE.BoxGeometry(0.09, 0.125, 0.060);
       nosePylon.translate(0, grilleY + 0.01, frontZ + 0.006);
       bodyParts.push(nosePylon);
@@ -2236,11 +2236,11 @@ function buildCarGeometriesDetailed(
     ? getBrandIdentity(spec.brandId)
     : carId
       ? getBrandForCar(carId as CarId)
-      : getBrandIdentity(isAureon ? 'aureon' : isEisenhart ? 'eisenhart' : isHartwell ? 'hartwell' : 'veltari');
-  const noseBadgeSurf = sampleUpperFrontSurface(isAureon ? 0.04 : isMid ? 0.10 : 0.07, 0.01);
+      : getBrandIdentity(isMargrave ? 'margrave' : isEisenhart ? 'eisenhart' : isMorven ? 'morven' : 'veltari');
+  const noseBadgeSurf = sampleUpperFrontSurface(isMargrave ? 0.04 : isMid ? 0.10 : 0.07, 0.01);
   const frontBadge = buildBrandBadgeGeo(
     resolvedBrand.emblemKind,
-    isAureon || isSuv ? 0.062 : 0.052
+    isMargrave || isSuv ? 0.062 : 0.052
   );
   frontBadge.rotateX(-(Math.PI * 0.5 - noseBadgeSurf.slopeRad * 0.85));
   frontBadge.translate(0, noseBadgeSurf.y + 0.005, noseBadgeSurf.z);
@@ -2281,7 +2281,7 @@ function buildCarGeometriesDetailed(
 
       const sweptDrl = new THREE.BoxGeometry(0.22, 0.010, 0.036);
       addPodPart(sweptDrl, headParts, 0, -0.018, -0.024, pose);
-    } else if (isAureon) {
+    } else if (isMargrave) {
       const pose = {
         x: side * (fNose.halfW * 0.64),
         y: grilleY + 0.115,
@@ -2308,9 +2308,9 @@ function buildCarGeometriesDetailed(
         proj.rotateX(Math.PI / 2);
         addPodPart(proj, headParts, px, 0, -0.020, pose);
       }
-    } else if (isRegent) {
+    } else if (isBelgravia) {
       const pose = surfPose(side, 0.11, 0.59, 0.24, -0.014, 0.03, 0.68);
-      if (isRegentConsort) {
+      if (isBelgraviaHenley) {
         const bucket = new THREE.CylinderGeometry(0.064, 0.068, 0.054, 20);
         bucket.rotateX(Math.PI / 2);
         bucket.scale(1.22, 0.90, 1.0);
@@ -2341,7 +2341,7 @@ function buildCarGeometriesDetailed(
           addPodPart(core, chromeParts, offset, 0, -0.014, pose);
         }
       }
-    } else if (arch === 'hyper_souverain') {
+    } else if (arch === 'hyper_couronne') {
       const pose = surfPose(side, 0.13, 0.66, 0.25, 0.006, 0.05, 0.85);
       const housing = new THREE.BoxGeometry(0.25, 0.044, 0.060);
       addPodPart(housing, trimParts, 0, 0, 0.004, pose);
@@ -2353,16 +2353,16 @@ function buildCarGeometriesDetailed(
       const drlBar = new THREE.BoxGeometry(0.22, 0.009, 0.034);
       addPodPart(drlBar, headParts, 0, -0.013, -0.024, pose);
     } else if (isWedge) {
-      // Original Zondria triple-bar chevron claw LED signature
+      // Original Valcaro triple-bar chevron claw LED signature
       const pose = surfPose(side, 0.14, 0.64, 0.26, 0.008, 0.05, 0.88);
       const pod = new THREE.BoxGeometry(0.24, 0.074, 0.060);
       addPodPart(pod, trimParts, 0, 0, 0.004, pose);
 
-      const clawLed = buildTriBarClawGeo(arch === 'super_lampo' ? 0.135 : 0.150, 0.034);
+      const clawLed = buildTriBarClawGeo(arch === 'super_saetta' ? 0.135 : 0.150, 0.034);
       if (side < 0) clawLed.rotateY(Math.PI);
       addPodPart(clawLed, headParts, 0, 0, -0.024, pose);
-    } else if (isHartwell) {
-      // Original Hartwell orbital dual-arc LED blade sculpted into front fender slope
+    } else if (isMorven) {
+      // Original Morven orbital dual-arc LED blade sculpted into front fender slope
       const pose = surfPose(side, 0.15, 0.64, 0.27, 0.010, 0.06, 0.92);
       const socket = new THREE.BoxGeometry(0.25, 0.095, 0.066);
       addPodPart(socket, trimParts, 0, -0.002, 0.004, pose);
@@ -2370,7 +2370,7 @@ function buildCarGeometriesDetailed(
       const blade = buildOrbitalArcLightGeo(0.21, 0.094, 0.020, 0.036);
       if (side < 0) blade.rotateY(Math.PI);
       addPodPart(blade, headParts, 0, 0.002, -0.024, pose);
-    } else if (arch === 'hyper_canto') {
+    } else if (arch === 'hyper_solen') {
       const pose = surfPose(side, 0.16, 0.64, 0.24, 0.008, 0.04, 0.88);
       const pod = new THREE.BoxGeometry(0.22, 0.078, 0.058);
       addPodPart(pod, trimParts, 0, 0, 0.004, pose);
@@ -2398,7 +2398,7 @@ function buildCarGeometriesDetailed(
       }
       const outerWing = new THREE.BoxGeometry(0.012, 0.038, 0.036);
       addPodPart(outerWing, headParts, side * 0.115, -0.004, -0.024, pose);
-    } else if (arch === 'luxury_bellagio') {
+    } else if (arch === 'luxury_lario') {
       const pose = surfPose(side, 0.09, 0.66, 0.25, -0.008, 0.05, 0.65);
       const housing = new THREE.BoxGeometry(0.28, 0.058, 0.060);
       addPodPart(housing, trimParts, 0, 0, 0.004, pose);
@@ -2409,7 +2409,7 @@ function buildCarGeometriesDetailed(
       const proj = new THREE.CylinderGeometry(0.015, 0.015, 0.034, 12);
       proj.rotateX(Math.PI / 2);
       addPodPart(proj, headParts, -side * 0.05, 0.012, -0.020, pose);
-    } else if (arch === 'super_ardente') {
+    } else if (arch === 'super_rubino') {
       const pose = surfPose(side, 0.16, 0.64, 0.24, 0.010, 0.04, 0.90);
       const eyelid = new THREE.BoxGeometry(0.27, 0.046, 0.060);
       addPodPart(eyelid, trimParts, 0, 0.012, 0.004, pose);
@@ -2501,14 +2501,20 @@ function buildCarGeometriesDetailed(
     targetForgedCarbon.push(fin);
   }
 
-  // Rear engine deck louvers (Veltari Ardente strakes / Zondria & Halden mid/rear louvers)
-  if (arch === 'super_ardente') {
-    for (let li = 0; li < 4; li++) {
-      const strake = new THREE.BoxGeometry(rearLipSt.halfW * 1.66, 0.014, 0.048);
-      strake.translate(0, 0.54 + li * 0.056, rearZ - 0.032);
-      bodyParts.push(strake);
+  // Rear engine deck louvers (Veltari Rubino carbon spine + louvers / Valcaro & Tauern mid/rear louvers)
+  if (arch === 'super_rubino') {
+    const centerSpine = new THREE.BoxGeometry(0.036, 0.24, 0.044);
+    centerSpine.translate(0, 0.62, rearZ - 0.028);
+    targetForgedCarbon.push(centerSpine);
+    for (const side of [-1, 1]) {
+      for (let li = 0; li < 2; li++) {
+        const louver = new THREE.BoxGeometry(rearLipSt.halfW * 0.56, 0.014, 0.044);
+        louver.rotateZ(side * 0.14);
+        louver.translate(side * (rearLipSt.halfW * 0.42), 0.58 + li * 0.072, rearZ - 0.030);
+        trimParts.push(louver);
+      }
     }
-  } else if (isWedge || arch === 'hyper_canto' || arch === 'halden_saker') {
+  } else if (isWedge || arch === 'hyper_solen' || arch === 'tauern_kamm') {
     const louverSt = sampleBodyStation(rearZ - 0.65);
     for (let li = 0; li < 4; li++) {
       const lz = rearZ - 0.88 + li * 0.14;
@@ -2535,16 +2541,16 @@ function buildCarGeometriesDetailed(
     trimParts.push(bore);
   };
 
-  if (arch === 'hyper_canto') {
-    // Veltari Canto 4-pipe central circular titanium bezel & pipes
+  if (arch === 'hyper_solen') {
+    // Veltari Solen 4-pipe central circular titanium bezel & pipes
     const bezel = new THREE.TorusGeometry(0.145, 0.016, 8, 24);
     bezel.translate(0, pipeY + 0.25, rearZ - 0.02);
     chromeParts.push(bezel);
     for (const [ex, ey] of [[-0.062, 0.062], [0.062, 0.062], [-0.062, -0.052], [0.062, -0.052]]) {
       addExhaust(ex, pipeY + 0.25 + ey, 0.038);
     }
-  } else if (arch === 'hyper_vortex') {
-    // Hartwell Vortex sculpted central twin Venturi vortex exhaust nozzles + carbon aero spine
+  } else if (arch === 'hyper_cairn') {
+    // Morven Cairn sculpted central twin Venturi exhaust nozzles + carbon aero spine
     const shroud = new THREE.BoxGeometry(0.36, 0.13, 0.06);
     shroud.translate(0, pipeY + 0.23, rearZ - 0.028);
     targetForgedCarbon.push(shroud);
@@ -2558,15 +2564,15 @@ function buildCarGeometriesDetailed(
       targetForgedCarbon.push(shroud);
       addExhaust(side * 0.46, pipeY + 0.04, 0.040, 1.32, 4);
     }
-  } else if (arch === 'hyper_apex9') {
-    // Halden Apex9 flush rear-deck louvered cooling extractor + low outboard diffuser exhausts
+  } else if (arch === 'hyper_grat9') {
+    // Tauern Grat-9 flush rear-deck louvered cooling extractor + low outboard diffuser exhausts
     const deckExtractor = new THREE.BoxGeometry(0.46, 0.024, 0.22);
     deckExtractor.rotateX(-0.14);
     deckExtractor.translate(0, rearLipSt.crownY + 0.008, 0.62);
     targetForgedCarbon.push(deckExtractor);
     addExhaust(-0.44, pipeY + 0.02, 0.046, 1.15);
     addExhaust(0.44, pipeY + 0.02, 0.046, 1.15);
-  } else if (arch === 'hyper_etna' || arch === 'hyper_wedge') {
+  } else if (arch === 'hyper_breva' || arch === 'hyper_wedge') {
     // Twin outboard trapezoidal exhaust pods flanking a central carbon aero fin
     const centerFin = new THREE.BoxGeometry(0.032, 0.16, 0.11);
     centerFin.translate(0, pipeY + 0.26, rearZ - 0.032);
@@ -2577,27 +2583,27 @@ function buildCarGeometriesDetailed(
       trimParts.push(pod);
       addExhaust(side * 0.24, pipeY + 0.27, 0.046, 1.24, 4);
     }
-  } else if (arch === 'super_lampo' || arch === 'hyper_taipan') {
+  } else if (arch === 'super_saetta' || arch === 'hyper_mojave') {
     addExhaust(-0.095, pipeY + 0.23, 0.044);
     addExhaust(0.095, pipeY + 0.23, 0.044);
-    if (arch === 'hyper_taipan') {
+    if (arch === 'hyper_mojave') {
       addExhaust(-0.19, pipeY + 0.23, 0.038);
       addExhaust(0.19, pipeY + 0.23, 0.038);
     }
-  } else if (arch === 'hyper_aether' || arch === 'super_albion' || arch === 'hyper_kronos') {
-    addExhaust(0, pipeY + 0.24, arch === 'hyper_aether' ? 0.056 : 0.050, 1.68);
-  } else if (arch === 'track_gt' || arch === 'super_ardente') {
+  } else if (arch === 'hyper_stratum' || arch === 'super_severn' || arch === 'hyper_kalmar') {
+    addExhaust(0, pipeY + 0.24, arch === 'hyper_stratum' ? 0.056 : 0.050, 1.68);
+  } else if (arch === 'track_gt' || arch === 'super_rubino') {
     addExhaust(-0.09, pipeY + 0.24, 0.046);
     addExhaust(0.09, pipeY + 0.24, 0.046);
-  } else if (arch === 'super_riptide' || arch === 'halden_corsa') {
-    const offsets = arch === 'halden_corsa' ? [-0.07, 0.07] : [-0.15, -0.05, 0.05, 0.15];
+  } else if (arch === 'super_riptide' || arch === 'tauern_karst') {
+    const offsets = arch === 'tauern_karst' ? [-0.07, 0.07] : [-0.15, -0.05, 0.05, 0.15];
     for (const ex of offsets) addExhaust(ex, pipeY, 0.042);
-  } else if (isRegent) {
+  } else if (isBelgravia) {
     addExhaust(-0.56, pipeY, 0.044, 1.55);
     addExhaust(0.56, pipeY, 0.044, 1.55);
   } else {
     const exhaustOffsets = spec.quadExhaust
-      ? arch === 'halden_meridian'
+      ? arch === 'tauern_brenner'
         ? [-0.64, -0.52, 0.52, 0.64]
         : [-0.58, -0.46, 0.46, 0.58]
       : [-0.52, 0.52];
@@ -2610,10 +2616,10 @@ function buildCarGeometriesDetailed(
   const tailTipSt = sampleBodyStation(rearZ - 0.06);
   const tlY = isSuv
     ? Math.min(0.92, tailTipSt.beltY - 0.06)
-    : Math.min(tailTipSt.beltY - 0.04, isMid ? 0.65 : isAureon || isEisenhart ? 0.76 : 0.72);
+    : Math.min(tailTipSt.beltY - 0.04, isMid ? 0.65 : isMargrave || isEisenhart ? 0.76 : 0.72);
   const tlX = rearLipSt.halfW * 0.65;
   for (const side of [-1, 1]) {
-    if (arch === 'hyper_canto' || arch === 'track_gt' || arch === 'luxury_bellagio') {
+    if (arch === 'hyper_solen' || arch === 'track_gt' || arch === 'luxury_lario') {
       // Sculpted dual-slot horizontal light pods
       const podH = arch === 'track_gt' ? 0.068 : 0.044;
       const podW = arch === 'track_gt' ? 0.14 : 0.22;
@@ -2628,19 +2634,19 @@ function buildCarGeometriesDetailed(
         slotBar.translate(side * tlX, tlY + dy, rearZ - 0.016);
         tailParts.push(slotBar);
       }
-    } else if (arch === 'hyper_etna' || arch === 'hyper_wedge' || arch === 'super_lampo') {
+    } else if (arch === 'hyper_breva' || arch === 'hyper_wedge' || arch === 'super_saetta') {
       const clawTail = buildTriBarClawGeo(0.145, 0.034);
       if (side < 0) clawTail.rotateY(Math.PI);
       clawTail.rotateY(side * 0.20);
       clawTail.translate(side * tlX, tlY, rearZ - 0.02);
       tailParts.push(clawTail);
-    } else if (arch === 'hyper_aether') {
+    } else if (arch === 'hyper_stratum') {
       const ribbon = buildCurvedLightBarGeo(0.20, 0.013, 0.038);
       ribbon.rotateZ(side * -0.22);
       ribbon.rotateY(side * 0.26);
       ribbon.translate(side * (rearLipSt.halfW * 0.66), tlY - 0.02, rearZ - 0.028);
       tailParts.push(ribbon);
-    } else if (arch === 'super_albion' || arch === 'hyper_kronos') {
+    } else if (arch === 'super_severn' || arch === 'hyper_kalmar') {
       const meshVent = new THREE.BoxGeometry(rearLipSt.halfW * 0.42, 0.088, 0.050);
       meshVent.rotateY(side * 0.20);
       meshVent.translate(side * tlX, tlY - 0.01, rearZ - 0.032);
@@ -2650,14 +2656,14 @@ function buildCarGeometriesDetailed(
       slimBlade.rotateY(side * 0.20);
       slimBlade.translate(side * tlX, tlY + 0.028, rearZ - 0.022);
       tailParts.push(slimBlade);
-    } else if (isRegent) {
+    } else if (isBelgravia) {
       const jewelOval = new THREE.TorusGeometry(0.052, 0.011, 8, 20);
       jewelOval.scale(1.65, 0.75, 1.0);
       jewelOval.rotateY(side * 0.18);
       jewelOval.translate(side * tlX, tlY, rearZ - 0.018);
       tailParts.push(jewelOval);
-    } else if (isAureon || isEisenhart) {
-      if (isAureon) {
+    } else if (isMargrave || isEisenhart) {
+      if (isMargrave) {
         const bezel = new THREE.BoxGeometry(0.112, 0.188, 0.044);
         bezel.rotateY(side * 0.12);
         bezel.translate(side * (rearLipSt.halfW * 0.76), tlY, rearZ - 0.028);
@@ -2708,15 +2714,15 @@ function buildCarGeometriesDetailed(
     chromeParts.push(trunkChromeBar);
   }
   if (
-    arch === 'halden_corsa' ||
-    arch === 'halden_meridian' ||
-    arch === 'hyper_apex9' ||
-    arch === 'hyper_souverain' ||
-    arch === 'super_ardente' ||
-    arch === 'super_lampo' ||
-    arch === 'luxury_halberd' ||
+    arch === 'tauern_karst' ||
+    arch === 'tauern_brenner' ||
+    arch === 'hyper_grat9' ||
+    arch === 'hyper_couronne' ||
+    arch === 'super_rubino' ||
+    arch === 'super_saetta' ||
+    arch === 'luxury_cambria' ||
     arch === 'luxury_lumiere' ||
-    (isSuv && !isAureon && !isRegent && !isEisenhart)
+    (isSuv && !isMargrave && !isBelgravia && !isEisenhart)
   ) {
     const lightBarChannel = buildCurvedLightBarGeo(rearLipSt.halfW * 0.76, isLumiere ? 0.032 : 0.048, 0.056);
     if (isLumiere) {
@@ -2740,7 +2746,7 @@ function buildCarGeometriesDetailed(
   // Original 3D Brand Badge on Rear Fascia Deck
   const rearBadge = buildBrandBadgeGeo(
     resolvedBrand.emblemKind,
-    isAureon || isSuv ? 0.054 : 0.046
+    isMargrave || isSuv ? 0.054 : 0.046
   );
   rearBadge.translate(0, tlY + (isMid ? 0.068 : 0.078), rearZ - 0.022);
   chromeParts.push(rearBadge);
@@ -2765,7 +2771,7 @@ function buildCarGeometriesDetailed(
     }
   } else if (wingStyle === 'swan_neck' || wingStyle === 'dual_tier' || wingStyle === 'active_curved') {
     const wingY =
-      arch === 'halden_corsa'
+      arch === 'tauern_karst'
         ? Math.max(wingDeckSt.crownY + 0.28, spec.heightM - 0.08)
         : arch === 'track_sturm'
           ? Math.max(wingDeckSt.crownY + 0.24, spec.heightM - 0.09)
@@ -2806,7 +2812,7 @@ function buildCarGeometriesDetailed(
       trimParts.push(pylon);
     }
   } else if (wingStyle === 'twin_fins') {
-    // Nordmark Fenris dual vertical low-drag speed-record tail fins
+    // Nordmark Skagen dual vertical low-drag speed-record tail fins
     const finShape = new THREE.Shape();
     finShape.moveTo(-0.34, 0);
     finShape.lineTo(0.24, 0);
@@ -2828,9 +2834,9 @@ function buildCarGeometriesDetailed(
 
   // 12. Amber Turn Indicators (Left = -X, Right = +X)
   for (const side of [-1, 1]) {
-    const frontSigSurf = sampleUpperFrontSurface(isAureon ? 0.04 : isMid ? 0.12 : 0.08, 0.80);
+    const frontSigSurf = sampleUpperFrontSurface(isMargrave ? 0.04 : isMid ? 0.12 : 0.08, 0.80);
     const frontSig = new THREE.BoxGeometry(0.088, 0.016, 0.044);
-    frontSig.rotateX(isAureon ? 0.05 : frontSigSurf.slopeRad * 0.55);
+    frontSig.rotateX(isMargrave ? 0.05 : frontSigSurf.slopeRad * 0.55);
     frontSig.rotateY(side * -0.26);
     frontSig.translate(
       side * frontSigSurf.xAbs,
@@ -2890,7 +2896,7 @@ export function buildShowroomCarGeometries(
 export function buildWheelArchetype(
   radius: number,
   width: number,
-  wheelStyle: WheelStyle = 'star_trident'
+  wheelStyle: WheelStyle = 'prism_5'
 ): {
   tireGeo: THREE.BufferGeometry;
   rimGeo: THREE.BufferGeometry;

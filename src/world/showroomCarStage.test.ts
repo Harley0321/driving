@@ -91,7 +91,7 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
           if (trimPos.getX(i) > 0.1) hasRightFront = true;
         }
       }
-      assert.ok(hasLeftFront && hasRightFront, 'eisenhart_greif must have symmetrical split-chevron grille frame on front nose');
+      assert.ok(hasLeftFront && hasRightFront, 'eisenhart_greif must have symmetrical twin-octa grille frame on front nose');
     }
     assert.ok(geoSet.bodyGeo.getAttribute('position').count > 20);
     assert.ok(geoSet.glassGeo.getAttribute('position').count > 12);
@@ -128,26 +128,26 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
     wheelGeos.caliperGeo.dispose();
   }
 
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_bastion).style, 'suv');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_bastion).archetype, 'luxury_aureon');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_bastion).darkChrome, true);
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.margrave_bastion).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.margrave_bastion).archetype, 'luxury_margrave');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.margrave_bastion).darkChrome, true);
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.eisenhart_colossus).style, 'suv');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.eisenhart_colossus).archetype, 'luxury_eisenhart');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_citadel).style, 'suv');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_citadel).archetype, 'luxury_regent');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.halden_meridian).archetype, 'halden_meridian');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.halden_meridian).style, 'sedan');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.veltari_ardente).archetype, 'super_ardente');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.zondria_etna).archetype, 'hyper_etna');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.zondria_lampo).archetype, 'super_lampo');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.hartwell_vortex).archetype, 'hyper_vortex');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.hartwell_albion).archetype, 'super_albion');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.caldera_strike).archetype, 'track_strike');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.margrave_savile).style, 'suv');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.margrave_savile).archetype, 'luxury_belgravia');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.tauern_brenner).archetype, 'tauern_brenner');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.tauern_brenner).style, 'sedan');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.veltari_rubino).archetype, 'super_rubino');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.valcaro_breva).archetype, 'hyper_breva');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.valcaro_saetta).archetype, 'super_saetta');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.morven_cairn).archetype, 'hyper_cairn');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.morven_severn).archetype, 'super_severn');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.caldera_redrock).archetype, 'track_redrock');
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.eisenhart_sturm).archetype, 'track_sturm');
-  assert.equal(getShowroomSpecForCar(CAR_PRESETS.aureon_nocturne).darkChrome, true);
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.margrave_nocturne).darkChrome, true);
   const lumiereSpec = getShowroomSpecForCar(CAR_PRESETS.bellerive_lumiere);
   assert.equal(lumiereSpec.archetype, 'luxury_lumiere');
-  assert.equal(lumiereSpec.wheelStyle, 'deep_helix');
+  assert.equal(lumiereSpec.wheelStyle, 'helix_10');
   assert.equal(lumiereSpec.wingStyle, 'active_curved');
   const lumiereShowroom = buildShowroomCarGeometries(lumiereSpec);
   assert.ok(lumiereShowroom.forgedCarbonGeo && lumiereShowroom.forgedCarbonGeo.getAttribute('position').count > 20);
@@ -192,11 +192,11 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
   lumiereShowroom.brushedAluminumGeo?.dispose();
 
   for (const id of [
-    'bellerive_souverain',
-    'halden_corsa6',
+    'bellerive_couronne',
+    'tauern_karst6',
     'eisenhart_greif',
-    'aureon_sovereign',
-    'hartwell_halberd',
+    'margrave_palladian',
+    'morven_cambria',
     'kurogane_raijin',
   ] as const) {
     const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
@@ -219,7 +219,7 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
     Object.values(geoSet).forEach((g) => g.dispose());
   }
 
-  for (const id of ['hartwell_albion', 'veltari_ardente', 'zondria_etna'] as const) {
+  for (const id of ['morven_severn', 'veltari_rubino', 'valcaro_breva'] as const) {
     const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
     const geoSet = buildTrafficCarGeometries(spec);
     geoSet.headlightGeo.computeBoundingBox();
@@ -245,7 +245,7 @@ test('ShowroomCarStage builds overhead volumetric spotlight, soft floor shadows,
   const stage = new ShowroomCarStage(false);
   stage.applyCar(CAR_PRESETS.bellerive_lumiere);
   stage.update(0.016);
-  stage.applyCar(CAR_PRESETS.veltari_canto);
+  stage.applyCar(CAR_PRESETS.veltari_solen);
   stage.update(0.016);
   stage.rotateBy(0.25);
   stage.applyCar(CAR_PRESETS.eisenhart_archon);

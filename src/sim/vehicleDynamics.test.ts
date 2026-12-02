@@ -309,7 +309,7 @@ test('tireGripScale and driftStrength customize cornering hold and sustained dri
 });
 
 test('high-speed driving at 320 km/h stays stable and settles micro-yaw oscillation', () => {
-  const car = CAR_PRESETS.nordmark_fenris;
+  const car = CAR_PRESETS.nordmark_skagen;
   const dyn = createInitialVehicleDynamicsState(car);
   dyn.prevSpeedMs = 88.9;
   dyn.yawRateRadSec = 0.22;

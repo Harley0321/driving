@@ -3,11 +3,11 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BrandEmblemKind} from '../types';
 
 export type WheelStyle =
-  | 'star_trident'
-  | 'deep_helix'
-  | 'chrono_blade'
-  | 'turbine_mesh'
-  | 'sovereign_disc';
+  | 'prism_5'
+  | 'helix_10'
+  | 'aero_blade'
+  | 'mesh_14'
+  | 'monolith_disc';
 
 export type WingStyle =
   | 'none'
@@ -399,7 +399,7 @@ export function buildArchedGrilleFrame(
     | 'vortex_arch'
     | 'prism_bridge'
     | 'horizon_blade'
-    | 'split_chevron'
+    | 'twin_octa'
     | 'hex_turbine'
     | 'twin_intake',
   depthZ = 0.05
@@ -476,8 +476,8 @@ export function buildArchedGrilleFrame(
       p.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
       p.closePath();
-    } else if (archStyle === 'split_chevron') {
-      // Forward-raked angular twin-intake chevron frame
+    } else if (archStyle === 'twin_octa') {
+      // Forward-raked angular twin-intake octagonal bridge frame
       const pts: [number, number][] = [
         [-w * 0.78, -h * 0.9],
         [w * 0.78, -h * 0.9],
@@ -634,16 +634,16 @@ export function buildCabinInteriorParts(
 export function buildWheelArchetypeWithStyle(
   radius: number,
   width: number,
-  wheelStyle: WheelStyle = 'star_trident'
+  wheelStyle: WheelStyle = 'prism_5'
 ): {
   tireGeo: THREE.BufferGeometry;
   rimGeo: THREE.BufferGeometry;
   brakeGeo: THREE.BufferGeometry;
   caliperGeo: THREE.BufferGeometry;
 } {
-  const isConcaveRim = wheelStyle === 'deep_helix';
+  const isConcaveRim = wheelStyle === 'helix_10';
   const isForgedSports =
-    wheelStyle === 'star_trident' || wheelStyle === 'chrono_blade';
+    wheelStyle === 'prism_5' || wheelStyle === 'aero_blade';
   const rimR = radius * (isConcaveRim ? 0.755 : isForgedSports ? 0.735 : 0.715);
   const hw = width * 0.5;
 
@@ -694,7 +694,7 @@ export function buildWheelArchetypeWithStyle(
   // Builds a tapered sculpted spoke arm from hub to barrel lip with concave dish angle
   const buildSingleSpokeFace = (): THREE.BufferGeometry[] => {
     const faceParts: THREE.BufferGeometry[] = [];
-    const isConcave = wheelStyle === 'deep_helix';
+    const isConcave = wheelStyle === 'helix_10';
     const hub = new THREE.CylinderGeometry(
       radius * (isConcave ? 0.145 : 0.16),
       radius * (isConcave ? 0.168 : 0.185),
@@ -709,7 +709,7 @@ export function buildWheelArchetypeWithStyle(
       radius * 0.085,
       radius * 0.105,
       width * (isConcave ? 0.21 : 0.28),
-      wheelStyle === 'star_trident' || wheelStyle === 'deep_helix' || wheelStyle === 'chrono_blade'
+      wheelStyle === 'prism_5' || wheelStyle === 'helix_10' || wheelStyle === 'aero_blade'
         ? 6
         : 16
     );
@@ -723,14 +723,14 @@ export function buildWheelArchetypeWithStyle(
     valve.translate(width * 0.34, rimR * 0.90, 0.012);
     faceParts.push(valve);
 
-    if (wheelStyle === 'turbine_mesh' || wheelStyle === 'sovereign_disc') {
+    if (wheelStyle === 'mesh_14' || wheelStyle === 'monolith_disc') {
       const boltRingR = radius * 0.125;
       for (let li = 0; li < 5; li++) {
         const la = (li / 5) * Math.PI * 2;
         const lug = new THREE.CylinderGeometry(0.009, 0.009, 0.022, 6);
         lug.rotateZ(Math.PI / 2);
         lug.translate(
-          width * (wheelStyle === 'sovereign_disc' ? 0.365 : 0.32),
+          width * (wheelStyle === 'monolith_disc' ? 0.365 : 0.32),
           Math.sin(la) * boltRingR,
           Math.cos(la) * boltRingR
         );
@@ -741,8 +741,8 @@ export function buildWheelArchetypeWithStyle(
     const rInner = radius * 0.135;
     const rOuter = rimR * (isConcave ? 0.968 : 0.955);
 
-    if (wheelStyle === 'deep_helix') {
-      // Deep-concave billet forged 5-asymmetrical helix twin-arm wheel
+    if (wheelStyle === 'helix_10') {
+      // Deep-concave billet forged 5-asymmetrical bilayer helix twin-arm (10-spoke) wheel
       const s = new THREE.Shape();
       const splitY = rInner + (rOuter - rInner) * 0.22;
       s.moveTo(-0.011, rInner);
@@ -767,29 +767,33 @@ export function buildWheelArchetypeWithStyle(
       dishRing.rotateY(Math.PI / 2);
       dishRing.translate(width * 0.17, 0, 0);
       faceParts.push(dishRing);
-    } else if (wheelStyle === 'star_trident') {
-      // Original 6-arm split-diamond racing wheel with inner tension ring
+    } else if (wheelStyle === 'prism_5') {
+      // Original 5 faceted twin-ribbed prism racing spokes with inner tension collar
       const s = new THREE.Shape();
-      const splitY = rInner + (rOuter - rInner) * 0.28;
-      s.moveTo(-0.011, rInner);
-      s.lineTo(0.011, rInner);
-      s.lineTo(0.015, splitY);
-      s.lineTo(radius * 0.095, rOuter);
-      s.lineTo(radius * 0.056, rOuter);
-      s.lineTo(0.0, splitY + 0.02);
-      s.lineTo(-radius * 0.056, rOuter);
-      s.lineTo(-radius * 0.095, rOuter);
-      s.lineTo(-0.015, splitY);
+      const splitY = rInner + (rOuter - rInner) * 0.24;
+      s.moveTo(-0.014, rInner);
+      s.lineTo(0.014, rInner);
+      s.lineTo(0.018, splitY);
+      s.lineTo(radius * 0.102, rOuter);
+      s.lineTo(radius * 0.060, rOuter);
+      s.lineTo(0.0, splitY + 0.022);
+      s.lineTo(-radius * 0.060, rOuter);
+      s.lineTo(-radius * 0.102, rOuter);
+      s.lineTo(-0.018, splitY);
       s.closePath();
 
-      for (let i = 0; i < 6; i++) {
-        const ySpoke = extrudeSideProfile(s, 0.017, 0.0025, 6);
-        ySpoke.rotateZ(-0.14);
-        ySpoke.rotateX((i / 6) * Math.PI * 2);
-        ySpoke.translate(width * 0.255, 0, 0);
-        faceParts.push(ySpoke);
+      for (let i = 0; i < 5; i++) {
+        const prismSpoke = extrudeSideProfile(s, 0.018, 0.0025, 6);
+        prismSpoke.rotateZ(-0.15);
+        prismSpoke.rotateX((i / 5) * Math.PI * 2);
+        prismSpoke.translate(width * 0.255, 0, 0);
+        faceParts.push(prismSpoke);
       }
-    } else if (wheelStyle === 'chrono_blade') {
+      const tensionRing = new THREE.TorusGeometry(radius * 0.16, 0.006, 6, 20);
+      tensionRing.rotateY(Math.PI / 2);
+      tensionRing.translate(width * 0.26, 0, 0);
+      faceParts.push(tensionRing);
+    } else if (wheelStyle === 'aero_blade') {
       // 9 swept directional carbon-aero vane blades + outer aero shroud ring
       const aeroRing = new THREE.TorusGeometry(rimR * 0.84, 0.011, 8, 28);
       aeroRing.rotateY(Math.PI / 2);
@@ -811,7 +815,7 @@ export function buildWheelArchetypeWithStyle(
         b.translate(width * 0.25, 0, 0);
         faceParts.push(b);
       }
-    } else if (wheelStyle === 'turbine_mesh') {
+    } else if (wheelStyle === 'mesh_14') {
       // 14 slender machined interlocking radial grand-touring spokes
       const spoke = new THREE.Shape();
       spoke.moveTo(-0.0085, rInner);
@@ -828,7 +832,7 @@ export function buildWheelArchetypeWithStyle(
         faceParts.push(sp);
       }
     } else {
-      // 'sovereign_disc': Coachbuilt sculpted aero-disc + radial perimeter cooling flutes
+      // 'monolith_disc': Coachbuilt sculpted aero-disc + radial perimeter cooling flutes
       const dishProfile = [
         new THREE.Vector2(0.001, 0.02),
         new THREE.Vector2(radius * 0.22, 0.024),
@@ -959,7 +963,7 @@ export function buildBrandBadgeGeo(
     parts.push(extrudeFrontProfile(shape, depthZ * zScale, Math.min(0.0016, widthM * 0.03), 10));
   };
 
-  if (emblemKind === 'trident_prism') {
+  if (emblemKind === 'solen_crest') {
     const outer = new THREE.Shape();
     outer.moveTo(0, s * 0.96);
     outer.lineTo(s * 0.84, s * 0.36);
@@ -980,7 +984,7 @@ export function buildBrandBadgeGeo(
     pushShape(outer);
     const bar = new THREE.BoxGeometry(s * 0.22, s * 1.15, depthZ * 1.15);
     parts.push(bar);
-  } else if (emblemKind === 'orbital_ring') {
+  } else if (emblemKind === 'boreal_compass') {
     const ring = new THREE.TorusGeometry(s * 0.78, s * 0.13, 8, 20);
     parts.push(ring);
     const star = new THREE.Shape();
@@ -994,13 +998,13 @@ export function buildBrandBadgeGeo(
     star.lineTo(-s * 0.18, s * 0.18);
     star.closePath();
     pushShape(star, 1.1);
-  } else if (emblemKind === 'arc_crest') {
+  } else if (emblemKind === 'arch_spire') {
     const arch = new THREE.TorusGeometry(s * 0.72, s * 0.14, 8, 18, Math.PI * 1.35);
     arch.rotateZ(-Math.PI * 0.175);
     parts.push(arch);
     const spire = new THREE.BoxGeometry(s * 0.2, s * 1.25, depthZ * 1.1);
     parts.push(spire);
-  } else if (emblemKind === 'hex_bolt') {
+  } else if (emblemKind === 'prism_bolt') {
     const hex = new THREE.Shape();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
@@ -1026,7 +1030,7 @@ export function buildBrandBadgeGeo(
     bolt.lineTo(-s * 0.06, -s * 0.04);
     bolt.closePath();
     pushShape(bolt, 1.15);
-  } else if (emblemKind === 'crest_bar') {
+  } else if (emblemKind === 'tauern_chevron') {
     const hexShield = new THREE.Shape();
     hexShield.moveTo(0, s * 0.96);
     hexShield.lineTo(s * 0.82, s * 0.48);
@@ -1043,7 +1047,7 @@ export function buildBrandBadgeGeo(
     speedBarB.rotateZ(0.38);
     speedBarB.translate(0, -s * 0.22, 0);
     parts.push(speedBarA, speedBarB);
-  } else if (emblemKind === 'twin_wing') {
+  } else if (emblemKind === 'morven_pinion') {
     const wing = new THREE.Shape();
     wing.moveTo(-s * 1.15, s * 0.44);
     wing.lineTo(-s * 0.26, s * 0.18);
@@ -1085,7 +1089,7 @@ export function buildBrandBadgeGeo(
     prism.lineTo(-s * 0.44, 0);
     prism.closePath();
     pushShape(prism, 1.15);
-  } else if (emblemKind === 'split_chevron') {
+  } else if (emblemKind === 'winged_octa') {
     const ring = new THREE.TorusGeometry(s * 0.78, s * 0.12, 8, 20);
     parts.push(ring);
     for (const side of [-1, 1]) {
@@ -1099,7 +1103,7 @@ export function buildBrandBadgeGeo(
       chev.closePath();
       pushShape(chev, 1.1);
     }
-  } else if (emblemKind === 'katana_tri') {
+  } else if (emblemKind === 'kurogane_lattice') {
     const hex = new THREE.Shape();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;

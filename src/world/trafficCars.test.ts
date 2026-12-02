@@ -52,11 +52,11 @@ test('all 8 traffic fleet specs build sculpted body, glasshouse, trim, chrome, a
 
   const wheelCounts = new Set<number>();
   for (const style of [
-    'star_trident',
-    'deep_helix',
-    'chrono_blade',
-    'turbine_mesh',
-    'sovereign_disc',
+    'prism_5',
+    'helix_10',
+    'aero_blade',
+    'mesh_14',
+    'monolith_disc',
   ] as const) {
     const wheel = buildWheelArchetype(0.36, 0.3, style);
     const rimPos = wheel.rimGeo.getAttribute('position');

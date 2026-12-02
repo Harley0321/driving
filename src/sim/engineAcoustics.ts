@@ -12,6 +12,19 @@ export type CrankArchitecture =
   | 'v6_tt_90'
   | 'v6_tt_60';
 
+export interface RpmBandWeights {
+  /** Idle combustion pulse & warm crank foundation */
+  idle: number;
+  /** Low-RPM muscular chest & torque pull */
+  low: number;
+  /** Mid-RPM collector resonance & exhaust body */
+  medium: number;
+  /** High-RPM induction roar & open-valve upper harmonics */
+  high: number;
+  /** Maximum-RPM top-end scream, ram-air & top-speed sustain */
+  maximum: number;
+}
+
 export interface EngineAcousticParams {
   cylinders: 6 | 8 | 10 | 12;
   crankType: CrankArchitecture;
@@ -57,6 +70,8 @@ export interface EngineAcousticParams {
   cabinIsolation: number;
   limiterGate: number;
   masterEngineGain: number;
+  bandWeights: RpmBandWeights;
+  speedNorm: number;
   crankBaseHz: number;
   crankPulses: number;
   overrunPopPitchHz: number;
@@ -117,8 +132,8 @@ export interface CarAcousticSpec {
 }
 
 const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
-  // 2026 Veltari Canto R12: 6.0L Twin-Turbo 60deg V12, deep mechanical quad-titanium growl
-  veltari_canto: {
+  // 2026 Veltari Solen R12: 6.0L Twin-Turbo 60deg V12, deep mechanical quad-titanium growl
+  veltari_solen: {
     cylinders: 12,
     crankType: 'v12_tt',
     isTurbocharged: true,
@@ -168,8 +183,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.9,
   },
 
-  // 2026 Nordmark Fenris X9: 5.0L 180deg Flat-Plane Twin-Turbo V8, 8,500 RPM + anti-lag air-injection
-  nordmark_fenris: {
+  // 2026 Nordmark Skagen X9: 5.0L 180deg Flat-Plane Twin-Turbo V8, 8,500 RPM + anti-lag air-injection
+  nordmark_skagen: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -219,8 +234,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.15,
   },
 
-  // 2026 Bellerive Souverain H12: 7.2L Twin-Scroll V12 (9,000 RPM) + Tri-Motor Hybrid E-Axle
-  bellerive_souverain: {
+  // 2026 Bellerive Couronne H12: 7.2L Twin-Scroll V12 (9,000 RPM) + Tri-Motor Hybrid E-Axle
+  bellerive_couronne: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -270,8 +285,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Zondria Etna H12: 6.2L NA 60deg V12 (9,250 RPM) + Tri-Motor Hybrid, fierce Como rasp & crackles
-  zondria_etna: {
+  // Valcaro Breva H12: 6.2L NA 60deg V12 (9,250 RPM) + Tri-Motor Hybrid, fierce Como rasp & crackles
+  valcaro_breva: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -321,8 +336,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Veltari Ardente V12: 6.5L NA 65deg V12 (9,500 RPM), pure singing metallic crescendo
-  veltari_ardente: {
+  // Veltari Rubino V12: 6.5L NA 65deg V12 (9,500 RPM), pure singing metallic crescendo
+  veltari_rubino: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -372,8 +387,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Hartwell Albion 740: 4.0L TT Flat-Plane V8 tuned specifically for 8th-order harmonics & Intake Sound Generator
-  hartwell_albion: {
+  // Morven Severn 740: 4.0L TT Flat-Plane V8 tuned specifically for 8th-order harmonics & Intake Sound Generator
+  morven_severn: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -423,8 +438,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.0,
   },
 
-  // Halden Corsa-6 Track: 4.2L NA Opposed Flat-6 (8,800 RPM), ITB bark + metallic cup-car wail
-  halden_corsa6: {
+  // Tauern Karst-6 Track: 4.2L NA Opposed Flat-6 (8,800 RPM), ITB bark + metallic cup-car wail
+  tauern_karst6: {
     cylinders: 6,
     crankType: 'flat_6',
     isTurbocharged: false,
@@ -474,8 +489,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Hartwell Aether R12: 6.5L NA V12 (10,500+ RPM) + KERS Hybrid, brutal prototype intake + straight-cut gear whine
-  hartwell_aether: {
+  // Morven Stratum R12: 6.5L NA V12 (10,500+ RPM) + KERS Hybrid, brutal prototype intake + straight-cut gear whine
+  morven_stratum: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -525,8 +540,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Nordmark Kronos V12: 3.9L NA V12 (12,100 RPM), pure formula-inspired shriek + gated titanium shifter
-  nordmark_kronos: {
+  // Nordmark Kalmar V12: 3.9L NA V12 (12,100 RPM), pure formula-inspired shriek + gated titanium shifter
+  nordmark_kalmar: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -576,8 +591,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Veltari Stellare H12: 6.1L NA 65deg V12 + Kinetic Hybrid, soaring scream + e-motor assist
-  veltari_stellare: {
+  // Veltari Astrale H12: 6.1L NA 65deg V12 + Kinetic Hybrid, soaring scream + e-motor assist
+  veltari_astrale: {
     cylinders: 12,
     crankType: 'v12_na',
     isTurbocharged: false,
@@ -627,8 +642,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Hartwell Vortex H8: 4.2L TT Flat-Plane V8 Hybrid, ferocious boost + wastegate hiss + e-motor fill
-  hartwell_vortex: {
+  // Morven Cairn H8: 4.2L TT Flat-Plane V8 Hybrid, ferocious boost + wastegate hiss + e-motor fill
+  morven_cairn: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -678,8 +693,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.15,
   },
 
-  // Halden Apex-9 H8: 4.4L NA 180deg Flat-Plane V8 Hybrid with Rear-Deck Slot Extractor (9,000 RPM)
-  halden_apex9: {
+  // Tauern Grat-9 H8: 4.4L NA 180deg Flat-Plane V8 Hybrid with Rear-Deck Slot Extractor (9,000 RPM)
+  tauern_grat9: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: false,
@@ -729,8 +744,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Caldera Taipan F9: 6.6L Twin-Turbo Cross-Plane Pushrod V8, colossal low-end rumble & boost surge
-  caldera_taipan: {
+  // Caldera Mojave F9: 6.6L Twin-Turbo Cross-Plane Pushrod V8, colossal low-end rumble & boost surge
+  caldera_mojave: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -780,8 +795,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 1.1,
   },
 
-  // Halden Saker V10: 5.4L NA 68deg Motorsport V10 + walnut gated manual
-  halden_saker: {
+  // Tauern Kamm V10: 5.4L NA 68deg Motorsport V10 + walnut gated manual
+  tauern_kamm: {
     cylinders: 10,
     crankType: 'even_v10',
     isTurbocharged: false,
@@ -882,8 +897,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Zondria Lampo R10: 5.0L NA 90deg Odd-Fire (54/90deg split-pin) V10 jagged snarl + loud overruns
-  zondria_lampo: {
+  // Valcaro Saetta R10: 5.0L NA 90deg Odd-Fire (54/90deg split-pin) V10 jagged snarl + loud overruns
+  valcaro_saetta: {
     cylinders: 10,
     crankType: 'odd_fire',
     isTurbocharged: false,
@@ -933,8 +948,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0,
   },
 
-  // Caldera Strike LM6: 3.8L Twin-Turbo 60deg V6, boost-heavy growl + prominent compressor air rush
-  caldera_strike: {
+  // Caldera Redrock LM6: 3.8L Twin-Turbo 60deg V6, boost-heavy growl + prominent compressor air rush
+  caldera_redrock: {
     cylinders: 6,
     crankType: 'v6_tt_60',
     isTurbocharged: true,
@@ -1086,8 +1101,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.95,
   },
 
-  // Veltari Scatto V6: 3.0L Twin-Turbo 90deg V6, uneven 90deg crank cadence + pre-chamber mechanical edge
-  veltari_scatto: {
+  // Veltari Svelto V6: 3.0L Twin-Turbo 90deg V6, uneven 90deg crank cadence + pre-chamber mechanical edge
+  veltari_svelto: {
     cylinders: 6,
     crankType: 'v6_tt_90',
     isTurbocharged: true,
@@ -1137,8 +1152,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.95,
   },
 
-  // Aureon Sovereign V12: 6.75L TT V12, acoustic sanctuary near-silent velvet torque
-  aureon_sovereign: {
+  // Margrave Palladian V12: 6.75L TT V12, acoustic sanctuary near-silent velvet torque
+  margrave_palladian: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1188,8 +1203,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.12,
   },
 
-  // Aureon Nocturne V12: 6.75L TT V12, discreet dark velvet warmth
-  aureon_nocturne: {
+  // Margrave Nocturne V12: 6.75L TT V12, discreet dark velvet warmth
+  margrave_nocturne: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1239,8 +1254,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.15,
   },
 
-  // Aureon Bastion V12: 6.75L TT V12, acoustic sanctuary cabin isolation
-  aureon_bastion: {
+  // Margrave Bastion V12: 6.75L TT V12, acoustic sanctuary cabin isolation
+  margrave_bastion: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1392,8 +1407,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.16,
   },
 
-  // Aureon Regent V8: 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp) + acoustic glass
-  aureon_regent: {
+  // Margrave Belgravia V8: 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp) + acoustic glass
+  margrave_belgravia: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1443,8 +1458,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.42,
   },
 
-  // Aureon Citadel W12: 6.0L Twin-Turbo W12, acoustic laminated glass + refined velvet surge
-  aureon_citadel: {
+  // Margrave Savile W12: 6.0L Twin-Turbo W12, acoustic laminated glass + refined velvet surge
+  margrave_savile: {
     cylinders: 12,
     crankType: 'v12_luxury',
     isTurbocharged: true,
@@ -1494,8 +1509,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.28,
   },
 
-  // Aureon Consort GT: 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp)
-  aureon_consort: {
+  // Margrave Henley GT: 4.0L Twin-Turbo Cross-Plane V8 PHEV (771 hp)
+  margrave_henley: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1545,8 +1560,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.55,
   },
 
-  // Hartwell Halberd V8: 4.0L Twin-Turbo Cross-Plane V8, deep guttural bass growl
-  hartwell_halberd: {
+  // Morven Cambria V8: 4.0L Twin-Turbo Cross-Plane V8, deep guttural bass growl
+  morven_cambria: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1596,8 +1611,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.68,
   },
 
-  // Veltari Bellagio GT: 3.9L Twin-Turbo Flat-Plane V8, GPF-damped elegance opening into crisp flat-plane edge
-  veltari_bellagio: {
+  // Veltari Lario GT: 3.9L Twin-Turbo Flat-Plane V8, GPF-damped elegance opening into crisp flat-plane edge
+  veltari_lario: {
     cylinders: 8,
     crankType: 'flat_plane',
     isTurbocharged: true,
@@ -1647,8 +1662,8 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
     bovIntensity: 0.65,
   },
 
-  // Halden Meridian E8: 4.0L TT Cross-Plane V8 PHEV (785 hp)
-  halden_meridian: {
+  // Tauern Brenner E8: 4.0L TT Cross-Plane V8 PHEV (785 hp)
+  tauern_brenner: {
     cylinders: 8,
     crankType: 'cross_plane',
     isTurbocharged: true,
@@ -1853,7 +1868,19 @@ const CAR_ACOUSTIC_SPECS: Record<CarId, CarAcousticSpec> = {
 };
 
 function clamp01(v: number): number {
+  if (!Number.isFinite(v)) return 0;
   return Math.min(1, Math.max(0, v));
+}
+
+function clampRange(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
+  return Math.min(max, Math.max(min, v));
+}
+
+function cosineBell(x: number, center: number, halfWidth: number): number {
+  const d = Math.abs(x - center) / Math.max(0.001, halfWidth);
+  if (d >= 1) return 0;
+  return 0.5 * (1 + Math.cos(Math.PI * d));
 }
 
 export function getCarAcousticSpec(carId: CarId): CarAcousticSpec {
@@ -1888,14 +1915,67 @@ export interface EngineLoadProfile {
 }
 
 const STRAIGHT_CUT_WHINE_CARS = new Set<CarId>([
-  'halden_corsa6',
-  'hartwell_aether',
-  'nordmark_kronos',
-  'zondria_lampo',
+  'tauern_karst6',
+  'morven_stratum',
+  'nordmark_kalmar',
+  'valcaro_saetta',
   'caldera_riptide',
   'eisenhart_sturm',
-  'caldera_strike',
+  'caldera_redrock',
 ]);
+
+/**
+ * Computes C1-continuous equal-power 5-band RPM weights (idle, low, medium, high, maximum)
+ * blended smoothly with RPM, road speed, throttle, gear, driveline load, and boost/exhaust state.
+ */
+export function computeRpmBandWeights(
+  car: CarPreset,
+  rpm: number,
+  throttle: number,
+  speedKmh: number,
+  gear: Gear | undefined,
+  engineLoad: number,
+  overrunLoad: number,
+  turboSpoolLevel: number,
+  valveOpenFactor: number
+): RpmBandWeights {
+  const safeRpm = clampRange(rpm, 0, car.maxRpm * 1.15);
+  const idleFloor = Math.max(450, car.idleRpm * 0.85);
+  const span = Math.max(800, car.maxRpm - idleFloor);
+  const pos = clamp01((safeRpm - idleFloor) / span);
+  const t = clamp01(throttle);
+  const speedNorm = clamp01(Math.max(0, speedKmh) / Math.max(120, car.topSpeedKmh));
+  const absGear = Math.abs(gear ?? 0);
+  const highGearFactor = absGear >= 5 ? clamp01((absGear - 4) / 2) : 0;
+
+  // Overlapping raised-cosine bands across [0..1] so adjacent RPM layers crossfade smoothly
+  const rawIdle = cosineBell(pos, 0.0, 0.30) * (1 - t * 0.25);
+  const rawLow = cosineBell(pos, 0.25, 0.30) * (0.85 + engineLoad * 0.25 + highGearFactor * 0.14 * speedNorm);
+  const rawMedium =
+    cosineBell(pos, 0.50, 0.32) *
+    (0.84 + t * 0.18 + engineLoad * 0.14 + turboSpoolLevel * 0.12 + overrunLoad * 0.12);
+  const rawHigh =
+    cosineBell(pos, 0.76, 0.30) *
+    (0.80 + Math.max(t, engineLoad) * 0.22 + valveOpenFactor * 0.18 + speedNorm * 0.12);
+  // Maximum band ramps smoothly from 0.68 -> 1.0+ and anchors top-gear / top-speed sustain
+  const maxRamp = clamp01((pos - 0.66) / 0.34);
+  const maxSmooth = maxRamp * maxRamp * (3 - 2 * maxRamp);
+  const rawMaximum =
+    maxSmooth *
+    (0.86 + Math.max(t, overrunLoad * 0.65) * 0.22 + speedNorm * 0.16 + valveOpenFactor * 0.12);
+
+  // Soft floor in tall-gear cruising/top-speed so the fundamental body never thins out
+  const lowBodyFloor = highGearFactor * speedNorm * 0.20;
+  const medBodyFloor = highGearFactor * speedNorm * 0.24;
+
+  const idle = clampRange(rawIdle, 0, 1);
+  const low = clampRange(Math.max(rawLow, lowBodyFloor), 0, 1);
+  const medium = clampRange(Math.max(rawMedium, medBodyFloor), 0, 1);
+  const high = clampRange(rawHigh, 0, 1);
+  const maximum = clampRange(rawMaximum, 0, 1);
+
+  return {idle, low, medium, high, maximum};
+}
 
 /**
  * Derives mechanical engine load, closed-throttle overrun braking, uncoupled free-rev
@@ -1928,13 +2008,21 @@ export function computeEngineLoad(
     gear === 0 ? 0 : clamp01((clutchEngagement - 0.14) / 0.72);
   const freeRevFactor = 1 - gearCoupling;
 
-  const torqueDemand =
+  const speedKmh = Math.max(0, liveTech?.speedKmh ?? 0);
+  const speedNorm = clamp01(speedKmh / Math.max(120, car.topSpeedKmh));
+  // Aerodynamic drag load at high speed keeps coupled top-gear acoustics full even near speed governor
+  const aeroLoadFloor =
+    gear !== 0 ? Math.pow(speedNorm, 1.55) * t * 0.78 * gearCoupling : 0;
+
+  const rawTorqueDemand =
     liveTech?.wheelTorqueNm !== undefined && gear !== 0
       ? clamp01(
           Math.max(0, liveTech.wheelTorqueNm) /
             Math.max(450, car.peakTorqueNm * Math.abs(car.gearRatios[gear] ?? 0) * 1.15)
         )
       : t * gearCoupling;
+  const torqueDemand = Math.max(rawTorqueDemand, aeroLoadFloor);
+
   const gradeDemand =
     liveTech?.roadGradeRad !== undefined
       ? clamp01(Math.max(0, liveTech.roadGradeRad) / 0.14) * gearCoupling
@@ -1973,10 +2061,10 @@ export function computeEngineLoad(
 }
 
 /**
- * Computes physically accurate firing-order frequencies, crankshaft lope
- * asymmetry (cross-plane vs flat-plane vs odd-fire), dual-stage exhaust formants,
- * active exhaust valves, intake roar, twin-turbo boost/air rush, hybrid e-axle/gear whine,
- * drivetrain load, transmission mesh whine, overrun braking, and rev-limiter cut.
+ * Computes physically accurate firing-order frequencies, 5-band RPM layer weights,
+ * crankshaft lope asymmetry, dual-stage exhaust formants, active exhaust valves,
+ * intake roar, twin-turbo boost/air rush, hybrid e-axle/gear whine, drivetrain load,
+ * transmission mesh whine, overrun braking, and smooth non-cutting rev-limiter modulation.
  */
 export function computeEngineAcoustics(
   car: CarPreset,
@@ -1986,14 +2074,22 @@ export function computeEngineAcoustics(
   liveTech?: LiveAcousticTechInput
 ): EngineAcousticParams {
   const spec = CAR_ACOUSTIC_SPECS[car.id];
+  const safeRpm = clampRange(rpm, 0, car.maxRpm * 1.15);
+  const safeClock = Number.isFinite(clockSec) ? clockSec : 0;
   const t = clamp01(throttle);
-  const rpmNorm = clamp01(rpm / car.maxRpm);
-  const loadProfile = computeEngineLoad(car, rpm, t, liveTech);
+  const rpmNorm = clamp01(safeRpm / Math.max(1000, car.maxRpm));
+  const loadProfile = computeEngineLoad(car, safeRpm, t, liveTech);
   const {engineLoad, overrunLoad, freeRevFactor, luggingDepth, gearCoupling} =
     loadProfile;
   const hasContext =
     liveTech?.gear !== undefined || liveTech?.clutchEngagement !== undefined;
   const loadDelta = hasContext ? engineLoad - t : 0;
+
+  const speedKmh = Math.max(0, liveTech?.speedKmh ?? 0);
+  const speedNorm = clamp01(speedKmh / Math.max(120, car.topSpeedKmh));
+  const gear = liveTech?.gear;
+  const absGear = Math.abs(gear ?? 0);
+  const highGearWarmth = absGear >= 5 ? clamp01((absGear - 4) / 2) * speedNorm : 0;
 
   const valveBias =
     liveTech?.driveMode === 'track'
@@ -2003,12 +2099,12 @@ export function computeEngineAcoustics(
         : 0;
 
   // True 4-stroke combustion firing frequency: (RPM / 60) * (cylinders / 2)
-  const firingHz = Math.max(30, (rpm / 60) * (spec.cylinders / 2));
+  const firingHz = Math.max(30, (safeRpm / 60) * (spec.cylinders / 2));
 
-  // Soft-hard rev limiter bounce right at redline under throttle
-  const atLimiter = rpm >= car.redlineRpm - 50 && t > 0.2;
-  const limiterPulse = Math.sin(clockSec * Math.PI * 2 * 14);
-  const limiterGate = atLimiter ? (limiterPulse > 0 ? 1.0 : 0.22) : 1.0;
+  // Smooth musical spark-cut rev-limiter bounce near redline (never drops out or chops to silence)
+  const atLimiter = safeRpm >= car.redlineRpm - 50 && t > 0.2;
+  const limiterPulse = 0.5 + 0.5 * Math.sin(safeClock * Math.PI * 2 * 14);
+  const limiterGate = atLimiter ? 0.74 + 0.26 * limiterPulse : 1.0;
 
   // Active valvetronic exhaust bypass: opens smoothly above valveOpenRpmFrac or high load (+ Drive Mode bias)
   const effectiveValveThresh = clamp01(spec.valveOpenRpmFrac - valveBias * 0.45);
@@ -2049,6 +2145,19 @@ export function computeEngineAcoustics(
       spec.turboAirBase * turboSpoolLevel * (0.35 + 0.65 * Math.max(t, engineLoad));
   }
 
+  // Smooth 5-band RPM layer blending driven by RPM, speed, throttle, gear, load, and turbo/exhaust
+  const bandWeights = computeRpmBandWeights(
+    car,
+    safeRpm,
+    t,
+    speedKmh,
+    gear,
+    engineLoad,
+    overrunLoad,
+    turboSpoolLevel,
+    valveOpenFactor
+  );
+
   // Hybrid e-Axle / Straight-Cut Racing Gearbox Whine (tracks electric deploy AND regen)
   let hybridWhineGain = 0;
   let hybridWhineHz = 0;
@@ -2069,8 +2178,6 @@ export function computeEngineAcoustics(
   // Transmission gear-mesh whine: tracks road speed, gear ratio, reverse straight-cut whine, and load
   let transmissionWhineHz = 0;
   let transmissionWhineGain = 0;
-  const gear = liveTech?.gear;
-  const speedKmh = Math.max(0, liveTech?.speedKmh ?? 0);
   if (gear !== undefined && gear !== 0 && gearCoupling > 0.12 && speedKmh > 1.5) {
     const gearRatioAbs = Math.abs(car.gearRatios[gear] || 1);
     const isReverse = gear === -1;
@@ -2105,56 +2212,95 @@ export function computeEngineAcoustics(
   const shiftDipScale = 1 - clamp01(liveTech?.shiftDipAmount ?? 0) * 0.62;
   const revBlipBoost = liveTech?.revMatchBlipActive ? 0.036 : 0;
 
-  // Combustion pressure & mechanical load tone shaping
+  // Smooth Nyquist-safe upper-order rolloff prevents shrill/aliased fizz at 9,500-12,100 RPM
+  const sopranoRolloff = clampRange(
+    1 - Math.max(0, firingHz * spec.overtoneRatio - 3800) / 4800,
+    0.58,
+    1
+  );
+  const order4Rolloff = clampRange(
+    1 - Math.max(0, firingHz * spec.order4Ratio - 4200) / 5200,
+    0.36,
+    1
+  );
+
+  // 5-band blended layer gains:
+  // - Idle/Low weights anchor sub + dual crank banks
+  // - Low/Mid weights drive collector harmonic body
+  // - Mid/High/Maximum weights bloom upper overtones, intake surge & top-end scream
   const subGain = Math.max(
-    0.05,
+    0.055,
     spec.subBase +
-      (1 - rpmNorm) * 0.08 +
+      (bandWeights.idle * 0.065 + bandWeights.low * 0.075 + highGearWarmth * 0.045) +
       (hasContext ? engineLoad * 0.075 - freeRevFactor * 0.035 + luggingDepth * 0.04 : 0)
   );
+  const bankBaseGain =
+    0.32 +
+    bandWeights.idle * 0.03 +
+    bandWeights.low * 0.055 +
+    bandWeights.medium * 0.045 +
+    highGearWarmth * 0.03;
   const harmonicGain =
     spec.harmonicBase +
-    rpmNorm * spec.harmonicSpan +
+    (bandWeights.low * 0.18 + bandWeights.medium * 0.62 + bandWeights.high * 0.78 + bandWeights.maximum * 0.85) *
+      spec.harmonicSpan *
+      0.88 +
     t * 0.09 +
     (hasContext ? engineLoad * 0.04 + overrunLoad * 0.035 : 0);
   const overtoneGain =
     (spec.overtoneBase +
-      Math.pow(rpmNorm, 1.2) * spec.overtoneSpan +
+      (bandWeights.medium * 0.25 + bandWeights.high * 0.72 + bandWeights.maximum * 0.96) *
+        spec.overtoneSpan *
+        0.9 +
       t * 0.11 +
       freeRevFactor * 0.03) *
-    (0.75 + 0.25 * valveOpenFactor);
+    (0.75 + 0.25 * valveOpenFactor) *
+    sopranoRolloff;
   const order4Gain =
-    (spec.order4Base + Math.pow(rpmNorm, 1.45) * spec.order4Span) *
-    (0.4 + 0.6 * Math.max(t, engineLoad * 0.85));
+    (spec.order4Base +
+      (bandWeights.high * 0.45 + bandWeights.maximum * 1.05) *
+        Math.pow(rpmNorm, 1.1) *
+        spec.order4Span) *
+    (0.4 + 0.6 * Math.max(t, engineLoad * 0.85)) *
+    order4Rolloff;
 
+  // Slightly soften saturation drive at extreme max RPM so upper formants stay clean & un-clipped
+  const maxRpmDriveRelief = 1 - bandWeights.maximum * 0.10;
   const exhaustDrive =
     spec.exhaustDrive *
     (0.85 + 0.15 * valveOpenFactor) *
+    maxRpmDriveRelief *
     (hasContext ? 0.92 + engineLoad * 0.22 - freeRevFactor * 0.08 + overrunLoad * 0.06 : 1);
 
   const loadCutoffMod = hasContext
     ? loadDelta * 480 + freeRevFactor * 240 - overrunLoad * 280
     : 0;
-  const filterCutoffHz = Math.max(
-    180,
+  const filterCutoffHz = clampRange(
     (spec.cutoffMin +
       Math.pow(rpmNorm, 1.15) * spec.cutoffSpan +
+      bandWeights.high * 220 +
+      bandWeights.maximum * 320 +
       t * 1350 +
       loadCutoffMod) *
-      cutoffValveBoost
+      cutoffValveBoost,
+    180,
+    9200
   );
 
   const exhaustPeakGainDb =
     spec.peakGainDb *
     (0.72 + 0.28 * valveOpenFactor + (hasContext ? engineLoad * 0.12 : 0));
 
-  const baseMasterGain =
-    0.088 +
-    rpmNorm * 0.148 +
-    t * 0.112 +
-    (hasContext
-      ? engineLoad * 0.036 + overrunLoad * 0.042 - freeRevFactor * 0.014 + revBlipBoost
-      : 0);
+  const baseMasterGain = Math.max(
+    0.072,
+    0.092 +
+      rpmNorm * 0.135 +
+      (bandWeights.high * 0.016 + bandWeights.maximum * 0.028 + highGearWarmth * 0.018) +
+      t * 0.108 +
+      (hasContext
+        ? engineLoad * 0.036 + overrunLoad * 0.042 - freeRevFactor * 0.014 + revBlipBoost
+        : 0)
+  );
 
   return {
     cylinders: spec.cylinders,
@@ -2167,8 +2313,8 @@ export function computeEngineAcoustics(
     harmonicRatio: spec.harmonicRatio,
     overtoneRatio: spec.overtoneRatio,
     order4Ratio: spec.order4Ratio,
-    bankAGain: 0.34,
-    bankBGain: 0.31,
+    bankAGain: bankBaseGain,
+    bankBGain: bankBaseGain * 0.91,
     subGain,
     harmonicGain,
     overtoneGain,
@@ -2178,22 +2324,27 @@ export function computeEngineAcoustics(
     exhaustDrive,
     filterCutoffHz,
     filterQ: spec.filterQ,
-    exhaustPeakHz: spec.peakBase + rpmNorm * spec.peakSpan,
+    exhaustPeakHz: clampRange(spec.peakBase + rpmNorm * spec.peakSpan, 140, 7500),
     exhaustPeakQ: spec.peakQ,
     exhaustPeakGainDb,
-    secondaryPeakHz: spec.secondaryPeakBase + rpmNorm * spec.secondaryPeakSpan,
+    secondaryPeakHz: clampRange(spec.secondaryPeakBase + rpmNorm * spec.secondaryPeakSpan, 240, 8200),
     secondaryPeakQ: spec.secondaryPeakQ,
-    secondaryPeakGainDb: spec.secondaryPeakGainDb * (0.7 + 0.3 * valveOpenFactor),
+    secondaryPeakGainDb:
+      spec.secondaryPeakGainDb * (0.7 + 0.3 * valveOpenFactor + bandWeights.maximum * 0.12),
     valveOpenFactor,
     intakeGain:
       spec.intakeBase *
       (0.18 + Math.max(t, engineLoad * 0.9) * 0.82) *
-      (0.35 + rpmNorm * 0.65) *
+      (0.32 + rpmNorm * 0.56 + bandWeights.maximum * 0.18 + speedNorm * 0.12) *
       (1 + freeRevFactor * 0.12),
-    intakeCutoffHz:
+    intakeCutoffHz: clampRange(
       spec.intakeCutoffBase +
-      rpmNorm * 1550 +
-      Math.max(t, engineLoad * 0.85) * 650,
+        rpmNorm * 1550 +
+        speedNorm * 280 +
+        Math.max(t, engineLoad * 0.85) * 650,
+      180,
+      7800
+    ),
     turboSpoolLevel,
     turboWhistleHz,
     turboAirGain,
@@ -2207,7 +2358,12 @@ export function computeEngineAcoustics(
     luggingDepth,
     cabinIsolation: spec.cabinIsolation,
     limiterGate,
-    masterEngineGain: baseMasterGain * isolationPresence * limiterGate * shiftDipScale,
+    masterEngineGain: Math.max(
+      0.045,
+      baseMasterGain * isolationPresence * limiterGate * shiftDipScale
+    ),
+    bandWeights,
+    speedNorm,
     crankBaseHz: spec.crankBaseHz,
     crankPulses: spec.crankPulses,
     overrunPopPitchHz: spec.overrunPopPitchHz,
@@ -2217,3 +2373,330 @@ export function computeEngineAcoustics(
     bovIntensity: spec.bovIntensity,
   };
 }
+
+// ============================================================================
+// Mobile & Tablet Audio Optimization, Compression, Harmonic Tables & Polyphony
+// ============================================================================
+
+export interface AudioDeviceProfile {
+  isMobileOrTablet: boolean;
+  maxTransientVoices: number;
+  waveshaperOversample: 'none' | '2x';
+  paramDeltaEpsilon: number;
+  noiseDurationSec: number;
+}
+
+export function detectAudioDeviceProfile(hints?: {
+  userAgent?: string;
+  maxTouchPoints?: number;
+  hardwareConcurrency?: number;
+  coarsePointer?: boolean;
+}): AudioDeviceProfile {
+  const ua = (hints?.userAgent ?? '').toLowerCase();
+  const uaMobile = /android|iphone|ipad|ipod|mobile|tablet|silk|kindle/.test(ua);
+  const ipadDesktopUa =
+    /macintosh/.test(ua) && (hints?.maxTouchPoints ?? 0) > 1;
+  const lowCoreTouch =
+    Boolean(hints?.coarsePointer) && (hints?.hardwareConcurrency ?? 8) <= 6;
+  const isMobileOrTablet = uaMobile || ipadDesktopUa || lowCoreTouch;
+
+  return {
+    isMobileOrTablet,
+    maxTransientVoices: isMobileOrTablet ? 6 : 12,
+    waveshaperOversample: isMobileOrTablet ? 'none' : '2x',
+    paramDeltaEpsilon: isMobileOrTablet ? 0.0028 : 0.0008,
+    noiseDurationSec: isMobileOrTablet ? 3.2 : 4.0,
+  };
+}
+
+export interface MasterDynamicsConfig {
+  compressorThresholdDb: number;
+  compressorKneeDb: number;
+  compressorRatio: number;
+  compressorAttackSec: number;
+  compressorReleaseSec: number;
+  masterGain: number;
+  limiterCeiling: number;
+}
+
+export function computeMasterDynamicsConfig(
+  isMobileOrTablet: boolean
+): MasterDynamicsConfig {
+  return {
+    compressorThresholdDb: -15,
+    compressorKneeDb: 14,
+    compressorRatio: 4.5,
+    compressorAttackSec: 0.003,
+    compressorReleaseSec: isMobileOrTablet ? 0.16 : 0.12,
+    masterGain: 0.56,
+    limiterCeiling: 0.96,
+  };
+}
+
+export function createMasterLimiterCurve(ceiling = 0.96): Float32Array<ArrayBuffer> {
+  const samples = 512;
+  const curve = new Float32Array(new ArrayBuffer(samples * 4));
+  const safeCeiling = clampRange(ceiling, 0.5, 0.99);
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / (samples - 1) - 1;
+    // Linear transparency below ~0.72, smooth asymptotic soft-knee limiting up to ceiling
+    if (Math.abs(x) <= 0.65) {
+      curve[i] = x;
+    } else {
+      const sign = Math.sign(x);
+      const excess = (Math.abs(x) - 0.65) / 0.35;
+      const room = safeCeiling - 0.65;
+      curve[i] = sign * (0.65 + room * Math.tanh(excess * 1.45));
+    }
+  }
+  return curve;
+}
+
+export type NoiseTextureMode = 'warm_intake' | 'air_rush' | 'tire_grain';
+
+/**
+ * Generates a loopable mono noise buffer with cosine boundary crossfading so
+ * WebAudio `loop = true` plays continuously without loop-seam clicks or pops.
+ */
+export function createSeamlessNoiseSamples(
+  length: number,
+  mode: NoiseTextureMode,
+  seed = 1337
+): Float32Array<ArrayBuffer> {
+  const safeLen = Math.max(64, Math.floor(length));
+  const fadeLen = Math.max(16, Math.min(Math.floor(safeLen * 0.1), 4096));
+  const totalLen = safeLen + fadeLen;
+  const raw = new Float32Array(totalLen);
+  let state = (seed >>> 0) || 1;
+  const nextRand = (): number => {
+    // Mulberry32 deterministic PRNG for reproducible tests & zero-GC buffer fill
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  let brown = 0;
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let i = 0; i < totalLen; i++) {
+    const white = nextRand() * 2 - 1;
+    if (mode === 'warm_intake') {
+      brown = (brown + 0.042 * white) / 1.042;
+      raw[i] = brown * 2.9;
+    } else if (mode === 'air_rush') {
+      // Paul Kellet pink-noise approximation for silky turbo & aero air flow
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.2965164;
+      b2 = 0.57 * b2 + white * 1.0526913;
+      raw[i] = (b0 + b1 + b2 + white * 0.1848) * 0.24;
+    } else {
+      // Modulated tire tread grain prevents repetitive static whistle during drifts
+      const microMod = 0.72 + 0.28 * Math.sin((i / safeLen) * Math.PI * 2 * 11);
+      brown = (brown + 0.11 * white) / 1.11;
+      raw[i] = (brown * 1.45 + white * 0.22) * microMod;
+    }
+  }
+
+  const out = new Float32Array(new ArrayBuffer(safeLen * 4));
+  out.set(raw.subarray(0, safeLen));
+  // Cosine crossfade extra continuation [safeLen .. totalLen-1] into head [0 .. fadeLen-1]
+  // so sample [safeLen-1] transitions seamlessly into sample [0] on loop wrap
+  for (let i = 0; i < fadeLen; i++) {
+    const alpha = 0.5 * (1 - Math.cos((Math.PI * i) / fadeLen));
+    out[i] = raw[safeLen + i] * (1 - alpha) + raw[i] * alpha;
+  }
+
+  return out;
+}
+
+export type EngineWaveRole = 'sub' | 'main' | 'harmonic' | 'upper';
+
+/**
+ * Builds Gibbs-tapered, band-limited Fourier coefficient arrays for WebAudio
+ * PeriodicWave synthesis per crank architecture and harmonic role.
+ * Eliminates raw sawtooth high-RPM aliasing and lowers mobile CPU load.
+ */
+export function computeBandLimitedHarmonics(
+  crankType: CrankArchitecture,
+  role: EngineWaveRole
+): {real: Float32Array<ArrayBuffer>; imag: Float32Array<ArrayBuffer>} {
+  const weightsByRole: Record<EngineWaveRole, number[]> = {
+    sub: [1.0, 0.26, 0.07, 0.02],
+    harmonic: [0.88, 0.48, 0.28, 0.15, 0.08, 0.04],
+    upper: [0.94, 0.36, 0.15, 0.06, 0.025],
+    main: (() => {
+      switch (crankType) {
+        case 'cross_plane':
+          return [1.0, 0.62, 0.54, 0.36, 0.24, 0.15, 0.10, 0.07, 0.045, 0.03, 0.02, 0.012];
+        case 'flat_plane':
+          return [0.86, 0.78, 0.44, 0.54, 0.26, 0.32, 0.18, 0.20, 0.10, 0.08, 0.045, 0.025];
+        case 'odd_fire':
+          return [0.92, 0.58, 0.64, 0.36, 0.38, 0.20, 0.15, 0.09, 0.06, 0.035, 0.02, 0.012];
+        case 'even_v10':
+          return [0.88, 0.70, 0.58, 0.44, 0.34, 0.22, 0.15, 0.10, 0.06, 0.035, 0.02, 0.01];
+        case 'flat_6':
+          return [0.90, 0.72, 0.50, 0.38, 0.28, 0.18, 0.12, 0.08, 0.05, 0.03, 0.018, 0.01];
+        case 'v12_na':
+          return [0.92, 0.74, 0.60, 0.45, 0.32, 0.21, 0.14, 0.09, 0.055, 0.03, 0.018, 0.01];
+        case 'v12_luxury':
+          return [1.0, 0.52, 0.28, 0.15, 0.08, 0.04, 0.02, 0.01];
+        case 'v12_tt':
+        case 'v6_tt_90':
+        case 'v6_tt_60':
+        default:
+          return [0.98, 0.68, 0.46, 0.30, 0.20, 0.12, 0.08, 0.045, 0.025, 0.015];
+      }
+    })(),
+  };
+
+  const weights = weightsByRole[role];
+  const len = weights.length + 1;
+  const real = new Float32Array(new ArrayBuffer(len * 4));
+  const imag = new Float32Array(new ArrayBuffer(len * 4));
+  for (let k = 1; k < len; k++) {
+    // Cosine Lanczos-style taper prevents ringing on sharp harmonic edges
+    const taper = Math.cos((Math.PI * 0.5 * (k - 1)) / Math.max(1, weights.length));
+    imag[k] = weights[k - 1] * (0.45 + 0.55 * taper);
+  }
+  return {real, imag};
+}
+
+/**
+ * Rate-limited exponential RPM smoother preventing sudden pitch jumps during
+ * rapid clutch drops, wheelspin spikes, or uneven frame deltas.
+ */
+export function smoothSlewRpm(
+  currentRpm: number,
+  targetRpm: number,
+  dt: number,
+  maxDeltaPerSec = 14000
+): number {
+  const hasCurrent = Number.isFinite(currentRpm) && currentRpm > 0;
+  if (!Number.isFinite(targetRpm)) {
+    return hasCurrent ? currentRpm : 0;
+  }
+  const safeTarget = Math.max(0, targetRpm);
+  if (!hasCurrent) {
+    return safeTarget;
+  }
+  const safeDt = clampRange(dt, 0.001, 0.05);
+  const alpha = 1 - Math.exp(-safeDt / 0.018);
+  const expStep = currentRpm + (safeTarget - currentRpm) * alpha;
+  const maxStep = Math.max(500, maxDeltaPerSec) * safeDt;
+  const delta = expStep - currentRpm;
+  if (Math.abs(delta) > maxStep) {
+    return currentRpm + Math.sign(delta) * maxStep;
+  }
+  return expStep;
+}
+
+export type TransientVoiceKind =
+  | 'gear_change'
+  | 'starter'
+  | 'engine_stop'
+  | 'stall'
+  | 'gear_grind'
+  | 'bov'
+  | 'overrun_pop'
+  | 'lockup_thump'
+  | 'horn'
+  | 'traffic_horn'
+  | 'relay_tick'
+  | 'fanfare';
+
+interface ActiveVoiceEntry {
+  kind: TransientVoiceKind;
+  priority: number;
+  endSec: number;
+}
+
+/**
+ * Priority-aware polyphony budget for transient one-shots so WebAudio never
+ * saturates mobile/tablet audio threads. Continuous player engine layers live
+ * outside this budget and are never evicted.
+ */
+export class AudioVoiceBudget {
+  private readonly maxVoices: number;
+  private readonly active: ActiveVoiceEntry[] = [];
+  private readonly lastTriggerByKind = new Map<TransientVoiceKind, number>();
+
+  constructor(maxVoices: number) {
+    this.maxVoices = Math.max(2, Math.floor(maxVoices));
+  }
+
+  prune(nowSec: number): void {
+    for (let i = this.active.length - 1; i >= 0; i--) {
+      if (this.active[i].endSec <= nowSec) {
+        this.active.splice(i, 1);
+      }
+    }
+  }
+
+  activeCount(nowSec: number): number {
+    this.prune(nowSec);
+    return this.active.length;
+  }
+
+  acquire(
+    kind: TransientVoiceKind,
+    priority: number,
+    nowSec: number,
+    durationSec: number,
+    minIntervalSec = 0,
+    maxPerKind = Infinity
+  ): boolean {
+    const safeNow = Number.isFinite(nowSec) ? nowSec : 0;
+    const safeDur = clampRange(durationSec, 0.02, 2.5);
+    this.prune(safeNow);
+
+    if (minIntervalSec > 0) {
+      const prev = this.lastTriggerByKind.get(kind);
+      if (prev !== undefined && safeNow - prev < minIntervalSec) {
+        return false;
+      }
+    }
+
+    if (Number.isFinite(maxPerKind)) {
+      let sameKindCount = 0;
+      for (const entry of this.active) {
+        if (entry.kind === kind) sameKindCount++;
+      }
+      if (sameKindCount >= maxPerKind) {
+        return false;
+      }
+    }
+
+    if (this.active.length >= this.maxVoices) {
+      // Evict the lowest-priority active transient only if incoming priority is strictly higher
+      let lowestIdx = -1;
+      let lowestPriority = Infinity;
+      for (let i = 0; i < this.active.length; i++) {
+        if (this.active[i].priority < lowestPriority) {
+          lowestPriority = this.active[i].priority;
+          lowestIdx = i;
+        }
+      }
+      if (lowestIdx >= 0 && priority > lowestPriority) {
+        this.active.splice(lowestIdx, 1);
+      } else {
+        return false;
+      }
+    }
+
+    this.active.push({
+      kind,
+      priority,
+      endSec: safeNow + safeDur,
+    });
+    this.lastTriggerByKind.set(kind, safeNow);
+    return true;
+  }
+
+  clear(): void {
+    this.active.length = 0;
+    this.lastTriggerByKind.clear();
+  }
+}
+

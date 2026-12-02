@@ -1573,7 +1573,7 @@ export class CockpitRig extends xb.Script {
     scRailR.position.set(0.395, 0.698, -0.24);
     scBridge.add(scBody, scDeck, scRailL, scRailR);
 
-    // Console B: Raised Magnesium Floating Bridge (Halden / Nordmark Kronos)
+    // Console B: Raised Magnesium Floating Bridge (Tauern / Nordmark Kalmar)
     const magBridge = this.consoleStyleGroups.raised_magnesium;
     this.add(magBridge);
     const magPillar = new THREE.Mesh(
@@ -1647,7 +1647,7 @@ export class CockpitRig extends xb.Script {
       this.add(pad, kStitch);
     }
 
-    // Sculpted Y-Spine Structural Console Arch (Zondria hypercar/supercar layout)
+    // Sculpted Y-Spine Structural Console Arch (Valcaro hypercar/supercar layout)
     for (const side of [-1, 1]) {
       const yArm = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.024, 0.020, 0.30)),
@@ -2045,7 +2045,7 @@ export class CockpitRig extends xb.Script {
     chmslLens.position.set(shell.centerX, 1.565, 0.715);
     this.add(chmslHousing, chmslLens);
 
-    // Lightweight Titanium / Carbon Rear Roll-Cage (Halden Corsa6 / Zondria Lampo / Sturm / Aether)
+    // Lightweight Titanium / Carbon Rear Roll-Cage (Tauern Karst6 / Valcaro Saetta / Sturm / Stratum)
     const cageHoop = new THREE.Mesh(
       this.trackGeo(new THREE.TorusGeometry(0.46, 0.020, 12, 32, Math.PI)),
       this.metalTrimMat
@@ -3691,7 +3691,7 @@ export class CockpitRig extends xb.Script {
       switchPod.add(dialHalo, dial);
     }
 
-    // Center anodized Start/Stop Ignition Button (+ backlit outer ring + Zondria red flip-up missile cover)
+    // Center anodized Start/Stop Ignition Button (+ backlit outer ring + Valcaro red flip-up missile cover)
     const startBezel = new THREE.Mesh(
       this.trackGeo(new THREE.CylinderGeometry(0.017, 0.018, 0.008, 20)),
       this.chromeMat
@@ -3962,7 +3962,7 @@ export class CockpitRig extends xb.Script {
     pedestalSkirt.position.y = -0.042;
     this.shifterAssemblyRoot.add(pedestalSkirt);
 
-    // Style A: CNC Billet 4-Column Exposed H-Gate & Mechanical Linkage (Canto / Kronos / Saker / Ardente / Zondria)
+    // Style A: CNC Billet 4-Column Exposed H-Gate & Mechanical Linkage (Solen / Kalmar / Kamm / Rubino / Valcaro)
     this.shifterAssemblyRoot.add(this.gatedPlateGroup);
 
     // Sunken matte-black mechanical linkage well underneath the open gate plate
@@ -4262,7 +4262,7 @@ export class CockpitRig extends xb.Script {
     collarTrimRing.position.y = 0.006;
     this.reverseCollarGroup.add(collarSleeve, collarFlange, collarTrimRing);
 
-    // Knob 1: Machined Sphere (Canto / Ardente / Kronos)
+    // Knob 1: Machined Sphere (Solen / Rubino / Kalmar)
     const sphereG = this.knobShapeGroups.sphere;
     this.shifterPivot.add(sphereG);
     const sphereKnob = new THREE.Mesh(
@@ -4273,7 +4273,7 @@ export class CockpitRig extends xb.Script {
     sphereKnob.scale.set(1, 1.08, 1);
     sphereG.add(sphereKnob);
 
-    // Knob 2: Sculpted Beechwood / Motorsport Teardrop (Halden Saker / Corsa6 / Apex9)
+    // Knob 2: Sculpted Beechwood / Motorsport Teardrop (Tauern Kamm / Karst6 / Grat9)
     const tearG = this.knobShapeGroups.teardrop;
     this.shifterPivot.add(tearG);
     const tearPts = [
@@ -4289,7 +4289,7 @@ export class CockpitRig extends xb.Script {
     tearMesh.position.y = 0.152;
     tearG.add(tearMesh);
 
-    // Knob 3: Fighter-Jet Pistol Selector Grip (Zondria / Hartwell Aero)
+    // Knob 3: Fighter-Jet Pistol Selector Grip (Valcaro / Morven Aero)
     const pistolG = this.knobShapeGroups.pistol;
     this.shifterPivot.add(pistolG);
     const pistolBody = new THREE.Mesh(
@@ -4305,7 +4305,7 @@ export class CockpitRig extends xb.Script {
     pistolTrigger.position.set(0, 0.172, -0.024);
     pistolG.add(pistolBody, pistolTrigger);
 
-    // Knob 4: Faceted Luxury Crystal Crown (Aureon / Eisenhart Flagships)
+    // Knob 4: Faceted Luxury Crystal Crown (Margrave / Eisenhart Flagships)
     const crystalG = this.knobShapeGroups.crystal;
     this.shifterPivot.add(crystalG);
     const crystalBase = new THREE.Mesh(
@@ -5008,7 +5008,7 @@ export class CockpitRig extends xb.Script {
       dt
     );
 
-    // Flip-up starter cover opens smoothly once engine cranks/runs on Zondria vehicles
+    // Flip-up starter cover opens smoothly once engine cranks/runs on Valcaro vehicles
     const targetCoverX = state.engineRunning ? -1.45 : -0.18;
     this.starterCoverPivot.rotation.x = THREE.MathUtils.damp(
       this.starterCoverPivot.rotation.x,
@@ -5848,7 +5848,7 @@ export class CockpitRig extends xb.Script {
     const sweep = endAngle - startAngle;
 
     if (isHyper) {
-      // Fighter-Jet Angular Framing for Zondria / Hartwell / Nordmark / Caldera
+      // Fighter-Jet Angular Framing for Valcaro / Morven / Nordmark / Caldera
       ctx.strokeStyle = spec.dialAccentHex;
       ctx.lineWidth = 2;
       ctx.beginPath();

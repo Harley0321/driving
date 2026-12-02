@@ -113,8 +113,8 @@ export interface VehicleTechOptions {
 }
 
 export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
-  veltari_canto: {
-    id: 'veltari_canto',
+  veltari_solen: {
+    id: 'veltari_solen',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '6.0L Twin-Turbo V12',
@@ -134,8 +134,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Carbo-Titanium Monocoque',
     defaultDriveMode: 'sport',
   },
-  nordmark_fenris: {
-    id: 'nordmark_fenris',
+  nordmark_skagen: {
+    id: 'nordmark_skagen',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '5.0L Flat-Plane TT V8',
@@ -155,8 +155,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Triplex Damper + RWS',
     defaultDriveMode: 'track',
   },
-  bellerive_souverain: {
-    id: 'bellerive_souverain',
+  bellerive_couronne: {
+    id: 'bellerive_couronne',
     layout: 'AWD',
     architecture: 'NA_HYBRID',
     powertrainBadge: '7.2L Twin-Scroll V12 + Tri-Motor',
@@ -176,8 +176,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'e-Torque Vector AWD',
     defaultDriveMode: 'sport',
   },
-  zondria_etna: {
-    id: 'zondria_etna',
+  valcaro_breva: {
+    id: 'valcaro_breva',
     layout: 'AWD',
     architecture: 'NA_HYBRID',
     powertrainBadge: '6.2L NA V12 + Tri-Motor',
@@ -197,8 +197,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Torque-Vector AWD + RWS',
     defaultDriveMode: 'sport',
   },
-  hartwell_aether: {
-    id: 'hartwell_aether',
+  morven_stratum: {
+    id: 'morven_stratum',
     layout: 'RWD',
     architecture: 'NA_HYBRID',
     powertrainBadge: '6.5L NA V12 + KERS',
@@ -218,8 +218,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Active Pushrod Suspension',
     defaultDriveMode: 'track',
   },
-  nordmark_kronos: {
-    id: 'nordmark_kronos',
+  nordmark_kalmar: {
+    id: 'nordmark_kalmar',
     layout: 'RWD',
     architecture: 'NA',
     powertrainBadge: '3.9L NA V12 12.1k',
@@ -239,8 +239,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '986 kg Ground-Suction Tub',
     defaultDriveMode: 'track',
   },
-  veltari_stellare: {
-    id: 'veltari_stellare',
+  veltari_astrale: {
+    id: 'veltari_astrale',
     layout: 'RWD',
     architecture: 'NA_HYBRID',
     powertrainBadge: '6.1L NA V12 KERS',
@@ -260,8 +260,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Traction Vector + Active Diff',
     defaultDriveMode: 'track',
   },
-  hartwell_vortex: {
-    id: 'hartwell_vortex',
+  morven_cairn: {
+    id: 'morven_cairn',
     layout: 'RWD',
     architecture: 'TT_HYBRID',
     powertrainBadge: '4.2L TT V8 + E-Assist',
@@ -281,8 +281,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'RaceActive Hydraulic Roll',
     defaultDriveMode: 'track',
   },
-  halden_apex9: {
-    id: 'halden_apex9',
+  tauern_grat9: {
+    id: 'tauern_grat9',
     layout: 'AWD',
     architecture: 'NA_HYBRID',
     powertrainBadge: '4.4L NA V8 + Dual E-Drive',
@@ -302,8 +302,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Track Pack E-AWD + RWS',
     defaultDriveMode: 'sport',
   },
-  caldera_taipan: {
-    id: 'caldera_taipan',
+  caldera_mojave: {
+    id: 'caldera_mojave',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '6.8L Twin-Turbo V8',
@@ -323,8 +323,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Featherweight Carbon Tub',
     defaultDriveMode: 'sport',
   },
-  veltari_ardente: {
-    id: 'veltari_ardente',
+  veltari_rubino: {
+    id: 'veltari_rubino',
     layout: 'RWD',
     architecture: 'NA',
     powertrainBadge: '6.5L NA 65° V12',
@@ -344,8 +344,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Side-Slip Control 6.1',
     defaultDriveMode: 'sport',
   },
-  hartwell_albion: {
-    id: 'hartwell_albion',
+  morven_severn: {
+    id: 'morven_severn',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '4.0L Twin-Scroll TT V8',
@@ -365,8 +365,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Proactive Electro-Hydraulic',
     defaultDriveMode: 'sport',
   },
-  halden_corsa6: {
-    id: 'halden_corsa6',
+  tauern_karst6: {
+    id: 'tauern_karst6',
     layout: 'RWD',
     architecture: 'NA',
     powertrainBadge: '4.2L NA Flat-6 8.8k',
@@ -386,8 +386,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Active Dampers + RWS',
     defaultDriveMode: 'track',
   },
-  halden_saker: {
-    id: 'halden_saker',
+  tauern_kamm: {
+    id: 'tauern_kamm',
     layout: 'RWD',
     architecture: 'NA',
     powertrainBadge: '5.4L NA Motorsport V10',
@@ -428,8 +428,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '65% CFRP Transaxle',
     defaultDriveMode: 'sport',
   },
-  zondria_lampo: {
-    id: 'zondria_lampo',
+  valcaro_saetta: {
+    id: 'valcaro_saetta',
     layout: 'RWD',
     architecture: 'NA',
     powertrainBadge: '5.0L NA Odd-Fire V10',
@@ -449,8 +449,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Magnetic Ride + RWS',
     defaultDriveMode: 'track',
   },
-  caldera_strike: {
-    id: 'caldera_strike',
+  caldera_redrock: {
+    id: 'caldera_redrock',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '3.8L Anti-Lag TT V6',
@@ -512,8 +512,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Coilover Adaptive Ride',
     defaultDriveMode: 'track',
   },
-  veltari_scatto: {
-    id: 'veltari_scatto',
+  veltari_svelto: {
+    id: 'veltari_svelto',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '3.0L Pre-Chamber TT V6',
@@ -533,8 +533,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Structural Carbon Monocoque',
     defaultDriveMode: 'sport',
   },
-  aureon_sovereign: {
-    id: 'aureon_sovereign',
+  margrave_palladian: {
+    id: 'margrave_palladian',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '6.6L Twin-Turbo V12',
@@ -554,8 +554,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Road-Scan Air Ride + RWS',
     defaultDriveMode: 'comfort',
   },
-  aureon_nocturne: {
-    id: 'aureon_nocturne',
+  margrave_nocturne: {
+    id: 'margrave_nocturne',
     layout: 'AWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '6.6L Nocturne TT V12',
@@ -575,8 +575,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Planar Upper-Wishbone + RWS',
     defaultDriveMode: 'comfort',
   },
-  aureon_bastion: {
-    id: 'aureon_bastion',
+  margrave_bastion: {
+    id: 'margrave_bastion',
     layout: 'AWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '6.6L Nocturne TT V12',
@@ -638,8 +638,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Active Curve-Tilt Air Ride',
     defaultDriveMode: 'comfort',
   },
-  aureon_regent: {
-    id: 'aureon_regent',
+  margrave_belgravia: {
+    id: 'margrave_belgravia',
     layout: 'AWD',
     architecture: 'TT_HYBRID',
     powertrainBadge: '4.2L TT V8 PHEV',
@@ -659,8 +659,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '48V e-Roll + eLSD + RWS',
     defaultDriveMode: 'sport',
   },
-  aureon_citadel: {
-    id: 'aureon_citadel',
+  margrave_savile: {
+    id: 'margrave_savile',
     layout: 'AWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '6.2L Twin-Turbo W12',
@@ -680,8 +680,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '48V Dynamic Ride + RWS',
     defaultDriveMode: 'sport',
   },
-  aureon_consort: {
-    id: 'aureon_consort',
+  margrave_henley: {
+    id: 'margrave_henley',
     layout: 'AWD',
     architecture: 'TT_HYBRID',
     powertrainBadge: '4.2L TT V8 PHEV',
@@ -701,8 +701,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: '48V Dynamic Ride + RWS',
     defaultDriveMode: 'sport',
   },
-  hartwell_halberd: {
-    id: 'hartwell_halberd',
+  morven_cambria: {
+    id: 'morven_cambria',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '4.0L Hot-V TT V8',
@@ -722,8 +722,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Adaptive DTX + e-Diff',
     defaultDriveMode: 'sport',
   },
-  veltari_bellagio: {
-    id: 'veltari_bellagio',
+  veltari_lario: {
+    id: 'veltari_lario',
     layout: 'RWD',
     architecture: 'TWIN_TURBO',
     powertrainBadge: '3.9L Flat-Plane TT V8',
@@ -743,8 +743,8 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     chassisBadge: 'Side-Slip Control 6.0',
     defaultDriveMode: 'sport',
   },
-  halden_meridian: {
-    id: 'halden_meridian',
+  tauern_brenner: {
+    id: 'tauern_brenner',
     layout: 'AWD',
     architecture: 'TT_HYBRID',
     powertrainBadge: '4.0L TT V8 PHEV',

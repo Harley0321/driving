@@ -36,12 +36,12 @@ test('getShowroomCameraPose computes finite positions and distinct framing acros
     }
   }
 
-  const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.veltari_canto);
-  const heroPose = getShowroomCameraPose('hero', CAR_PRESETS.veltari_canto);
+  const cabinPose = getShowroomCameraPose('cabin', CAR_PRESETS.veltari_solen);
+  const heroPose = getShowroomCameraPose('hero', CAR_PRESETS.veltari_solen);
   assert.ok(cabinPose.position[2] < heroPose.position[2], 'Cabin peek moves closer to the turntable');
-  assert.equal(getShowroomHeightBoost(CAR_PRESETS.aureon_bastion), 0.26);
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.margrave_bastion), 0.26);
   assert.equal(getShowroomHeightBoost(CAR_PRESETS.eisenhart_colossus), 0.26);
-  assert.equal(getShowroomHeightBoost(CAR_PRESETS.aureon_citadel), 0.26);
+  assert.equal(getShowroomHeightBoost(CAR_PRESETS.margrave_savile), 0.26);
 });
 
 test('getShowroomOrbitPose orbits smoothly 360 degrees at constant corridor-safe radius for all cars', () => {
