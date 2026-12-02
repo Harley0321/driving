@@ -276,17 +276,17 @@ export function buildTeardropMirrorCap(lengthZ = 0.14, widthX = 0.145, heightY =
 export function buildCurvedSplitterGeo(
   halfW: number,
   depthZ: number,
-  thicknessY = 0.032,
+  thicknessY = 0.028,
   protrusion = 0.09
 ): THREE.BufferGeometry {
   const shape = new THREE.Shape();
-  shape.moveTo(-halfW, depthZ);
-  shape.lineTo(-halfW * 0.96, 0.02);
-  shape.quadraticCurveTo(-halfW * 0.52, -protrusion, 0, -protrusion * 1.15);
-  shape.quadraticCurveTo(halfW * 0.52, -protrusion, halfW * 0.96, 0.02);
-  shape.lineTo(halfW, depthZ);
+  shape.moveTo(-halfW * 1.02, depthZ);
+  shape.lineTo(-halfW * 0.90, 0.135);
+  shape.quadraticCurveTo(-halfW * 0.36, -protrusion * 0.78, 0, -protrusion * 1.62);
+  shape.quadraticCurveTo(halfW * 0.36, -protrusion * 0.78, halfW * 0.90, 0.135);
+  shape.lineTo(halfW * 1.02, depthZ);
   shape.closePath();
-  return extrudePlanProfile(shape, thicknessY, 0.004, 14);
+  return extrudePlanProfile(shape, thicknessY, 0.0025, 20);
 }
 
 /**

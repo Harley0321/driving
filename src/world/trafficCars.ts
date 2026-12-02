@@ -663,113 +663,113 @@ function getNoseCrossSectionAdjust(
   cornerPullScale: number;
   crownBrowLiftY: number;
 } {
-  const tipBlend = zFromFront < 0.24 ? smoothstep(0.24, 0, zFromFront) : 0;
-  const baseSeamU = isTapered ? 0.70 : 0.72;
+  const tipBlend = zFromFront < 0.30 ? smoothstep(0.30, 0, zFromFront) : 0;
+  const baseSeamU = isTapered ? 0.64 : 0.68;
   let targetSeamU = baseSeamU;
   let centerUnderLift = 0;
-  let hoodEdgePullScale = 0.34;
-  let shoulderPullScale = 0.74;
-  let cornerPullScale = 1.0;
+  let hoodEdgePullScale = 0.44;
+  let shoulderPullScale = 0.80;
+  let cornerPullScale = 1.06;
   let crownBrowLiftY = 0;
 
   switch (noseShape) {
     case 'catamaran_twin_keel':
-      targetSeamU = 0.68;
-      centerUnderLift = 0.024 * tipBlend;
-      hoodEdgePullScale = 0.24;
-      shoulderPullScale = 0.68;
-      cornerPullScale = 0.86;
-      crownBrowLiftY = 0.006 * tipBlend;
-      break;
-    case 'low_sling_tunnel':
-      targetSeamU = 0.72;
-      centerUnderLift = 0.028 * tipBlend;
-      hoodEdgePullScale = 0.30;
-      shoulderPullScale = 0.74;
-      cornerPullScale = 0.96;
-      crownBrowLiftY = -0.006 * tipBlend;
-      break;
-    case 'delta_arrow_wedge':
-      targetSeamU = 0.65;
-      hoodEdgePullScale = 0.56;
-      shoulderPullScale = 0.90;
-      cornerPullScale = 1.16;
-      crownBrowLiftY = 0.004 * tipBlend;
-      break;
-    case 'razor_needle':
-      targetSeamU = 0.63;
-      centerUnderLift = 0.010 * tipBlend;
-      hoodEdgePullScale = 0.42;
-      shoulderPullScale = 0.78;
-      cornerPullScale = 1.04;
-      crownBrowLiftY = 0.010 * tipBlend;
-      break;
-    case 'hammerhead_flat':
-      targetSeamU = 0.78;
-      hoodEdgePullScale = 0.16;
-      shoulderPullScale = 0.54;
-      cornerPullScale = 0.82;
-      crownBrowLiftY = 0.004 * tipBlend;
-      break;
-    case 'monolith_vertical':
-      targetSeamU = 0.77;
-      hoodEdgePullScale = 0.14;
-      shoulderPullScale = 0.52;
-      cornerPullScale = 0.74;
-      crownBrowLiftY = 0.014 * tipBlend;
-      break;
-    case 'fortress_prow':
-      targetSeamU = 0.74;
-      centerUnderLift = 0.014 * tipBlend;
-      hoodEdgePullScale = 0.26;
-      shoulderPullScale = 0.68;
-      cornerPullScale = 0.92;
-      crownBrowLiftY = 0.008 * tipBlend;
-      break;
-    case 'stepped_gt_brow':
-      targetSeamU = 0.70;
-      hoodEdgePullScale = 0.32;
-      shoulderPullScale = 0.72;
-      cornerPullScale = 0.98;
-      crownBrowLiftY = 0.014 * tipBlend;
-      break;
-    case 'aero_bridge_nose':
-      targetSeamU = 0.71;
-      centerUnderLift = 0.018 * tipBlend;
+      targetSeamU = 0.62;
+      centerUnderLift = 0.026 * tipBlend;
       hoodEdgePullScale = 0.36;
       shoulderPullScale = 0.76;
+      cornerPullScale = 0.98;
+      crownBrowLiftY = 0.004 * tipBlend;
+      break;
+    case 'low_sling_tunnel':
+      targetSeamU = 0.66;
+      centerUnderLift = 0.030 * tipBlend;
+      hoodEdgePullScale = 0.42;
+      shoulderPullScale = 0.82;
+      cornerPullScale = 1.06;
+      crownBrowLiftY = -0.008 * tipBlend;
+      break;
+    case 'delta_arrow_wedge':
+      targetSeamU = 0.58;
+      hoodEdgePullScale = 0.64;
+      shoulderPullScale = 0.94;
+      cornerPullScale = 1.24;
+      crownBrowLiftY = 0.002 * tipBlend;
+      break;
+    case 'razor_needle':
+      targetSeamU = 0.56;
+      centerUnderLift = 0.014 * tipBlend;
+      hoodEdgePullScale = 0.54;
+      shoulderPullScale = 0.88;
+      cornerPullScale = 1.16;
+      crownBrowLiftY = 0.006 * tipBlend;
+      break;
+    case 'hammerhead_flat':
+      targetSeamU = 0.70;
+      hoodEdgePullScale = 0.36;
+      shoulderPullScale = 0.74;
       cornerPullScale = 1.02;
       crownBrowLiftY = 0.002 * tipBlend;
       break;
-    case 'sculpted_arch_coupe':
+    case 'monolith_vertical':
+      targetSeamU = 0.72;
+      hoodEdgePullScale = 0.28;
+      shoulderPullScale = 0.66;
+      cornerPullScale = 0.90;
+      crownBrowLiftY = 0.010 * tipBlend;
+      break;
+    case 'fortress_prow':
       targetSeamU = 0.68;
+      centerUnderLift = 0.016 * tipBlend;
       hoodEdgePullScale = 0.38;
       shoulderPullScale = 0.78;
-      cornerPullScale = 1.05;
-      crownBrowLiftY = 0.005 * tipBlend;
+      cornerPullScale = 1.04;
+      crownBrowLiftY = 0.006 * tipBlend;
+      break;
+    case 'stepped_gt_brow':
+      targetSeamU = 0.64;
+      hoodEdgePullScale = 0.44;
+      shoulderPullScale = 0.82;
+      cornerPullScale = 1.10;
+      crownBrowLiftY = 0.010 * tipBlend;
+      break;
+    case 'aero_bridge_nose':
+      targetSeamU = 0.64;
+      centerUnderLift = 0.020 * tipBlend;
+      hoodEdgePullScale = 0.48;
+      shoulderPullScale = 0.86;
+      cornerPullScale = 1.14;
+      crownBrowLiftY = 0.0;
+      break;
+    case 'sculpted_arch_coupe':
+      targetSeamU = 0.62;
+      hoodEdgePullScale = 0.48;
+      shoulderPullScale = 0.86;
+      cornerPullScale = 1.15;
+      crownBrowLiftY = 0.003 * tipBlend;
       break;
     case 'bullnose_fastback':
-      targetSeamU = 0.74;
-      hoodEdgePullScale = 0.28;
-      shoulderPullScale = 0.64;
-      cornerPullScale = 0.86;
-      crownBrowLiftY = 0.010 * tipBlend;
+      targetSeamU = 0.68;
+      hoodEdgePullScale = 0.38;
+      shoulderPullScale = 0.76;
+      cornerPullScale = 0.98;
+      crownBrowLiftY = 0.006 * tipBlend;
       break;
     case 'broad_sculpted_saloon':
     default:
-      targetSeamU = 0.76;
-      hoodEdgePullScale = 0.24;
-      shoulderPullScale = 0.66;
-      cornerPullScale = 0.88;
-      crownBrowLiftY = 0.006 * tipBlend;
+      targetSeamU = 0.70;
+      hoodEdgePullScale = 0.36;
+      shoulderPullScale = 0.76;
+      cornerPullScale = 0.98;
+      crownBrowLiftY = 0.004 * tipBlend;
       break;
   }
 
   return {
     seamU: baseSeamU + (targetSeamU - baseSeamU) * tipBlend,
     centerUnderLift,
-    hoodEdgePullScale: 0.34 + (hoodEdgePullScale - 0.34) * tipBlend,
-    shoulderPullScale: 0.74 + (shoulderPullScale - 0.74) * tipBlend,
+    hoodEdgePullScale: 0.38 + (hoodEdgePullScale - 0.38) * tipBlend,
+    shoulderPullScale: 0.78 + (shoulderPullScale - 0.78) * tipBlend,
     cornerPullScale: 1.0 + (cornerPullScale - 1.0) * tipBlend,
     crownBrowLiftY,
   };
@@ -962,13 +962,21 @@ function buildLoftedBodyShell(
                 ? 0.89
                 : 0.84;
 
+  const noseTaperSpan = isSuv || isMargrave ? 0.16 : isMidEngine || isTaperedNose(arch) ? 0.21 : 0.19;
+  const sharpNoseTaper = isSuv
+    ? frontProfile.face.noseTaper * 0.90
+    : isMargrave
+      ? frontProfile.face.noseTaper * 0.86
+      : isMidEngine || isTaperedNose(arch)
+        ? Math.max(0.46, frontProfile.face.noseTaper * 0.65)
+        : Math.max(0.50, frontProfile.face.noseTaper * 0.69);
+
   const stations: BodyStation[] = zList.map((z) => {
     const t = (z - frontZ) / spec.lengthM; // 0 = front tip, 1 = rear tip
 
-    const frontRound = smoothstep(0.0, 0.17, t);
+    const frontRound = smoothstep(0.0, noseTaperSpan, t);
     const rearRound = smoothstep(1.0, 0.85, t);
-    const noseFactor =
-      frontProfile.face.noseTaper + (1 - frontProfile.face.noseTaper) * frontRound;
+    const noseFactor = sharpNoseTaper + (1 - sharpNoseTaper) * frontRound;
     const tailFactor = isMargrave
       ? 0.90 + 0.10 * rearRound
       : isHatch
@@ -1016,7 +1024,8 @@ function buildLoftedBodyShell(
                 : -0.016);
 
     const wScale = Math.min(noseFactor, tailFactor) + frontFlare + rearFlare + midWaist;
-    const stationHalfW = halfW * Math.max(0.73, Math.min(isLumiere ? 1.07 : 1.045, wScale));
+    const minWClamp = t < 0.19 ? 0.44 + 0.29 * smoothstep(0.0, 0.19, t) : 0.73;
+    const stationHalfW = halfW * Math.max(minWClamp, Math.min(isLumiere ? 1.07 : 1.045, wScale));
 
     const frontLipRing = Math.exp(-Math.pow(dFront / (frontArchR * 0.95), 2));
     const rearLipRing = Math.exp(-Math.pow(dRear / (rearArchR * 0.95), 2));
@@ -1149,16 +1158,33 @@ function buildLoftedBodyShell(
       }
     }
 
+    const cornerSweepBoost =
+      isSuv || isMargrave
+        ? 1.55
+        : isMidEngine || isStratum || isTaperedNose(arch)
+          ? 2.85
+          : 2.32;
     const cornerPullZ =
-      t < 0.12
-        ? (1 - t / 0.12) * frontProfile.face.cornerPullM
+      t < 0.19
+        ? Math.pow(1 - t / 0.19, 1.08) * frontProfile.face.cornerPullM * cornerSweepBoost
         : t > 0.89
           ? -((t - 0.89) / 0.11) * (isMargrave ? 0.036 : 0.08)
           : 0;
 
-    const frontNoseTip = smoothstep(0.11, 0.0, t);
-    const noseUnderRake = frontNoseTip * Math.max(0.012, frontProfile.face.noseUnderRakeM);
-    const noseUpperRake = frontNoseTip * frontProfile.face.noseUpperRakeM;
+    const frontNoseTip = smoothstep(0.18, 0.0, t);
+    const noseUnderRake =
+      frontNoseTip *
+      Math.max(
+        isSuv || isMargrave ? 0.026 : 0.056,
+        frontProfile.face.noseUnderRakeM * (isSuv || isMargrave ? 1.45 : 2.85)
+      );
+    const upperRakeTarget =
+      isSuv || isMargrave
+        ? Math.max(0.032, Math.min(0.048, frontProfile.face.noseUpperRakeM * 1.75))
+        : isMidEngine || isStratum || isTaperedNose(arch)
+          ? Math.max(0.068, Math.min(0.082, frontProfile.face.noseUpperRakeM * 3.0))
+          : Math.max(0.056, Math.min(0.074, frontProfile.face.noseUpperRakeM * 2.45));
+    const noseUpperRake = frontNoseTip * upperRakeTarget;
 
     return {
       z,
@@ -1200,17 +1226,21 @@ function buildLoftedBodyShell(
     const hSpan = Math.max(0.004, st.beltY - 0.016 - st.sillY);
     const midLowY = st.sillY + hSpan * 0.28;
     const midHighY = st.sillY + hSpan * 0.72;
+    const tNorm = (st.z - frontZ) / spec.lengthM;
+    const tipTuck = tNorm < 0.14 ? smoothstep(0.14, 0.0, tNorm) : 0;
+    const tuckAmt = tipTuck * (isSuv || isMargrave ? 0.052 : isTapered || isMidEngine ? 0.155 : 0.115);
     const w = st.halfW;
-    const wLow = Math.max(w * 0.78, w * 0.87 - st.wheelInset * 0.65 + st.archFlare * 0.35);
-    const wMid = Math.max(w * 0.88, w * 0.99 - st.wheelInset * 0.25 + st.archFlare * 0.75);
-    const wPeak = Math.max(w * 0.92, w * 1.01 - st.wheelInset * 0.05 + st.archFlare);
+    const wLow = Math.max(w * 0.60, w * 0.84 - st.wheelInset * 0.65 + st.archFlare * 0.35) * (1 - tuckAmt * 1.15);
+    const wMid = Math.max(w * 0.70, w * 0.96 - st.wheelInset * 0.25 + st.archFlare * 0.75) * (1 - tuckAmt);
+    const wPeak = Math.max(w * 0.74, w * 0.99 - st.wheelInset * 0.05 + st.archFlare) * (1 - tuckAmt * 0.90);
+    const wShoulder = w * 0.91 * (1 - tuckAmt * 0.65);
 
     const effCornerPull = st.cornerPullZ * noseAdj.cornerPullScale;
     const lowerZ = st.z + st.noseUnderRake;
-    const underCornerZ = lowerZ + effCornerPull * 0.68;
-    const cornerZ = st.z + st.noseUnderRake * 0.5 + effCornerPull;
-    const shoulderZ = st.z + st.noseUpperRake * 0.72 + effCornerPull * noseAdj.shoulderPullScale;
-    const hoodEdgeZ = st.z + st.noseUpperRake * 0.92 + effCornerPull * noseAdj.hoodEdgePullScale;
+    const underCornerZ = lowerZ + effCornerPull * 0.86;
+    const cornerZ = st.z + st.noseUnderRake * 0.34 + effCornerPull;
+    const shoulderZ = st.z + st.noseUpperRake * 0.76 + effCornerPull * noseAdj.shoulderPullScale;
+    const hoodEdgeZ = st.z + st.noseUpperRake * 0.94 + effCornerPull * noseAdj.hoodEdgePullScale;
     const crownZ = st.z + st.noseUpperRake;
 
     const fenderSeamFrac = noseAdj.seamU;
@@ -1223,11 +1253,11 @@ function buildLoftedBodyShell(
       [wLow, st.sillY, underCornerZ], // 1: right lower sill
       [wMid, midLowY, cornerZ], // 2: right lower flare
       [wPeak, midHighY, cornerZ], // 3: right fender/door peak
-      [w * 0.93, st.beltY - 0.016, shoulderZ], // 4: right shoulder crease
+      [wShoulder, st.beltY - 0.016, shoulderZ], // 4: right shoulder crease
       [w * fenderSeamFrac, fenderSeamY, hoodEdgeZ], // 5: right fender crest / hood seam
       [0, crownPtY, crownZ], // 6: top center crown
       [-w * fenderSeamFrac, fenderSeamY, hoodEdgeZ], // 7: left fender crest / hood seam
-      [-w * 0.93, st.beltY - 0.016, shoulderZ], // 8: left shoulder crease
+      [-wShoulder, st.beltY - 0.016, shoulderZ], // 8: left shoulder crease
       [-wPeak, midHighY, cornerZ], // 9: left fender/door peak
       [-wMid, midLowY, cornerZ], // 10: left lower flare
       [-wLow, st.sillY, underCornerZ], // 11: left lower sill
@@ -1241,8 +1271,9 @@ function buildLoftedBodyShell(
 
   const fSt = stations[0];
   const rSt = stations[stations.length - 1];
-  const frontApexY = fSt.sillY + (fSt.beltY - fSt.sillY) * frontProfile.face.frontApexBiasY;
-  const frontApexZ = fSt.z + Math.max(0.008, fSt.noseUnderRake * 0.55);
+  const apexBiasScale = isSuv || isMargrave ? 0.84 : isTapered || isMidEngine ? 0.64 : 0.72;
+  const frontApexY = fSt.sillY + (fSt.beltY - fSt.sillY) * (frontProfile.face.frontApexBiasY * apexBiasScale);
+  const frontApexZ = fSt.z + 0.0045;
   const frontCap = buildEndCap(
     stationsPts[0],
     [0, frontApexY, frontApexZ],
@@ -1769,8 +1800,8 @@ function buildCarGeometriesDetailed(
   const leftSigParts: THREE.BufferGeometry[] = [];
   const rightSigParts: THREE.BufferGeometry[] = [];
 
-  const targetForgedCarbon = splitAccents && isLumiere ? forgedCarbonParts : trimParts;
-  const targetBrushedAlum = splitAccents && isLumiere ? brushedAlumParts : chromeParts;
+  const targetForgedCarbon = splitAccents ? forgedCarbonParts : trimParts;
+  const targetBrushedAlum = splitAccents ? brushedAlumParts : chromeParts;
 
   // 1. Sculpted 3D lofted lower body + inner wheel-well liners
   const {bodyShell, wheelWells, stations} = buildLoftedBodyShell(spec, arch, frontProfile);
@@ -2089,23 +2120,25 @@ function buildCarGeometriesDetailed(
   const curveFrontGeometry = (
     geo: THREE.BufferGeometry,
     refHalfW: number,
-    pullBackZ = fNose.cornerPullZ * 0.64
+    pullBackZ = fNose.cornerPullZ * 0.92
   ): THREE.BufferGeometry => {
     const pos = geo.getAttribute('position');
-    const denom = Math.max(0.25, refHalfW);
+    const denom = Math.max(0.22, refHalfW);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
-      const u = Math.min(1.15, Math.abs(x) / denom);
-      pos.setZ(i, pos.getZ(i) + u * u * pullBackZ);
+      const u = Math.min(1.18, Math.abs(x) / denom);
+      const wedge = 0.68 * u + 0.32 * u * u;
+      pos.setZ(i, pos.getZ(i) + wedge * pullBackZ);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
     return geo;
   };
 
-  const frontCornerZ = (xAbs: number, scale = 0.64) => {
-    const u = Math.min(1, xAbs / Math.max(0.2, fNose.halfW));
-    return frontZ + fNose.noseUnderRake * 0.5 + fNose.cornerPullZ * (u * u * scale);
+  const frontCornerZ = (xAbs: number, scale = 0.92) => {
+    const u = Math.min(1, xAbs / Math.max(0.18, fNose.halfW));
+    const wedge = 0.68 * u + 0.32 * u * u;
+    return frontZ + fNose.noseUnderRake * 0.34 + fNose.cornerPullZ * (wedge * scale);
   };
 
   // Samples the exact upper front deck/fender surface height, Z, and hood pitch angle for flush headlight seating

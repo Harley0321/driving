@@ -89,6 +89,53 @@ function routePartByFinish(
   }
 }
 
+function makeSubdividedBox(
+  w: number,
+  h: number,
+  d: number,
+  segsX = 12,
+  segsY = 4
+): THREE.BoxGeometry {
+  return new THREE.BoxGeometry(w, h, d, segsX, segsY, 1);
+}
+
+function rakeFrontVertically(
+  geo: THREE.BufferGeometry,
+  pivotY: number,
+  upperBackSlope = 0.26,
+  lowerBackSlope = 0.34
+): THREE.BufferGeometry {
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const dy = pos.getY(i) - pivotY;
+    const zShift = dy >= 0 ? dy * upperBackSlope : -dy * lowerBackSlope;
+    pos.setZ(i, pos.getZ(i) + zShift);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function subdividePolygonPts(
+  normPts: Array<[number, number]>,
+  maxEdgeSpan = 0.28
+): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < normPts.length; i++) {
+    const a = normPts[i];
+    const b = normPts[(i + 1) % normPts.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const dist = Math.hypot(dx, dy);
+    const steps = Math.max(1, Math.ceil(dist / maxEdgeSpan));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      out.push([a[0] + dx * t, a[1] + dy * t]);
+    }
+  }
+  return out;
+}
+
 /**
  * Builds an arbitrary custom polygon grille frame + recessed dark backing from normalized [-1..1] XY vertices.
  */
@@ -104,9 +151,10 @@ function buildPolygonGrilleFrame(
   const border = Math.min(0.024, Math.min(width, height) * borderRatio);
   const innerX = Math.max(0.56, (hw - border) / hw);
   const innerY = Math.max(0.56, (hh - border) / hh);
+  const densePts = subdividePolygonPts(normPts, 0.24);
 
   const trace = (path: THREE.Path, sx: number, sy: number, reverse: boolean) => {
-    const pts = normPts.map(([px, py]) => [px * hw * sx, py * hh * sy] as [number, number]);
+    const pts = densePts.map(([px, py]) => [px * hw * sx, py * hh * sy] as [number, number]);
     if (reverse) pts.reverse();
     path.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) path.lineTo(pts[i][0], pts[i][1]);
@@ -123,8 +171,11 @@ function buildPolygonGrilleFrame(
   trace(backingShape, innerX * 1.02, innerY * 1.02, false);
 
   const frame = extrudeFrontProfile(outer, depthZ, 0.004, 10);
-  const backing = extrudeFrontProfile(backingShape, depthZ * 0.80, 0.002, 8);
-  backing.translate(0, 0, depthZ * 0.14);
+  // Keep opaque cavity backing recessed behind internal grille bars and intercooler core
+  // while still sitting ahead of the inner bumper wall.
+  const backingDepth = Math.max(0.016, depthZ * 0.34);
+  const backing = extrudeFrontProfile(backingShape, backingDepth, 0.002, 8);
+  backing.translate(0, 0, depthZ * 0.24);
   return {frame, backing};
 }
 
@@ -387,68 +438,192 @@ export function buildFrontGrilleAssembly(
 ): void {
   const {frontZ, fNose, frontLipSt, grilleY} = ctx;
   const g = profile.grille;
-  const gw = frontLipSt.halfW * g.widthRatio;
-  const gh = g.heightM;
-  const gy = grilleY + g.yOffsetM;
-  const pullScale = fNose.cornerPullZ * 0.56;
+  const isHighTier = profile.performanceTier === 'track' || profile.performanceTier === 'hyper';
+  const turboWidthBoost =
+    profile.powertrain === 'turbo' && isHighTier
+      ? 1.04
+      : profile.powertrain === 'turbo'
+        ? 1.02
+        : 1.0;
+  const baseGrilleRefW = ctx.isSuv || ctx.isMargrave ? frontLipSt.halfW : fNose.halfW * 1.12;
+  const gw = Math.min(baseGrilleRefW * 1.10, baseGrilleRefW * g.widthRatio * turboWidthBoost);
+  const rawGh = g.heightM * (profile.powertrain === 'turbo' && isHighTier ? 1.02 : 1.0);
+  const gh =
+    ctx.isSuv || ctx.isMargrave
+      ? Math.min(0.30, rawGh)
+      : ctx.isLongGt
+        ? Math.min(0.205, rawGh)
+        : Math.min(0.175, rawGh);
+  const maxGy = fNose.beltY - 0.044 - gh * 0.5;
+  const gy = Math.min(maxGy, Math.max(fNose.sillY + gh * 0.5 + 0.024, grilleY + g.yOffsetM));
+  const pullScale = fNose.cornerPullZ * 0.94;
+  const rakeUpper = ctx.isSuv || ctx.isMargrave ? 0.10 : ctx.isLongGt ? 0.18 : 0.24;
+  const rakeLower = ctx.isSuv || ctx.isMargrave ? 0.12 : 0.34;
 
-  // Helper: Recessed brushed-aluminum front-mount intercooler core + vertical endtanks for turbo/diesel builds
+  // Helper: Recessed multi-fin brushed-aluminum front-mount intercooler core + cast end-tanks + turbo couplers
   const addIntercoolerCore = (
     icW: number,
     icH: number,
     icY: number,
     icZ: number,
-    bendPull: number
+    bendPull: number,
+    centerX = 0,
+    yaw = 0
   ) => {
-    const clampedH = Math.max(0.056, Math.min(0.16, icH));
-    const clampedW = Math.max(0.32, Math.min(frontLipSt.halfW * 1.18, icW));
-    const core = new THREE.BoxGeometry(clampedW, clampedH, 0.026);
-    ctx.curveFrontGeometry(core, fNose.halfW, bendPull);
-    core.translate(0, icY, icZ);
+    const clampedH = Math.max(0.052, Math.min(ctx.isSuv || ctx.isMargrave ? 0.14 : 0.118, icH));
+    const clampedW = Math.max(0.16, Math.min(fNose.halfW * 0.88, icW));
+    const core = makeSubdividedBox(clampedW, clampedH, 0.014, 12, 4);
+    if (yaw === 0) {
+      ctx.curveFrontGeometry(core, fNose.halfW, bendPull);
+    } else {
+      core.rotateY(yaw);
+    }
+    core.translate(centerX, icY, icZ);
+    rakeFrontVertically(core, icY, rakeUpper, rakeLower);
     ctx.targetBrushedAlum.push(core);
 
+    // Horizontal brushed-aluminum cooling fin rows proud of core face so specular light catches each tube row
+    const finCount = isHighTier || profile.powertrain === 'turbo' ? 5 : 3;
+    for (let fi = 0; fi < finCount; fi++) {
+      const frac = finCount > 1 ? fi / (finCount - 1) - 0.5 : 0;
+      const fin = makeSubdividedBox(clampedW * 0.92, 0.006, 0.012, 12, 1);
+      if (yaw === 0) {
+        ctx.curveFrontGeometry(fin, fNose.halfW, bendPull);
+      } else {
+        fin.rotateY(yaw);
+      }
+      fin.translate(centerX, icY + frac * (clampedH * 0.72), icZ - 0.007);
+      rakeFrontVertically(fin, icY, rakeUpper, rakeLower);
+      ctx.targetBrushedAlum.push(fin);
+    }
+
+    // Cast aluminum/dark-anodized end-tanks & silicone turbo charge-pipe couplers
     for (const side of [-1, 1]) {
-      const tankX = side * (clampedW * 0.48);
-      const tankZ = ctx.frontCornerZ(Math.abs(tankX), 0.56) - 0.008;
-      const tank = new THREE.BoxGeometry(0.032, clampedH * 1.06, 0.034);
-      tank.rotateY(side * -0.14);
+      const tankX = centerX + side * (clampedW * 0.48);
+      const tankZ =
+        yaw === 0
+          ? ctx.frontCornerZ(Math.abs(tankX), 0.92) - 0.002
+          : icZ + Math.sin(Math.abs(yaw)) * (clampedW * 0.40) + 0.004;
+      const tank = new THREE.BoxGeometry(0.022, clampedH * 1.0, 0.018);
+      tank.rotateY(yaw + side * -0.26);
       tank.translate(tankX, icY, tankZ);
+      rakeFrontVertically(tank, icY, rakeUpper, rakeLower);
       ctx.trimParts.push(tank);
+
+      const coupler = new THREE.CylinderGeometry(0.010, 0.012, 0.028, 10);
+      coupler.rotateZ(Math.PI * 0.5);
+      coupler.rotateY(yaw + side * -0.30);
+      coupler.translate(tankX + side * 0.012, icY - clampedH * 0.15, tankZ + 0.006);
+      rakeFrontVertically(coupler, icY, rakeUpper, rakeLower);
+      ctx.trimParts.push(coupler);
     }
   };
 
-  // Dedicated smooth closed EV nose + compact lower battery/inverter cooling dam
-  if (profile.isClosedEvNose || profile.powertrain === 'electric') {
-    const shieldW = frontLipSt.halfW * 1.46;
-    const shield = new THREE.BoxGeometry(shieldW, 0.16, 0.022);
-    ctx.curveFrontGeometry(shield, fNose.halfW, pullScale);
-    shield.translate(0, gy + 0.035, frontZ + 0.020);
-    ctx.bodyParts.push(shield);
+  // Helper: Recessed matte-dark radiator matrix for non-intercooled NA petrol / V6 / V8 / NA hybrid cars
+  const addRadiatorMatrix = (
+    radW: number,
+    radH: number,
+    radY: number,
+    radZ: number,
+    bendPull: number,
+    centerX = 0,
+    yaw = 0
+  ) => {
+    const clampedH = Math.max(0.048, Math.min(0.125, radH));
+    const clampedW = Math.max(0.16, Math.min(fNose.halfW * 0.86, radW));
+    const core = makeSubdividedBox(clampedW, clampedH, 0.012, 12, 4);
+    if (yaw === 0) {
+      ctx.curveFrontGeometry(core, fNose.halfW, bendPull);
+    } else {
+      core.rotateY(yaw);
+    }
+    core.translate(centerX, radY, radZ);
+    rakeFrontVertically(core, radY, rakeUpper, rakeLower);
+    ctx.trimParts.push(core);
 
-    const aeroVisor = new THREE.BoxGeometry(shieldW * 0.88, 0.014, 0.042);
+    const ribCount = profile.powertrain === 'v8' || profile.powertrain === 'v6' ? 4 : 3;
+    for (let ri = 0; ri < ribCount; ri++) {
+      const frac = ribCount > 1 ? ri / (ribCount - 1) - 0.5 : 0;
+      const rib = makeSubdividedBox(clampedW * 0.90, 0.005, 0.009, 12, 1);
+      if (yaw === 0) {
+        ctx.curveFrontGeometry(rib, fNose.halfW, bendPull);
+      } else {
+        rib.rotateY(yaw);
+      }
+      rib.translate(centerX, radY + frac * (clampedH * 0.70), radZ - 0.005);
+      rakeFrontVertically(rib, radY, rakeUpper, rakeLower);
+      ctx.trimParts.push(rib);
+    }
+  };
+
+  // Helper: Dedicated lower hybrid inverter & battery thermal cooling dam
+  const addHybridInverterDam = (damW: number, damY: number) => {
+    const clampedDamW = Math.min(fNose.halfW * 0.88, damW);
+    const slotHousing = makeSubdividedBox(clampedDamW, 0.028, 0.030, 12, 2);
+    ctx.curveFrontGeometry(slotHousing, fNose.halfW, pullScale);
+    slotHousing.translate(0, damY, frontZ + 0.006);
+    rakeFrontVertically(slotHousing, gy, rakeUpper, rakeLower);
+    ctx.trimParts.push(slotHousing);
+
+    for (const dy of [-0.006, 0.006]) {
+      const vane = makeSubdividedBox(clampedDamW * 0.86, 0.006, 0.026, 12, 1);
+      ctx.curveFrontGeometry(vane, fNose.halfW, pullScale);
+      vane.translate(0, damY + dy, frontZ - 0.002);
+      rakeFrontVertically(vane, gy, rakeUpper, rakeLower);
+      ctx.targetBrushedAlum.push(vane);
+    }
+  };
+
+  // Dedicated smooth closed EV nose + aero sensor visor + compact lower battery/inverter cooling dam
+  if (profile.isClosedEvNose || profile.powertrain === 'electric') {
+    const shieldW = fNose.halfW * 1.12;
+    const upperShield = makeSubdividedBox(shieldW, 0.145, 0.020, 14, 4);
+    ctx.curveFrontGeometry(upperShield, fNose.halfW, pullScale);
+    upperShield.translate(0, gy + 0.036, frontZ + 0.022);
+    rakeFrontVertically(upperShield, gy, rakeUpper, rakeLower);
+    ctx.bodyParts.push(upperShield);
+
+    // Secondary sculpted smooth lower painted apron panel so nose reads cleanly sealed
+    const midShield = makeSubdividedBox(shieldW * 0.86, 0.076, 0.018, 12, 3);
+    ctx.curveFrontGeometry(midShield, fNose.halfW, pullScale);
+    midShield.translate(0, gy - 0.036, frontZ + 0.020);
+    rakeFrontVertically(midShield, gy, rakeUpper, rakeLower);
+    ctx.bodyParts.push(midShield);
+
+    const visorGlass = makeSubdividedBox(shieldW * 0.80, 0.016, 0.030, 12, 2);
+    ctx.curveFrontGeometry(visorGlass, fNose.halfW, pullScale);
+    visorGlass.translate(0, gy + 0.076, frontZ - 0.004);
+    rakeFrontVertically(visorGlass, gy, rakeUpper, rakeLower);
+    ctx.trimParts.push(visorGlass);
+
+    const aeroVisor = makeSubdividedBox(shieldW * 0.82, 0.009, 0.032, 12, 2);
     ctx.curveFrontGeometry(aeroVisor, fNose.halfW, pullScale);
-    aeroVisor.translate(0, gy + 0.088, frontZ - 0.012);
+    aeroVisor.translate(0, gy + 0.076, frontZ - 0.008);
+    rakeFrontVertically(aeroVisor, gy, rakeUpper, rakeLower);
     routePartByFinish(ctx, g.finish === 'body' ? 'brushed_alum' : g.finish, aeroVisor);
 
-    const evDamW = frontLipSt.halfW * Math.min(0.84, Math.max(0.64, g.widthRatio * 0.78));
-    const evDamH = Math.min(0.088, Math.max(0.068, gh));
-    const evDamY = fNose.sillY + 0.078;
+    const evDamW = fNose.halfW * Math.min(0.74, Math.max(0.52, g.widthRatio * 0.70));
+    const evDamH = Math.min(0.074, Math.max(0.056, gh));
+    const evDamY = fNose.sillY + 0.068;
     const {frame, backing} = buildPolygonGrilleFrame(
       evDamW,
       evDamH,
       getPolygonForGrilleStyle(g.style),
-      0.046,
+      0.032,
       0.085
     );
     ctx.curveFrontGeometry(frame, fNose.halfW, pullScale);
     ctx.curveFrontGeometry(backing, fNose.halfW, pullScale);
-    frame.translate(0, evDamY, frontZ - 0.014);
-    backing.translate(0, evDamY, frontZ - 0.014);
+    frame.translate(0, evDamY, frontZ + 0.002);
+    backing.translate(0, evDamY, frontZ + 0.002);
+    rakeFrontVertically(frame, evDamY, rakeUpper, rakeLower);
+    rakeFrontVertically(backing, evDamY, rakeUpper, rakeLower);
     ctx.trimParts.push(frame, backing);
 
-    const louver = new THREE.BoxGeometry(evDamW * 0.84, 0.010, 0.040);
+    const louver = makeSubdividedBox(evDamW * 0.80, 0.010, 0.028, 10, 1);
     ctx.curveFrontGeometry(louver, fNose.halfW, pullScale);
-    louver.translate(0, evDamY, frontZ - 0.020);
+    louver.translate(0, evDamY, frontZ - 0.006);
+    rakeFrontVertically(louver, evDamY, rakeUpper, rakeLower);
     ctx.targetBrushedAlum.push(louver);
     return;
   }
@@ -463,28 +638,39 @@ export function buildFrontGrilleAssembly(
     g.style === 'arrow_split_nostril' ||
     g.style === 'greif_twin_octa'
   ) {
-    const nostrilW = g.style === 'greif_twin_octa' ? gw * 0.44 : gw * 0.43;
-    const sepX = g.style === 'greif_twin_octa' ? gw * 0.255 : gw * 0.26;
+    const nostrilW = g.style === 'greif_twin_octa' ? gw * 0.42 : gw * 0.41;
+    const sepX = g.style === 'greif_twin_octa' ? gw * 0.245 : gw * 0.25;
     const pts = getPolygonForGrilleStyle(g.style);
     for (const side of [-1, 1]) {
-      const {frame, backing} = buildPolygonGrilleFrame(nostrilW, gh, pts, g.depthM, 0.085);
-      frame.rotateY(side * (g.style === 'greif_twin_octa' ? -0.10 : -0.18));
-      backing.rotateY(side * (g.style === 'greif_twin_octa' ? -0.10 : -0.18));
+      const {frame, backing} = buildPolygonGrilleFrame(nostrilW, gh, pts, Math.min(0.036, g.depthM), 0.085);
+      const nostrilYaw = side * (g.style === 'greif_twin_octa' ? -0.13 : -0.30);
+      frame.rotateY(nostrilYaw);
+      backing.rotateY(nostrilYaw);
       const nx = side * sepX;
-      const nz = ctx.frontCornerZ(Math.abs(nx), 0.55) - 0.018;
+      const nz =
+        g.style === 'greif_twin_octa'
+          ? frontZ - 0.024
+          : frontZ + fNose.cornerPullZ * 0.08 - 0.022;
       frame.translate(nx, gy, nz);
       backing.translate(nx, gy, nz);
+      rakeFrontVertically(frame, gy, rakeUpper, rakeLower);
+      rakeFrontVertically(backing, gy, rakeUpper, rakeLower);
       routePartByFinish(ctx, g.finish === 'body' ? 'carbon' : g.finish, frame);
       ctx.trimParts.push(backing);
+      if (profile.hasIntercooler) {
+        addIntercoolerCore(nostrilW * 0.78, gh * 0.68, gy, nz - 0.008, 0, nx, nostrilYaw);
+      } else {
+        addRadiatorMatrix(nostrilW * 0.78, gh * 0.68, gy, nz - 0.004, 0, nx, nostrilYaw);
+      }
 
       // Internal directional grille vanes inside each nostril
       if (g.style === 'greif_twin_octa') {
         const slats = 4;
         for (let vi = 0; vi < slats; vi++) {
           const sx = nx + (vi / (slats - 1) - 0.5) * nostrilW * 0.58;
-          const slat = new THREE.BoxGeometry(0.011, gh * 0.72, 0.042);
-          slat.rotateY(side * -0.10);
-          slat.translate(sx, gy, nz - 0.012);
+          const slat = new THREE.BoxGeometry(0.011, gh * 0.72, 0.020);
+          slat.rotateY(nostrilYaw);
+          slat.translate(sx, gy, nz - 0.018);
           ctx.chromeParts.push(slat);
         }
       } else {
@@ -492,9 +678,9 @@ export function buildFrontGrilleAssembly(
         for (let vi = 0; vi < vaneCount; vi++) {
           const frac = vaneCount === 1 ? 0.5 : vi / (vaneCount - 1);
           const vy = gy - gh * 0.24 + frac * gh * 0.48;
-          const vane = new THREE.BoxGeometry(nostrilW * 0.80, 0.011, 0.044);
-          vane.rotateY(side * -0.18);
-          vane.translate(nx, vy, nz - 0.012);
+          const vane = new THREE.BoxGeometry(nostrilW * 0.78, 0.010, 0.020);
+          vane.rotateY(nostrilYaw);
+          vane.translate(nx, vy, nz - 0.018);
           routePartByFinish(ctx, g.finish === 'chrome' ? 'chrome' : 'carbon', vane);
         }
       }
@@ -502,71 +688,75 @@ export function buildFrontGrilleAssembly(
 
     // Center keel pylon / upper brow slit depending on nose architecture
     if (g.style === 'venturi_hammer_slot' || g.style === 'sculpted_twin_keel') {
-      const upperSlot = new THREE.BoxGeometry(gw * 0.72, 0.018, 0.046);
-      ctx.curveFrontGeometry(upperSlot, fNose.halfW, pullScale * 0.85);
-      upperSlot.translate(0, gy + gh * 0.68, frontZ - 0.014);
+      const upperSlot = makeSubdividedBox(gw * 0.68, 0.018, 0.042, 10);
+      ctx.curveFrontGeometry(upperSlot, fNose.halfW, pullScale);
+      upperSlot.translate(0, gy + gh * 0.68, frontZ - 0.008);
       ctx.trimParts.push(upperSlot);
     }
-    const keelWidth = g.style === 'delta_spear_jaw' ? 0.075 : 0.056;
+    const keelWidth = g.style === 'delta_spear_jaw' ? 0.068 : 0.052;
     const keelPylon = new THREE.BoxGeometry(keelWidth, gh * 1.12, 0.036);
     // Keep painted keel >= frontZ + 0.006 so bodyGeo min.z invariant stays untouched
     keelPylon.translate(0, gy + 0.008, frontZ + 0.024);
     ctx.bodyParts.push(keelPylon);
 
-    const keelRib = new THREE.BoxGeometry(0.026, gh * 0.96, 0.048);
-    keelRib.translate(0, gy, frontZ - 0.020);
+    const keelRib = new THREE.BoxGeometry(0.024, gh * 0.96, 0.040);
+    keelRib.translate(0, gy, frontZ - 0.014);
     routePartByFinish(
       ctx,
       g.style === 'split_prism_catamaran' || g.style === 'greif_twin_octa' ? 'chrome' : 'carbon',
       keelRib
     );
-    if (profile.hasIntercooler) {
-      addIntercoolerCore(gw * 0.72, gh * 0.58, gy - 0.012, frontZ - 0.008, pullScale * 0.55);
-    }
-    if (profile.hasHybridCoolingDam) {
-      const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.62);
-      const hybridVane = new THREE.BoxGeometry(gw * 0.78, 0.014, 0.044);
-      ctx.curveFrontGeometry(hybridVane, fNose.halfW, pullScale * 0.8);
-      hybridVane.translate(0, hybridDamY, frontZ - 0.020);
-      ctx.targetBrushedAlum.push(hybridVane);
+    if (profile.hasHybridCoolingDam || profile.powertrain === 'hybrid') {
+      const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.64);
+      addHybridInverterDam(gw * 0.82, hybridDamY);
     }
     return;
   }
 
   // Concealed aerodynamic visor grilles (Veltari Astrale & Tauern Brenner)
   if (g.style === 'concealed_shutter_visor' || g.style === 'brenner_shield_visor') {
-    const visorPanel = new THREE.BoxGeometry(gw * 0.84, gh * 0.78, 0.044);
-    ctx.curveFrontGeometry(visorPanel, fNose.halfW, pullScale);
-    visorPanel.translate(0, gy + 0.068, frontZ - 0.012);
-    routePartByFinish(ctx, g.finish, visorPanel);
+    const {frame: upperFrame, backing: upperBacking} = buildPolygonGrilleFrame(
+      gw * 0.86,
+      gh * 0.44,
+      getPolygonForGrilleStyle(g.style),
+      0.040,
+      0.095
+    );
+    ctx.curveFrontGeometry(upperFrame, fNose.halfW, pullScale);
+    ctx.curveFrontGeometry(upperBacking, fNose.halfW, pullScale);
+    upperFrame.translate(0, gy + 0.058, frontZ - 0.008);
+    upperBacking.translate(0, gy + 0.058, frontZ - 0.008);
+    routePartByFinish(ctx, g.finish === 'body' ? 'dark_chrome' : g.finish, upperFrame);
+    ctx.trimParts.push(upperBacking);
 
-    const upperSlit = new THREE.BoxGeometry(gw * 0.76, 0.016, 0.048);
-    ctx.curveFrontGeometry(upperSlit, fNose.halfW, pullScale);
-    upperSlit.translate(0, gy + 0.068, frontZ - 0.020);
-    ctx.trimParts.push(upperSlit);
+    for (const dy of [-0.014, 0.014]) {
+      const shutterVane = makeSubdividedBox(gw * 0.72, 0.009, 0.020, 10);
+      ctx.curveFrontGeometry(shutterVane, fNose.halfW, pullScale);
+      shutterVane.translate(0, gy + 0.058 + dy, frontZ - 0.018);
+      routePartByFinish(ctx, g.finish === 'body' ? 'brushed_alum' : g.finish, shutterVane);
+    }
 
     const {frame, backing} = buildPolygonGrilleFrame(
-      gw * 0.96,
-      gh * 0.64,
+      gw * 0.94,
+      gh * 0.62,
       getPolygonForGrilleStyle(g.style),
-      g.depthM,
+      Math.min(0.044, g.depthM),
       0.075
     );
     ctx.curveFrontGeometry(frame, fNose.halfW, pullScale);
     ctx.curveFrontGeometry(backing, fNose.halfW, pullScale);
-    frame.translate(0, gy - 0.032, frontZ - 0.014);
-    backing.translate(0, gy - 0.032, frontZ - 0.014);
+    frame.translate(0, gy - 0.028, frontZ - 0.008);
+    backing.translate(0, gy - 0.028, frontZ - 0.008);
     routePartByFinish(ctx, 'carbon', frame);
     ctx.trimParts.push(backing);
     if (profile.hasIntercooler) {
-      addIntercoolerCore(gw * 0.68, gh * 0.44, gy - 0.032, frontZ - 0.008, pullScale * 0.75);
+      addIntercoolerCore(gw * 0.74, gh * 0.46, gy - 0.028, frontZ - 0.016, pullScale * 0.92);
+    } else {
+      addRadiatorMatrix(gw * 0.74, gh * 0.44, gy - 0.028, frontZ - 0.012, pullScale * 0.92);
     }
-    if (profile.hasHybridCoolingDam) {
-      const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.56);
-      const hybridSlot = new THREE.BoxGeometry(gw * 0.84, 0.015, 0.044);
-      ctx.curveFrontGeometry(hybridSlot, fNose.halfW, pullScale * 0.8);
-      hybridSlot.translate(0, hybridDamY, frontZ - 0.022);
-      ctx.targetBrushedAlum.push(hybridSlot);
+    if (profile.hasHybridCoolingDam || profile.powertrain === 'hybrid') {
+      const hybridDamY = Math.max(fNose.sillY + 0.052, gy - gh * 0.64);
+      addHybridInverterDam(gw * 0.84, hybridDamY);
     }
     return;
   }
@@ -577,62 +767,58 @@ export function buildFrontGrilleAssembly(
       gw * 0.46,
       gh,
       getPolygonForGrilleStyle(g.style),
-      g.depthM,
+      Math.min(0.044, g.depthM),
       0.075
     );
-    ctx.curveFrontGeometry(frame, fNose.halfW, pullScale * 0.7);
-    ctx.curveFrontGeometry(backing, fNose.halfW, pullScale * 0.7);
-    frame.translate(0, gy, frontZ - 0.018);
-    backing.translate(0, gy, frontZ - 0.018);
+    ctx.curveFrontGeometry(frame, fNose.halfW, pullScale);
+    ctx.curveFrontGeometry(backing, fNose.halfW, pullScale);
+    frame.translate(0, gy, frontZ - 0.008);
+    backing.translate(0, gy, frontZ - 0.008);
     ctx.targetForgedCarbon.push(frame);
     ctx.trimParts.push(backing);
 
     for (const side of [-1, 1]) {
       const cell = buildPolygonGrilleFrame(
-        gw * 0.28,
+        gw * 0.26,
         gh * 0.84,
         getPolygonForGrilleStyle('akira_hex_turbine'),
-        g.depthM,
+        Math.min(0.044, g.depthM),
         0.09
       );
-      const cx = side * (gw * 0.36);
-      const cz = ctx.frontCornerZ(Math.abs(cx), 0.65) - 0.016;
-      cell.frame.rotateY(side * -0.22);
-      cell.backing.rotateY(side * -0.22);
+      const cx = side * (gw * 0.35);
+      const cz = ctx.frontCornerZ(Math.abs(cx), 0.90) - 0.008;
+      cell.frame.rotateY(side * -0.26);
+      cell.backing.rotateY(side * -0.26);
       cell.frame.translate(cx, gy - 0.006, cz);
       cell.backing.translate(cx, gy - 0.006, cz);
       ctx.targetForgedCarbon.push(cell.frame);
       ctx.trimParts.push(cell.backing);
     }
     if (profile.hasIntercooler) {
-      addIntercoolerCore(gw * 0.56, gh * 0.58, gy - 0.008, frontZ - 0.008, pullScale * 0.6);
+      addIntercoolerCore(gw * 0.40, gh * 0.66, gy - 0.004, frontZ - 0.016, pullScale * 0.90);
     }
-    if (profile.hasHybridCoolingDam) {
+    if (profile.hasHybridCoolingDam || profile.powertrain === 'hybrid') {
       const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.58);
-      const hybridSlot = new THREE.BoxGeometry(gw * 0.80, 0.015, 0.044);
-      ctx.curveFrontGeometry(hybridSlot, fNose.halfW, pullScale * 0.75);
-      hybridSlot.translate(0, hybridDamY, frontZ - 0.022);
-      ctx.targetBrushedAlum.push(hybridSlot);
+      addHybridInverterDam(gw * 0.82, hybridDamY);
     }
     return;
   }
 
   // Seamless body-colored horizontal aero slat grille (Veltari Lario)
   if (g.style === 'lario_body_slat') {
-    const baseDark = new THREE.BoxGeometry(gw, gh, 0.052);
+    const baseDark = makeSubdividedBox(gw * 0.94, gh, 0.026, 12);
     ctx.curveFrontGeometry(baseDark, fNose.halfW, pullScale);
-    baseDark.translate(0, gy, frontZ - 0.012);
+    baseDark.translate(0, gy, frontZ - 0.004);
     ctx.trimParts.push(baseDark);
 
-    // Keep body slats seated slightly aft of frontZ + 0.006? No, slats sit in bodyParts?
-    // Wait: if a bodyPart sits at frontZ - 0.020, bodyGeo.min.z becomes < frontZ!
-    // So use brushed_alum/dark_chrome painted tint OR keep frontZ + 0.008 with trim recess!
-    // Even better: use dark_chrome/chrome slats OR keep lario slats inside trimParts/chromeParts
-    // while using a painted center bridge at frontZ + 0.007!
+    if (profile.hasIntercooler) {
+      addIntercoolerCore(gw * 0.72, gh * 0.56, gy - 0.010, frontZ - 0.015, pullScale * 0.92);
+    }
+
     for (const dy of [-0.042, 0, 0.042]) {
-      const slat = new THREE.BoxGeometry(gw * 0.92, 0.018, 0.048);
+      const slat = makeSubdividedBox(gw * 0.90, 0.014, 0.020, 12);
       ctx.curveFrontGeometry(slat, fNose.halfW, pullScale);
-      slat.translate(0, gy + dy, frontZ - 0.020);
+      slat.translate(0, gy + dy, frontZ - 0.022);
       ctx.chromeParts.push(slat);
     }
     return;
@@ -640,14 +826,15 @@ export function buildFrontGrilleAssembly(
 
   // Standard sculpted polygon bezel + dark recessed cavity + tailored internal pattern
   const polyPts = getPolygonForGrilleStyle(g.style);
-  const {frame, backing} = buildPolygonGrilleFrame(gw, gh, polyPts, g.depthM, 0.068);
+  const {frame, backing} = buildPolygonGrilleFrame(gw, gh, polyPts, Math.min(0.036, g.depthM), 0.068);
   ctx.curveFrontGeometry(frame, fNose.halfW, pullScale);
   ctx.curveFrontGeometry(backing, fNose.halfW, pullScale);
-  frame.translate(0, gy, frontZ - 0.016);
-  backing.translate(0, gy, frontZ - 0.016);
+  frame.translate(0, gy, frontZ - 0.010);
+  backing.translate(0, gy, frontZ - 0.006);
+  rakeFrontVertically(frame, gy, rakeUpper, rakeLower);
+  rakeFrontVertically(backing, gy, rakeUpper, rakeLower);
 
   if (g.finish === 'body') {
-    // Frame painted accents sit strictly inside dark_chrome/chrome so bodyGeo min.z >= frontZ + 0.005 stays guaranteed
     ctx.trimParts.push(frame, backing);
   } else {
     routePartByFinish(ctx, g.finish, frame);
@@ -656,13 +843,14 @@ export function buildFrontGrilleAssembly(
 
   // Illuminated upper halo strip on Nocturne bespoke grille
   if (g.style === 'illuminated_piano_grille') {
-    const haloBar = new THREE.BoxGeometry(gw * 0.78, 0.011, 0.032);
+    const haloBar = makeSubdividedBox(gw * 0.78, 0.011, 0.024, 12, 1);
     ctx.curveFrontGeometry(haloBar, fNose.halfW, pullScale);
-    haloBar.translate(0, gy + gh * 0.40, frontZ - 0.036);
+    haloBar.translate(0, gy + gh * 0.40, frontZ - 0.022);
+    rakeFrontVertically(haloBar, gy, rakeUpper, rakeLower);
     ctx.headParts.push(haloBar);
   }
 
-  // Internal Grille Pattern Geometry
+  // Internal Grille Pattern Geometry positioned cleanly forward of backing & intercooler core
   const barTarget: FrontTrimFinish =
     g.finish === 'carbon'
       ? 'carbon'
@@ -671,132 +859,160 @@ export function buildFrontGrilleAssembly(
         : g.finish === 'chrome'
           ? 'chrome'
           : 'dark_chrome';
+  const slatDepth = profile.hasIntercooler ? 0.014 : 0.016;
+  const slatCenterZ = frontZ - 0.014;
 
   if (g.pattern === 'vertical_slats') {
     const count = Math.max(5, g.accentBars);
     for (let i = 0; i < count; i++) {
       const u = count > 1 ? i / (count - 1) - 0.5 : 0;
-      const sx = u * gw * 0.76;
-      const sz = frontZ - 0.030 + Math.pow(Math.abs(sx) / Math.max(0.25, fNose.halfW), 2) * pullScale;
-      const slat = new THREE.BoxGeometry(0.013, gh * 0.82, 0.044);
+      const sx = u * gw * 0.74;
+      const sz = ctx.frontCornerZ(Math.abs(sx), 0.94) - 0.015;
+      const slat = new THREE.BoxGeometry(0.011, gh * 0.80, slatDepth);
       slat.translate(sx, gy, sz);
+      rakeFrontVertically(slat, gy, rakeUpper, rakeLower);
       routePartByFinish(ctx, barTarget, slat);
     }
-    const centerBar = new THREE.BoxGeometry(gw * 0.80, 0.016, 0.042);
+    const centerBar = makeSubdividedBox(gw * 0.78, 0.013, slatDepth, 12, 1);
     ctx.curveFrontGeometry(centerBar, fNose.halfW, pullScale);
-    centerBar.translate(0, gy - gh * 0.06, frontZ - 0.026);
+    centerBar.translate(0, gy - gh * 0.06, slatCenterZ + 0.002);
+    rakeFrontVertically(centerBar, gy, rakeUpper, rakeLower);
     ctx.trimParts.push(centerBar);
   } else if (g.pattern === 'horizontal_louvers') {
     const count = Math.max(2, g.accentBars);
     for (let i = 0; i < count; i++) {
       const frac = count > 1 ? i / (count - 1) : 0.5;
-      const ly = gy - gh * 0.30 + frac * (gh * 0.60);
-      const bar = new THREE.BoxGeometry(gw * 0.84, 0.012, 0.046);
+      const ly = gy - gh * 0.28 + frac * (gh * 0.56);
+      const bar = makeSubdividedBox(gw * 0.82, 0.010, slatDepth, 12, 1);
       ctx.curveFrontGeometry(bar, fNose.halfW, pullScale);
-      bar.translate(0, ly, frontZ - 0.028);
+      bar.translate(0, ly, slatCenterZ);
+      rakeFrontVertically(bar, gy, rakeUpper, rakeLower);
       routePartByFinish(ctx, barTarget, bar);
     }
     if (g.style === 'stepped_cathedral_frame' || g.style === 'vortex_arch_kite') {
-      const centerSpine = new THREE.BoxGeometry(0.022, gh * 0.78, 0.048);
-      centerSpine.translate(0, gy, frontZ - 0.032);
+      const centerSpine = new THREE.BoxGeometry(0.016, gh * 0.74, slatDepth);
+      centerSpine.translate(0, gy, slatCenterZ);
+      rakeFrontVertically(centerSpine, gy, rakeUpper, rakeLower);
       ctx.chromeParts.push(centerSpine);
     }
   } else if (g.pattern === 'diamond_lattice') {
     const pairs = Math.max(3, g.accentBars);
     for (let i = -pairs; i <= pairs; i++) {
-      const ox = (i / (pairs + 1)) * gw * 0.42;
-      const oz = frontZ - 0.026 + Math.pow(Math.abs(ox) / Math.max(0.25, fNose.halfW), 2) * pullScale;
+      const ox = (i / (pairs + 1)) * gw * 0.40;
+      const oz = ctx.frontCornerZ(Math.abs(ox), 0.94) - 0.018;
       for (const tilt of [-0.55, 0.55]) {
-        const rib = new THREE.BoxGeometry(0.008, gh * 0.74, 0.034);
+        const rib = new THREE.BoxGeometry(0.007, gh * 0.72, slatDepth);
         rib.rotateZ(tilt);
         rib.translate(ox, gy, oz);
+        rakeFrontVertically(rib, gy, rakeUpper, rakeLower);
         routePartByFinish(ctx, barTarget, rib);
       }
     }
-    const midBridge = new THREE.BoxGeometry(gw * 0.86, 0.014, 0.048);
+    const midBridge = makeSubdividedBox(gw * 0.84, 0.012, slatDepth + 0.003, 12, 1);
     ctx.curveFrontGeometry(midBridge, fNose.halfW, pullScale);
-    midBridge.translate(0, gy, frontZ - 0.032);
+    midBridge.translate(0, gy, slatCenterZ - 0.002);
+    rakeFrontVertically(midBridge, gy, rakeUpper, rakeLower);
     ctx.chromeParts.push(midBridge);
   } else if (g.pattern === 'aero_teeth') {
     const count = Math.max(4, g.accentBars);
     for (let i = 0; i < count; i++) {
       const u = count > 1 ? i / (count - 1) - 0.5 : 0;
-      const tx = u * gw * 0.78;
-      const tz = frontZ - 0.028 + Math.pow(Math.abs(tx) / Math.max(0.25, fNose.halfW), 2) * pullScale;
-      const tooth = new THREE.BoxGeometry(0.020, gh * 0.80, 0.052);
+      const tx = u * gw * 0.76;
+      const tz = ctx.frontCornerZ(Math.abs(tx), 0.94) - 0.018;
+      const tooth = new THREE.BoxGeometry(0.014, gh * 0.76, slatDepth);
       tooth.rotateZ(u * 0.18);
       tooth.translate(tx, gy, tz);
+      rakeFrontVertically(tooth, gy, rakeUpper, rakeLower);
       routePartByFinish(ctx, 'carbon', tooth);
     }
   } else if (g.pattern === 'split_wing_blade') {
     for (const dy of [-gh * 0.22, gh * 0.22]) {
-      const meshBar = new THREE.BoxGeometry(gw * 0.86, 0.010, 0.046);
+      const meshBar = makeSubdividedBox(gw * 0.84, 0.009, slatDepth, 12, 1);
       ctx.curveFrontGeometry(meshBar, fNose.halfW, pullScale);
-      meshBar.translate(0, gy + dy, frontZ - 0.024);
+      meshBar.translate(0, gy + dy, slatCenterZ + 0.002);
+      rakeFrontVertically(meshBar, gy, rakeUpper, rakeLower);
       ctx.trimParts.push(meshBar);
     }
-    const wingBlade = new THREE.BoxGeometry(gw * 0.90, 0.016, 0.054);
+    const wingBlade = makeSubdividedBox(gw * 0.88, 0.014, slatDepth + 0.004, 12, 1);
     ctx.curveFrontGeometry(wingBlade, fNose.halfW, pullScale);
-    wingBlade.translate(0, gy, frontZ - 0.034);
+    wingBlade.translate(0, gy, slatCenterZ - 0.002);
+    rakeFrontVertically(wingBlade, gy, rakeUpper, rakeLower);
     routePartByFinish(ctx, g.finish === 'body' ? 'dark_chrome' : g.finish, wingBlade);
   } else if (g.pattern === 'twin_bridge') {
     for (const dy of [-gh * 0.18, gh * 0.18]) {
-      const bar = new THREE.BoxGeometry(gw * 0.88, 0.016, 0.050);
+      const bar = makeSubdividedBox(gw * 0.86, 0.013, slatDepth + 0.003, 12, 1);
       ctx.curveFrontGeometry(bar, fNose.halfW, pullScale);
-      bar.translate(0, gy + dy, frontZ - 0.032);
+      bar.translate(0, gy + dy, slatCenterZ - 0.001);
+      rakeFrontVertically(bar, gy, rakeUpper, rakeLower);
       routePartByFinish(ctx, barTarget, bar);
     }
-    const centerJoiner = new THREE.BoxGeometry(0.028, gh * 0.80, 0.050);
-    centerJoiner.translate(0, gy, frontZ - 0.034);
+    const centerJoiner = new THREE.BoxGeometry(0.022, gh * 0.78, slatDepth + 0.003);
+    centerJoiner.translate(0, gy, slatCenterZ - 0.002);
+    rakeFrontVertically(centerJoiner, gy, rakeUpper, rakeLower);
     ctx.chromeParts.push(centerJoiner);
+  } else if (g.pattern === 'open_venturi' && profile.hasIntercooler) {
+    // Open-mouth turbo venturi leaves the brushed-aluminum FMIC fins unobstructed across the center
+    const browBar = makeSubdividedBox(gw * 0.86, 0.010, 0.018, 12, 1);
+    ctx.curveFrontGeometry(browBar, fNose.halfW, pullScale);
+    browBar.translate(0, gy + gh * 0.32, slatCenterZ);
+    rakeFrontVertically(browBar, gy, rakeUpper, rakeLower);
+    routePartByFinish(ctx, 'carbon', browBar);
   } else {
-    // 'honeycomb_bar' / 'open_venturi'
-    const bar = new THREE.BoxGeometry(gw * 0.86, 0.014, 0.048);
+    // 'honeycomb_bar' / NA 'open_venturi'
+    const bar = makeSubdividedBox(gw * 0.84, 0.011, slatDepth, 12, 1);
     ctx.curveFrontGeometry(bar, fNose.halfW, pullScale);
-    bar.translate(0, gy, frontZ - 0.028);
+    bar.translate(0, gy, slatCenterZ);
+    rakeFrontVertically(bar, gy, rakeUpper, rakeLower);
     routePartByFinish(ctx, 'carbon', bar);
   }
 
-  // Optional upper hood-lip breather slot & exposed JDM front-mount intercooler core accents
+  // Optional upper hood-lip breather slot & exposed front-mount intercooler core / NA radiator matrix
   if (g.style === 'blade_slot_nose' || g.style === 'gt_cup_trapezoid' || g.style === 'rekka_trapezoid_dam' || g.style === 'hibiki_mesh_brow') {
-    const slotW = g.style === 'blade_slot_nose' ? 0.46 : g.style === 'rekka_trapezoid_dam' ? 0.56 : 0.40;
-    const slot = new THREE.BoxGeometry(slotW, 0.022, 0.048);
-    ctx.curveFrontGeometry(slot, fNose.halfW, fNose.cornerPullZ * 0.45);
-    slot.translate(0, fNose.beltY - 0.022, frontZ + fNose.noseUpperRake * 0.45 - 0.012);
+    const slotW = Math.min(fNose.halfW * 0.82, g.style === 'blade_slot_nose' ? 0.38 : g.style === 'rekka_trapezoid_dam' ? 0.44 : 0.34);
+    const slot = makeSubdividedBox(slotW, 0.018, 0.032, 10, 1);
+    ctx.curveFrontGeometry(slot, fNose.halfW, pullScale);
+    slot.translate(0, fNose.beltY - 0.020, frontZ + fNose.noseUpperRake * 0.44 - 0.006);
     ctx.trimParts.push(slot);
   }
   if (profile.hasIntercooler) {
     const icY =
       ctx.isSuv || ctx.isMargrave
-        ? Math.max(fNose.sillY + 0.088, gy - gh * 0.36)
-        : gy - gh * 0.08;
-    const icH = ctx.isSuv || ctx.isMargrave ? 0.084 : gh * 0.54;
-    addIntercoolerCore(gw * 0.68, icH, icY, frontZ - 0.012, pullScale * 0.6);
+        ? Math.max(fNose.sillY + 0.084, gy - gh * 0.32)
+        : gy - gh * 0.04;
+    const icH =
+      ctx.isSuv || ctx.isMargrave
+        ? 0.088
+        : profile.powertrain === 'turbo'
+          ? gh * 0.66
+          : gh * 0.58;
+    const icW = gw * (profile.powertrain === 'turbo' ? 0.74 : 0.70);
+    addIntercoolerCore(icW, icH, icY, frontZ - 0.014, pullScale * 0.94);
+  } else {
+    const radY = ctx.isSuv || ctx.isMargrave ? Math.max(fNose.sillY + 0.084, gy - gh * 0.20) : gy;
+    addRadiatorMatrix(gw * 0.70, gh * 0.54, radY, frontZ - 0.011, pullScale * 0.94);
   }
-  if (profile.hasHybridCoolingDam) {
-    const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.60);
-    const hybridSlot = new THREE.BoxGeometry(gw * 0.82, 0.016, 0.044);
-    ctx.curveFrontGeometry(hybridSlot, fNose.halfW, pullScale * 0.8);
-    hybridSlot.translate(0, hybridDamY, frontZ - 0.022);
-    ctx.targetBrushedAlum.push(hybridSlot);
+  if (profile.hasHybridCoolingDam || profile.powertrain === 'hybrid') {
+    const hybridDamY = Math.max(fNose.sillY + 0.056, gy - gh * 0.58);
+    addHybridInverterDam(gw * 0.80, hybridDamY);
   }
   if (profile.powertrain === 'diesel') {
-    const dieselDamY = fNose.sillY + 0.095;
-    const guardBar = new THREE.BoxGeometry(gw * 0.92, 0.018, 0.048);
+    const dieselDamY = fNose.sillY + 0.092;
+    const guardBar = makeSubdividedBox(Math.min(fNose.halfW * 0.96, gw * 0.88), 0.018, 0.038, 12, 1);
     ctx.curveFrontGeometry(guardBar, fNose.halfW, pullScale);
-    guardBar.translate(0, dieselDamY, frontZ - 0.024);
+    guardBar.translate(0, dieselDamY, frontZ - 0.014);
     ctx.targetBrushedAlum.push(guardBar);
   }
   if (g.style === 'raiju_split_intercooler') {
-    const upperSlit = new THREE.BoxGeometry(gw * 0.72, 0.026, 0.046);
-    ctx.curveFrontGeometry(upperSlit, fNose.halfW, pullScale * 0.85);
-    upperSlit.translate(0, gy + gh * 0.62, frontZ - 0.018);
+    const upperSlit = makeSubdividedBox(gw * 0.68, 0.022, 0.034, 10, 1);
+    ctx.curveFrontGeometry(upperSlit, fNose.halfW, pullScale);
+    upperSlit.translate(0, gy + gh * 0.60, frontZ - 0.006);
     ctx.trimParts.push(upperSlit);
   }
   if (g.style === 'arashi_rally_hex') {
-    const rallyBridge = new THREE.BoxGeometry(gw * 0.90, 0.020, 0.048);
+    const rallyBridge = makeSubdividedBox(gw * 0.86, 0.018, 0.036, 12, 1);
     ctx.curveFrontGeometry(rallyBridge, fNose.halfW, pullScale);
-    rallyBridge.translate(0, gy, frontZ - 0.032);
+    rallyBridge.translate(0, gy, frontZ - 0.018);
+    rakeFrontVertically(rallyBridge, gy, rakeUpper, rakeLower);
     ctx.chromeParts.push(rallyBridge);
   }
 }
@@ -834,24 +1050,26 @@ export function buildFrontHeadlightAssembly(
       pose = {
         x: side * (ctx.fNose.halfW * h.uFrac),
         y: ctx.grilleY + h.yLiftM,
-        z: ctx.frontCornerZ(ctx.fNose.halfW * h.uFrac, 0.65),
+        z: ctx.frontCornerZ(ctx.fNose.halfW * h.uFrac, 0.72),
         rx: 0,
         ry: side * -h.yawAbs,
         rz: 0,
       };
     } else {
-      const s = ctx.sampleUpperFrontSurface(h.zOffsetM, h.uFrac);
+      const effectiveUFrac = ctx.isSuv || ctx.isMargrave ? h.uFrac : Math.min(h.uFrac, 0.66);
+      const s = ctx.sampleUpperFrontSurface(h.zOffsetM, effectiveUFrac);
+      const cornerSweepYaw = ctx.isSuv || ctx.isMargrave ? 0.06 : 0.28;
       pose = {
         x: side * s.xAbs,
         y: s.y + h.yLiftM,
-        z: s.z,
+        z: s.z + (ctx.isSuv || ctx.isMargrave ? 0.002 : 0.014),
         rx: s.slopeRad * h.pitchScale,
-        ry: side * -h.yawAbs,
+        ry: side * -(h.yawAbs + cornerSweepYaw),
         rz: side * h.rollAbs,
       };
     }
 
-    const hw = h.widthM;
+    const hw = h.widthM * (ctx.isSuv || ctx.isMargrave ? 1.0 : 0.78);
     const hh = h.heightM;
 
     switch (h.style) {
@@ -984,19 +1202,19 @@ export function buildFrontHeadlightAssembly(
       case 'mojave_split_brow_and_pod': {
         // Slim aggressive upper eyebrow DRL
         addPodPart(new THREE.BoxGeometry(hw, 0.026, 0.054), trimParts, 0, 0.012, 0.004, pose);
-        addPodPart(new THREE.BoxGeometry(hw * 0.96, 0.012, 0.038), headParts, 0, 0.012, -0.022, pose);
-        // Separate recessed lower bumper quad-lens projector pod (tucked inside fender corner)
+        addPodPart(new THREE.BoxGeometry(hw * 0.94, 0.012, 0.036), headParts, 0, 0.012, -0.020, pose);
+        // Separate recessed lower bumper quad-lens projector pod (tucked inside swept fender corner)
         const lowerPose = {
-          x: side * (ctx.frontLipSt.halfW * 0.62),
-          y: ctx.grilleY + 0.042,
-          z: ctx.frontCornerZ(ctx.frontLipSt.halfW * 0.62, 0.68) - 0.002,
-          rx: 0.06,
-          ry: side * -0.20,
+          x: side * (ctx.fNose.halfW * 0.58),
+          y: ctx.grilleY + 0.038,
+          z: ctx.frontCornerZ(ctx.fNose.halfW * 0.58, 0.94) + 0.012,
+          rx: 0.14,
+          ry: side * -0.46,
           rz: 0,
         };
-        addPodPart(new THREE.BoxGeometry(0.105, 0.056, 0.048), trimParts, 0, 0, 0.004, lowerPose);
-        for (const px of [-0.022, 0.022]) {
-          addPodPart(new THREE.BoxGeometry(0.028, 0.024, 0.032), headParts, px, 0, -0.018, lowerPose);
+        addPodPart(new THREE.BoxGeometry(0.084, 0.048, 0.040), trimParts, 0, 0, 0.004, lowerPose);
+        for (const px of [-0.018, 0.018]) {
+          addPodPart(new THREE.BoxGeometry(0.022, 0.020, 0.028), headParts, px, 0, -0.014, lowerPose);
         }
         break;
       }
@@ -1480,6 +1698,11 @@ export function buildHoodAndFenderSculpting(
     return;
   }
   const hd = profile.hood;
+  const isTurboOrTrack =
+    profile.powertrain === 'turbo' ||
+    profile.performanceTier === 'track' ||
+    profile.performanceTier === 'hyper';
+  const ventScale = hd.ventWidthScale * (isTurboOrTrack ? 1.06 : 1.0);
   const ventZBase = ctx.isLongGt
     ? ctx.frontAxleZ * 0.68 + hd.ventOffsetZ
     : ctx.frontAxleZ - 0.10 + hd.ventOffsetZ;
@@ -1495,22 +1718,28 @@ export function buildHoodAndFenderSculpting(
     const domeZ = ctx.frontAxleZ * 0.56;
     const domeSt = ctx.sampleBodyStation(domeZ);
     const domeShape = new THREE.Shape();
-    domeShape.moveTo(-0.22 * hd.ventWidthScale, -0.34);
-    domeShape.lineTo(0.22 * hd.ventWidthScale, -0.34);
-    domeShape.quadraticCurveTo(0.28 * hd.ventWidthScale, 0.12, 0.16 * hd.ventWidthScale, 0.36);
-    domeShape.lineTo(-0.16 * hd.ventWidthScale, 0.36);
-    domeShape.quadraticCurveTo(-0.28 * hd.ventWidthScale, 0.12, -0.22 * hd.ventWidthScale, -0.34);
+    domeShape.moveTo(-0.22 * ventScale, -0.34);
+    domeShape.lineTo(0.22 * ventScale, -0.34);
+    domeShape.quadraticCurveTo(0.28 * ventScale, 0.12, 0.16 * ventScale, 0.36);
+    domeShape.lineTo(-0.16 * ventScale, 0.36);
+    domeShape.quadraticCurveTo(-0.28 * ventScale, 0.12, -0.22 * ventScale, -0.34);
     domeShape.closePath();
     const dome = extrudePlanProfile(domeShape, 0.028, 0.006, 8);
     dome.rotateX(0.10);
     dome.translate(0, domeSt.crownY + 0.004, domeZ);
     ctx.bodyParts.push(dome);
+    if (profile.powertrain === 'turbo' || profile.powertrain === 'v8') {
+      const scoopSlot = new THREE.BoxGeometry(0.24 * ventScale, 0.016, 0.058);
+      scoopSlot.rotateX(0.12);
+      scoopSlot.translate(0, domeSt.crownY + 0.020, domeZ - 0.24);
+      ctx.trimParts.push(scoopSlot);
+    }
   } else if (hd.style === 'twin_naca_ducts') {
     for (const side of [-1, 1]) {
       const naca = new THREE.Shape();
       naca.moveTo(0, -0.14);
-      naca.lineTo(0.08 * hd.ventWidthScale, 0.12);
-      naca.lineTo(-0.08 * hd.ventWidthScale, 0.12);
+      naca.lineTo(0.08 * ventScale, 0.12);
+      naca.lineTo(-0.08 * ventScale, 0.12);
       naca.closePath();
       const duct = extrudePlanProfile(naca, 0.018, 0.003, 6);
       duct.rotateX(0.14);
@@ -1519,12 +1748,12 @@ export function buildHoodAndFenderSculpting(
     }
   } else if (hd.style === 'deep_s_duct') {
     const sShape = new THREE.Shape();
-    sShape.moveTo(-0.24 * hd.ventWidthScale, -0.14);
-    sShape.lineTo(0.24 * hd.ventWidthScale, -0.14);
-    sShape.lineTo(0.30 * hd.ventWidthScale, 0.15);
-    sShape.lineTo(-0.30 * hd.ventWidthScale, 0.15);
+    sShape.moveTo(-0.24 * ventScale, -0.14);
+    sShape.lineTo(0.24 * ventScale, -0.14);
+    sShape.lineTo(0.30 * ventScale, 0.15);
+    sShape.lineTo(-0.30 * ventScale, 0.15);
     sShape.closePath();
-    const duct = extrudePlanProfile(sShape, 0.022, 0.004, 8);
+    const duct = extrudePlanProfile(sShape, 0.024, 0.004, 8);
     duct.rotateX(0.16);
     duct.translate(0, ventSt.crownY + 0.004, ventZBase);
     ctx.targetForgedCarbon.push(duct);
@@ -1536,15 +1765,21 @@ export function buildHoodAndFenderSculpting(
   } else if (hd.style === 'twin_louver_extractors') {
     for (const side of [-1, 1]) {
       const vShape = new THREE.Shape();
-      vShape.moveTo(-0.08 * hd.ventWidthScale, -0.14);
-      vShape.lineTo(0.08 * hd.ventWidthScale, -0.14);
-      vShape.lineTo(0.11 * hd.ventWidthScale, 0.14);
-      vShape.lineTo(-0.07 * hd.ventWidthScale, 0.14);
+      vShape.moveTo(-0.08 * ventScale, -0.14);
+      vShape.lineTo(0.08 * ventScale, -0.14);
+      vShape.lineTo(0.11 * ventScale, 0.14);
+      vShape.lineTo(-0.07 * ventScale, 0.14);
       vShape.closePath();
       const vent = extrudePlanProfile(vShape, 0.018, 0.003, 6);
       vent.rotateX(0.14);
       vent.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.006, ventZBase);
       ctx.trimParts.push(vent);
+      if (isTurboOrTrack) {
+        const fin = new THREE.BoxGeometry(0.14 * ventScale, 0.012, 0.026);
+        fin.rotateX(0.16);
+        fin.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.012, ventZBase - 0.03);
+        ctx.targetForgedCarbon.push(fin);
+      }
     }
   } else if (hd.style === 'v_scallop_channel') {
     for (const side of [-1, 1]) {
@@ -1556,7 +1791,7 @@ export function buildHoodAndFenderSculpting(
     }
   } else if (hd.style === 'dual_muscle_bulges') {
     for (const side of [-1, 1]) {
-      const bulge = new THREE.BoxGeometry(0.16 * hd.ventWidthScale, 0.020, 0.58);
+      const bulge = new THREE.BoxGeometry(0.16 * ventScale, 0.020, 0.58);
       bulge.rotateX(-0.12);
       bulge.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.004, ventZBase + 0.08);
       ctx.bodyParts.push(bulge);
@@ -1564,7 +1799,7 @@ export function buildHoodAndFenderSculpting(
   } else if (hd.style === 'triple_gill_slits') {
     for (const side of [-1, 1]) {
       for (let g = -1; g <= 1; g++) {
-        const gill = new THREE.BoxGeometry(0.16 * hd.ventWidthScale, 0.014, 0.036);
+        const gill = new THREE.BoxGeometry(0.16 * ventScale, 0.015, 0.036);
         gill.rotateY(side * 0.22);
         gill.rotateX(0.12);
         gill.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.006, ventZBase + g * 0.07);
@@ -1575,13 +1810,13 @@ export function buildHoodAndFenderSculpting(
     const seamZ = ctx.frontZ + 0.28;
     const seamSt = ctx.sampleBodyStation(seamZ);
     for (const side of [-1, 1]) {
-      const nostril = new THREE.BoxGeometry(0.14 * hd.ventWidthScale, 0.014, 0.054);
+      const nostril = new THREE.BoxGeometry(0.14 * ventScale, 0.014, 0.054);
       nostril.rotateX(0.16);
       nostril.translate(side * 0.13, seamSt.crownY + 0.005, seamZ);
       ctx.trimParts.push(nostril);
     }
   } else if (hd.style === 'cowl_bridge_extractor') {
-    const bridge = new THREE.BoxGeometry(0.56 * hd.ventWidthScale, 0.020, 0.16);
+    const bridge = new THREE.BoxGeometry(0.56 * ventScale, 0.020, 0.16);
     bridge.rotateX(0.16);
     bridge.translate(0, ventSt.crownY + 0.008, ventZBase - 0.02);
     ctx.targetForgedCarbon.push(bridge);
@@ -1596,7 +1831,7 @@ export function buildHoodAndFenderSculpting(
     }
   }
 
-  if (hd.hasFenderLouvers) {
+  if (hd.hasFenderLouvers && profile.powertrain !== 'diesel') {
     const fArchSt = ctx.sampleBodyStation(ctx.frontAxleZ);
     for (const side of [-1, 1]) {
       for (let li = -1; li <= 1; li++) {
@@ -1623,171 +1858,230 @@ export function buildFrontBumperAndIntakes(
   const {frontZ, fNose, frontLipSt, grilleY} = ctx;
   const iCfg = profile.intake;
   const bCfg = profile.bumper;
+  const isEv = Boolean(profile.isClosedEvNose) || profile.powertrain === 'electric';
+  const isHighTier = profile.performanceTier === 'track' || profile.performanceTier === 'hyper';
+  const isHighCooling = profile.powertrain === 'turbo' || isHighTier;
 
   // Center/full-width bumper architectural accents
+  const refBumperW = ctx.isSuv || ctx.isMargrave ? frontLipSt.halfW : fNose.halfW;
   if (bCfg.style === 'stepped_brow_lip') {
-    const lip = new THREE.BoxGeometry(frontLipSt.halfW * 1.48, 0.016, 0.044);
-    ctx.curveFrontGeometry(lip, fNose.halfW, fNose.cornerPullZ * 0.60);
-    lip.translate(0, grilleY + 0.095, frontZ - 0.014);
+    const lip = makeSubdividedBox(refBumperW * 1.06, 0.014, 0.032, 12, 1);
+    ctx.curveFrontGeometry(lip, fNose.halfW, fNose.cornerPullZ * 0.94);
+    lip.translate(0, Math.min(fNose.beltY - 0.042, grilleY + 0.072), frontZ + 0.004);
     ctx.trimParts.push(lip);
   } else if (bCfg.style === 'horizontal_aero_whiskers') {
     for (const side of [-1, 1]) {
-      const wx = side * (frontLipSt.halfW * 0.68);
-      const wz = ctx.frontCornerZ(Math.abs(wx), 0.70) - 0.018;
-      const whisker = new THREE.BoxGeometry(0.24, 0.014, 0.050);
-      whisker.rotateY(side * -0.28);
-      whisker.translate(wx, grilleY + 0.010, wz);
+      const wx = side * (refBumperW * 0.54);
+      const wz = ctx.frontCornerZ(Math.abs(wx), 0.94) + 0.004;
+      const whisker = new THREE.BoxGeometry(0.16, 0.013, 0.036);
+      whisker.rotateY(side * -0.46);
+      whisker.translate(wx, grilleY + 0.008, wz);
       ctx.chromeParts.push(whisker);
     }
   } else if (bCfg.style === 'twin_cheek_pillars') {
     for (const side of [-1, 1]) {
-      const px = side * (frontLipSt.halfW * 0.44);
-      const pz = ctx.frontCornerZ(Math.abs(px), 0.64) - 0.018;
-      const pillar = new THREE.BoxGeometry(0.026, 0.132, 0.050);
+      const px = side * (refBumperW * 0.42);
+      const pz = ctx.frontCornerZ(Math.abs(px), 0.94) + 0.002;
+      const pillar = new THREE.BoxGeometry(0.020, 0.116, 0.036);
+      pillar.rotateY(side * -0.34);
       pillar.rotateZ(side * 0.14);
-      pillar.translate(px, grilleY + 0.005, pz);
+      pillar.translate(px, grilleY + 0.004, pz);
+      rakeFrontVertically(pillar, grilleY, 0.24, 0.32);
       ctx.targetForgedCarbon.push(pillar);
     }
   } else if (bCfg.style === 'armored_skid_frame') {
-    const bar = new THREE.BoxGeometry(frontLipSt.halfW * 1.44, 0.056, 0.050);
-    ctx.curveFrontGeometry(bar, fNose.halfW, fNose.cornerPullZ * 0.65);
-    bar.translate(0, fNose.sillY + 0.044, frontZ - 0.014);
+    const bar = makeSubdividedBox(refBumperW * 1.18, 0.052, 0.040, 12, 2);
+    ctx.curveFrontGeometry(bar, fNose.halfW, fNose.cornerPullZ * 0.94);
+    bar.translate(0, fNose.sillY + 0.044, frontZ - 0.004);
     ctx.chromeParts.push(bar);
   }
 
   // Side / Lower Air Intakes
   if (iCfg.style === 'stepped_radar_pods') {
-    const damW = frontLipSt.halfW * Math.max(0.86, iCfg.widthRatio);
-    const lowerDam = new THREE.BoxGeometry(damW, iCfg.heightM, 0.056);
-    ctx.curveFrontGeometry(lowerDam, fNose.halfW, fNose.cornerPullZ * 0.65);
-    lowerDam.translate(0, fNose.sillY + iCfg.yOffsetM, frontZ - 0.008);
+    const damW = refBumperW * Math.min(1.06, Math.max(0.80, iCfg.widthRatio));
+    const lowerDam = makeSubdividedBox(damW, iCfg.heightM, 0.040, 12, 2);
+    ctx.curveFrontGeometry(lowerDam, fNose.halfW, fNose.cornerPullZ * 0.94);
+    lowerDam.translate(0, fNose.sillY + iCfg.yOffsetM, frontZ + 0.004);
     ctx.trimParts.push(lowerDam);
 
-    const bar = new THREE.BoxGeometry(damW * 0.94, 0.016, 0.052);
-    ctx.curveFrontGeometry(bar, fNose.halfW, fNose.cornerPullZ * 0.65);
-    bar.translate(0, fNose.sillY + iCfg.yOffsetM, frontZ - 0.022);
+    const bar = makeSubdividedBox(damW * 0.88, 0.014, 0.038, 12, 1);
+    ctx.curveFrontGeometry(bar, fNose.halfW, fNose.cornerPullZ * 0.94);
+    bar.translate(0, fNose.sillY + iCfg.yOffsetM, frontZ - 0.008);
     routePartByFinish(ctx, iCfg.finish === 'body' ? 'chrome' : iCfg.finish, bar);
     return;
   }
 
+  const sideYawBase = ctx.isSuv || ctx.isMargrave ? -0.32 : -0.48;
   for (const side of [-1, 1]) {
-    const ix = side * (frontLipSt.halfW * 0.56);
-    const iz = ctx.frontCornerZ(Math.abs(ix), 0.70) - 0.006;
+    const ix = side * (refBumperW * (isEv ? 0.56 : 0.54));
+    const iz = ctx.frontCornerZ(Math.abs(ix), 0.94) + 0.014;
     const iy =
       (ctx.isSuv
         ? fNose.sillY + 0.135
         : ctx.isMargrave
           ? fNose.sillY + 0.115
-          : grilleY) + iCfg.yOffsetM;
-    const iw = Math.min(0.25, frontLipSt.halfW * iCfg.widthRatio);
-    const ih = iCfg.heightM;
+          : Math.min(fNose.beltY - 0.08, grilleY)) + iCfg.yOffsetM;
+    const widthBoost = isEv ? 0.72 : isHighCooling ? 1.02 : 1.0;
+    const heightBoost = isEv ? 0.76 : isHighCooling ? 1.02 : 1.0;
+    const iw = Math.min(
+      ctx.isSuv || ctx.isMargrave ? 0.20 : 0.165,
+      refBumperW * iCfg.widthRatio * widthBoost * (ctx.isSuv || ctx.isMargrave ? 0.86 : 0.74)
+    );
+    const ih = iCfg.heightM * heightBoost * (ctx.isSuv || ctx.isMargrave ? 1.0 : 0.84);
+
+    if (isEv) {
+      // Smooth flush wheel-wake aero air-curtain slot on electric vehicles
+      const slot = new THREE.BoxGeometry(0.020, ih, 0.034);
+      slot.rotateY(side * sideYawBase);
+      slot.translate(ix + side * 0.025, iy, iz);
+      ctx.trimParts.push(slot);
+
+      const curtainBlade = new THREE.BoxGeometry(0.008, ih * 0.85, 0.036);
+      curtainBlade.rotateY(side * sideYawBase);
+      curtainBlade.translate(ix + side * 0.025, iy, iz - 0.006);
+      ctx.targetBrushedAlum.push(curtainBlade);
+      continue;
+    }
 
     if (iCfg.style === 'wing_curtains' || iCfg.style === 'twin_strake_pockets') {
-      const pocket = new THREE.BoxGeometry(iw, ih, 0.060);
-      pocket.rotateY(side * -0.26);
+      const pocket = new THREE.BoxGeometry(iw, ih, 0.042);
+      pocket.rotateY(side * sideYawBase);
       pocket.translate(ix, iy, iz);
+      rakeFrontVertically(pocket, iy, 0.24, 0.30);
       ctx.trimParts.push(pocket);
 
       const bladeCount = iCfg.style === 'twin_strake_pockets' ? 2 : 1;
       for (let b = 0; b < bladeCount; b++) {
         const dy = bladeCount === 2 ? (b === 0 ? -ih * 0.22 : ih * 0.22) : 0;
-        const blade = new THREE.BoxGeometry(iw * 0.92, 0.014, 0.064);
-        blade.rotateY(side * -0.26);
-        blade.translate(ix, iy + dy, iz - 0.010);
+        const blade = new THREE.BoxGeometry(iw * 0.88, 0.012, 0.044);
+        blade.rotateY(side * sideYawBase);
+        blade.translate(ix, iy + dy, iz - 0.007);
+        rakeFrontVertically(blade, iy, 0.24, 0.30);
         routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, blade);
       }
     } else if (iCfg.style === 'vertical_air_blades' || iCfg.style === 'vertical_fang_dams') {
-      const pocket = new THREE.BoxGeometry(iw * 0.85, ih, 0.056);
-      pocket.rotateY(side * -0.28);
+      const pocket = new THREE.BoxGeometry(iw * 0.80, ih, 0.042);
+      pocket.rotateY(side * sideYawBase);
       pocket.translate(ix, iy, iz);
+      rakeFrontVertically(pocket, iy, 0.24, 0.30);
       ctx.trimParts.push(pocket);
 
-      const vertFin = new THREE.BoxGeometry(0.018, ih * 1.12, 0.064);
+      const vertFin = new THREE.BoxGeometry(0.014, ih * 1.06, 0.044);
       vertFin.rotateZ(side * (iCfg.style === 'vertical_fang_dams' ? 0.22 : -0.06));
-      vertFin.rotateY(side * -0.26);
-      vertFin.translate(ix - side * (iw * 0.28), iy, iz - 0.012);
+      vertFin.rotateY(side * sideYawBase);
+      vertFin.translate(ix - side * (iw * 0.24), iy, iz - 0.007);
+      rakeFrontVertically(vertFin, iy, 0.24, 0.30);
       routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, vertFin);
     } else if (iCfg.style === 'triangular_delta') {
       const tri = new THREE.Shape();
-      tri.moveTo(-iw * 0.5, -ih * 0.45);
-      tri.lineTo(iw * 0.5, -ih * 0.45);
-      tri.lineTo(side * iw * 0.36, ih * 0.52);
+      tri.moveTo(-iw * 0.48, -ih * 0.44);
+      tri.lineTo(iw * 0.48, -ih * 0.44);
+      tri.lineTo(side * iw * 0.34, ih * 0.50);
       tri.closePath();
-      const intakeGeo = extrudeFrontProfile(tri, 0.056, 0.003, 6);
-      intakeGeo.rotateY(side * -0.26);
+      const intakeGeo = extrudeFrontProfile(tri, 0.040, 0.003, 6);
+      intakeGeo.rotateY(side * sideYawBase);
       intakeGeo.translate(ix, iy, iz);
+      rakeFrontVertically(intakeGeo, iy, 0.24, 0.30);
       ctx.trimParts.push(intakeGeo);
     } else if (iCfg.style === 'open_venturi_tunnels') {
-      const tunnel = new THREE.BoxGeometry(iw, ih, 0.066);
-      tunnel.rotateY(side * -0.24);
-      tunnel.translate(ix, iy - 0.010, iz - 0.004);
+      const tunnel = new THREE.BoxGeometry(iw, ih, 0.044);
+      tunnel.rotateY(side * (sideYawBase + 0.02));
+      tunnel.translate(ix, iy - 0.010, iz);
+      rakeFrontVertically(tunnel, iy, 0.24, 0.30);
       ctx.trimParts.push(tunnel);
 
-      const guideVane = new THREE.BoxGeometry(0.014, ih * 0.92, 0.064);
-      guideVane.rotateY(side * -0.24);
-      guideVane.translate(ix, iy - 0.010, iz - 0.014);
+      const guideVane = new THREE.BoxGeometry(0.013, ih * 0.90, 0.044);
+      guideVane.rotateY(side * (sideYawBase + 0.02));
+      guideVane.translate(ix, iy - 0.010, iz - 0.008);
+      rakeFrontVertically(guideVane, iy, 0.24, 0.30);
       ctx.targetForgedCarbon.push(guideVane);
     } else if (iCfg.style === 'diagonal_turbo_scoops' || iCfg.style === 'swept_cheek_scoops') {
-      const scoop = new THREE.BoxGeometry(iw, ih, 0.058);
+      const scoop = new THREE.BoxGeometry(iw, ih, 0.042);
       scoop.rotateZ(side * (iCfg.style === 'diagonal_turbo_scoops' ? 0.22 : -0.16));
-      scoop.rotateY(side * -0.26);
+      scoop.rotateY(side * sideYawBase);
       scoop.translate(ix, iy, iz);
+      rakeFrontVertically(scoop, iy, 0.24, 0.30);
       ctx.trimParts.push(scoop);
 
-      const trimLip = new THREE.BoxGeometry(iw * 0.88, 0.012, 0.056);
+      const trimLip = new THREE.BoxGeometry(iw * 0.86, 0.011, 0.040);
       trimLip.rotateZ(side * (iCfg.style === 'diagonal_turbo_scoops' ? 0.22 : -0.16));
-      trimLip.rotateY(side * -0.26);
-      trimLip.translate(ix, iy + ih * 0.32, iz - 0.010);
+      trimLip.rotateY(side * sideYawBase);
+      trimLip.translate(ix, iy + ih * 0.30, iz - 0.007);
+      rakeFrontVertically(trimLip, iy, 0.24, 0.30);
       routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, trimLip);
     } else if (iCfg.style === 'hex_fog_clusters') {
-      const hex = new THREE.CylinderGeometry(ih * 0.52, ih * 0.52, 0.056, 6);
+      const hex = new THREE.CylinderGeometry(ih * 0.48, ih * 0.48, 0.040, 6);
       hex.rotateX(Math.PI / 2);
-      hex.scale(1.45, 0.88, 1.0);
-      hex.rotateY(side * -0.22);
+      hex.scale(1.32, 0.86, 1.0);
+      hex.rotateY(side * (sideYawBase + 0.02));
       hex.translate(ix, iy, iz);
+      rakeFrontVertically(hex, iy, 0.22, 0.28);
       ctx.trimParts.push(hex);
 
-      const fog = new THREE.CylinderGeometry(0.018, 0.018, 0.044, 12);
+      const fog = new THREE.CylinderGeometry(0.016, 0.016, 0.034, 12);
       fog.rotateX(Math.PI / 2);
-      fog.rotateY(side * -0.22);
-      fog.translate(ix, iy, iz - 0.014);
+      fog.rotateY(side * (sideYawBase + 0.02));
+      fog.translate(ix, iy, iz - 0.008);
+      rakeFrontVertically(fog, iy, 0.22, 0.28);
       ctx.headParts.push(fog);
     } else if (iCfg.style === 'louvered_brake_ducts') {
-      const pocket = new THREE.BoxGeometry(iw, ih, 0.056);
-      pocket.rotateY(side * -0.26);
+      const pocket = new THREE.BoxGeometry(iw, ih, 0.042);
+      pocket.rotateY(side * sideYawBase);
       pocket.translate(ix, iy, iz);
+      rakeFrontVertically(pocket, iy, 0.24, 0.30);
       ctx.trimParts.push(pocket);
 
       for (let l = -1; l <= 1; l++) {
-        const louver = new THREE.BoxGeometry(0.012, ih * 0.84, 0.054);
-        louver.rotateY(side * -0.26);
-        louver.translate(ix + l * (iw * 0.24), iy, iz - 0.012);
+        const louver = new THREE.BoxGeometry(0.010, ih * 0.82, 0.040);
+        louver.rotateY(side * sideYawBase);
+        louver.translate(ix + l * (iw * 0.24), iy, iz - 0.008);
+        rakeFrontVertically(louver, iy, 0.24, 0.30);
         routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, louver);
       }
     } else {
       // 'flush_side_slots'
-      const slot = new THREE.BoxGeometry(iw * 0.72, ih * 0.78, 0.050);
-      slot.rotateY(side * -0.28);
-      slot.translate(ix + side * 0.03, iy, iz);
+      const slot = new THREE.BoxGeometry(iw * 0.70, ih * 0.76, 0.036);
+      slot.rotateY(side * sideYawBase);
+      slot.translate(ix + side * 0.016, iy, iz);
+      rakeFrontVertically(slot, iy, 0.24, 0.30);
       ctx.trimParts.push(slot);
     }
 
-    if (iCfg.hasCanards) {
+    if (profile.powertrain === 'hybrid' && iCfg.style !== 'louvered_brake_ducts') {
+      const hybridCurtain = new THREE.BoxGeometry(iw * 0.66, 0.008, 0.036);
+      hybridCurtain.rotateY(side * sideYawBase);
+      hybridCurtain.translate(ix, iy - ih * 0.16, iz - 0.007);
+      rakeFrontVertically(hybridCurtain, iy, 0.24, 0.30);
+      ctx.targetBrushedAlum.push(hybridCurtain);
+    }
+
+    if (iCfg.hasCanards && profile.powertrain !== 'diesel') {
       const canardShape = new THREE.Shape();
-      canardShape.moveTo(0, -0.022);
-      canardShape.lineTo(0.11, -0.012);
-      canardShape.lineTo(0.09, 0.036);
-      canardShape.lineTo(0, 0.018);
+      canardShape.moveTo(0, -0.020);
+      canardShape.lineTo(0.088, -0.010);
+      canardShape.lineTo(0.072, 0.030);
+      canardShape.lineTo(0, 0.016);
       canardShape.closePath();
-      const canard = extrudePlanProfile(canardShape, 0.012, 0.002, 6);
+      const canard = extrudePlanProfile(canardShape, 0.011, 0.002, 6);
       if (side < 0) canard.rotateY(Math.PI);
       canard.rotateZ(side * 0.20);
       canard.translate(
-        side * (frontLipSt.halfW * 0.90),
-        iy + ih * 0.65,
-        ctx.frontCornerZ(frontLipSt.halfW * 0.90, 0.85) + 0.05
+        side * (refBumperW * 0.84),
+        iy + ih * 0.62,
+        ctx.frontCornerZ(refBumperW * 0.84, 0.94) + 0.044
       );
       ctx.targetForgedCarbon.push(canard);
+
+      if (profile.performanceTier === 'hyper') {
+        const upperFlick = new THREE.BoxGeometry(0.068, 0.009, 0.028);
+        upperFlick.rotateZ(side * 0.24);
+        upperFlick.translate(
+          side * (refBumperW * 0.85),
+          iy + ih * 0.95,
+          ctx.frontCornerZ(refBumperW * 0.85, 0.94) + 0.054
+        );
+        ctx.targetForgedCarbon.push(upperFlick);
+      }
     }
   }
 }
@@ -1801,31 +2095,33 @@ export function buildFrontSplitterAssembly(
 ): void {
   const {frontZ, fNose, frontLipSt, groundClearanceM} = ctx;
   const s = profile.splitter;
-  const sHalfW = frontLipSt.halfW * s.widthRatio;
+  const splitterRefW = ctx.isSuv || ctx.isMargrave ? frontLipSt.halfW : fNose.halfW;
+  const sHalfW = splitterRefW * Math.min(1.06, Math.max(0.86, s.widthRatio));
 
   if (s.style === 'suv_aluminum_skid') {
-    const skid = buildCurvedSplitterGeo(sHalfW * 0.84, s.depthM, 0.034, s.protrusionM);
-    skid.translate(0, groundClearanceM + 0.010, frontZ + 0.044);
+    const skid = buildCurvedSplitterGeo(sHalfW * 0.84, s.depthM, 0.032, s.protrusionM);
+    skid.translate(0, groundClearanceM + 0.010, frontZ + 0.048);
     ctx.targetBrushedAlum.push(skid);
 
-    const bashPlate = new THREE.BoxGeometry(sHalfW * 0.96, 0.046, 0.044);
-    ctx.curveFrontGeometry(bashPlate, fNose.halfW, fNose.cornerPullZ * 0.65);
-    bashPlate.translate(0, groundClearanceM + 0.032, frontZ - 0.010);
+    const bashPlate = makeSubdividedBox(sHalfW * 0.94, 0.044, 0.038, 12, 2);
+    ctx.curveFrontGeometry(bashPlate, fNose.halfW, fNose.cornerPullZ * 0.94);
+    bashPlate.translate(0, groundClearanceM + 0.032, frontZ);
     ctx.targetBrushedAlum.push(bashPlate);
     return;
   }
 
   if (s.style === 'chrome_lower_beam') {
-    const beam = new THREE.BoxGeometry(sHalfW * 1.48, 0.018, 0.048);
-    ctx.curveFrontGeometry(beam, fNose.halfW, fNose.cornerPullZ * 0.65);
-    beam.translate(0, fNose.sillY + 0.026, frontZ - 0.018);
+    const beam = makeSubdividedBox(sHalfW * 1.18, 0.016, 0.038, 12, 1);
+    ctx.curveFrontGeometry(beam, fNose.halfW, fNose.cornerPullZ * 0.94);
+    beam.translate(0, fNose.sillY + 0.026, frontZ - 0.008);
     ctx.chromeParts.push(beam);
     return;
   }
 
+  const isHighTier = profile.performanceTier === 'track' || profile.performanceTier === 'hyper';
   const lipFinish: FrontTrimFinish = s.finish === 'body' ? 'dark_chrome' : s.finish;
-  const baseLip = buildCurvedSplitterGeo(sHalfW, s.depthM, 0.026, s.protrusionM);
-  baseLip.translate(0, groundClearanceM + 0.004, frontZ + 0.052);
+  const baseLip = buildCurvedSplitterGeo(sHalfW, s.depthM, 0.024, s.protrusionM * 1.12);
+  baseLip.translate(0, groundClearanceM + 0.005, frontZ + 0.060);
   routePartByFinish(ctx, lipFinish, baseLip);
 
   if (s.style === 'forged_endplate_wing' || s.style === 'catamaran_canoe_wing') {
@@ -1863,5 +2159,20 @@ export function buildFrontSplitterAssembly(
     const upperBlade = buildCurvedLightBarGeo(sHalfW * 0.86, 0.016, 0.058);
     upperBlade.translate(0, groundClearanceM + 0.028, frontZ + 0.012);
     ctx.targetForgedCarbon.push(upperBlade);
+  }
+
+  // Track & hyper splitter support struts bridging splitter plane to lower bumper lip
+  if (
+    isHighTier &&
+    profile.powertrain !== 'electric' &&
+    profile.powertrain !== 'diesel' &&
+    s.style !== 'minimal_aero_lip'
+  ) {
+    for (const side of [-1, 1]) {
+      const strut = new THREE.BoxGeometry(0.010, 0.036, 0.012);
+      strut.rotateX(0.28);
+      strut.translate(side * (sHalfW * 0.28), groundClearanceM + 0.026, frontZ - 0.018);
+      ctx.targetBrushedAlum.push(strut);
+    }
   }
 }

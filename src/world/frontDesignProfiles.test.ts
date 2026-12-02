@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
+import {getCarAcousticSpec} from '../sim/engineAcoustics';
 import {getShowroomSpecForCar, computeCarDesignSignature} from './ShowroomCarStage';
 import {
   CAR_FRONT_PROFILES,
@@ -209,6 +210,12 @@ test('all 7 powertrain classes are represented with accurate EV, turbo/intercool
       profile.face.noseHeightOffsetM >= 0,
       `${carId} noseHeightOffsetM (${profile.face.noseHeightOffsetM}) must not droop negative`
     );
+    const acoustic = getCarAcousticSpec(carId);
+    assert.equal(
+      Boolean(profile.hasIntercooler),
+      acoustic.isTurbocharged,
+      `${carId} hasIntercooler (${profile.hasIntercooler}) must match acoustic.isTurbocharged (${acoustic.isTurbocharged})`
+    );
   }
   for (const spec of TRAFFIC_CAR_FLEET) {
     seenPowertrains.add(resolveFrontDesignProfile(spec).powertrain);
@@ -218,21 +225,48 @@ test('all 7 powertrain classes are represented with accurate EV, turbo/intercool
     assert.equal(seenPowertrains.has(expected), true, `Missing powertrain coverage: ${expected}`);
   }
 
+  // EV closed nose checks
   const evProfile = TRAFFIC_FRONT_PROFILES.suv_pearl;
   assert.equal(evProfile.powertrain, 'electric');
   assert.equal(evProfile.isClosedEvNose, true);
   assert.equal(evProfile.hasIntercooler, false);
   assert.ok(evProfile.grille.heightM <= 0.10, 'EV lower cooling slot must stay compact');
 
+  const evSpec = TRAFFIC_CAR_FLEET.find((s) => s.id === 'suv_pearl')!;
+  const evGeo = buildTrafficCarGeometries(evSpec);
+  evGeo.bodyGeo.computeBoundingBox();
+  const evFrontZ = -evSpec.lengthM * 0.5;
+  assert.ok(
+    (evGeo.bodyGeo.boundingBox?.min.z ?? -99) >= evFrontZ + 0.004,
+    'EV painted upper nose shield must stay at or behind frontZ + 0.004'
+  );
+  // Check EV hood crown area has no hood vent trim pieces sitting above beltY between frontZ and frontAxleZ
+  const evTrimPos = evGeo.trimGeo.getAttribute('position');
+  let evHoodVentVertices = 0;
+  for (let i = 0; i < evTrimPos.count; i++) {
+    const x = evTrimPos.getX(i);
+    const y = evTrimPos.getY(i);
+    const z = evTrimPos.getZ(i);
+    if (Math.abs(x) < 0.45 && y > evSpec.groundClearanceM + 0.68 && z > evFrontZ + 0.12 && z < evSpec.frontAxleZ + 0.08) {
+      evHoodVentVertices++;
+    }
+  }
+  assert.equal(evHoodVentVertices, 0, 'EV must not build combustion hood extractor vents');
+  Object.values(evGeo).forEach((g) => g.dispose());
+
+  // Diesel check
   const dieselProfile = TRAFFIC_FRONT_PROFILES.luxury_suv_obsidian;
   assert.equal(dieselProfile.powertrain, 'diesel');
   assert.equal(dieselProfile.hasIntercooler, true);
 
-  for (const hybridId of ['bellerive_couronne', 'margrave_belgravia', 'tauern_brenner'] as const) {
+  // Hybrid checks including NA flat-plane V8 hybrid tauern_grat9
+  for (const hybridId of ['bellerive_couronne', 'margrave_belgravia', 'tauern_brenner', 'tauern_grat9'] as const) {
     assert.equal(CAR_FRONT_PROFILES[hybridId].powertrain, 'hybrid');
     assert.equal(CAR_FRONT_PROFILES[hybridId].hasHybridCoolingDam, true);
   }
+  assert.equal(CAR_FRONT_PROFILES.tauern_grat9.hasIntercooler, false);
 
+  // High-power turbo vs NA tourer aperture comparison
   const turboDrift = CAR_FRONT_PROFILES.asagiri_hayate_drift;
   const naTourer = CAR_FRONT_PROFILES.asagiri_hakone_lt;
   assert.equal(turboDrift.powertrain, 'turbo');
@@ -245,14 +279,139 @@ test('all 7 powertrain classes are represented with accurate EV, turbo/intercool
     'High-power turbo car must have wider and taller cooling grille than NA touring coupe'
   );
 
-  const turboSpec = getShowroomSpecForCar(CAR_PRESETS.asagiri_hayate_drift);
-  const turboGeo = buildShowroomCarGeometries(turboSpec);
-  assert.ok(
-    turboGeo.brushedAluminumGeo && turboGeo.brushedAluminumGeo.getAttribute('position').count > 0,
-    'Intercooled turbo car must build brushed-aluminum intercooler core geometry'
-  );
-  Object.values(turboGeo.geoSet).forEach((g) => g.dispose());
-  turboGeo.forgedCarbonGeo?.dispose();
-  turboGeo.brushedAluminumGeo?.dispose();
+  // Verify intercooled turbo showroom cars expose non-occluded brushed-aluminum FMIC fins ahead of cavity backing
+  for (const turboId of ['asagiri_hayate_drift', 'caldera_mojave', 'caldera_redrock', 'veltari_solen'] as const) {
+    const turboSpec = getShowroomSpecForCar(CAR_PRESETS[turboId]);
+    const turboGeo = buildShowroomCarGeometries(turboSpec);
+    const frontZ = -turboSpec.lengthM * 0.5;
+    assert.ok(
+      turboGeo.brushedAluminumGeo && turboGeo.brushedAluminumGeo.getAttribute('position').count > 0,
+      `${turboId} must build brushed-aluminum intercooler core geometry`
+    );
+
+    const alumPos = turboGeo.brushedAluminumGeo.getAttribute('position');
+    let frontFmicVertices = 0;
+    let minFmicZ = Infinity;
+    for (let i = 0; i < alumPos.count; i++) {
+      const y = alumPos.getY(i);
+      const z = alumPos.getZ(i);
+      if (y > turboSpec.groundClearanceM + 0.08 && z < frontZ - 0.018) {
+        frontFmicVertices++;
+        if (z < minFmicZ) minFmicZ = z;
+      }
+    }
+    assert.ok(
+      frontFmicVertices > 0,
+      `${turboId} must expose brushed-aluminum FMIC core/fin vertices ahead of frontZ - 0.018`
+    );
+
+    // Ensure no opaque trim backing wall occludes the FMIC center fin face on open-mouth turbo designs
+    if (turboId === 'asagiri_hayate_drift') {
+      const trimPos = turboGeo.geoSet.trimGeo.getAttribute('position');
+      const coreCenterMinY = turboSpec.groundClearanceM + 0.15;
+      const coreCenterMaxY = turboSpec.groundClearanceM + 0.30;
+      let occludingCenterVertices = 0;
+      for (let i = 0; i < trimPos.count; i++) {
+        const x = trimPos.getX(i);
+        const y = trimPos.getY(i);
+        const z = trimPos.getZ(i);
+        if (
+          Math.abs(x) < 0.14 &&
+          y >= coreCenterMinY &&
+          y <= coreCenterMaxY &&
+          z < minFmicZ + 0.003
+        ) {
+          occludingCenterVertices++;
+        }
+      }
+      assert.equal(
+        occludingCenterVertices,
+        0,
+        `${turboId} open-mouth FMIC center must not be occluded by dark backing wall`
+      );
+    }
+
+    Object.values(turboGeo.geoSet).forEach((g) => g.dispose());
+    turboGeo.forgedCarbonGeo?.dispose();
+    turboGeo.brushedAluminumGeo?.dispose();
+  }
 });
+
+test('sharper noses taper cleanly toward a chiseled prow apex without violating body frontZ bounds', () => {
+  const measureNoseSharpness = (carId: (typeof CAR_ORDER)[number]) => {
+    const spec = getShowroomSpecForCar(CAR_PRESETS[carId]);
+    const geoSet = buildTrafficCarGeometries(spec);
+    const pos = geoSet.bodyGeo.getAttribute('position');
+    const frontZ = -spec.lengthM * 0.5;
+    let tipMaxX = 0;
+    let axleMaxX = 0;
+    let minZ = Infinity;
+    let outerShoulderMinZ = Infinity;
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = Math.abs(pos.getX(i));
+      const z = pos.getZ(i);
+      if (z < minZ) {
+        minZ = z;
+      }
+      if (x > spec.widthM * 0.30 && z < outerShoulderMinZ) {
+        outerShoulderMinZ = z;
+      }
+      if (z <= frontZ + 0.24) {
+        if (x > tipMaxX) tipMaxX = x;
+      }
+      if (Math.abs(z - spec.frontAxleZ) <= 0.14) {
+        if (x > axleMaxX) axleMaxX = x;
+      }
+    }
+
+    Object.values(geoSet).forEach((g) => g.dispose());
+    return {
+      frontZ,
+      minZ,
+      cornerSweepBack: outerShoulderMinZ - minZ,
+      tipToAxleRatio: tipMaxX / Math.max(axleMaxX, 0.01),
+    };
+  };
+
+  const mojave = measureNoseSharpness('caldera_mojave');
+  const drift = measureNoseSharpness('asagiri_hayate_drift');
+  const suisei = measureNoseSharpness('tatsumi_suisei_r');
+  const redrock = measureNoseSharpness('caldera_redrock');
+  const bastion = measureNoseSharpness('margrave_bastion');
+
+  for (const m of [mojave, drift, suisei, redrock, bastion]) {
+    assert.ok(m.minZ >= m.frontZ + 0.004, 'Sharp nose apex must stay >= frontZ + 0.004');
+    assert.ok(m.cornerSweepBack > 0.02, 'Outer nose corners must sweep back behind sharp center prow');
+  }
+
+  for (const sporty of [mojave, drift, suisei, redrock]) {
+    assert.ok(
+      sporty.cornerSweepBack > 0.07,
+      `Sporty car sweep (${sporty.cornerSweepBack.toFixed(3)}m) must exceed 0.07m`
+    );
+  }
+
+  assert.ok(
+    mojave.tipToAxleRatio < 0.85 && mojave.tipToAxleRatio > 0.25,
+    `caldera_mojave nose must taper sharply near prow (got ratio ${mojave.tipToAxleRatio.toFixed(3)})`
+  );
+  assert.ok(
+    redrock.tipToAxleRatio < 0.80 && redrock.tipToAxleRatio > 0.25,
+    `caldera_redrock nose must taper sharply near prow (got ratio ${redrock.tipToAxleRatio.toFixed(3)})`
+  );
+  assert.ok(
+    drift.tipToAxleRatio < 0.88 && drift.tipToAxleRatio > 0.25,
+    `asagiri_hayate_drift nose must taper sharply near prow (got ratio ${drift.tipToAxleRatio.toFixed(3)})`
+  );
+  assert.ok(
+    suisei.tipToAxleRatio < bastion.tipToAxleRatio,
+    `tatsumi_suisei_r (${suisei.tipToAxleRatio.toFixed(3)}) must taper sharper than SUV margrave_bastion (${bastion.tipToAxleRatio.toFixed(3)})`
+  );
+  assert.ok(
+    mojave.cornerSweepBack > bastion.cornerSweepBack,
+    `caldera_mojave sweep (${mojave.cornerSweepBack.toFixed(3)}m) must be sharper than SUV margrave_bastion (${bastion.cornerSweepBack.toFixed(3)}m)`
+  );
+});
+
 
