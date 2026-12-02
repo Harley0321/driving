@@ -1023,7 +1023,7 @@ export class DrivingSimApp extends xb.Script {
         this.resumeSession();
       }
       attemptIgnition(this.drivetrain, 1.0, true, this.getActiveCar());
-      const clsLabel = cls === 'mixed' ? 'Mixed Hypercar/Supercar/Luxury' : cls;
+      const clsLabel = cls === 'mixed' ? 'Mixed Grid (All Classes)' : cls;
       this.showToast(`AI Grid set to ${clsLabel} rivals.`, 'info');
     }
   }

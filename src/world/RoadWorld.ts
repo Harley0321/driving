@@ -5474,6 +5474,7 @@ export class RoadWorld extends THREE.Group {
               suv: 0.84,
               sedan: 0.98,
               coupe: 1.07,
+              hatchback: 1.05,
               supercar: 1.15,
             };
             this.callbacks.onTrafficHonk?.({

@@ -41,7 +41,7 @@ test('4-stroke firing frequencies match cylinder count at 6000 RPM across all en
   assert.equal(couronne.firingHz, 600); // 7.2L V12: 6 pulses/rev -> 600 Hz
 });
 
-test('turbocharged cars produce turbo whistle while naturally aspirated cars stay pure NA across all 34 cars', () => {
+test('turbocharged cars produce turbo whistle while naturally aspirated cars stay pure NA across all 44 cars', () => {
   const turboIds = new Set([
     'veltari_solen',
     'nordmark_skagen',
@@ -63,8 +63,15 @@ test('turbocharged cars produce turbo whistle while naturally aspirated cars sta
     'veltari_lario',
     'tauern_brenner',
     'eisenhart_greif',
+    'tatsumi_suisei_r',
+    'shiden_kaze_r2',
+    'asagiri_hayate_drift',
+    'kurogane_raiju_awd',
+    'hoshino_arashi_b4',
+    'tatsumi_rekka_rs',
+    'hoshino_kurokaze_4w',
   ]);
-  assert.equal(CAR_ORDER.length, 34);
+  assert.equal(CAR_ORDER.length, 44);
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     const acoustics = computeEngineAcoustics(car, 5500, 1.0, 2.0);

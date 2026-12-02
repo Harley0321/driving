@@ -11,8 +11,8 @@ import {
   type ShifterLayoutFamilyId,
 } from './shifterLayouts';
 
-test('all 34 cars map to an authentic H-pattern layout with unique coordinates for R, N, and all forward gears', () => {
-  assert.equal(CAR_ORDER.length, 34);
+test('all 44 cars map to an authentic H-pattern layout with unique coordinates for R, N, and all forward gears', () => {
+  assert.equal(CAR_ORDER.length, 44);
   const seenFamilies = new Set<string>();
 
   for (const carId of CAR_ORDER) {

@@ -74,8 +74,8 @@ function measureFrontRegionSignature(
   return sig;
 }
 
-test('every one of the 34 cars has a unique FrontDesignProfile (grille, headlights, hood, intakes, splitter, face)', () => {
-  assert.equal(CAR_ORDER.length, 34);
+test('every one of the 44 cars has a unique FrontDesignProfile (grille, headlights, hood, intakes, splitter, face)', () => {
+  assert.equal(CAR_ORDER.length, 44);
 
   const profileIds = new Set<string>();
   const headlightStyles = new Set<string>();
@@ -120,9 +120,9 @@ test('every one of the 34 cars has a unique FrontDesignProfile (grille, headligh
     designSigs.add(designSig);
   }
 
-  assert.equal(headlightStyles.size, 34);
-  assert.equal(grilleStyles.size, 34);
-  assert.equal(signatures.size, 34);
+  assert.equal(headlightStyles.size, 44);
+  assert.equal(grilleStyles.size, 44);
+  assert.equal(signatures.size, 44);
 });
 
 test('all 8 traffic fleet vehicles resolve distinct front design profiles', () => {
@@ -152,7 +152,7 @@ test('all 8 traffic fleet vehicles resolve distinct front design profiles', () =
   }
 });
 
-test('all 34 showroom cars produce distinct sculpted front-end 3D geometry and respect spatial bounds', () => {
+test('all 44 showroom cars produce distinct sculpted front-end 3D geometry and respect spatial bounds', () => {
   const frontMeshSignatures = new Set<string>();
 
   for (const carId of CAR_ORDER) {
@@ -197,5 +197,5 @@ test('all 34 showroom cars produce distinct sculpted front-end 3D geometry and r
     frontMeshSignatures.add(meshSig);
   }
 
-  assert.equal(frontMeshSignatures.size, 34);
+  assert.equal(frontMeshSignatures.size, 44);
 });

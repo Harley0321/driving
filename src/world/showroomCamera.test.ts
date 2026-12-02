@@ -12,7 +12,7 @@ import {
   type ShowroomCameraPreset,
 } from './showroomCamera';
 
-test('getShowroomCameraPose computes finite positions and distinct framing across all 34 cars and presets', () => {
+test('getShowroomCameraPose computes finite positions and distinct framing across all 44 cars and presets', () => {
   const presets: ShowroomCameraPreset[] = ['hero', 'profile', 'rear', 'cabin'];
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];

@@ -181,7 +181,7 @@ export class OverlayUI {
   private garageCountEl!: HTMLElement;
   private garageEmptyEl!: HTMLElement;
   private bgSyncBtnEl!: HTMLButtonElement;
-  private activeGarageFilter: 'all' | 'Hypercar' | 'Supercar' | 'Luxury' = 'all';
+  private activeGarageFilter: 'all' | 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM' = 'all';
   private hasInitializedCarScroll = false;
   private showroomViewButtons = new Map<ShowroomCameraPreset, HTMLButtonElement>();
   private showroomSpinBtn!: HTMLButtonElement;
@@ -631,6 +631,9 @@ export class OverlayUI {
     const luxuryCount = CAR_ORDER.filter(
       (id) => CAR_PRESETS[id].category === 'Luxury'
     ).length;
+    const jdmCount = CAR_ORDER.filter(
+      (id) => CAR_PRESETS[id].category === 'JDM'
+    ).length;
 
     const garageHead = document.createElement('div');
     garageHead.className = 'cc-garage-head';
@@ -642,7 +645,7 @@ export class OverlayUI {
         <h1 class="cc-showroom-title">Select Vehicle</h1>
         <span class="cc-garage-count" data-ref="garageCount">${CAR_ORDER.length} / ${CAR_ORDER.length}</span>
       </div>
-      <p class="cc-showroom-sub">${CAR_ORDER.length} manual-transmission hypercars, supercars &amp; luxury grand tourers</p>
+      <p class="cc-showroom-sub">${CAR_ORDER.length} manual hypercars, supercars, JDM legends &amp; luxury GTs</p>
     `;
     this.garageCountEl = garageHeading.querySelector('[data-ref="garageCount"]')!;
 
@@ -651,12 +654,13 @@ export class OverlayUI {
     filterGroup.setAttribute('role', 'group');
     filterGroup.setAttribute('aria-label', 'Filter garage by category');
 
-    type GarageFilter = 'all' | 'Hypercar' | 'Supercar' | 'Luxury';
+    type GarageFilter = 'all' | 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM';
     const filterButtons = new Map<GarageFilter, HTMLButtonElement>();
     const filterDefs: Array<{key: GarageFilter; label: string}> = [
       {key: 'all', label: `All (${CAR_ORDER.length})`},
-      {key: 'Hypercar', label: `Hypercars (${hyperCount})`},
-      {key: 'Supercar', label: `Supercars (${superCount})`},
+      {key: 'Hypercar', label: `Hyper (${hyperCount})`},
+      {key: 'Supercar', label: `Super (${superCount})`},
+      {key: 'JDM', label: `JDM (${jdmCount})`},
       {key: 'Luxury', label: `Luxury (${luxuryCount})`},
     ];
 
@@ -717,7 +721,7 @@ export class OverlayUI {
     this.garageSearchEl = document.createElement('input');
     this.garageSearchEl.type = 'text';
     this.garageSearchEl.className = 'cc-garage-search';
-    this.garageSearchEl.placeholder = 'Search model or engine (e.g. V12, Veltari, Margrave)...';
+    this.garageSearchEl.placeholder = 'Search model, brand or engine (e.g. V12, Asagiri, Drift, Boxer)...';
     this.garageSearchEl.setAttribute('aria-label', 'Search vehicles');
     this.garageSearchEl.addEventListener('input', applyGarageFilters);
     this.garageSearchEl.addEventListener('keydown', (ev) => {
@@ -1084,6 +1088,7 @@ export class OverlayUI {
       {key: 'mixed', label: 'Mixed All'},
       {key: 'Hypercar', label: 'Hypercars'},
       {key: 'Supercar', label: 'Supercars'},
+      {key: 'JDM', label: 'JDM Legends'},
       {key: 'Luxury', label: 'Luxury GT'},
     ];
     classDefs.forEach(({key, label}) => {
@@ -1466,7 +1471,7 @@ export class OverlayUI {
     // Top-left: Dedicated Driver Telemetry Cluster
     const topLeft = document.createElement('div');
     topLeft.className = 'cc-hud-topleft';
-    const buildGroupOptions = (cat: 'Hypercar' | 'Supercar' | 'Luxury') =>
+    const buildGroupOptions = (cat: 'Hypercar' | 'Supercar' | 'JDM' | 'Luxury') =>
       CAR_ORDER.filter((id) => CAR_PRESETS[id].category === cat)
         .map((id) => {
           const c = CAR_PRESETS[id];
@@ -1476,6 +1481,7 @@ export class OverlayUI {
     const carOptionsHtml = `
       <optgroup label="Hypercars (${hyperCount})">${buildGroupOptions('Hypercar')}</optgroup>
       <optgroup label="Supercars (${superCount})">${buildGroupOptions('Supercar')}</optgroup>
+      <optgroup label="JDM Legends (${jdmCount})">${buildGroupOptions('JDM')}</optgroup>
       <optgroup label="Luxury (${luxuryCount})">${buildGroupOptions('Luxury')}</optgroup>
     `;
 
@@ -2094,6 +2100,7 @@ export class OverlayUI {
         <option value="mixed">AI: Mixed All</option>
         <option value="Hypercar">AI: Hypercars</option>
         <option value="Supercar">AI: Supercars</option>
+        <option value="JDM">AI: JDM Legends</option>
         <option value="Luxury">AI: Luxury GT</option>
       </select>
     `;
@@ -4222,6 +4229,7 @@ export class OverlayUI {
         Hypercar: 'Hypercar Class',
         Supercar: 'Supercar Class',
         Luxury: 'Luxury GT Class',
+        JDM: 'JDM Legends Class',
       };
       this.setTextCached('raceClass', this.raceClassPillEl, clsLabelMap[raceTelemetry.opponentClass]);
       for (let i = 0; i < this.raceLightEls.length; i++) {
@@ -4951,7 +4959,7 @@ export class OverlayUI {
   }
 
   /**
-   * Re-checks all 34 garage cards against their latest 3D design signatures and
+   * Re-checks all 44 garage cards against their latest 3D design signatures and
    * updates any card whose modified design has not yet been rendered.
    */
   syncAllGarageThumbnails(prioritizeVisible = false): void {

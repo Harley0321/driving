@@ -146,8 +146,8 @@ test('Veltari Solen R12 reaches 100 km/h in ~3s and tops 350+ km/h across 7-spee
   );
 });
 
-test('all 34 hypercar, supercar, and luxury presets have valid dyno curves and RPM limits', () => {
-  assert.equal(CAR_ORDER.length, 34);
+test('all 44 hypercar, supercar, JDM, and luxury presets have valid dyno curves and RPM limits', () => {
+  assert.equal(CAR_ORDER.length, 44);
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
     assert.ok(car.redlineRpm < car.maxRpm, `${id} redline < maxRpm`);
@@ -158,7 +158,7 @@ test('all 34 hypercar, supercar, and luxury presets have valid dyno curves and R
   }
 });
 
-test('all 34 vehicles achieve realistic top speeds near their rated topSpeedKmh using their real gear count', () => {
+test('all 44 vehicles achieve realistic top speeds near their rated topSpeedKmh using their real gear count', () => {
   const runTopSpeed = (carId: (typeof CAR_ORDER)[number]) => {
     const car = CAR_PRESETS[carId];
     const maxGear = getMaxForwardGear(car);

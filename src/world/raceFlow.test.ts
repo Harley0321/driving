@@ -7,12 +7,13 @@ import {
   stepRaceFlow,
 } from './raceFlow';
 
-test('selectRaceRoster respects mixed and class-specific filters across Hypercar, Supercar, Luxury', () => {
-  const mixed = selectRaceRoster('mixed', 'veltari_solen', 9);
-  assert.equal(mixed.length, 9);
+test('selectRaceRoster respects mixed and class-specific filters across Hypercar, Supercar, JDM, Luxury', () => {
+  const mixed = selectRaceRoster('mixed', 'veltari_solen', 12);
+  assert.equal(mixed.length, 12);
   const categories = new Set(mixed.map((c) => c.category));
   assert.ok(categories.has('Hypercar'));
   assert.ok(categories.has('Supercar'));
+  assert.ok(categories.has('JDM'));
   assert.ok(categories.has('Luxury'));
   assert.ok(mixed.every((c) => c.id !== 'veltari_solen'));
 
@@ -21,6 +22,9 @@ test('selectRaceRoster respects mixed and class-specific filters across Hypercar
 
   const supers = selectRaceRoster('Supercar', 'veltari_rubino', 6);
   assert.ok(supers.every((c) => c.category === 'Supercar' && c.id !== 'veltari_rubino'));
+
+  const jdm = selectRaceRoster('JDM', 'shiden_kaze_r2', 6);
+  assert.ok(jdm.every((c) => c.category === 'JDM' && c.id !== 'shiden_kaze_r2'));
 
   const lux = selectRaceRoster('Luxury', 'margrave_belgravia', 6);
   assert.ok(lux.every((c) => c.category === 'Luxury' && c.id !== 'margrave_belgravia'));

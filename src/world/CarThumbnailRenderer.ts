@@ -44,6 +44,10 @@ export function buildSpecSyncedCarSvg(
     bodyPath = `M16,44 L15,24 C15,19 20,10 29,8 L108,8 C117,8 126,14 134,20 L163,21 C166,22 167,27 167,34 L167,43 L${(fx + wrFront + 2).toFixed(1)},44 C${(fx + wrFront + 2).toFixed(1)},32 ${(fx - wrFront - 2).toFixed(1)},32 ${(fx - wrFront - 2).toFixed(1)},44 L${(rx + wrRear + 2).toFixed(1)},44 C${(rx + wrRear + 2).toFixed(1)},32 ${(rx - wrRear - 2).toFixed(1)},32 ${(rx - wrRear - 2).toFixed(1)},44 Z`;
     glassPath = 'M26,20 L31,10 L107,10 L127,20 Z';
     detailPath = `<path d="M56,10 L56,20 M88,10 L88,20 M165,23 L165,36" stroke="${trimStroke}" stroke-width="1.1"/><path d="M27,26 L149,26" stroke="rgba(255,255,255,0.22)" stroke-width="0.95"/>`;
+  } else if (spec.style === 'hatchback') {
+    bodyPath = `M21,44 L20,30 C21,22 25,13 33,12 L96,12 C108,13 121,19 130,24 L156,26 C164,28 167,32 167,39 L166,44 L${(fx + wrFront + 2).toFixed(1)},45 C${(fx + wrFront + 2).toFixed(1)},34 ${(fx - wrFront - 2).toFixed(1)},34 ${(fx - wrFront - 2).toFixed(1)},45 L${(rx + wrRear + 2).toFixed(1)},45 C${(rx + wrRear + 2).toFixed(1)},34 ${(rx - wrRear - 2).toFixed(1)},34 ${(rx - wrRear - 2).toFixed(1)},45 Z`;
+    glassPath = 'M30,24 L36,14 L95,14 L123,24 Z';
+    detailPath = `<path d="M68,14 L68,24 M34,33 L148,34" stroke="${trimStroke}" stroke-width="1.0"/><path d="M104,28 L120,28" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.0" fill="none"/>`;
   } else if (spec.style === 'sedan' && arch === 'tauern_brenner') {
     bodyPath = `M15,44 L15,34 C16,27 23,24 34,23 L56,13 C72,11 102,12 117,19 L142,24 C158,26 166,30 166,38 L166,44 L${(fx + wrFront + 2).toFixed(1)},45 C${(fx + wrFront + 2).toFixed(1)},34 ${(fx - wrFront - 2).toFixed(1)},34 ${(fx - wrFront - 2).toFixed(1)},45 L${(rx + wrRear + 2).toFixed(1)},45 C${(rx + wrRear + 2).toFixed(1)},34 ${(rx - wrRear - 2).toFixed(1)},34 ${(rx - wrRear - 2).toFixed(1)},45 Z`;
     glassPath = 'M49,23 L60,14 L111,15 L133,24 Z';
@@ -78,6 +82,14 @@ export function buildSpecSyncedCarSvg(
       wingPath =
         '<path d="M18,24 L25,24 L24,13 L11,12 L12,15 L21,16 Z" fill="#0f172a" stroke="rgba(226,232,240,0.6)" stroke-width="0.9"/><path d="M12,17 L23,18" stroke="#e2e8f0" stroke-width="1.1"/>';
       break;
+    case 'gt_drift':
+      wingPath =
+        '<path d="M18,25 L24,25 L22,12 L9,10.5 L10.5,14 L19.5,15.5 Z" fill="#0f172a" stroke="rgba(226,232,240,0.65)" stroke-width="0.95"/>';
+      break;
+    case 'hatch_roof':
+      wingPath =
+        `<path d="M26,12.5 L34,12.5 L31,9 L19,10 L21,12.5 Z" fill="${paint}" stroke="rgba(226,232,240,0.55)" stroke-width="0.85"/>`;
+      break;
     case 'swan_neck':
       wingPath =
         '<path d="M17,25 L26,25 L24,15 L11,14 L12,17 L21,18 Z" fill="#0f172a" stroke="rgba(226,232,240,0.58)" stroke-width="0.9"/>';
@@ -103,6 +115,12 @@ export function buildSpecSyncedCarSvg(
         return `<circle r="${(wr * 0.56).toFixed(1)}" fill="#cbd5e1" fill-opacity="0.28" stroke="#e2e8f0" stroke-width="0.9"/><circle r="${(wr * 0.25).toFixed(1)}" fill="#0f172a" stroke="#e2e8f0" stroke-width="0.8"/>`;
       case 'aero_blade':
         return `<circle r="${(wr * 0.52).toFixed(1)}" fill="#0f172a" fill-opacity="0.65" stroke="#94a3b8" stroke-width="0.8"/><path d="M0,-${(wr * 0.6).toFixed(1)} L${(wr * 0.25).toFixed(1)},0 L0,${(wr * 0.6).toFixed(1)} L-${(wr * 0.25).toFixed(1)},0 Z" fill="#cbd5e1" fill-opacity="0.55"/>`;
+      case 'forged_6':
+        return `<path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} M-${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)}" stroke="#e2e8f0" stroke-width="1.25" stroke-opacity="0.86"/>`;
+      case 'drift_dish_5':
+        return `<circle r="${(wr * 0.58).toFixed(1)}" fill="none" stroke="#e2e8f0" stroke-width="1.15" stroke-opacity="0.62"/><path d="M0,-${(wr * 0.56).toFixed(1)} L0,0 M${(wr * 0.53).toFixed(1)},-${(wr * 0.17).toFixed(1)} L0,0 M${(wr * 0.33).toFixed(1)},${(wr * 0.45).toFixed(1)} L0,0 M-${(wr * 0.33).toFixed(1)},${(wr * 0.45).toFixed(1)} L0,0 M-${(wr * 0.53).toFixed(1)},-${(wr * 0.17).toFixed(1)} L0,0" stroke="#f8fafc" stroke-width="1.4" stroke-opacity="0.88"/>`;
+      case 'rally_multi_12':
+        return `<circle r="${(wr * 0.58).toFixed(1)}" fill="none" stroke="#e2e8f0" stroke-opacity="0.6" stroke-width="0.9"/><path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.62).toFixed(1)},0 L${(wr * 0.62).toFixed(1)},0 M-${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} M-${(wr * 0.31).toFixed(1)},-${(wr * 0.54).toFixed(1)} L${(wr * 0.31).toFixed(1)},${(wr * 0.54).toFixed(1)} M-${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)} M-${(wr * 0.31).toFixed(1)},${(wr * 0.54).toFixed(1)} L${(wr * 0.31).toFixed(1)},-${(wr * 0.54).toFixed(1)}" stroke="#e2e8f0" stroke-width="0.7" stroke-opacity="0.8"/>`;
       case 'mesh_14':
       case 'helix_10':
         return `<circle r="${(wr * 0.52).toFixed(1)}" fill="none" stroke="#cbd5e1" stroke-opacity="0.5" stroke-width="0.7" stroke-dasharray="1.8 1.5"/><path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.62).toFixed(1)},0 L${(wr * 0.62).toFixed(1)},0 M-${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} M-${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)}" stroke="#cbd5e1" stroke-width="0.75" stroke-opacity="0.72"/>`;

@@ -392,6 +392,67 @@ export function buildFrontGrilleAssembly(
   const gy = grilleY + g.yOffsetM;
   const pullScale = fNose.cornerPullZ * 0.56;
 
+  // Helper: Recessed brushed-aluminum front-mount intercooler core + vertical endtanks for turbo/diesel builds
+  const addIntercoolerCore = (
+    icW: number,
+    icH: number,
+    icY: number,
+    icZ: number,
+    bendPull: number
+  ) => {
+    const clampedH = Math.max(0.056, Math.min(0.16, icH));
+    const clampedW = Math.max(0.32, Math.min(frontLipSt.halfW * 1.18, icW));
+    const core = new THREE.BoxGeometry(clampedW, clampedH, 0.026);
+    ctx.curveFrontGeometry(core, fNose.halfW, bendPull);
+    core.translate(0, icY, icZ);
+    ctx.targetBrushedAlum.push(core);
+
+    for (const side of [-1, 1]) {
+      const tankX = side * (clampedW * 0.48);
+      const tankZ = ctx.frontCornerZ(Math.abs(tankX), 0.56) - 0.008;
+      const tank = new THREE.BoxGeometry(0.032, clampedH * 1.06, 0.034);
+      tank.rotateY(side * -0.14);
+      tank.translate(tankX, icY, tankZ);
+      ctx.trimParts.push(tank);
+    }
+  };
+
+  // Dedicated smooth closed EV nose + compact lower battery/inverter cooling dam
+  if (profile.isClosedEvNose || profile.powertrain === 'electric') {
+    const shieldW = frontLipSt.halfW * 1.46;
+    const shield = new THREE.BoxGeometry(shieldW, 0.16, 0.022);
+    ctx.curveFrontGeometry(shield, fNose.halfW, pullScale);
+    shield.translate(0, gy + 0.035, frontZ + 0.020);
+    ctx.bodyParts.push(shield);
+
+    const aeroVisor = new THREE.BoxGeometry(shieldW * 0.88, 0.014, 0.042);
+    ctx.curveFrontGeometry(aeroVisor, fNose.halfW, pullScale);
+    aeroVisor.translate(0, gy + 0.088, frontZ - 0.012);
+    routePartByFinish(ctx, g.finish === 'body' ? 'brushed_alum' : g.finish, aeroVisor);
+
+    const evDamW = frontLipSt.halfW * Math.min(0.84, Math.max(0.64, g.widthRatio * 0.78));
+    const evDamH = Math.min(0.088, Math.max(0.068, gh));
+    const evDamY = fNose.sillY + 0.078;
+    const {frame, backing} = buildPolygonGrilleFrame(
+      evDamW,
+      evDamH,
+      getPolygonForGrilleStyle(g.style),
+      0.046,
+      0.085
+    );
+    ctx.curveFrontGeometry(frame, fNose.halfW, pullScale);
+    ctx.curveFrontGeometry(backing, fNose.halfW, pullScale);
+    frame.translate(0, evDamY, frontZ - 0.014);
+    backing.translate(0, evDamY, frontZ - 0.014);
+    ctx.trimParts.push(frame, backing);
+
+    const louver = new THREE.BoxGeometry(evDamW * 0.84, 0.010, 0.040);
+    ctx.curveFrontGeometry(louver, fNose.halfW, pullScale);
+    louver.translate(0, evDamY, frontZ - 0.020);
+    ctx.targetBrushedAlum.push(louver);
+    return;
+  }
+
   // Dual-nostril split-tunnel grilles (catamaran / delta wedge / venturi / twin keel / twin-octa)
   if (
     g.style === 'split_prism_catamaran' ||
@@ -459,6 +520,16 @@ export function buildFrontGrilleAssembly(
       g.style === 'split_prism_catamaran' || g.style === 'greif_twin_octa' ? 'chrome' : 'carbon',
       keelRib
     );
+    if (profile.hasIntercooler) {
+      addIntercoolerCore(gw * 0.72, gh * 0.58, gy - 0.012, frontZ - 0.008, pullScale * 0.55);
+    }
+    if (profile.hasHybridCoolingDam) {
+      const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.62);
+      const hybridVane = new THREE.BoxGeometry(gw * 0.78, 0.014, 0.044);
+      ctx.curveFrontGeometry(hybridVane, fNose.halfW, pullScale * 0.8);
+      hybridVane.translate(0, hybridDamY, frontZ - 0.020);
+      ctx.targetBrushedAlum.push(hybridVane);
+    }
     return;
   }
 
@@ -487,6 +558,16 @@ export function buildFrontGrilleAssembly(
     backing.translate(0, gy - 0.032, frontZ - 0.014);
     routePartByFinish(ctx, 'carbon', frame);
     ctx.trimParts.push(backing);
+    if (profile.hasIntercooler) {
+      addIntercoolerCore(gw * 0.68, gh * 0.44, gy - 0.032, frontZ - 0.008, pullScale * 0.75);
+    }
+    if (profile.hasHybridCoolingDam) {
+      const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.56);
+      const hybridSlot = new THREE.BoxGeometry(gw * 0.84, 0.015, 0.044);
+      ctx.curveFrontGeometry(hybridSlot, fNose.halfW, pullScale * 0.8);
+      hybridSlot.translate(0, hybridDamY, frontZ - 0.022);
+      ctx.targetBrushedAlum.push(hybridSlot);
+    }
     return;
   }
 
@@ -522,6 +603,16 @@ export function buildFrontGrilleAssembly(
       cell.backing.translate(cx, gy - 0.006, cz);
       ctx.targetForgedCarbon.push(cell.frame);
       ctx.trimParts.push(cell.backing);
+    }
+    if (profile.hasIntercooler) {
+      addIntercoolerCore(gw * 0.56, gh * 0.58, gy - 0.008, frontZ - 0.008, pullScale * 0.6);
+    }
+    if (profile.hasHybridCoolingDam) {
+      const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.58);
+      const hybridSlot = new THREE.BoxGeometry(gw * 0.80, 0.015, 0.044);
+      ctx.curveFrontGeometry(hybridSlot, fNose.halfW, pullScale * 0.75);
+      hybridSlot.translate(0, hybridDamY, frontZ - 0.022);
+      ctx.targetBrushedAlum.push(hybridSlot);
     }
     return;
   }
@@ -674,15 +765,27 @@ export function buildFrontGrilleAssembly(
     slot.translate(0, fNose.beltY - 0.022, frontZ + fNose.noseUpperRake * 0.45 - 0.012);
     ctx.trimParts.push(slot);
   }
-  if (
-    g.style === 'suisei_oval_intercooler' ||
-    g.style === 'hayate_drift_mouth' ||
-    g.style === 'raiju_split_intercooler'
-  ) {
-    const icCore = new THREE.BoxGeometry(gw * 0.68, gh * 0.52, 0.028);
-    ctx.curveFrontGeometry(icCore, fNose.halfW, pullScale * 0.6);
-    icCore.translate(0, gy - gh * 0.08, frontZ - 0.014);
-    ctx.targetBrushedAlum.push(icCore);
+  if (profile.hasIntercooler) {
+    const icY =
+      ctx.isSuv || ctx.isMargrave
+        ? Math.max(fNose.sillY + 0.088, gy - gh * 0.36)
+        : gy - gh * 0.08;
+    const icH = ctx.isSuv || ctx.isMargrave ? 0.084 : gh * 0.54;
+    addIntercoolerCore(gw * 0.68, icH, icY, frontZ - 0.012, pullScale * 0.6);
+  }
+  if (profile.hasHybridCoolingDam) {
+    const hybridDamY = Math.max(fNose.sillY + 0.068, gy - gh * 0.60);
+    const hybridSlot = new THREE.BoxGeometry(gw * 0.82, 0.016, 0.044);
+    ctx.curveFrontGeometry(hybridSlot, fNose.halfW, pullScale * 0.8);
+    hybridSlot.translate(0, hybridDamY, frontZ - 0.022);
+    ctx.targetBrushedAlum.push(hybridSlot);
+  }
+  if (profile.powertrain === 'diesel') {
+    const dieselDamY = fNose.sillY + 0.095;
+    const guardBar = new THREE.BoxGeometry(gw * 0.92, 0.018, 0.048);
+    ctx.curveFrontGeometry(guardBar, fNose.halfW, pullScale);
+    guardBar.translate(0, dieselDamY, frontZ - 0.024);
+    ctx.targetBrushedAlum.push(guardBar);
   }
   if (g.style === 'raiju_split_intercooler') {
     const upperSlit = new THREE.BoxGeometry(gw * 0.72, 0.026, 0.046);
@@ -1373,6 +1476,9 @@ export function buildHoodAndFenderSculpting(
   ctx: FrontAssemblyContext,
   profile: FrontDesignProfile
 ): void {
+  if (profile.powertrain === 'electric' || profile.isClosedEvNose) {
+    return;
+  }
   const hd = profile.hood;
   const ventZBase = ctx.isLongGt
     ? ctx.frontAxleZ * 0.68 + hd.ventOffsetZ

@@ -16,7 +16,7 @@ export interface TrackTrafficMarker {
   s: number;
   laneX: number;
   direction: 1 | -1;
-  category?: 'Hypercar' | 'Supercar' | 'Luxury';
+  category?: 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM';
 }
 
 export interface TrackMapSnapshot {

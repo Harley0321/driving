@@ -14,8 +14,8 @@ import {
   getAxleWheelDimensions,
 } from './trafficCars';
 
-test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs and geometries', () => {
-  assert.equal(CAR_ORDER.length, 34);
+test('all 44 showroom vehicles map to valid, 1:1 real-world 3D exterior specs and geometries', () => {
+  assert.equal(CAR_ORDER.length, 44);
   const stylesSeen = new Set<string>();
   let wingedCount = 0;
 
@@ -234,11 +234,54 @@ test('all 34 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
     Object.values(geoSet).forEach((g) => g.dispose());
   }
 
+  for (const id of [
+    'asagiri_hakone_lt',
+    'tatsumi_suisei_r',
+    'shiden_kaze_r2',
+    'asagiri_hayate_drift',
+    'kurogane_raiju_awd',
+    'hoshino_arashi_b4',
+    'tatsumi_rekka_rs',
+    'shiden_hibiki_cs',
+    'hoshino_kurokaze_4w',
+    'tatsumi_sora_m',
+  ] as const) {
+    const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
+    const geoSet = buildTrafficCarGeometries(spec);
+    geoSet.bodyGeo.computeBoundingBox();
+    const noseZ = -spec.lengthM * 0.5;
+    assert.ok(
+      (geoSet.bodyGeo.boundingBox?.min.z ?? -99) >= noseZ + 0.004,
+      `${id} painted bodyGeo must not protrude ahead of front nose plane`
+    );
+    const bodyPos = geoSet.bodyGeo.getAttribute('position');
+    let frontNoseTopY = 0;
+    for (let i = 0; i < bodyPos.count; i++) {
+      if (bodyPos.getZ(i) <= noseZ + 0.09) {
+        frontNoseTopY = Math.max(frontNoseTopY, bodyPos.getY(i));
+      }
+    }
+    const frontWheelTopY = (spec.frontWheelRadiusM ?? spec.wheelRadiusM) * 2;
+    const minNoseToWheelRatio = spec.style === 'supercar' ? 0.85 : 0.90;
+    assert.ok(
+      frontNoseTopY >= frontWheelTopY * minNoseToWheelRatio,
+      `${id} front nose crown (${frontNoseTopY.toFixed(3)}m) must not droop steeply below wheel height (${frontWheelTopY.toFixed(3)}m)`
+    );
+    Object.values(geoSet).forEach((g) => g.dispose());
+  }
+
   assert.equal(stylesSeen.has('supercar'), true);
   assert.equal(stylesSeen.has('coupe'), true);
   assert.equal(stylesSeen.has('sedan'), true);
   assert.equal(stylesSeen.has('suv'), true);
-  assert.ok(wingedCount >= 5);
+  assert.equal(stylesSeen.has('hatchback'), true);
+  assert.ok(wingedCount >= 12);
+
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.asagiri_hayate_drift).wingStyle, 'gt_drift');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.asagiri_hayate_drift).wheelStyle, 'drift_dish_5');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.shiden_hibiki_cs).style, 'hatchback');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.shiden_hibiki_cs).wingStyle, 'hatch_roof');
+  assert.equal(getShowroomSpecForCar(CAR_PRESETS.hoshino_kurokaze_4w).wheelStyle, 'rally_multi_12');
 });
 
 test('ShowroomCarStage builds overhead volumetric spotlight, soft floor shadows, and updates cleanly', () => {

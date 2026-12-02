@@ -214,7 +214,7 @@ test('stepShifterMechanicalState triggers reverse lockout collar and visible gri
 
 import {buildCabinInteriorParts} from './carSculpting';
 
-test('all 34 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin design philosophies', () => {
+test('all 44 vehicles enforce distinct Hypercar, Supercar/JDM, and Luxury cabin design philosophies', () => {
   const counts = {hypercar: 0, supercar: 0, luxury: 0};
 
   for (const id of CAR_ORDER) {
@@ -228,13 +228,16 @@ test('all 34 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin desi
       assert.equal(spec.horologyDetailLevel, 'tourbillon');
       assert.equal(spec.hasRearLounge, false);
       assert.ok(spec.acousticIsolationDb <= 15);
-    } else if (car.category === 'Supercar') {
+    } else if (car.category === 'Supercar' || car.category === 'JDM') {
       assert.equal(spec.cabinPhilosophy, 'supercar');
       assert.equal(spec.strippedDeadening, false);
       assert.equal(spec.horologyDetailLevel, 'chronograph');
       assert.equal(spec.hasDriverSightlineWing, true);
       assert.ok(spec.driverCantedYawRad <= -0.4);
       assert.equal(spec.hasRearLounge, false);
+      if (car.category === 'JDM') {
+        assert.equal(spec.wheelStyle, 'sport_round');
+      }
     } else {
       assert.equal(spec.cabinPhilosophy, 'luxury');
       assert.equal(spec.strippedDeadening, false);
@@ -245,7 +248,14 @@ test('all 34 vehicles enforce distinct Hypercar, Supercar, and Luxury cabin desi
     }
   }
 
-  assert.deepEqual(counts, {hypercar: 10, supercar: 10, luxury: 14});
+  assert.deepEqual(counts, {hypercar: 10, supercar: 20, luxury: 14});
+
+  const hayate = getCarInteriorSpec(CAR_PRESETS.asagiri_hayate_drift);
+  assert.equal(hayate.hasRollCage, true);
+  assert.equal(hayate.hasTrackPullStraps, true);
+  assert.equal(hayate.knobShape, 'pistol');
+  const sora = getCarInteriorSpec(CAR_PRESETS.tatsumi_sora_m);
+  assert.equal(sora.shifterStyle, 'gated_billet');
 
   const solen = getCarInteriorSpec(CAR_PRESETS.veltari_solen);
   const karst6 = getCarInteriorSpec(CAR_PRESETS.tauern_karst6);

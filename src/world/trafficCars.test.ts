@@ -57,6 +57,9 @@ test('all 8 traffic fleet specs build sculpted body, glasshouse, trim, chrome, a
     'aero_blade',
     'mesh_14',
     'monolith_disc',
+    'forged_6',
+    'drift_dish_5',
+    'rally_multi_12',
   ] as const) {
     const wheel = buildWheelArchetype(0.36, 0.3, style);
     const rimPos = wheel.rimGeo.getAttribute('position');
@@ -67,7 +70,7 @@ test('all 8 traffic fleet specs build sculpted body, glasshouse, trim, chrome, a
     wheel.brakeGeo.dispose();
     wheel.caliperGeo.dispose();
   }
-  assert.ok(wheelCounts.size >= 3, 'Distinct wheel styles should produce varied spoke counts');
+  assert.ok(wheelCounts.size >= 5, 'Distinct wheel styles should produce varied spoke counts');
 });
 
 test('traffic headlight & taillight levels scale realistically between daylight, sunset, fog, and night', () => {

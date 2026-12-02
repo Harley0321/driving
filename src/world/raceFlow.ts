@@ -148,7 +148,7 @@ export interface RacePlayerInput {
 }
 
 /**
- * Selects a balanced grid roster of Hypercars, Supercars, and Luxury cars
+ * Selects a balanced grid roster of Hypercars, Supercars, JDM Legends, and Luxury cars
  * matching the chosen opponent class filter.
  */
 export function selectRaceRoster(
@@ -161,6 +161,9 @@ export function selectRaceRoster(
   );
   const supercars = CAR_ORDER.map((id) => CAR_PRESETS[id]).filter(
     (c) => c.category === 'Supercar' && c.id !== playerCarId
+  );
+  const jdm = CAR_ORDER.map((id) => CAR_PRESETS[id]).filter(
+    (c) => c.category === 'JDM' && c.id !== playerCarId
   );
   const luxury = CAR_ORDER.map((id) => CAR_PRESETS[id]).filter(
     (c) => c.category === 'Luxury' && c.id !== playerCarId
@@ -179,6 +182,12 @@ export function selectRaceRoster(
     }
     return roster;
   }
+  if (opponentClass === 'JDM') {
+    for (let i = 0; i < count; i++) {
+      roster.push(jdm[i % jdm.length]);
+    }
+    return roster;
+  }
   if (opponentClass === 'Luxury') {
     for (let i = 0; i < count; i++) {
       roster.push(luxury[i % luxury.length]);
@@ -186,18 +195,22 @@ export function selectRaceRoster(
     return roster;
   }
 
-  // Mixed grid: cycle Hypercar -> Supercar -> Luxury so all three classes visibly pack the grid
+  // Mixed grid: cycle Hypercar -> Supercar -> JDM -> Luxury so all four classes pack the grid
   let h = 0;
   let s = 0;
+  let j = 0;
   let l = 0;
   for (let i = 0; i < count; i++) {
-    const mod = i % 3;
+    const mod = i % 4;
     if (mod === 0) {
       roster.push(hypercars[h % hypercars.length]);
       h++;
     } else if (mod === 1) {
       roster.push(supercars[s % supercars.length]);
       s++;
+    } else if (mod === 2) {
+      roster.push(jdm[j % jdm.length]);
+      j++;
     } else {
       roster.push(luxury[l % luxury.length]);
       l++;
@@ -231,9 +244,15 @@ export function createRaceState(
     const gridS = 10 + row * 11 + (col === 1 ? 4.5 : 0);
     const laneX = col === 0 ? -2.7 : 2.7;
 
-    // Class-tiered pace so Hypercars battle up front, Supercars mid-pack, Luxury grand-tourer pace
+    // Class-tiered pace so Hypercars battle up front, Supercars & JDM mid-pack, Luxury grand-tourer pace
     const classFactor =
-      car.category === 'Hypercar' ? 0.92 : car.category === 'Supercar' ? 0.84 : 0.75;
+      car.category === 'Hypercar'
+        ? 0.92
+        : car.category === 'Supercar'
+          ? 0.84
+          : car.category === 'JDM'
+            ? 0.86
+            : 0.75;
     const skillOffset = ((index * 17) % 10) * 0.012;
     const topSpeedMs = Math.min(96, Math.max(46, (car.topSpeedKmh / 3.6) * classFactor * (0.9 + skillOffset)));
     const accelMps2 =
@@ -241,9 +260,17 @@ export function createRaceState(
         ? 11.2 + (index % 3) * 0.8
         : car.category === 'Supercar'
           ? 9.4 + (index % 3) * 0.6
-          : 7.4 + (index % 3) * 0.5;
+          : car.category === 'JDM'
+            ? 9.1 + (index % 3) * 0.55
+            : 7.4 + (index % 3) * 0.5;
     const cornerSkill =
-      car.category === 'Hypercar' ? 1.15 : car.category === 'Supercar' ? 1.05 : 0.92;
+      car.category === 'Hypercar'
+        ? 1.15
+        : car.category === 'Supercar'
+          ? 1.05
+          : car.category === 'JDM'
+            ? 1.07
+            : 0.92;
 
     return {
       id: index,

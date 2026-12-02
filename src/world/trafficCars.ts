@@ -674,40 +674,94 @@ function getNoseCrossSectionAdjust(
 
   switch (noseShape) {
     case 'catamaran_twin_keel':
+      targetSeamU = 0.68;
+      centerUnderLift = 0.024 * tipBlend;
+      hoodEdgePullScale = 0.24;
+      shoulderPullScale = 0.68;
+      cornerPullScale = 0.86;
+      crownBrowLiftY = 0.006 * tipBlend;
+      break;
     case 'low_sling_tunnel':
-      targetSeamU = 0.69;
-      centerUnderLift = 0.022 * tipBlend;
-      hoodEdgePullScale = 0.28;
-      crownBrowLiftY = noseShape === 'low_sling_tunnel' ? -0.005 * tipBlend : 0;
+      targetSeamU = 0.72;
+      centerUnderLift = 0.028 * tipBlend;
+      hoodEdgePullScale = 0.30;
+      shoulderPullScale = 0.74;
+      cornerPullScale = 0.96;
+      crownBrowLiftY = -0.006 * tipBlend;
       break;
     case 'delta_arrow_wedge':
+      targetSeamU = 0.65;
+      hoodEdgePullScale = 0.56;
+      shoulderPullScale = 0.90;
+      cornerPullScale = 1.16;
+      crownBrowLiftY = 0.004 * tipBlend;
+      break;
     case 'razor_needle':
-      targetSeamU = 0.67;
-      hoodEdgePullScale = 0.50;
-      shoulderPullScale = 0.84;
-      cornerPullScale = 1.08;
+      targetSeamU = 0.63;
+      centerUnderLift = 0.010 * tipBlend;
+      hoodEdgePullScale = 0.42;
+      shoulderPullScale = 0.78;
+      cornerPullScale = 1.04;
+      crownBrowLiftY = 0.010 * tipBlend;
       break;
     case 'hammerhead_flat':
-      targetSeamU = 0.76;
-      hoodEdgePullScale = 0.22;
-      shoulderPullScale = 0.62;
-      cornerPullScale = 0.90;
+      targetSeamU = 0.78;
+      hoodEdgePullScale = 0.16;
+      shoulderPullScale = 0.54;
+      cornerPullScale = 0.82;
+      crownBrowLiftY = 0.004 * tipBlend;
       break;
     case 'monolith_vertical':
+      targetSeamU = 0.77;
+      hoodEdgePullScale = 0.14;
+      shoulderPullScale = 0.52;
+      cornerPullScale = 0.74;
+      crownBrowLiftY = 0.014 * tipBlend;
+      break;
     case 'fortress_prow':
-      targetSeamU = 0.75;
-      hoodEdgePullScale = 0.24;
-      shoulderPullScale = 0.66;
-      cornerPullScale = 0.88;
+      targetSeamU = 0.74;
+      centerUnderLift = 0.014 * tipBlend;
+      hoodEdgePullScale = 0.26;
+      shoulderPullScale = 0.68;
+      cornerPullScale = 0.92;
+      crownBrowLiftY = 0.008 * tipBlend;
       break;
     case 'stepped_gt_brow':
-      crownBrowLiftY = 0.008 * tipBlend;
+      targetSeamU = 0.70;
+      hoodEdgePullScale = 0.32;
+      shoulderPullScale = 0.72;
+      cornerPullScale = 0.98;
+      crownBrowLiftY = 0.014 * tipBlend;
       break;
     case 'aero_bridge_nose':
       targetSeamU = 0.71;
-      centerUnderLift = 0.012 * tipBlend;
+      centerUnderLift = 0.018 * tipBlend;
+      hoodEdgePullScale = 0.36;
+      shoulderPullScale = 0.76;
+      cornerPullScale = 1.02;
+      crownBrowLiftY = 0.002 * tipBlend;
       break;
+    case 'sculpted_arch_coupe':
+      targetSeamU = 0.68;
+      hoodEdgePullScale = 0.38;
+      shoulderPullScale = 0.78;
+      cornerPullScale = 1.05;
+      crownBrowLiftY = 0.005 * tipBlend;
+      break;
+    case 'bullnose_fastback':
+      targetSeamU = 0.74;
+      hoodEdgePullScale = 0.28;
+      shoulderPullScale = 0.64;
+      cornerPullScale = 0.86;
+      crownBrowLiftY = 0.010 * tipBlend;
+      break;
+    case 'broad_sculpted_saloon':
     default:
+      targetSeamU = 0.76;
+      hoodEdgePullScale = 0.24;
+      shoulderPullScale = 0.66;
+      cornerPullScale = 0.88;
+      crownBrowLiftY = 0.006 * tipBlend;
       break;
   }
 
@@ -747,6 +801,7 @@ function buildLoftedBodyShell(
   const isHatch = spec.style === 'hatchback';
   const isSaloon = spec.style === 'sedan';
   const isWidebody = isJdmWidebody(arch);
+  const isJdm = isJdmArch(arch);
   const isMargrave = arch === 'luxury_margrave';
   const isEisenhart = arch === 'luxury_eisenhart';
   const isBelgravia = arch === 'luxury_belgravia';
@@ -833,30 +888,60 @@ function buildLoftedBodyShell(
   const baseNoseH = isMargrave
     ? 0.78
     : isSuv
-      ? (isEisenhart ? 0.74 : isBelgravia ? 0.72 : 0.73)
+      ? (isEisenhart ? 0.75 : isBelgravia ? 0.74 : 0.73)
       : isEisenhart
-        ? 0.62
+        ? (isSaloon ? 0.68 : arch === 'track_sturm' ? 0.65 : 0.65)
         : isBelgravia
-          ? (isSaloon ? 0.60 : 0.585)
-          : isHatch
-            ? 0.50
-            : isSaloon
-              ? (arch === 'tauern_brenner'
-                  ? 0.45
-                  : arch === 'jdm_rally_sedan' || arch === 'jdm_tarmac_sedan'
-                    ? 0.52
-                    : 0.55)
-              : isStratum
-                ? 0.34
-                : arch === 'hyper_couronne'
-                  ? 0.42
-                  : isTaperedNose(arch)
-                    ? 0.39
-                    : isMidEngine
-                      ? 0.36
-                      : isLumiere
-                        ? 0.49
-                        : 0.48;
+          ? (isSaloon ? 0.68 : 0.67)
+          : isJdm
+            ? (arch === 'jdm_awd_hatch' || arch === 'jdm_rally_sedan' || arch === 'jdm_tarmac_sedan'
+                ? 0.70
+                : arch === 'jdm_hot_hatch' || arch === 'jdm_track_awd'
+                  ? 0.68
+                  : arch === 'jdm_widebody_drift'
+                    ? 0.65
+                    : arch === 'jdm_street_gt'
+                      ? 0.64
+                      : arch === 'jdm_liftback'
+                        ? 0.63
+                        : arch === 'jdm_rotary_fastback'
+                          ? 0.60
+                          : 0.57)
+            : isHatch
+              ? 0.68
+              : isSaloon
+                ? (arch === 'tauern_brenner' ? 0.66 : 0.67)
+                : isStratum
+                  ? 0.60
+                  : arch === 'hyper_couronne'
+                    ? 0.63
+                    : arch === 'hyper_grat9' || arch === 'tauern_karst' || arch === 'super_riptide'
+                      ? 0.62
+                      : arch === 'hyper_skagen' ||
+                          arch === 'hyper_kalmar' ||
+                          arch === 'hyper_cairn' ||
+                          arch === 'hyper_mojave' ||
+                          arch === 'tauern_kamm' ||
+                          arch === 'super_svelto'
+                        ? 0.61
+                        : isTaperedNose(arch)
+                          ? 0.61
+                          : arch === 'hyper_solen' ||
+                              arch === 'super_rubino' ||
+                              arch === 'super_severn' ||
+                              arch === 'track_redrock'
+                            ? 0.60
+                            : isMidEngine
+                              ? 0.59
+                              : isLumiere
+                                ? 0.65
+                                : arch === 'luxury_akira'
+                                  ? 0.65
+                                  : arch === 'luxury_cambria'
+                                    ? 0.64
+                                    : arch === 'super_raijin'
+                                      ? 0.63
+                                      : 0.62;
   const noseH = Math.max(
     spec.groundClearanceM + 0.14,
     Math.min(beltBase - 0.04, baseNoseH + frontProfile.face.noseHeightOffsetM)
@@ -991,7 +1076,8 @@ function buildLoftedBodyShell(
               ? spec.frontAxleZ * 0.56
               : spec.frontAxleZ * 0.58 + (spec.cabinShiftZ ?? -0.14) * 0.45;
     if (z < hoodEndZ) {
-      const hoodT = smoothstep(frontZ, hoodEndZ, z);
+      const rawHoodT = Math.max(0, Math.min(1, (z - frontZ) / Math.max(0.1, hoodEndZ - frontZ)));
+      const hoodT = rawHoodT * 0.72 + smoothstep(frontZ, hoodEndZ, z) * 0.28;
       const powExp = frontProfile.face.hoodPowExp;
       hoodLineY = noseH + (beltBase - noseH) * Math.pow(hoodT, powExp);
       beltY = hoodLineY;
@@ -2075,18 +2161,48 @@ function buildCarGeometriesDetailed(
     : isSuv
       ? 0.52
       : isEisenhart
-        ? 0.43
+        ? (spec.style === 'sedan' ? 0.44 : arch === 'track_sturm' ? 0.38 : 0.40)
         : isBelgravia
-          ? (spec.style === 'sedan' ? 0.42 : 0.36)
-          : isLumiere
-            ? spec.groundClearanceM + 0.215
-            : arch === 'hyper_couronne'
-              ? 0.31
-              : isMid
-                ? 0.235
-                : arch === 'luxury_greif'
+          ? (spec.style === 'sedan' ? 0.43 : 0.41)
+          : isJdmArch(arch)
+            ? (arch === 'jdm_rally_sedan' || arch === 'jdm_tarmac_sedan' || arch === 'jdm_awd_hatch'
+                ? 0.41
+                : arch === 'jdm_hot_hatch'
                   ? 0.39
-                  : 0.34;
+                  : arch === 'jdm_track_awd'
+                    ? 0.38
+                    : arch === 'jdm_rotary_fastback'
+                      ? 0.35
+                      : arch === 'jdm_mid_sports'
+                        ? 0.30
+                        : 0.36)
+            : isLumiere
+              ? spec.groundClearanceM + 0.255
+              : arch === 'sedan_sport' || arch === 'tauern_brenner'
+                ? 0.40
+                : arch === 'luxury_akira'
+                  ? 0.40
+                  : arch === 'luxury_cambria' || arch === 'super_raijin'
+                    ? 0.38
+                    : arch === 'luxury_lario'
+                      ? 0.37
+                      : arch === 'hyper_couronne'
+                        ? 0.35
+                        : arch === 'hyper_grat9' || arch === 'tauern_karst' || arch === 'super_riptide'
+                          ? 0.34
+                          : arch === 'hyper_kalmar' ||
+                              arch === 'hyper_cairn' ||
+                              arch === 'hyper_mojave' ||
+                              arch === 'tauern_kamm' ||
+                              arch === 'super_svelto'
+                            ? 0.33
+                            : arch === 'hyper_skagen' || arch === 'track_redrock'
+                              ? 0.32
+                              : arch === 'hyper_stratum'
+                                ? 0.315
+                                : isMid
+                                  ? 0.32
+                                  : 0.38;
 
   const frontCtx: FrontAssemblyContext = {
     frontZ,

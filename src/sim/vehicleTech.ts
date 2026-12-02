@@ -926,7 +926,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     drsCapable: false,
     airbrakeCapable: false,
     brakeSystem: 'carbon_ceramic',
-    brakeLabel: '390mm Forged Brembo Track',
+    brakeLabel: '390mm Forged 6-Pot Track',
     brakeFadeTempC: 890,
     rearWheelSteerDeg: 2.0,
     chassisBadge: 'Active Yaw AWD + RWS',
@@ -950,7 +950,7 @@ export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
     brakeLabel: '355mm Gravel-Spec 6-Pot',
     brakeFadeTempC: 820,
     rearWheelSteerDeg: 0,
-    chassisBadge: 'Symmetrical Rally AWD + Bilstein',
+    chassisBadge: 'Symmetrical Rally AWD + Inverted Coilovers',
     defaultDriveMode: 'sport',
   },
   tatsumi_rekka_rs: {

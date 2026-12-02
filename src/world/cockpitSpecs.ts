@@ -330,12 +330,21 @@ const TRACK_PULL_STRAP_IDS = new Set<CarId>([
   'morven_stratum',
   'eisenhart_sturm',
   'morven_severn',
+  'asagiri_hakone_lt',
+  'asagiri_hayate_drift',
+  'shiden_kaze_r2',
+  'shiden_hibiki_cs',
+  'tatsumi_rekka_rs',
 ]);
 const ROLL_CAGE_IDS = new Set<CarId>([
   'tauern_karst6',
   'valcaro_saetta',
   'eisenhart_sturm',
   'morven_stratum',
+  'asagiri_hayate_drift',
+  'shiden_kaze_r2',
+  'kurogane_raiju_awd',
+  'hoshino_arashi_b4',
 ]);
 const PASSENGER_DISPLAY_IDS = new Set<CarId>([
   'valcaro_breva',
@@ -817,6 +826,68 @@ function getBaseCarInteriorSpec(car: CarPreset): BaseCarInteriorSpec {
       hasRollCage: false,
       hasAmbientCanopy,
       hasTrackPullStraps: false,
+    };
+  }
+
+  // JDM Legends: driver-focused sport cockpits, deep round wheels, rally/drift roll cages & anodized shift hardware
+  if (car.category === 'JDM') {
+    const isLightClassic =
+      car.id === 'asagiri_hakone_lt' || car.id === 'shiden_hibiki_cs';
+    const isRally =
+      car.id === 'hoshino_arashi_b4' ||
+      car.id === 'tatsumi_rekka_rs' ||
+      car.id === 'hoshino_kurokaze_4w';
+    const isDrift =
+      car.id === 'asagiri_hayate_drift' || car.id === 'shiden_kaze_r2';
+    const isMidV6 = car.id === 'tatsumi_sora_m';
+    const isGatedJdm = isMidV6;
+    return {
+      trimKind: isForgedCarbon
+        ? 'forged_carbon'
+        : isLightClassic
+          ? 'aluminum'
+          : 'carbon',
+      wheelStyle: 'sport_round',
+      shifterStyle: isGatedJdm ? 'gated_billet' : 'booted_sport',
+      clusterTheme: isRally || isDrift ? 'five_ring' : 'vermilion',
+      consoleStyle:
+        isLightClassic || car.id === 'hoshino_kurokaze_4w'
+          ? 'grand_tunnel'
+          : 'sculpted_bridge',
+      knobShape: isDrift ? 'pistol' : isLightClassic || isMidV6 ? 'sphere' : 'teardrop',
+      ventStyle: 'turbine',
+      seatPattern: 'ribbed_sport',
+      dashArchitecture:
+        car.id === 'tatsumi_suisei_r' || isMidV6 || car.id === 'asagiri_hayate_drift'
+          ? 'dual_cowl'
+          : 'winged_monolith',
+      upholsteryHex: isLightClassic ? 0x1a1c22 : 0x13161c,
+      secondaryLeatherHex:
+        car.id === 'shiden_hibiki_cs'
+          ? 0x5c1919
+          : isRally
+            ? 0x1e293b
+            : 0x22262f,
+      stitchHex: safeAccentNum,
+      luxuryPipingHex: safeAccentNum,
+      metalHex: isLightClassic ? 0xd1d5db : 0x94a3b8,
+      knobHex: isGatedJdm ? 0xd1d5db : safeAccentNum,
+      ambientHex: safeAccentNum,
+      ambientSecondaryHex: 0xf8fafc,
+      dialFaceHex: isLightClassic ? '#14171f' : '#0b1019',
+      dialAccentHex: car.accentHex,
+      cabinLabel: car.name.toUpperCase(),
+      hasWheelShiftLeds:
+        car.id === 'kurogane_raiju_awd' ||
+        car.id === 'tatsumi_rekka_rs' ||
+        car.id === 'hoshino_kurokaze_4w',
+      hasStarterCover: car.id === 'asagiri_hayate_drift',
+      hasPassengerDisplay: false,
+      hasArtShowcase: false,
+      hasCenterSpineY: false,
+      hasRollCage,
+      hasAmbientCanopy: false,
+      hasTrackPullStraps,
     };
   }
 

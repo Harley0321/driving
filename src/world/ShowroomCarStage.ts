@@ -33,6 +33,14 @@ const WINGED_CAR_IDS = new Set<CarId>([
   'morven_cairn',
   'morven_severn',
   'caldera_riptide',
+  'tatsumi_suisei_r',
+  'shiden_kaze_r2',
+  'asagiri_hayate_drift',
+  'kurogane_raiju_awd',
+  'hoshino_arashi_b4',
+  'tatsumi_rekka_rs',
+  'shiden_hibiki_cs',
+  'hoshino_kurokaze_4w',
 ]);
 
 const LUXURY_SALOON_IDS = new Set<CarId>([
@@ -41,6 +49,8 @@ const LUXURY_SALOON_IDS = new Set<CarId>([
   'eisenhart_archon',
   'margrave_belgravia',
   'tauern_brenner',
+  'hoshino_arashi_b4',
+  'tatsumi_rekka_rs',
 ]);
 
 const LUXURY_COUPE_IDS = new Set<CarId>([
@@ -50,6 +60,16 @@ const LUXURY_COUPE_IDS = new Set<CarId>([
   'veltari_lario',
   'eisenhart_greif',
   'kurogane_akira',
+  'asagiri_hakone_lt',
+  'tatsumi_suisei_r',
+  'shiden_kaze_r2',
+  'asagiri_hayate_drift',
+  'kurogane_raiju_awd',
+]);
+
+const HATCHBACK_IDS = new Set<CarId>([
+  'shiden_hibiki_cs',
+  'hoshino_kurokaze_4w',
 ]);
 
 const LUXURY_SUV_IDS = new Set<CarId>([
@@ -93,6 +113,16 @@ const CAR_ARCHETYPE_MAP: Record<CarId, CarVisualArchetype> = {
   eisenhart_greif: 'luxury_greif',
   kurogane_akira: 'luxury_akira',
   bellerive_lumiere: 'luxury_lumiere',
+  asagiri_hakone_lt: 'jdm_liftback',
+  tatsumi_suisei_r: 'jdm_street_gt',
+  shiden_kaze_r2: 'jdm_rotary_fastback',
+  asagiri_hayate_drift: 'jdm_widebody_drift',
+  kurogane_raiju_awd: 'jdm_track_awd',
+  hoshino_arashi_b4: 'jdm_rally_sedan',
+  tatsumi_rekka_rs: 'jdm_tarmac_sedan',
+  shiden_hibiki_cs: 'jdm_hot_hatch',
+  hoshino_kurokaze_4w: 'jdm_awd_hatch',
+  tatsumi_sora_m: 'jdm_mid_sports',
 };
 
 const CAR_DIMENSION_OVERRIDES: Partial<
@@ -106,8 +136,19 @@ const CAR_DIMENSION_OVERRIDES: Partial<
         | 'helix_10'
         | 'aero_blade'
         | 'mesh_14'
-        | 'monolith_disc';
-      wingStyle?: 'none' | 'ducktail' | 'swan_neck' | 'dual_tier' | 'active_curved' | 'twin_fins';
+        | 'monolith_disc'
+        | 'forged_6'
+        | 'drift_dish_5'
+        | 'rally_multi_12';
+      wingStyle?:
+        | 'none'
+        | 'ducktail'
+        | 'swan_neck'
+        | 'dual_tier'
+        | 'active_curved'
+        | 'twin_fins'
+        | 'gt_drift'
+        | 'hatch_roof';
       darkChrome?: boolean;
     }
   >
@@ -152,18 +193,30 @@ const CAR_DIMENSION_OVERRIDES: Partial<
     wingStyle: 'active_curved',
     darkChrome: false,
   },
+  asagiri_hakone_lt: {frontOverhangShare: 0.46, cabinShiftZ: 0.14, wheelStyle: 'drift_dish_5', wingStyle: 'ducktail'},
+  tatsumi_suisei_r: {frontOverhangShare: 0.47, cabinShiftZ: 0.20, wheelStyle: 'forged_6', wingStyle: 'active_curved'},
+  shiden_kaze_r2: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'forged_6', wingStyle: 'gt_drift'},
+  asagiri_hayate_drift: {frontOverhangShare: 0.46, cabinShiftZ: 0.16, wheelStyle: 'drift_dish_5', wingStyle: 'gt_drift', darkChrome: true},
+  kurogane_raiju_awd: {frontOverhangShare: 0.46, cabinShiftZ: 0.12, wheelStyle: 'forged_6', wingStyle: 'dual_tier', darkChrome: true},
+  hoshino_arashi_b4: {frontOverhangShare: 0.48, cabinShiftZ: 0.04, wheelStyle: 'rally_multi_12', wingStyle: 'swan_neck'},
+  tatsumi_rekka_rs: {frontOverhangShare: 0.47, cabinShiftZ: 0.04, wheelStyle: 'rally_multi_12', wingStyle: 'dual_tier', darkChrome: true},
+  shiden_hibiki_cs: {frontOverhangShare: 0.48, cabinShiftZ: 0.10, wheelStyle: 'forged_6', wingStyle: 'hatch_roof'},
+  hoshino_kurokaze_4w: {frontOverhangShare: 0.48, cabinShiftZ: 0.08, wheelStyle: 'rally_multi_12', wingStyle: 'hatch_roof', darkChrome: true},
+  tatsumi_sora_m: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'forged_6', wingStyle: 'ducktail'},
 };
 
 /**
  * Derives a true 1:1 scale, category-faithful, original 3D exterior spec
- * for any of the 34 showroom vehicles directly from configured chassis dimensions.
+ * for any of the 44 showroom vehicles directly from configured chassis dimensions.
  */
 export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
   const caliperHex = Number.isFinite(accentHexNum) ? accentHexNum : 0x38bdf8;
 
   let style: TrafficBodyStyle = 'supercar';
-  if (LUXURY_SALOON_IDS.has(car.id)) {
+  if (HATCHBACK_IDS.has(car.id)) {
+    style = 'hatchback';
+  } else if (LUXURY_SALOON_IDS.has(car.id)) {
     style = 'sedan';
   } else if (LUXURY_SUV_IDS.has(car.id)) {
     style = 'suv';
@@ -298,7 +351,7 @@ export function computeShowroomLightingProfile(
     car.category === 'Luxury' ? 0.22 : 0.32
   );
 
-  const isTall = spec.style === 'sedan' || spec.style === 'suv';
+  const isTall = spec.style === 'sedan' || spec.style === 'suv' || spec.style === 'hatchback';
   const beamBottomScale = isTall ? 1.08 : spec.style === 'coupe' ? 1.02 : 0.96;
   const spotAngleRad = isTall ? 0.72 : 0.65;
   const spotIntensity = car.category === 'Hypercar' ? 28 : car.category === 'Supercar' ? 26 : 24;

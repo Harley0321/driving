@@ -447,6 +447,11 @@ xb-blocks-loading-spinner {
   border: 1px solid var(--cc-border);
   border-radius: 10px;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cc-segmented::-webkit-scrollbar {
+  display: none;
 }
 
 .cc-seg-btn {
@@ -455,8 +460,8 @@ xb-blocks-loading-spinner {
   color: var(--cc-muted);
   border: none;
   border-radius: 7px;
-  padding: 6px 8px;
-  font-size: 0.71rem;
+  padding: 5px 6px;
+  font-size: 0.68rem;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -3134,6 +3139,10 @@ xb-blocks-loading-spinner {
 
 .cc-map-traffic-dot[data-cat='Luxury'] {
   fill: #10b981;
+}
+
+.cc-map-traffic-dot[data-cat='JDM'] {
+  fill: #fb7185;
 }
 
 .cc-map-player-halo {

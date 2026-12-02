@@ -7,7 +7,7 @@ import {
 } from './CarThumbnailRenderer';
 import {getShowroomSpecForCar} from './ShowroomCarStage';
 
-test('all 34 garage vehicles have deterministic design signatures and spec-synced thumbnails', () => {
+test('all 44 garage vehicles have deterministic design signatures and spec-synced thumbnails', () => {
   const sigs = new Set<string>();
   for (const id of CAR_ORDER) {
     const car = CAR_PRESETS[id];
