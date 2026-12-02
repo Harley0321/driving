@@ -14,7 +14,7 @@ export type RaceTrackId =
   | 'silverstone'
   | 'cota';
 
-export type RaceOpponentClass = 'mixed' | 'Hypercar' | 'Supercar' | 'Luxury';
+export type RaceOpponentClass = 'mixed' | 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM';
 
 export interface RaceTrackPreset {
   id: RaceTrackId;
@@ -131,7 +131,11 @@ export type BrandId =
   | 'margrave'
   | 'eisenhart'
   | 'kurogane'
-  | 'caldera';
+  | 'caldera'
+  | 'asagiri'
+  | 'tatsumi'
+  | 'hoshino'
+  | 'shiden';
 
 export type BrandEmblemKind =
   | 'solen_crest'
@@ -143,7 +147,11 @@ export type BrandEmblemKind =
   | 'monolith_crest'
   | 'winged_octa'
   | 'kurogane_lattice'
-  | 'caldera_delta';
+  | 'caldera_delta'
+  | 'asagiri_torii'
+  | 'tatsumi_crest'
+  | 'hoshino_star'
+  | 'shiden_bolt';
 
 export type CarId =
   | 'veltari_solen'
@@ -179,7 +187,17 @@ export type CarId =
   | 'tauern_brenner'
   | 'eisenhart_greif'
   | 'kurogane_akira'
-  | 'bellerive_lumiere';
+  | 'bellerive_lumiere'
+  | 'asagiri_hakone_lt'
+  | 'tatsumi_suisei_r'
+  | 'shiden_kaze_r2'
+  | 'asagiri_hayate_drift'
+  | 'kurogane_raiju_awd'
+  | 'hoshino_arashi_b4'
+  | 'tatsumi_rekka_rs'
+  | 'shiden_hibiki_cs'
+  | 'hoshino_kurokaze_4w'
+  | 'tatsumi_sora_m';
 
 
 export type EngineSoundType =
@@ -207,7 +225,13 @@ export type EngineSoundProfile =
   | 'v8_hybrid'
   | 'v8_luxury_na'
   | 'v6_tt'
-  | 'flat6';
+  | 'flat6'
+  | 'inline4_na'
+  | 'inline4_turbo'
+  | 'inline6_tt'
+  | 'rotary_twin'
+  | 'boxer4_turbo'
+  | 'v6_na_jdm';
 
 export interface CarPreset {
   id: CarId;
@@ -217,7 +241,8 @@ export interface CarPreset {
   year: number;
   name: string;
   shortName: string;
-  category: 'Hypercar' | 'Supercar' | 'Luxury';
+  category: 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM';
+  bodyStyleLabel?: string;
   engineLabel: string;
   soundProfile: EngineSoundProfile;
   powerHp: number;

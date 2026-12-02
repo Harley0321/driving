@@ -71,6 +71,9 @@ export function computeOutsideNoiseIsolation(
 
 const ALL_CRANK_ARCHITECTURES: CrankArchitecture[] = [
   'inline_4',
+  'inline_6',
+  'boxer_4',
+  'rotary_twin',
   'diesel',
   'electric',
   'flat_plane',

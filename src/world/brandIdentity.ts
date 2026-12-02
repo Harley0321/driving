@@ -134,6 +134,54 @@ export const BRAND_IDENTITIES: Record<BrandId, BrandIdentity> = {
     emblemInnerSvg:
       '<polygon points="16,4 28,25 16,20 4,25" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><polyline points="10,21 16,11 22,21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   },
+  asagiri: {
+    id: 'asagiri',
+    name: 'Asagiri Motors',
+    shortName: 'Asagiri',
+    origin: 'Nagoya Works',
+    tagline: 'Featherweight Touge Balance & Drift Chassis Craft',
+    emblemKind: 'asagiri_torii',
+    primaryHex: '#ef4444',
+    accentHex: '#f8fafc',
+    emblemInnerSvg:
+      '<circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8,11 L24,11 M10,15.5 L22,15.5 M12.5,11 L12.5,24 M19.5,11 L19.5,24" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>',
+  },
+  tatsumi: {
+    id: 'tatsumi',
+    name: 'Tatsumi Engineering',
+    shortName: 'Tatsumi',
+    origin: 'Osaka Foundry',
+    tagline: 'Boosted Inline Precision & All-Tarmac Engineering',
+    emblemKind: 'tatsumi_crest',
+    primaryHex: '#14b8a6',
+    accentHex: '#fb923c',
+    emblemInnerSvg:
+      '<polygon points="16,3 27,10 23,26 9,26 5,10" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><polygon points="16,8 22,18 16,23 10,18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="16" cy="15.5" r="1.8" fill="currentColor"/>',
+  },
+  hoshino: {
+    id: 'hoshino',
+    name: 'Hoshino Craft',
+    shortName: 'Hoshino',
+    origin: 'Sapporo Rally Lab',
+    tagline: 'All-Wheel Gravel & Alpine Boxer Telemetry',
+    emblemKind: 'hoshino_star',
+    primaryHex: '#38bdf8',
+    accentHex: '#f59e0b',
+    emblemInnerSvg:
+      '<rect x="5" y="7" width="22" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="1.7"/><polygon points="16,9.5 18,14 22.5,16 18,18 16,22.5 14,18 9.5,16 14,14" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="22.5" cy="11.5" r="1.4" fill="currentColor"/>',
+  },
+  shiden: {
+    id: 'shiden',
+    name: 'Shiden Dynamics',
+    shortName: 'Shiden',
+    origin: 'Tokyo Bay Studio',
+    tagline: 'High-RPM Rotary & Screaming Twin-Cam Sprint',
+    emblemKind: 'shiden_bolt',
+    primaryHex: '#facc15',
+    accentHex: '#ef4444',
+    emblemInnerSvg:
+      '<polygon points="16,4 27,22 5,22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16,8 L12,17 L17,17 L15,26 L21,15 L15.5,15 Z" fill="currentColor"/>',
+  },
 };
 
 export const CAR_BRAND_MAP: Record<CarId, BrandId> = {
@@ -171,6 +219,16 @@ export const CAR_BRAND_MAP: Record<CarId, BrandId> = {
   tauern_brenner: 'tauern',
   eisenhart_greif: 'eisenhart',
   kurogane_akira: 'kurogane',
+  asagiri_hakone_lt: 'asagiri',
+  tatsumi_suisei_r: 'tatsumi',
+  shiden_kaze_r2: 'shiden',
+  asagiri_hayate_drift: 'asagiri',
+  kurogane_raiju_awd: 'kurogane',
+  hoshino_arashi_b4: 'hoshino',
+  tatsumi_rekka_rs: 'tatsumi',
+  shiden_hibiki_cs: 'shiden',
+  hoshino_kurokaze_4w: 'hoshino',
+  tatsumi_sora_m: 'tatsumi',
 };
 
 export function getBrandIdentity(brandId: BrandId): BrandIdentity {

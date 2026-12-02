@@ -369,6 +369,9 @@ const FORGED_CARBON_IDS = new Set<CarId>([
   'valcaro_saetta',
   'morven_stratum',
   'eisenhart_sturm',
+  'asagiri_hayate_drift',
+  'hoshino_arashi_b4',
+  'tatsumi_rekka_rs',
 ]);
 
 const ACOUSTIC_ISOLATION_DB: Partial<Record<CarId, number>> = {
@@ -406,6 +409,16 @@ const ACOUSTIC_ISOLATION_DB: Partial<Record<CarId, number>> = {
   eisenhart_greif: 31,
   kurogane_akira: 30,
   bellerive_lumiere: 32,
+  asagiri_hakone_lt: 14,
+  tatsumi_suisei_r: 22,
+  shiden_kaze_r2: 16,
+  asagiri_hayate_drift: 12,
+  kurogane_raiju_awd: 21,
+  hoshino_arashi_b4: 18,
+  tatsumi_rekka_rs: 19,
+  shiden_hibiki_cs: 15,
+  hoshino_kurokaze_4w: 20,
+  tatsumi_sora_m: 18,
 };
 
 function withCabinPhilosophy(

@@ -19,6 +19,7 @@ import {
 } from './trafficCars';
 import type {CarId, CarPreset} from '../types';
 import {getAcousticSpecForCar, resolveCarEngineSoundType} from '../sim/engineAcoustics';
+import {getFrontDesignSignature, resolveFrontDesignProfile} from './frontDesignProfiles';
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
 
 const WINGED_CAR_IDS = new Set<CarId>([
@@ -187,6 +188,7 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   return {
     id: `showroom_${car.id}`,
     carId: car.id,
+    frontDesignId: car.id,
     brandId: car.brandId,
     style,
     archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_solen',
@@ -264,6 +266,7 @@ export function computeCarDesignSignature(
     (spec.frontTrackM ?? spec.widthM).toFixed(3),
     (spec.rearTrackM ?? spec.widthM).toFixed(3),
     spec.groundClearanceM.toFixed(3),
+    getFrontDesignSignature(resolveFrontDesignProfile(spec)),
   ].join('|');
 }
 

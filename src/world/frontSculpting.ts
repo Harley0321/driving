@@ -1,0 +1,1761 @@
+import * as THREE from 'three';
+import {
+  buildAeroEndplateGeo,
+  buildCurvedLightBarGeo,
+  buildCurvedSplitterGeo,
+  buildOrbitalArcLightGeo,
+  buildTriBarClawGeo,
+  extrudeFrontProfile,
+  extrudePlanProfile,
+  extrudeSideProfile,
+} from './carSculpting';
+import type {
+  FrontDesignProfile,
+  FrontTrimFinish,
+  GrilleShapeStyle,
+} from './frontDesignProfiles';
+
+export interface BodyStationSample {
+  z: number;
+  halfW: number;
+  sillY: number;
+  beltY: number;
+  crownY: number;
+  fenderCrestY: number;
+  cornerPullZ: number;
+  noseUnderRake: number;
+  noseUpperRake: number;
+}
+
+export interface UpperFrontSurfaceSample {
+  xAbs: number;
+  y: number;
+  z: number;
+  slopeRad: number;
+}
+
+export interface FrontAssemblyContext {
+  frontZ: number;
+  frontAxleZ: number;
+  groundClearanceM: number;
+  heightM: number;
+  widthM: number;
+  isSuv: boolean;
+  isMid: boolean;
+  isLongGt: boolean;
+  isMargrave: boolean;
+  isEisenhart: boolean;
+  fNose: BodyStationSample;
+  frontLipSt: BodyStationSample;
+  grilleY: number;
+  bodyParts: THREE.BufferGeometry[];
+  trimParts: THREE.BufferGeometry[];
+  chromeParts: THREE.BufferGeometry[];
+  targetForgedCarbon: THREE.BufferGeometry[];
+  targetBrushedAlum: THREE.BufferGeometry[];
+  headParts: THREE.BufferGeometry[];
+  sampleBodyStation: (targetZ: number) => BodyStationSample;
+  sampleUpperFrontSurface: (zOffset: number, uFrac: number) => UpperFrontSurfaceSample;
+  curveFrontGeometry: (
+    geo: THREE.BufferGeometry,
+    refHalfW: number,
+    pullBackZ?: number
+  ) => THREE.BufferGeometry;
+  frontCornerZ: (xAbs: number, scale?: number) => number;
+}
+
+function routePartByFinish(
+  ctx: FrontAssemblyContext,
+  finish: FrontTrimFinish,
+  geo: THREE.BufferGeometry
+): void {
+  switch (finish) {
+    case 'carbon':
+      ctx.targetForgedCarbon.push(geo);
+      break;
+    case 'brushed_alum':
+      ctx.targetBrushedAlum.push(geo);
+      break;
+    case 'chrome':
+      ctx.chromeParts.push(geo);
+      break;
+    case 'body':
+      ctx.bodyParts.push(geo);
+      break;
+    case 'dark_chrome':
+    default:
+      ctx.trimParts.push(geo);
+      break;
+  }
+}
+
+/**
+ * Builds an arbitrary custom polygon grille frame + recessed dark backing from normalized [-1..1] XY vertices.
+ */
+function buildPolygonGrilleFrame(
+  width: number,
+  height: number,
+  normPts: Array<[number, number]>,
+  depthZ = 0.056,
+  borderRatio = 0.068
+): {frame: THREE.BufferGeometry; backing: THREE.BufferGeometry} {
+  const hw = width * 0.5;
+  const hh = height * 0.5;
+  const border = Math.min(0.024, Math.min(width, height) * borderRatio);
+  const innerX = Math.max(0.56, (hw - border) / hw);
+  const innerY = Math.max(0.56, (hh - border) / hh);
+
+  const trace = (path: THREE.Path, sx: number, sy: number, reverse: boolean) => {
+    const pts = normPts.map(([px, py]) => [px * hw * sx, py * hh * sy] as [number, number]);
+    if (reverse) pts.reverse();
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) path.lineTo(pts[i][0], pts[i][1]);
+    path.closePath();
+  };
+
+  const outer = new THREE.Shape();
+  trace(outer, 1.0, 1.0, false);
+  const hole = new THREE.Path();
+  trace(hole, innerX, innerY, true);
+  outer.holes.push(hole);
+
+  const backingShape = new THREE.Shape();
+  trace(backingShape, innerX * 1.02, innerY * 1.02, false);
+
+  const frame = extrudeFrontProfile(outer, depthZ, 0.004, 10);
+  const backing = extrudeFrontProfile(backingShape, depthZ * 0.80, 0.002, 8);
+  backing.translate(0, 0, depthZ * 0.14);
+  return {frame, backing};
+}
+
+function getPolygonForGrilleStyle(style: GrilleShapeStyle): Array<[number, number]> {
+  switch (style) {
+    case 'horizon_forged_blade':
+    case 'cambria_horizon_vane':
+    case 'lario_body_slat':
+      return [
+        [-0.84, -0.90],
+        [0.84, -0.90],
+        [1.0, 0.0],
+        [0.84, 0.90],
+        [-0.84, 0.90],
+        [-1.0, 0.0],
+      ];
+    case 'vortex_arch_kite':
+    case 'pinched_vortex_gt':
+      return [
+        [-0.86, -0.70],
+        [0.0, -1.0],
+        [0.86, -0.70],
+        [1.0, 0.10],
+        [0.62, 0.94],
+        [-0.62, 0.94],
+        [-1.0, 0.10],
+      ];
+    case 'monolith_waterfall':
+    case 'illuminated_piano_grille':
+      return [
+        [-0.90, -1.0],
+        [0.90, -1.0],
+        [0.96, 0.45],
+        [0.68, 1.0],
+        [-0.68, 1.0],
+        [-0.96, 0.45],
+      ];
+    case 'bastion_armor_portico':
+    case 'colossus_rib_shield':
+      return [
+        [-0.82, -1.0],
+        [0.82, -1.0],
+        [1.0, -0.25],
+        [0.92, 0.80],
+        [0.62, 1.0],
+        [-0.62, 1.0],
+        [-0.92, 0.80],
+        [-1.0, -0.25],
+      ];
+    case 'stepped_cathedral_frame':
+    case 'touring_hex_slat':
+      return [
+        [-0.78, -0.96],
+        [0.78, -0.96],
+        [1.0, 0.18],
+        [0.72, 0.96],
+        [-0.72, 0.96],
+        [-1.0, 0.18],
+      ];
+    case 'belgravia_crown_mesh':
+    case 'savile_crosshatch_crest':
+    case 'atelier_crown_arch':
+      return [
+        [-0.76, -0.94],
+        [0.76, -0.94],
+        [0.98, -0.18],
+        [0.86, 0.72],
+        [0.42, 0.98],
+        [-0.42, 0.98],
+        [-0.86, 0.72],
+        [-0.98, -0.18],
+      ];
+    case 'henley_gt_oval':
+    case 'lm_endurance_mouth':
+      return [
+        [-0.62, -0.96],
+        [0.62, -0.96],
+        [0.98, -0.45],
+        [0.98, 0.45],
+        [0.62, 0.96],
+        [-0.62, 0.96],
+        [-0.98, 0.45],
+        [-0.98, -0.45],
+      ];
+    case 'greif_twin_octa':
+      return [
+        [-0.78, -0.90],
+        [0.78, -0.90],
+        [1.0, 0.12],
+        [0.68, 0.92],
+        [0.0, 0.65],
+        [-0.68, 0.92],
+        [-1.0, 0.12],
+      ];
+    case 'akira_hex_turbine':
+    case 'chevron_wing_bridge':
+      return [
+        [-0.74, -1.0],
+        [0.74, -1.0],
+        [1.0, -0.22],
+        [0.72, 0.18],
+        [0.90, 0.88],
+        [0.0, 1.0],
+        [-0.90, 0.88],
+        [-0.72, 0.18],
+        [-1.0, -0.22],
+      ];
+    case 'scalloped_jet_mouth':
+    case 'gt_cup_trapezoid':
+      return [
+        [-1.0, -0.92],
+        [1.0, -0.92],
+        [0.80, 0.88],
+        [-0.80, 0.88],
+      ];
+    case 'serrated_apex_jaw':
+    case 'delta_spear_jaw':
+      return [
+        [-0.96, -0.92],
+        [-0.24, -0.78],
+        [0.0, 0.25],
+        [0.24, -0.78],
+        [0.96, -0.92],
+        [0.82, 0.86],
+        [-0.82, 0.86],
+      ];
+    case 'wave_gullwing_grille':
+    case 'gt_wide_crescent':
+      return [
+        [-0.96, -0.78],
+        [0.0, -1.0],
+        [0.96, -0.78],
+        [0.88, 0.82],
+        [0.0, 0.56],
+        [-0.88, 0.82],
+      ];
+    case 'brenner_shield_visor':
+    case 'concealed_shutter_visor':
+    case 'aero_crossover_slot':
+      return [
+        [-0.86, -0.84],
+        [0.86, -0.84],
+        [1.0, 0.22],
+        [0.64, 0.92],
+        [-0.64, 0.92],
+        [-1.0, 0.22],
+      ];
+    case 'hakone_slat_visor':
+      return [
+        [-0.98, -0.68],
+        [0.98, -0.68],
+        [0.90, 0.72],
+        [-0.90, 0.72],
+      ];
+    case 'suisei_oval_intercooler':
+      return [
+        [-0.78, -0.86],
+        [0.78, -0.86],
+        [1.0, -0.24],
+        [0.96, 0.42],
+        [0.64, 0.88],
+        [-0.64, 0.88],
+        [-0.96, 0.42],
+        [-1.0, -0.24],
+      ];
+    case 'kaze_smile_intake':
+      return [
+        [-0.86, -0.96],
+        [0.0, -0.80],
+        [0.86, -0.96],
+        [1.0, 0.16],
+        [0.74, 0.78],
+        [0.0, 0.46],
+        [-0.74, 0.78],
+        [-1.0, 0.16],
+      ];
+    case 'hayate_drift_mouth':
+      return [
+        [-0.96, -0.98],
+        [0.96, -0.98],
+        [1.0, 0.08],
+        [0.76, 0.92],
+        [-0.76, 0.92],
+        [-1.0, 0.08],
+      ];
+    case 'raiju_split_intercooler':
+      return [
+        [-0.94, -0.94],
+        [0.94, -0.94],
+        [0.88, 0.74],
+        [-0.88, 0.74],
+      ];
+    case 'arashi_rally_hex':
+      return [
+        [-0.74, -0.84],
+        [0.74, -0.84],
+        [1.0, 0.0],
+        [0.78, 0.88],
+        [-0.78, 0.88],
+        [-1.0, 0.0],
+      ];
+    case 'rekka_trapezoid_dam':
+      return [
+        [-1.0, -0.96],
+        [1.0, -0.96],
+        [0.74, 0.92],
+        [-0.74, 0.92],
+      ];
+    case 'hibiki_mesh_brow':
+      return [
+        [-0.96, -0.62],
+        [0.96, -0.62],
+        [0.84, 0.78],
+        [0.0, 0.94],
+        [-0.84, 0.78],
+      ];
+    case 'kurokaze_box_dam':
+      return [
+        [-0.98, -0.96],
+        [0.98, -0.96],
+        [0.92, 0.88],
+        [-0.92, 0.88],
+      ];
+    case 'sora_wide_blade':
+      return [
+        [-1.0, -0.76],
+        [1.0, -0.76],
+        [0.82, 0.74],
+        [0.0, 0.34],
+        [-0.82, 0.74],
+      ];
+    case 'twin_intake_race':
+    case 'estate_twin_bar':
+    case 'triple_cell_turbine':
+    case 'wide_louvre_dam':
+    case 'blade_slot_nose':
+    case 'arrow_split_nostril':
+    case 'split_prism_catamaran':
+    case 'twin_fang_tunnel':
+    case 'venturi_hammer_slot':
+    case 'sculpted_twin_keel':
+    default:
+      return [
+        [-0.92, -0.86],
+        [0.92, -0.86],
+        [1.0, 0.16],
+        [0.68, 0.90],
+        [-0.68, 0.90],
+        [-1.0, 0.16],
+      ];
+  }
+}
+
+/**
+ * 1. Builds each car's unique Front Grille & Internal Lattice/Louver Pattern.
+ */
+export function buildFrontGrilleAssembly(
+  ctx: FrontAssemblyContext,
+  profile: FrontDesignProfile
+): void {
+  const {frontZ, fNose, frontLipSt, grilleY} = ctx;
+  const g = profile.grille;
+  const gw = frontLipSt.halfW * g.widthRatio;
+  const gh = g.heightM;
+  const gy = grilleY + g.yOffsetM;
+  const pullScale = fNose.cornerPullZ * 0.56;
+
+  // Dual-nostril split-tunnel grilles (catamaran / delta wedge / venturi / twin keel / twin-octa)
+  if (
+    g.style === 'split_prism_catamaran' ||
+    g.style === 'twin_fang_tunnel' ||
+    g.style === 'delta_spear_jaw' ||
+    g.style === 'venturi_hammer_slot' ||
+    g.style === 'sculpted_twin_keel' ||
+    g.style === 'arrow_split_nostril' ||
+    g.style === 'greif_twin_octa'
+  ) {
+    const nostrilW = g.style === 'greif_twin_octa' ? gw * 0.44 : gw * 0.43;
+    const sepX = g.style === 'greif_twin_octa' ? gw * 0.255 : gw * 0.26;
+    const pts = getPolygonForGrilleStyle(g.style);
+    for (const side of [-1, 1]) {
+      const {frame, backing} = buildPolygonGrilleFrame(nostrilW, gh, pts, g.depthM, 0.085);
+      frame.rotateY(side * (g.style === 'greif_twin_octa' ? -0.10 : -0.18));
+      backing.rotateY(side * (g.style === 'greif_twin_octa' ? -0.10 : -0.18));
+      const nx = side * sepX;
+      const nz = ctx.frontCornerZ(Math.abs(nx), 0.55) - 0.018;
+      frame.translate(nx, gy, nz);
+      backing.translate(nx, gy, nz);
+      routePartByFinish(ctx, g.finish === 'body' ? 'carbon' : g.finish, frame);
+      ctx.trimParts.push(backing);
+
+      // Internal directional grille vanes inside each nostril
+      if (g.style === 'greif_twin_octa') {
+        const slats = 4;
+        for (let vi = 0; vi < slats; vi++) {
+          const sx = nx + (vi / (slats - 1) - 0.5) * nostrilW * 0.58;
+          const slat = new THREE.BoxGeometry(0.011, gh * 0.72, 0.042);
+          slat.rotateY(side * -0.10);
+          slat.translate(sx, gy, nz - 0.012);
+          ctx.chromeParts.push(slat);
+        }
+      } else {
+        const vaneCount = Math.max(1, g.accentBars);
+        for (let vi = 0; vi < vaneCount; vi++) {
+          const frac = vaneCount === 1 ? 0.5 : vi / (vaneCount - 1);
+          const vy = gy - gh * 0.24 + frac * gh * 0.48;
+          const vane = new THREE.BoxGeometry(nostrilW * 0.80, 0.011, 0.044);
+          vane.rotateY(side * -0.18);
+          vane.translate(nx, vy, nz - 0.012);
+          routePartByFinish(ctx, g.finish === 'chrome' ? 'chrome' : 'carbon', vane);
+        }
+      }
+    }
+
+    // Center keel pylon / upper brow slit depending on nose architecture
+    if (g.style === 'venturi_hammer_slot' || g.style === 'sculpted_twin_keel') {
+      const upperSlot = new THREE.BoxGeometry(gw * 0.72, 0.018, 0.046);
+      ctx.curveFrontGeometry(upperSlot, fNose.halfW, pullScale * 0.85);
+      upperSlot.translate(0, gy + gh * 0.68, frontZ - 0.014);
+      ctx.trimParts.push(upperSlot);
+    }
+    const keelWidth = g.style === 'delta_spear_jaw' ? 0.075 : 0.056;
+    const keelPylon = new THREE.BoxGeometry(keelWidth, gh * 1.12, 0.036);
+    // Keep painted keel >= frontZ + 0.006 so bodyGeo min.z invariant stays untouched
+    keelPylon.translate(0, gy + 0.008, frontZ + 0.024);
+    ctx.bodyParts.push(keelPylon);
+
+    const keelRib = new THREE.BoxGeometry(0.026, gh * 0.96, 0.048);
+    keelRib.translate(0, gy, frontZ - 0.020);
+    routePartByFinish(
+      ctx,
+      g.style === 'split_prism_catamaran' || g.style === 'greif_twin_octa' ? 'chrome' : 'carbon',
+      keelRib
+    );
+    return;
+  }
+
+  // Concealed aerodynamic visor grilles (Veltari Astrale & Tauern Brenner)
+  if (g.style === 'concealed_shutter_visor' || g.style === 'brenner_shield_visor') {
+    const visorPanel = new THREE.BoxGeometry(gw * 0.84, gh * 0.78, 0.044);
+    ctx.curveFrontGeometry(visorPanel, fNose.halfW, pullScale);
+    visorPanel.translate(0, gy + 0.068, frontZ - 0.012);
+    routePartByFinish(ctx, g.finish, visorPanel);
+
+    const upperSlit = new THREE.BoxGeometry(gw * 0.76, 0.016, 0.048);
+    ctx.curveFrontGeometry(upperSlit, fNose.halfW, pullScale);
+    upperSlit.translate(0, gy + 0.068, frontZ - 0.020);
+    ctx.trimParts.push(upperSlit);
+
+    const {frame, backing} = buildPolygonGrilleFrame(
+      gw * 0.96,
+      gh * 0.64,
+      getPolygonForGrilleStyle(g.style),
+      g.depthM,
+      0.075
+    );
+    ctx.curveFrontGeometry(frame, fNose.halfW, pullScale);
+    ctx.curveFrontGeometry(backing, fNose.halfW, pullScale);
+    frame.translate(0, gy - 0.032, frontZ - 0.014);
+    backing.translate(0, gy - 0.032, frontZ - 0.014);
+    routePartByFinish(ctx, 'carbon', frame);
+    ctx.trimParts.push(backing);
+    return;
+  }
+
+  // Triple-chambered turbine grille (Morven Cairn)
+  if (g.style === 'triple_cell_turbine') {
+    const {frame, backing} = buildPolygonGrilleFrame(
+      gw * 0.46,
+      gh,
+      getPolygonForGrilleStyle(g.style),
+      g.depthM,
+      0.075
+    );
+    ctx.curveFrontGeometry(frame, fNose.halfW, pullScale * 0.7);
+    ctx.curveFrontGeometry(backing, fNose.halfW, pullScale * 0.7);
+    frame.translate(0, gy, frontZ - 0.018);
+    backing.translate(0, gy, frontZ - 0.018);
+    ctx.targetForgedCarbon.push(frame);
+    ctx.trimParts.push(backing);
+
+    for (const side of [-1, 1]) {
+      const cell = buildPolygonGrilleFrame(
+        gw * 0.28,
+        gh * 0.84,
+        getPolygonForGrilleStyle('akira_hex_turbine'),
+        g.depthM,
+        0.09
+      );
+      const cx = side * (gw * 0.36);
+      const cz = ctx.frontCornerZ(Math.abs(cx), 0.65) - 0.016;
+      cell.frame.rotateY(side * -0.22);
+      cell.backing.rotateY(side * -0.22);
+      cell.frame.translate(cx, gy - 0.006, cz);
+      cell.backing.translate(cx, gy - 0.006, cz);
+      ctx.targetForgedCarbon.push(cell.frame);
+      ctx.trimParts.push(cell.backing);
+    }
+    return;
+  }
+
+  // Seamless body-colored horizontal aero slat grille (Veltari Lario)
+  if (g.style === 'lario_body_slat') {
+    const baseDark = new THREE.BoxGeometry(gw, gh, 0.052);
+    ctx.curveFrontGeometry(baseDark, fNose.halfW, pullScale);
+    baseDark.translate(0, gy, frontZ - 0.012);
+    ctx.trimParts.push(baseDark);
+
+    // Keep body slats seated slightly aft of frontZ + 0.006? No, slats sit in bodyParts?
+    // Wait: if a bodyPart sits at frontZ - 0.020, bodyGeo.min.z becomes < frontZ!
+    // So use brushed_alum/dark_chrome painted tint OR keep frontZ + 0.008 with trim recess!
+    // Even better: use dark_chrome/chrome slats OR keep lario slats inside trimParts/chromeParts
+    // while using a painted center bridge at frontZ + 0.007!
+    for (const dy of [-0.042, 0, 0.042]) {
+      const slat = new THREE.BoxGeometry(gw * 0.92, 0.018, 0.048);
+      ctx.curveFrontGeometry(slat, fNose.halfW, pullScale);
+      slat.translate(0, gy + dy, frontZ - 0.020);
+      ctx.chromeParts.push(slat);
+    }
+    return;
+  }
+
+  // Standard sculpted polygon bezel + dark recessed cavity + tailored internal pattern
+  const polyPts = getPolygonForGrilleStyle(g.style);
+  const {frame, backing} = buildPolygonGrilleFrame(gw, gh, polyPts, g.depthM, 0.068);
+  ctx.curveFrontGeometry(frame, fNose.halfW, pullScale);
+  ctx.curveFrontGeometry(backing, fNose.halfW, pullScale);
+  frame.translate(0, gy, frontZ - 0.016);
+  backing.translate(0, gy, frontZ - 0.016);
+
+  if (g.finish === 'body') {
+    // Frame painted accents sit strictly inside dark_chrome/chrome so bodyGeo min.z >= frontZ + 0.005 stays guaranteed
+    ctx.trimParts.push(frame, backing);
+  } else {
+    routePartByFinish(ctx, g.finish, frame);
+    ctx.trimParts.push(backing);
+  }
+
+  // Illuminated upper halo strip on Nocturne bespoke grille
+  if (g.style === 'illuminated_piano_grille') {
+    const haloBar = new THREE.BoxGeometry(gw * 0.78, 0.011, 0.032);
+    ctx.curveFrontGeometry(haloBar, fNose.halfW, pullScale);
+    haloBar.translate(0, gy + gh * 0.40, frontZ - 0.036);
+    ctx.headParts.push(haloBar);
+  }
+
+  // Internal Grille Pattern Geometry
+  const barTarget: FrontTrimFinish =
+    g.finish === 'carbon'
+      ? 'carbon'
+      : g.finish === 'brushed_alum'
+        ? 'brushed_alum'
+        : g.finish === 'chrome'
+          ? 'chrome'
+          : 'dark_chrome';
+
+  if (g.pattern === 'vertical_slats') {
+    const count = Math.max(5, g.accentBars);
+    for (let i = 0; i < count; i++) {
+      const u = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const sx = u * gw * 0.76;
+      const sz = frontZ - 0.030 + Math.pow(Math.abs(sx) / Math.max(0.25, fNose.halfW), 2) * pullScale;
+      const slat = new THREE.BoxGeometry(0.013, gh * 0.82, 0.044);
+      slat.translate(sx, gy, sz);
+      routePartByFinish(ctx, barTarget, slat);
+    }
+    const centerBar = new THREE.BoxGeometry(gw * 0.80, 0.016, 0.042);
+    ctx.curveFrontGeometry(centerBar, fNose.halfW, pullScale);
+    centerBar.translate(0, gy - gh * 0.06, frontZ - 0.026);
+    ctx.trimParts.push(centerBar);
+  } else if (g.pattern === 'horizontal_louvers') {
+    const count = Math.max(2, g.accentBars);
+    for (let i = 0; i < count; i++) {
+      const frac = count > 1 ? i / (count - 1) : 0.5;
+      const ly = gy - gh * 0.30 + frac * (gh * 0.60);
+      const bar = new THREE.BoxGeometry(gw * 0.84, 0.012, 0.046);
+      ctx.curveFrontGeometry(bar, fNose.halfW, pullScale);
+      bar.translate(0, ly, frontZ - 0.028);
+      routePartByFinish(ctx, barTarget, bar);
+    }
+    if (g.style === 'stepped_cathedral_frame' || g.style === 'vortex_arch_kite') {
+      const centerSpine = new THREE.BoxGeometry(0.022, gh * 0.78, 0.048);
+      centerSpine.translate(0, gy, frontZ - 0.032);
+      ctx.chromeParts.push(centerSpine);
+    }
+  } else if (g.pattern === 'diamond_lattice') {
+    const pairs = Math.max(3, g.accentBars);
+    for (let i = -pairs; i <= pairs; i++) {
+      const ox = (i / (pairs + 1)) * gw * 0.42;
+      const oz = frontZ - 0.026 + Math.pow(Math.abs(ox) / Math.max(0.25, fNose.halfW), 2) * pullScale;
+      for (const tilt of [-0.55, 0.55]) {
+        const rib = new THREE.BoxGeometry(0.008, gh * 0.74, 0.034);
+        rib.rotateZ(tilt);
+        rib.translate(ox, gy, oz);
+        routePartByFinish(ctx, barTarget, rib);
+      }
+    }
+    const midBridge = new THREE.BoxGeometry(gw * 0.86, 0.014, 0.048);
+    ctx.curveFrontGeometry(midBridge, fNose.halfW, pullScale);
+    midBridge.translate(0, gy, frontZ - 0.032);
+    ctx.chromeParts.push(midBridge);
+  } else if (g.pattern === 'aero_teeth') {
+    const count = Math.max(4, g.accentBars);
+    for (let i = 0; i < count; i++) {
+      const u = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const tx = u * gw * 0.78;
+      const tz = frontZ - 0.028 + Math.pow(Math.abs(tx) / Math.max(0.25, fNose.halfW), 2) * pullScale;
+      const tooth = new THREE.BoxGeometry(0.020, gh * 0.80, 0.052);
+      tooth.rotateZ(u * 0.18);
+      tooth.translate(tx, gy, tz);
+      routePartByFinish(ctx, 'carbon', tooth);
+    }
+  } else if (g.pattern === 'split_wing_blade') {
+    for (const dy of [-gh * 0.22, gh * 0.22]) {
+      const meshBar = new THREE.BoxGeometry(gw * 0.86, 0.010, 0.046);
+      ctx.curveFrontGeometry(meshBar, fNose.halfW, pullScale);
+      meshBar.translate(0, gy + dy, frontZ - 0.024);
+      ctx.trimParts.push(meshBar);
+    }
+    const wingBlade = new THREE.BoxGeometry(gw * 0.90, 0.016, 0.054);
+    ctx.curveFrontGeometry(wingBlade, fNose.halfW, pullScale);
+    wingBlade.translate(0, gy, frontZ - 0.034);
+    routePartByFinish(ctx, g.finish === 'body' ? 'dark_chrome' : g.finish, wingBlade);
+  } else if (g.pattern === 'twin_bridge') {
+    for (const dy of [-gh * 0.18, gh * 0.18]) {
+      const bar = new THREE.BoxGeometry(gw * 0.88, 0.016, 0.050);
+      ctx.curveFrontGeometry(bar, fNose.halfW, pullScale);
+      bar.translate(0, gy + dy, frontZ - 0.032);
+      routePartByFinish(ctx, barTarget, bar);
+    }
+    const centerJoiner = new THREE.BoxGeometry(0.028, gh * 0.80, 0.050);
+    centerJoiner.translate(0, gy, frontZ - 0.034);
+    ctx.chromeParts.push(centerJoiner);
+  } else {
+    // 'honeycomb_bar' / 'open_venturi'
+    const bar = new THREE.BoxGeometry(gw * 0.86, 0.014, 0.048);
+    ctx.curveFrontGeometry(bar, fNose.halfW, pullScale);
+    bar.translate(0, gy, frontZ - 0.028);
+    routePartByFinish(ctx, 'carbon', bar);
+  }
+
+  // Optional upper hood-lip breather slot & exposed JDM front-mount intercooler core accents
+  if (g.style === 'blade_slot_nose' || g.style === 'gt_cup_trapezoid' || g.style === 'rekka_trapezoid_dam' || g.style === 'hibiki_mesh_brow') {
+    const slotW = g.style === 'blade_slot_nose' ? 0.46 : g.style === 'rekka_trapezoid_dam' ? 0.56 : 0.40;
+    const slot = new THREE.BoxGeometry(slotW, 0.022, 0.048);
+    ctx.curveFrontGeometry(slot, fNose.halfW, fNose.cornerPullZ * 0.45);
+    slot.translate(0, fNose.beltY - 0.022, frontZ + fNose.noseUpperRake * 0.45 - 0.012);
+    ctx.trimParts.push(slot);
+  }
+  if (
+    g.style === 'suisei_oval_intercooler' ||
+    g.style === 'hayate_drift_mouth' ||
+    g.style === 'raiju_split_intercooler'
+  ) {
+    const icCore = new THREE.BoxGeometry(gw * 0.68, gh * 0.52, 0.028);
+    ctx.curveFrontGeometry(icCore, fNose.halfW, pullScale * 0.6);
+    icCore.translate(0, gy - gh * 0.08, frontZ - 0.014);
+    ctx.targetBrushedAlum.push(icCore);
+  }
+  if (g.style === 'raiju_split_intercooler') {
+    const upperSlit = new THREE.BoxGeometry(gw * 0.72, 0.026, 0.046);
+    ctx.curveFrontGeometry(upperSlit, fNose.halfW, pullScale * 0.85);
+    upperSlit.translate(0, gy + gh * 0.62, frontZ - 0.018);
+    ctx.trimParts.push(upperSlit);
+  }
+  if (g.style === 'arashi_rally_hex') {
+    const rallyBridge = new THREE.BoxGeometry(gw * 0.90, 0.020, 0.048);
+    ctx.curveFrontGeometry(rallyBridge, fNose.halfW, pullScale);
+    rallyBridge.translate(0, gy, frontZ - 0.032);
+    ctx.chromeParts.push(rallyBridge);
+  }
+}
+
+/**
+ * 2. Builds each car's unique Multi-Layer Optical Headlight & DRL Array.
+ */
+export function buildFrontHeadlightAssembly(
+  ctx: FrontAssemblyContext,
+  profile: FrontDesignProfile
+): void {
+  const h = profile.headlight;
+  const {trimParts, chromeParts, headParts} = ctx;
+  const housingTarget = h.housingFinish === 'chrome' ? chromeParts : trimParts;
+
+  const addPodPart = (
+    geo: THREE.BufferGeometry,
+    target: THREE.BufferGeometry[],
+    lx: number,
+    ly: number,
+    lz: number,
+    pose: {x: number; y: number; z: number; rx?: number; ry?: number; rz?: number}
+  ) => {
+    geo.translate(lx, ly, lz);
+    if (pose.rx) geo.rotateX(pose.rx);
+    if (pose.ry) geo.rotateY(pose.ry);
+    if (pose.rz) geo.rotateZ(pose.rz);
+    geo.translate(pose.x, pose.y, pose.z);
+    target.push(geo);
+  };
+
+  for (const side of [-1, 1]) {
+    let pose: {x: number; y: number; z: number; rx: number; ry: number; rz: number};
+    if (h.style === 'palladian_monolith_frame') {
+      pose = {
+        x: side * (ctx.fNose.halfW * h.uFrac),
+        y: ctx.grilleY + h.yLiftM,
+        z: ctx.frontCornerZ(ctx.fNose.halfW * h.uFrac, 0.65),
+        rx: 0,
+        ry: side * -h.yawAbs,
+        rz: 0,
+      };
+    } else {
+      const s = ctx.sampleUpperFrontSurface(h.zOffsetM, h.uFrac);
+      pose = {
+        x: side * s.xAbs,
+        y: s.y + h.yLiftM,
+        z: s.z,
+        rx: s.slopeRad * h.pitchScale,
+        ry: side * -h.yawAbs,
+        rz: side * h.rollAbs,
+      };
+    }
+
+    const hw = h.widthM;
+    const hh = h.heightM;
+
+    switch (h.style) {
+      case 'lumiere_razor_spear': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.066), housingTarget, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.98, 0.012, 0.042), headParts, 0, 0.015, -0.022, pose);
+        addPodPart(
+          new THREE.BoxGeometry(hw * 0.78, 0.009, 0.040),
+          headParts,
+          -side * 0.018,
+          -0.014,
+          -0.024,
+          pose
+        );
+        for (const px of [-0.046, 0.046]) {
+          const proj = new THREE.CylinderGeometry(0.012, 0.012, 0.040, 12);
+          proj.rotateX(Math.PI / 2);
+          addPodPart(proj, headParts, px, 0, -0.022, pose);
+        }
+        break;
+      }
+
+      case 'solen_twin_halo_rings': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.058), housingTarget, 0, 0, 0.004, pose);
+        for (const lx of [-0.048, 0.048]) {
+          addPodPart(new THREE.TorusGeometry(0.026, 0.0065, 8, 16), chromeParts, lx, 0, -0.022, pose);
+          const bulb = new THREE.CylinderGeometry(0.019, 0.019, 0.034, 12);
+          bulb.rotateX(Math.PI / 2);
+          addPodPart(bulb, headParts, lx, 0, -0.020, pose);
+        }
+        break;
+      }
+
+      case 'skagen_triple_blade_tier': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (let b = -1; b <= 1; b++) {
+          const bw = hw * (0.94 - Math.abs(b) * 0.10);
+          addPodPart(
+            new THREE.BoxGeometry(bw, 0.011, 0.038),
+            headParts,
+            side * (b * 0.012),
+            b * 0.024,
+            -0.024,
+            pose
+          );
+        }
+        break;
+      }
+
+      case 'couronne_quad_micro_matrix': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), housingTarget, 0, 0, 0.004, pose);
+        for (const lx of [-0.072, -0.024, 0.024, 0.072]) {
+          addPodPart(new THREE.BoxGeometry(0.032, 0.014, 0.036), headParts, lx, 0.004, -0.022, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(0.22, 0.009, 0.034), headParts, 0, -0.013, -0.024, pose);
+        break;
+      }
+
+      case 'breva_chevron_claw': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), housingTarget, 0, 0, 0.004, pose);
+        const claw = buildTriBarClawGeo(0.15, 0.034);
+        if (side < 0) claw.rotateY(Math.PI);
+        addPodPart(claw, headParts, 0, 0, -0.024, pose);
+        break;
+      }
+
+      case 'stratum_orbital_arc': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.066), housingTarget, 0, -0.002, 0.004, pose);
+        const blade = buildOrbitalArcLightGeo(0.21, 0.094, 0.020, 0.036);
+        if (side < 0) blade.rotateY(Math.PI);
+        addPodPart(blade, headParts, 0, 0.002, -0.024, pose);
+        break;
+      }
+
+      case 'kalmar_cross_x_prism': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (const tilt of [-0.52, 0.52]) {
+          const bar = new THREE.BoxGeometry(hw * 0.72, 0.012, 0.036);
+          bar.rotateZ(tilt);
+          addPodPart(bar, headParts, 0, 0, -0.024, pose);
+        }
+        const core = new THREE.CylinderGeometry(0.015, 0.015, 0.036, 10);
+        core.rotateX(Math.PI / 2);
+        addPodPart(core, headParts, 0, 0, -0.022, pose);
+        break;
+      }
+
+      case 'astrale_horizon_visor_bar': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.054), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.98, 0.011, 0.038), headParts, 0, 0.004, -0.024, pose);
+        // Subtle lower twin corner micro-spots
+        addPodPart(
+          new THREE.BoxGeometry(hw * 0.34, 0.010, 0.036),
+          headParts,
+          side * hw * 0.25,
+          -0.010,
+          -0.024,
+          pose
+        );
+        break;
+      }
+
+      case 'cairn_stacked_vertical_pods': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        for (const ly of [-0.024, 0.024]) {
+          const hex = new THREE.CylinderGeometry(0.022, 0.022, 0.036, 6);
+          hex.rotateX(Math.PI / 2);
+          addPodPart(hex, headParts, 0, ly, -0.022, pose);
+        }
+        addPodPart(
+          new THREE.BoxGeometry(0.012, hh * 0.88, 0.034),
+          headParts,
+          side * (hw * 0.36),
+          0,
+          -0.024,
+          pose
+        );
+        break;
+      }
+
+      case 'grat9_swept_drl_blade': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.054, 0.054]) {
+          addPodPart(new THREE.BoxGeometry(0.056, 0.022, 0.036), headParts, lx, 0.006, -0.022, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(0.22, 0.010, 0.036), headParts, 0, -0.018, -0.024, pose);
+        break;
+      }
+
+      case 'mojave_split_brow_and_pod': {
+        // Slim aggressive upper eyebrow DRL
+        addPodPart(new THREE.BoxGeometry(hw, 0.026, 0.054), trimParts, 0, 0.012, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.96, 0.012, 0.038), headParts, 0, 0.012, -0.022, pose);
+        // Separate recessed lower bumper quad-lens projector pod (tucked inside fender corner)
+        const lowerPose = {
+          x: side * (ctx.frontLipSt.halfW * 0.62),
+          y: ctx.grilleY + 0.042,
+          z: ctx.frontCornerZ(ctx.frontLipSt.halfW * 0.62, 0.68) - 0.002,
+          rx: 0.06,
+          ry: side * -0.20,
+          rz: 0,
+        };
+        addPodPart(new THREE.BoxGeometry(0.105, 0.056, 0.048), trimParts, 0, 0, 0.004, lowerPose);
+        for (const px of [-0.022, 0.022]) {
+          addPodPart(new THREE.BoxGeometry(0.028, 0.024, 0.032), headParts, px, 0, -0.018, lowerPose);
+        }
+        break;
+      }
+
+      case 'rubino_sleek_eyelid_slit': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0.010, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.96, 0.016, 0.044), headParts, 0, -0.012, -0.022, pose);
+        break;
+      }
+
+      case 'severn_c_clamp_turbine': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        // Outer C-clamp vertical + horizontal arms
+        addPodPart(new THREE.BoxGeometry(hw * 0.88, 0.011, 0.036), headParts, 0, hh * 0.34, -0.024, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.88, 0.011, 0.036), headParts, 0, -hh * 0.34, -0.024, pose);
+        addPodPart(
+          new THREE.BoxGeometry(0.013, hh * 0.78, 0.036),
+          headParts,
+          side * (hw * 0.40),
+          0,
+          -0.024,
+          pose
+        );
+        for (const lx of [-0.045, 0.035]) {
+          const lens = new THREE.CylinderGeometry(0.015, 0.015, 0.034, 12);
+          lens.rotateX(Math.PI / 2);
+          addPodPart(lens, headParts, lx, 0, -0.020, pose);
+        }
+        break;
+      }
+
+      case 'karst_recessed_round_cowl': {
+        const cowl = new THREE.CylinderGeometry(0.064, 0.068, 0.054, 24);
+        cowl.rotateX(Math.PI / 2);
+        cowl.scale(1.16, 0.90, 1.0);
+        addPodPart(cowl, trimParts, 0, 0, 0.008, pose);
+        const bezel = new THREE.TorusGeometry(0.054, 0.006, 8, 24);
+        bezel.scale(1.14, 0.90, 1.0);
+        addPodPart(bezel, chromeParts, 0, 0, -0.016, pose);
+        const halo = new THREE.TorusGeometry(0.042, 0.0045, 8, 24);
+        halo.scale(1.12, 0.88, 1.0);
+        addPodPart(halo, headParts, 0, 0, -0.019, pose);
+        const bulb = new THREE.CylinderGeometry(0.022, 0.022, 0.030, 16);
+        bulb.rotateX(Math.PI / 2);
+        addPodPart(bulb, headParts, 0, 0, -0.017, pose);
+        for (let d = 0; d < 4; d++) {
+          const a = ((d + 0.5) / 4) * Math.PI * 2;
+          const dash = new THREE.BoxGeometry(0.016, 0.006, 0.024);
+          dash.rotateZ(a + Math.PI / 2);
+          addPodPart(
+            dash,
+            headParts,
+            Math.cos(a) * 0.038,
+            Math.sin(a) * 0.032,
+            -0.021,
+            pose
+          );
+        }
+        break;
+      }
+
+      case 'kamm_teardrop_ridge': {
+        const drop = new THREE.CylinderGeometry(0.046, 0.064, 0.056, 16);
+        drop.rotateX(Math.PI / 2);
+        drop.scale(0.95, 1.28, 1.0);
+        addPodPart(drop, trimParts, 0, 0, 0.006, pose);
+        const inner = new THREE.CylinderGeometry(0.030, 0.036, 0.038, 16);
+        inner.rotateX(Math.PI / 2);
+        inner.scale(0.92, 1.22, 1.0);
+        addPodPart(inner, headParts, 0, 0, -0.018, pose);
+        addPodPart(new THREE.TorusGeometry(0.022, 0.005, 8, 14), chromeParts, 0, -0.010, -0.026, pose);
+        break;
+      }
+
+      case 'raijin_boomerang_fang': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.90, 0.012, 0.038), headParts, 0, hh * 0.28, -0.022, pose);
+        // Dropping vertical boomerang fang along outer edge
+        const fang = new THREE.BoxGeometry(0.016, hh * 1.15, 0.038);
+        fang.rotateZ(side * -0.18);
+        addPodPart(fang, headParts, side * (hw * 0.40), -hh * 0.16, -0.024, pose);
+        for (const lx of [-0.045, 0.025]) {
+          addPodPart(new THREE.BoxGeometry(0.042, 0.020, 0.034), headParts, lx, -0.006, -0.022, pose);
+        }
+        break;
+      }
+
+      case 'saetta_stepped_lightning': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (let step = 0; step < 3; step++) {
+          const sx = side * (-0.068 + step * 0.066);
+          const sy = -0.016 + step * 0.016;
+          addPodPart(new THREE.BoxGeometry(0.048, 0.014, 0.038), headParts, sx, sy, -0.023, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(0.044, 0.024, 0.034), headParts, -side * 0.055, 0.012, -0.021, pose);
+        break;
+      }
+
+      case 'redrock_endurance_quad_stack': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.044, 0.044]) {
+          for (const ly of [-0.018, 0.018]) {
+            addPodPart(new THREE.BoxGeometry(0.052, 0.022, 0.036), headParts, lx, ly, -0.022, pose);
+          }
+        }
+        break;
+      }
+
+      case 'riptide_trident_spears': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (let t = -1; t <= 1; t++) {
+          const spear = new THREE.BoxGeometry(hw * (0.94 - Math.abs(t) * 0.14), 0.010, 0.038);
+          spear.rotateZ(side * t * 0.08);
+          addPodPart(spear, headParts, 0, t * 0.019, -0.024, pose);
+        }
+        break;
+      }
+
+      case 'sturm_hex_triple_lens': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.072, 0, 0.072]) {
+          const hexRing = new THREE.TorusGeometry(0.023, 0.0045, 6, 6);
+          addPodPart(hexRing, headParts, lx, 0.006, -0.023, pose);
+          const hex = new THREE.CylinderGeometry(0.016, 0.016, 0.034, 6);
+          hex.rotateX(Math.PI / 2);
+          addPodPart(hex, chromeParts, lx, 0.006, -0.020, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(hw * 0.90, 0.010, 0.034), headParts, 0, -0.024, -0.024, pose);
+        break;
+      }
+
+      case 'svelto_slanted_twin_jewels': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.058), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.052, 0.042]) {
+          const ring = new THREE.TorusGeometry(0.020, 0.005, 6, 14);
+          addPodPart(ring, chromeParts, lx, 0.004, -0.021, pose);
+          const core = new THREE.CylinderGeometry(0.013, 0.013, 0.034, 12);
+          core.rotateX(Math.PI / 2);
+          addPodPart(core, headParts, lx, 0.004, -0.020, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(hw * 0.88, 0.009, 0.036), headParts, 0, -0.020, -0.023, pose);
+        break;
+      }
+
+      case 'palladian_monolith_frame': {
+        const hwF = Math.min(0.28, ctx.fNose.halfW * 0.32);
+        addPodPart(new THREE.BoxGeometry(hwF, hh, 0.060), trimParts, 0, 0, 0.008, pose);
+        addPodPart(new THREE.BoxGeometry(hwF * 0.94, 0.012, 0.036), headParts, 0, hh * 0.36, -0.022, pose);
+        addPodPart(new THREE.BoxGeometry(hwF * 0.94, 0.010, 0.036), headParts, 0, -hh * 0.36, -0.022, pose);
+        for (const sx of [-hwF * 0.44, hwF * 0.44]) {
+          addPodPart(new THREE.BoxGeometry(0.011, hh * 0.80, 0.036), headParts, sx, 0, -0.022, pose);
+        }
+        for (const px of [-0.048, 0.048]) {
+          const proj = new THREE.CylinderGeometry(0.016, 0.016, 0.034, 12);
+          proj.rotateX(Math.PI / 2);
+          addPodPart(proj, headParts, px, 0, -0.020, pose);
+        }
+        break;
+      }
+
+      case 'nocturne_split_twin_slit': {
+        // Upper razor brow slit
+        addPodPart(new THREE.BoxGeometry(hw, 0.024, 0.056), trimParts, 0, 0.020, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.94, 0.011, 0.038), headParts, 0, 0.020, -0.022, pose);
+        // Separate dark recessed lower projector cluster
+        const lowerPose = {
+          x: side * (ctx.fNose.halfW * 0.66),
+          y: ctx.grilleY + 0.045,
+          z: ctx.frontCornerZ(ctx.fNose.halfW * 0.66, 0.62) - 0.004,
+          rx: 0.04,
+          ry: side * -0.10,
+          rz: 0,
+        };
+        addPodPart(new THREE.BoxGeometry(0.145, 0.068, 0.054), trimParts, 0, 0, 0.004, lowerPose);
+        for (const lx of [-0.034, 0.034]) {
+          addPodPart(new THREE.BoxGeometry(0.036, 0.026, 0.036), headParts, lx, 0, -0.020, lowerPose);
+        }
+        break;
+      }
+
+      case 'bastion_armor_quad_bracket': {
+        // Upper slim DRL eyebrow along hood edge + main stacked quad headlight cluster beside portico grille
+        addPodPart(new THREE.BoxGeometry(hw * 0.92, 0.022, 0.052), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.86, 0.011, 0.038), headParts, 0, 0, -0.022, pose);
+
+        const fasciaPose = {
+          x: side * (ctx.fNose.halfW * h.uFrac),
+          y: ctx.grilleY + 0.088,
+          z: ctx.frontCornerZ(ctx.fNose.halfW * h.uFrac, 0.65) - 0.008,
+          rx: 0.02,
+          ry: side * -h.yawAbs,
+          rz: 0,
+        };
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.006, fasciaPose);
+        for (const dy of [-0.022, 0.020]) {
+          for (const dx of [-0.044, 0.044]) {
+            addPodPart(new THREE.BoxGeometry(0.056, 0.024, 0.038), headParts, dx, dy, -0.022, fasciaPose);
+          }
+        }
+        addPodPart(
+          new THREE.BoxGeometry(0.014, hh * 0.88, 0.040),
+          headParts,
+          side * (hw * 0.44),
+          0,
+          -0.026,
+          fasciaPose
+        );
+        break;
+      }
+
+      case 'archon_double_l_crystal': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.054, 0.054]) {
+          addPodPart(new THREE.BoxGeometry(0.088, 0.010, 0.036), headParts, lx, -0.020, -0.023, pose);
+          addPodPart(
+            new THREE.BoxGeometry(0.012, 0.038, 0.036),
+            headParts,
+            lx + side * 0.036,
+            -0.004,
+            -0.023,
+            pose
+          );
+          const proj = new THREE.CylinderGeometry(0.015, 0.015, 0.034, 12);
+          proj.rotateX(Math.PI / 2);
+          addPodPart(proj, headParts, lx, 0.008, -0.020, pose);
+        }
+        break;
+      }
+
+      case 'colossus_stacked_suv_cubes': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.064), trimParts, 0, 0, 0.006, pose);
+        for (const lx of [-0.072, 0, 0.072]) {
+          addPodPart(new THREE.BoxGeometry(0.048, 0.034, 0.038), headParts, lx, 0.008, -0.022, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(hw * 0.92, 0.012, 0.036), headParts, 0, -0.026, -0.024, pose);
+        break;
+      }
+
+      case 'belgravia_twin_oval_halos': {
+        const bucket = new THREE.CylinderGeometry(0.082, 0.088, 0.054, 18);
+        bucket.rotateX(Math.PI / 2);
+        bucket.scale(1.56, 0.68, 1.0);
+        addPodPart(bucket, trimParts, 0, 0, 0.008, pose);
+        for (const [offset, rad] of [
+          [-side * 0.058, 0.045],
+          [side * 0.064, 0.030],
+        ] as Array<[number, number]>) {
+          addPodPart(new THREE.TorusGeometry(rad, 0.008, 8, 18), headParts, offset, 0, -0.016, pose);
+          const core = new THREE.CylinderGeometry(rad * 0.56, rad * 0.56, 0.030, 12);
+          core.rotateX(Math.PI / 2);
+          addPodPart(core, chromeParts, offset, 0, -0.014, pose);
+        }
+        break;
+      }
+
+      case 'savile_stepped_halo_quad': {
+        const bucket = new THREE.CylinderGeometry(0.076, 0.082, 0.054, 18);
+        bucket.rotateX(Math.PI / 2);
+        bucket.scale(1.48, 0.78, 1.0);
+        addPodPart(bucket, trimParts, 0, 0, 0.008, pose);
+        addPodPart(new THREE.TorusGeometry(0.044, 0.008, 8, 18), headParts, -side * 0.036, 0, -0.016, pose);
+        addPodPart(
+          new THREE.BoxGeometry(0.092, 0.012, 0.036),
+          headParts,
+          side * 0.048,
+          0.010,
+          -0.020,
+          pose
+        );
+        const core = new THREE.CylinderGeometry(0.024, 0.024, 0.030, 12);
+        core.rotateX(Math.PI / 2);
+        addPodPart(core, chromeParts, -side * 0.036, 0, -0.014, pose);
+        break;
+      }
+
+      case 'henley_single_crystal_ring': {
+        const bucket = new THREE.CylinderGeometry(0.064, 0.068, 0.054, 20);
+        bucket.rotateX(Math.PI / 2);
+        bucket.scale(1.22, 0.90, 1.0);
+        addPodPart(bucket, trimParts, 0, 0, 0.008, pose);
+        const ring = new THREE.TorusGeometry(0.048, 0.008, 8, 20);
+        ring.scale(1.15, 0.90, 1.0);
+        addPodPart(ring, headParts, 0, 0, -0.016, pose);
+        const core = new THREE.CylinderGeometry(0.028, 0.028, 0.030, 14);
+        core.rotateX(Math.PI / 2);
+        addPodPart(core, chromeParts, 0, 0, -0.014, pose);
+        addPodPart(new THREE.BoxGeometry(0.165, 0.011, 0.034), headParts, side * 0.012, 0, -0.018, pose);
+        break;
+      }
+
+      case 'cambria_wing_orb_blade': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.94, 0.012, 0.038), headParts, 0, 0.018, -0.022, pose);
+        const orb = new THREE.CylinderGeometry(0.022, 0.022, 0.034, 14);
+        orb.rotateX(Math.PI / 2);
+        addPodPart(orb, headParts, -side * 0.030, -0.004, -0.020, pose);
+        addPodPart(new THREE.TorusGeometry(0.028, 0.0055, 8, 16), chromeParts, -side * 0.030, -0.004, -0.022, pose);
+        break;
+      }
+
+      case 'lario_central_spear_eye': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.96, 0.014, 0.038), headParts, 0, 0, -0.022, pose);
+        const proj = new THREE.CylinderGeometry(0.015, 0.015, 0.034, 12);
+        proj.rotateX(Math.PI / 2);
+        addPodPart(proj, headParts, -side * 0.05, 0.012, -0.020, pose);
+        break;
+      }
+
+      case 'brenner_dual_edge_louver': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.92, 0.012, 0.038), headParts, 0, 0.012, -0.022, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.92, 0.012, 0.038), headParts, 0, -0.012, -0.022, pose);
+        // Corner bumper air-curtain DRL accent strip
+        const ix = side * (ctx.frontLipSt.halfW * 0.62);
+        const iz = ctx.frontCornerZ(Math.abs(ix), 0.72) - 0.020;
+        const drlStrip = new THREE.BoxGeometry(ctx.frontLipSt.halfW * 0.30, 0.011, 0.044);
+        drlStrip.rotateY(side * -0.26);
+        drlStrip.translate(ix, Math.max(ctx.fNose.sillY + 0.125, ctx.grilleY - 0.010), iz);
+        headParts.push(drlStrip);
+        break;
+      }
+
+      case 'greif_u_cradle_twin_pod': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.066, 0.066]) {
+          const proj = new THREE.CylinderGeometry(0.018, 0.018, 0.036, 14);
+          proj.rotateX(Math.PI / 2);
+          addPodPart(proj, headParts, lx, 0.008, -0.022, pose);
+          addPodPart(new THREE.BoxGeometry(0.098, 0.011, 0.036), headParts, lx, -0.022, -0.024, pose);
+          addPodPart(
+            new THREE.BoxGeometry(0.011, 0.042, 0.036),
+            headParts,
+            lx + side * 0.044,
+            -0.002,
+            -0.024,
+            pose
+          );
+        }
+        break;
+      }
+
+      case 'akira_triple_prism_brow': {
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.048, 0, 0.048]) {
+          addPodPart(new THREE.BoxGeometry(0.024, 0.018, 0.034), headParts, lx, 0.010, -0.022, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(0.22, 0.012, 0.034), headParts, 0, -0.020, -0.024, pose);
+        break;
+      }
+
+      case 'hakone_semi_popup': {
+        // Sleek retro-modern semi-recessed pop-up lamp cowl + lower amber marker bar
+        addPodPart(new THREE.BoxGeometry(hw, hh * 0.92, 0.072), housingTarget, 0, 0.010, 0.008, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.88, 0.022, 0.042), headParts, 0, 0.006, -0.022, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.72, 0.010, 0.036), chromeParts, 0, -0.018, -0.024, pose);
+        break;
+      }
+
+      case 'suisei_quad_orb_pod': {
+        // Twin inboard/outboard deep reflector orbs inside sculpted blackout shroud
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        for (const [lx, rad] of [
+          [-side * 0.056, 0.024],
+          [side * 0.052, 0.019],
+        ] as Array<[number, number]>) {
+          const bezel = new THREE.TorusGeometry(rad, 0.005, 8, 16);
+          addPodPart(bezel, chromeParts, lx, 0.002, -0.022, pose);
+          const orb = new THREE.CylinderGeometry(rad * 0.76, rad * 0.76, 0.034, 14);
+          orb.rotateX(Math.PI / 2);
+          addPodPart(orb, headParts, lx, 0.002, -0.020, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(hw * 0.90, 0.008, 0.034), headParts, 0, -0.024, -0.024, pose);
+        break;
+      }
+
+      case 'kaze_sleek_projector_bar': {
+        // Low tapered rotary coupe dual-projector visor with sweeping outer fender DRL
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.058), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.94, 0.011, 0.038), headParts, 0, -0.014, -0.022, pose);
+        for (const lx of [-0.044, 0.044]) {
+          const proj = new THREE.CylinderGeometry(0.014, 0.014, 0.036, 12);
+          proj.rotateX(Math.PI / 2);
+          addPodPart(proj, headParts, lx, 0.006, -0.020, pose);
+        }
+        break;
+      }
+
+      case 'hayate_triple_slant_led': {
+        // Pro-drift aggressive 3-cell angled projector pods + amber brow strip
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), housingTarget, 0, 0, 0.004, pose);
+        for (let b = -1; b <= 1; b++) {
+          const cell = new THREE.BoxGeometry(0.046, 0.020, 0.038);
+          cell.rotateZ(side * 0.24);
+          addPodPart(cell, headParts, b * 0.068, b * side * -0.008, -0.023, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(hw * 0.92, 0.009, 0.036), headParts, 0, hh * 0.34, -0.024, pose);
+        break;
+      }
+
+      case 'raiju_twin_blade_quad': {
+        // Iconic AWD JDM coupe rectangular twin-projector pods + vertical outer LED rib
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        for (const lx of [-0.052, 0.048]) {
+          addPodPart(new THREE.BoxGeometry(0.064, 0.024, 0.036), headParts, lx, 0.004, -0.022, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(0.014, hh * 0.85, 0.036), headParts, side * (hw * 0.42), 0, -0.024, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.86, 0.009, 0.036), headParts, 0, -hh * 0.32, -0.024, pose);
+        break;
+      }
+
+      case 'arashi_c_clamp_rally': {
+        // Rally sedan C-shaped wrap DRL encircling crisp dual projector core
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.064), trimParts, 0, 0, 0.006, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.84, 0.012, 0.036), headParts, 0, hh * 0.34, -0.024, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.84, 0.012, 0.036), headParts, 0, -hh * 0.34, -0.024, pose);
+        addPodPart(new THREE.BoxGeometry(0.014, hh * 0.78, 0.036), headParts, side * (hw * 0.40), 0, -0.024, pose);
+        const core = new THREE.CylinderGeometry(0.020, 0.020, 0.034, 14);
+        core.rotateX(Math.PI / 2);
+        addPodPart(core, headParts, -side * 0.024, 0, -0.020, pose);
+        break;
+      }
+
+      case 'rekka_shark_slit_brow': {
+        // Forward-raked angry shark-slit brow housing + sunken quad micro beams
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        const brow = new THREE.BoxGeometry(hw * 0.96, 0.011, 0.040);
+        brow.rotateZ(side * -0.10);
+        addPodPart(brow, headParts, 0, hh * 0.24, -0.024, pose);
+        for (const lx of [-0.056, 0.006, 0.062]) {
+          addPodPart(new THREE.BoxGeometry(0.034, 0.018, 0.036), headParts, lx, -0.006, -0.021, pose);
+        }
+        break;
+      }
+
+      case 'hibiki_crystal_block': {
+        // Hot-hatch crisp 4-jewel stepped block headlamp array
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.060), trimParts, 0, 0, 0.004, pose);
+        for (let qi = 0; qi < 4; qi++) {
+          const qx = (qi - 1.5) * 0.048;
+          addPodPart(new THREE.BoxGeometry(0.034, 0.022, 0.036), headParts, qx, 0.004, -0.022, pose);
+        }
+        addPodPart(new THREE.BoxGeometry(hw * 0.90, 0.010, 0.036), headParts, 0, -0.022, -0.024, pose);
+        break;
+      }
+
+      case 'kurokaze_tri_slash_eye': {
+        // Rally-hatch triple oblique LED slash bars + projector center
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.062), trimParts, 0, 0, 0.004, pose);
+        for (let si = -1; si <= 1; si++) {
+          const slash = new THREE.BoxGeometry(0.014, hh * 0.72, 0.038);
+          slash.rotateZ(side * 0.34);
+          addPodPart(slash, headParts, si * 0.055, 0, -0.024, pose);
+        }
+        const lens = new THREE.CylinderGeometry(0.016, 0.016, 0.034, 12);
+        lens.rotateX(Math.PI / 2);
+        addPodPart(lens, chromeParts, -side * 0.06, 0, -0.020, pose);
+        break;
+      }
+
+      case 'sora_flush_ribbon_lens':
+      default: {
+        // Ultra-slim mid-engine horizon ribbon lens with recessed corner projector
+        addPodPart(new THREE.BoxGeometry(hw, hh, 0.056), trimParts, 0, 0, 0.004, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.98, 0.011, 0.038), headParts, 0, 0.006, -0.023, pose);
+        addPodPart(new THREE.BoxGeometry(hw * 0.52, 0.012, 0.036), headParts, side * (hw * 0.20), -0.012, -0.022, pose);
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * 3. Builds Hood Vents, Power Domes, S-Ducts, NACA Ducts & Fender Louvers.
+ */
+export function buildHoodAndFenderSculpting(
+  ctx: FrontAssemblyContext,
+  profile: FrontDesignProfile
+): void {
+  const hd = profile.hood;
+  const ventZBase = ctx.isLongGt
+    ? ctx.frontAxleZ * 0.68 + hd.ventOffsetZ
+    : ctx.frontAxleZ - 0.10 + hd.ventOffsetZ;
+  const ventSt = ctx.sampleBodyStation(ventZBase);
+
+  if (hd.style === 'center_spine_ridge') {
+    const spineSt = ctx.sampleBodyStation(ctx.frontZ + 0.42);
+    const spine = new THREE.BoxGeometry(0.032, 0.018, 0.64);
+    spine.rotateX(-0.16);
+    spine.translate(0, spineSt.crownY + 0.006, ctx.frontZ + 0.48);
+    ctx.bodyParts.push(spine);
+  } else if (hd.style === 'power_dome') {
+    const domeZ = ctx.frontAxleZ * 0.56;
+    const domeSt = ctx.sampleBodyStation(domeZ);
+    const domeShape = new THREE.Shape();
+    domeShape.moveTo(-0.22 * hd.ventWidthScale, -0.34);
+    domeShape.lineTo(0.22 * hd.ventWidthScale, -0.34);
+    domeShape.quadraticCurveTo(0.28 * hd.ventWidthScale, 0.12, 0.16 * hd.ventWidthScale, 0.36);
+    domeShape.lineTo(-0.16 * hd.ventWidthScale, 0.36);
+    domeShape.quadraticCurveTo(-0.28 * hd.ventWidthScale, 0.12, -0.22 * hd.ventWidthScale, -0.34);
+    domeShape.closePath();
+    const dome = extrudePlanProfile(domeShape, 0.028, 0.006, 8);
+    dome.rotateX(0.10);
+    dome.translate(0, domeSt.crownY + 0.004, domeZ);
+    ctx.bodyParts.push(dome);
+  } else if (hd.style === 'twin_naca_ducts') {
+    for (const side of [-1, 1]) {
+      const naca = new THREE.Shape();
+      naca.moveTo(0, -0.14);
+      naca.lineTo(0.08 * hd.ventWidthScale, 0.12);
+      naca.lineTo(-0.08 * hd.ventWidthScale, 0.12);
+      naca.closePath();
+      const duct = extrudePlanProfile(naca, 0.018, 0.003, 6);
+      duct.rotateX(0.14);
+      duct.translate(side * (ventSt.halfW * 0.30), ventSt.crownY + 0.005, ventZBase);
+      ctx.trimParts.push(duct);
+    }
+  } else if (hd.style === 'deep_s_duct') {
+    const sShape = new THREE.Shape();
+    sShape.moveTo(-0.24 * hd.ventWidthScale, -0.14);
+    sShape.lineTo(0.24 * hd.ventWidthScale, -0.14);
+    sShape.lineTo(0.30 * hd.ventWidthScale, 0.15);
+    sShape.lineTo(-0.30 * hd.ventWidthScale, 0.15);
+    sShape.closePath();
+    const duct = extrudePlanProfile(sShape, 0.022, 0.004, 8);
+    duct.rotateX(0.16);
+    duct.translate(0, ventSt.crownY + 0.004, ventZBase);
+    ctx.targetForgedCarbon.push(duct);
+
+    const splitterRib = new THREE.BoxGeometry(0.022, 0.024, 0.24);
+    splitterRib.rotateX(0.16);
+    splitterRib.translate(0, ventSt.crownY + 0.010, ventZBase);
+    ctx.bodyParts.push(splitterRib);
+  } else if (hd.style === 'twin_louver_extractors') {
+    for (const side of [-1, 1]) {
+      const vShape = new THREE.Shape();
+      vShape.moveTo(-0.08 * hd.ventWidthScale, -0.14);
+      vShape.lineTo(0.08 * hd.ventWidthScale, -0.14);
+      vShape.lineTo(0.11 * hd.ventWidthScale, 0.14);
+      vShape.lineTo(-0.07 * hd.ventWidthScale, 0.14);
+      vShape.closePath();
+      const vent = extrudePlanProfile(vShape, 0.018, 0.003, 6);
+      vent.rotateX(0.14);
+      vent.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.006, ventZBase);
+      ctx.trimParts.push(vent);
+    }
+  } else if (hd.style === 'v_scallop_channel') {
+    for (const side of [-1, 1]) {
+      const rib = new THREE.BoxGeometry(0.026, 0.016, 0.56);
+      rib.rotateY(side * -0.18);
+      rib.rotateX(-0.14);
+      rib.translate(side * 0.16, ventSt.crownY + 0.006, ventZBase + 0.06);
+      ctx.bodyParts.push(rib);
+    }
+  } else if (hd.style === 'dual_muscle_bulges') {
+    for (const side of [-1, 1]) {
+      const bulge = new THREE.BoxGeometry(0.16 * hd.ventWidthScale, 0.020, 0.58);
+      bulge.rotateX(-0.12);
+      bulge.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.004, ventZBase + 0.08);
+      ctx.bodyParts.push(bulge);
+    }
+  } else if (hd.style === 'triple_gill_slits') {
+    for (const side of [-1, 1]) {
+      for (let g = -1; g <= 1; g++) {
+        const gill = new THREE.BoxGeometry(0.16 * hd.ventWidthScale, 0.014, 0.036);
+        gill.rotateY(side * 0.22);
+        gill.rotateX(0.12);
+        gill.translate(side * (ventSt.halfW * 0.34), ventSt.crownY + 0.006, ventZBase + g * 0.07);
+        ctx.trimParts.push(gill);
+      }
+    }
+  } else if (hd.style === 'clamshell_nostrils') {
+    const seamZ = ctx.frontZ + 0.28;
+    const seamSt = ctx.sampleBodyStation(seamZ);
+    for (const side of [-1, 1]) {
+      const nostril = new THREE.BoxGeometry(0.14 * hd.ventWidthScale, 0.014, 0.054);
+      nostril.rotateX(0.16);
+      nostril.translate(side * 0.13, seamSt.crownY + 0.005, seamZ);
+      ctx.trimParts.push(nostril);
+    }
+  } else if (hd.style === 'cowl_bridge_extractor') {
+    const bridge = new THREE.BoxGeometry(0.56 * hd.ventWidthScale, 0.020, 0.16);
+    bridge.rotateX(0.16);
+    bridge.translate(0, ventSt.crownY + 0.008, ventZBase - 0.02);
+    ctx.targetForgedCarbon.push(bridge);
+  } else if (hd.style === 'armored_plateau_ribs') {
+    const hoodZ = ctx.frontAxleZ * 0.72;
+    const hoodSt = ctx.sampleBodyStation(hoodZ);
+    for (const side of [-1, 1]) {
+      const rib = new THREE.BoxGeometry(0.055, 0.020, 0.62);
+      rib.rotateX(-0.08);
+      rib.translate(side * (hoodSt.halfW * 0.44), hoodSt.crownY + 0.004, hoodZ);
+      ctx.bodyParts.push(rib);
+    }
+  }
+
+  if (hd.hasFenderLouvers) {
+    const fArchSt = ctx.sampleBodyStation(ctx.frontAxleZ);
+    for (const side of [-1, 1]) {
+      for (let li = -1; li <= 1; li++) {
+        const slit = new THREE.BoxGeometry(0.12, 0.012, 0.036);
+        slit.rotateX(0.12);
+        slit.translate(
+          side * (fArchSt.halfW * 0.74),
+          fArchSt.beltY + 0.016,
+          ctx.frontAxleZ + li * 0.065
+        );
+        ctx.trimParts.push(slit);
+      }
+    }
+  }
+}
+
+/**
+ * 4. Builds Side Air Intakes, Bumper Sculpt Lines & Dive-Plane Canards.
+ */
+export function buildFrontBumperAndIntakes(
+  ctx: FrontAssemblyContext,
+  profile: FrontDesignProfile
+): void {
+  const {frontZ, fNose, frontLipSt, grilleY} = ctx;
+  const iCfg = profile.intake;
+  const bCfg = profile.bumper;
+
+  // Center/full-width bumper architectural accents
+  if (bCfg.style === 'stepped_brow_lip') {
+    const lip = new THREE.BoxGeometry(frontLipSt.halfW * 1.48, 0.016, 0.044);
+    ctx.curveFrontGeometry(lip, fNose.halfW, fNose.cornerPullZ * 0.60);
+    lip.translate(0, grilleY + 0.095, frontZ - 0.014);
+    ctx.trimParts.push(lip);
+  } else if (bCfg.style === 'horizontal_aero_whiskers') {
+    for (const side of [-1, 1]) {
+      const wx = side * (frontLipSt.halfW * 0.68);
+      const wz = ctx.frontCornerZ(Math.abs(wx), 0.70) - 0.018;
+      const whisker = new THREE.BoxGeometry(0.24, 0.014, 0.050);
+      whisker.rotateY(side * -0.28);
+      whisker.translate(wx, grilleY + 0.010, wz);
+      ctx.chromeParts.push(whisker);
+    }
+  } else if (bCfg.style === 'twin_cheek_pillars') {
+    for (const side of [-1, 1]) {
+      const px = side * (frontLipSt.halfW * 0.44);
+      const pz = ctx.frontCornerZ(Math.abs(px), 0.64) - 0.018;
+      const pillar = new THREE.BoxGeometry(0.026, 0.132, 0.050);
+      pillar.rotateZ(side * 0.14);
+      pillar.translate(px, grilleY + 0.005, pz);
+      ctx.targetForgedCarbon.push(pillar);
+    }
+  } else if (bCfg.style === 'armored_skid_frame') {
+    const bar = new THREE.BoxGeometry(frontLipSt.halfW * 1.44, 0.056, 0.050);
+    ctx.curveFrontGeometry(bar, fNose.halfW, fNose.cornerPullZ * 0.65);
+    bar.translate(0, fNose.sillY + 0.044, frontZ - 0.014);
+    ctx.chromeParts.push(bar);
+  }
+
+  // Side / Lower Air Intakes
+  if (iCfg.style === 'stepped_radar_pods') {
+    const damW = frontLipSt.halfW * Math.max(0.86, iCfg.widthRatio);
+    const lowerDam = new THREE.BoxGeometry(damW, iCfg.heightM, 0.056);
+    ctx.curveFrontGeometry(lowerDam, fNose.halfW, fNose.cornerPullZ * 0.65);
+    lowerDam.translate(0, fNose.sillY + iCfg.yOffsetM, frontZ - 0.008);
+    ctx.trimParts.push(lowerDam);
+
+    const bar = new THREE.BoxGeometry(damW * 0.94, 0.016, 0.052);
+    ctx.curveFrontGeometry(bar, fNose.halfW, fNose.cornerPullZ * 0.65);
+    bar.translate(0, fNose.sillY + iCfg.yOffsetM, frontZ - 0.022);
+    routePartByFinish(ctx, iCfg.finish === 'body' ? 'chrome' : iCfg.finish, bar);
+    return;
+  }
+
+  for (const side of [-1, 1]) {
+    const ix = side * (frontLipSt.halfW * 0.56);
+    const iz = ctx.frontCornerZ(Math.abs(ix), 0.70) - 0.006;
+    const iy =
+      (ctx.isSuv
+        ? fNose.sillY + 0.135
+        : ctx.isMargrave
+          ? fNose.sillY + 0.115
+          : grilleY) + iCfg.yOffsetM;
+    const iw = Math.min(0.25, frontLipSt.halfW * iCfg.widthRatio);
+    const ih = iCfg.heightM;
+
+    if (iCfg.style === 'wing_curtains' || iCfg.style === 'twin_strake_pockets') {
+      const pocket = new THREE.BoxGeometry(iw, ih, 0.060);
+      pocket.rotateY(side * -0.26);
+      pocket.translate(ix, iy, iz);
+      ctx.trimParts.push(pocket);
+
+      const bladeCount = iCfg.style === 'twin_strake_pockets' ? 2 : 1;
+      for (let b = 0; b < bladeCount; b++) {
+        const dy = bladeCount === 2 ? (b === 0 ? -ih * 0.22 : ih * 0.22) : 0;
+        const blade = new THREE.BoxGeometry(iw * 0.92, 0.014, 0.064);
+        blade.rotateY(side * -0.26);
+        blade.translate(ix, iy + dy, iz - 0.010);
+        routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, blade);
+      }
+    } else if (iCfg.style === 'vertical_air_blades' || iCfg.style === 'vertical_fang_dams') {
+      const pocket = new THREE.BoxGeometry(iw * 0.85, ih, 0.056);
+      pocket.rotateY(side * -0.28);
+      pocket.translate(ix, iy, iz);
+      ctx.trimParts.push(pocket);
+
+      const vertFin = new THREE.BoxGeometry(0.018, ih * 1.12, 0.064);
+      vertFin.rotateZ(side * (iCfg.style === 'vertical_fang_dams' ? 0.22 : -0.06));
+      vertFin.rotateY(side * -0.26);
+      vertFin.translate(ix - side * (iw * 0.28), iy, iz - 0.012);
+      routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, vertFin);
+    } else if (iCfg.style === 'triangular_delta') {
+      const tri = new THREE.Shape();
+      tri.moveTo(-iw * 0.5, -ih * 0.45);
+      tri.lineTo(iw * 0.5, -ih * 0.45);
+      tri.lineTo(side * iw * 0.36, ih * 0.52);
+      tri.closePath();
+      const intakeGeo = extrudeFrontProfile(tri, 0.056, 0.003, 6);
+      intakeGeo.rotateY(side * -0.26);
+      intakeGeo.translate(ix, iy, iz);
+      ctx.trimParts.push(intakeGeo);
+    } else if (iCfg.style === 'open_venturi_tunnels') {
+      const tunnel = new THREE.BoxGeometry(iw, ih, 0.066);
+      tunnel.rotateY(side * -0.24);
+      tunnel.translate(ix, iy - 0.010, iz - 0.004);
+      ctx.trimParts.push(tunnel);
+
+      const guideVane = new THREE.BoxGeometry(0.014, ih * 0.92, 0.064);
+      guideVane.rotateY(side * -0.24);
+      guideVane.translate(ix, iy - 0.010, iz - 0.014);
+      ctx.targetForgedCarbon.push(guideVane);
+    } else if (iCfg.style === 'diagonal_turbo_scoops' || iCfg.style === 'swept_cheek_scoops') {
+      const scoop = new THREE.BoxGeometry(iw, ih, 0.058);
+      scoop.rotateZ(side * (iCfg.style === 'diagonal_turbo_scoops' ? 0.22 : -0.16));
+      scoop.rotateY(side * -0.26);
+      scoop.translate(ix, iy, iz);
+      ctx.trimParts.push(scoop);
+
+      const trimLip = new THREE.BoxGeometry(iw * 0.88, 0.012, 0.056);
+      trimLip.rotateZ(side * (iCfg.style === 'diagonal_turbo_scoops' ? 0.22 : -0.16));
+      trimLip.rotateY(side * -0.26);
+      trimLip.translate(ix, iy + ih * 0.32, iz - 0.010);
+      routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, trimLip);
+    } else if (iCfg.style === 'hex_fog_clusters') {
+      const hex = new THREE.CylinderGeometry(ih * 0.52, ih * 0.52, 0.056, 6);
+      hex.rotateX(Math.PI / 2);
+      hex.scale(1.45, 0.88, 1.0);
+      hex.rotateY(side * -0.22);
+      hex.translate(ix, iy, iz);
+      ctx.trimParts.push(hex);
+
+      const fog = new THREE.CylinderGeometry(0.018, 0.018, 0.044, 12);
+      fog.rotateX(Math.PI / 2);
+      fog.rotateY(side * -0.22);
+      fog.translate(ix, iy, iz - 0.014);
+      ctx.headParts.push(fog);
+    } else if (iCfg.style === 'louvered_brake_ducts') {
+      const pocket = new THREE.BoxGeometry(iw, ih, 0.056);
+      pocket.rotateY(side * -0.26);
+      pocket.translate(ix, iy, iz);
+      ctx.trimParts.push(pocket);
+
+      for (let l = -1; l <= 1; l++) {
+        const louver = new THREE.BoxGeometry(0.012, ih * 0.84, 0.054);
+        louver.rotateY(side * -0.26);
+        louver.translate(ix + l * (iw * 0.24), iy, iz - 0.012);
+        routePartByFinish(ctx, iCfg.finish === 'body' ? 'carbon' : iCfg.finish, louver);
+      }
+    } else {
+      // 'flush_side_slots'
+      const slot = new THREE.BoxGeometry(iw * 0.72, ih * 0.78, 0.050);
+      slot.rotateY(side * -0.28);
+      slot.translate(ix + side * 0.03, iy, iz);
+      ctx.trimParts.push(slot);
+    }
+
+    if (iCfg.hasCanards) {
+      const canardShape = new THREE.Shape();
+      canardShape.moveTo(0, -0.022);
+      canardShape.lineTo(0.11, -0.012);
+      canardShape.lineTo(0.09, 0.036);
+      canardShape.lineTo(0, 0.018);
+      canardShape.closePath();
+      const canard = extrudePlanProfile(canardShape, 0.012, 0.002, 6);
+      if (side < 0) canard.rotateY(Math.PI);
+      canard.rotateZ(side * 0.20);
+      canard.translate(
+        side * (frontLipSt.halfW * 0.90),
+        iy + ih * 0.65,
+        ctx.frontCornerZ(frontLipSt.halfW * 0.90, 0.85) + 0.05
+      );
+      ctx.targetForgedCarbon.push(canard);
+    }
+  }
+}
+
+/**
+ * 5. Builds each car's Front Splitter / Lower Valance / Skid Plate.
+ */
+export function buildFrontSplitterAssembly(
+  ctx: FrontAssemblyContext,
+  profile: FrontDesignProfile
+): void {
+  const {frontZ, fNose, frontLipSt, groundClearanceM} = ctx;
+  const s = profile.splitter;
+  const sHalfW = frontLipSt.halfW * s.widthRatio;
+
+  if (s.style === 'suv_aluminum_skid') {
+    const skid = buildCurvedSplitterGeo(sHalfW * 0.84, s.depthM, 0.034, s.protrusionM);
+    skid.translate(0, groundClearanceM + 0.010, frontZ + 0.044);
+    ctx.targetBrushedAlum.push(skid);
+
+    const bashPlate = new THREE.BoxGeometry(sHalfW * 0.96, 0.046, 0.044);
+    ctx.curveFrontGeometry(bashPlate, fNose.halfW, fNose.cornerPullZ * 0.65);
+    bashPlate.translate(0, groundClearanceM + 0.032, frontZ - 0.010);
+    ctx.targetBrushedAlum.push(bashPlate);
+    return;
+  }
+
+  if (s.style === 'chrome_lower_beam') {
+    const beam = new THREE.BoxGeometry(sHalfW * 1.48, 0.018, 0.048);
+    ctx.curveFrontGeometry(beam, fNose.halfW, fNose.cornerPullZ * 0.65);
+    beam.translate(0, fNose.sillY + 0.026, frontZ - 0.018);
+    ctx.chromeParts.push(beam);
+    return;
+  }
+
+  const lipFinish: FrontTrimFinish = s.finish === 'body' ? 'dark_chrome' : s.finish;
+  const baseLip = buildCurvedSplitterGeo(sHalfW, s.depthM, 0.026, s.protrusionM);
+  baseLip.translate(0, groundClearanceM + 0.004, frontZ + 0.052);
+  routePartByFinish(ctx, lipFinish, baseLip);
+
+  if (s.style === 'forged_endplate_wing' || s.style === 'catamaran_canoe_wing') {
+    const endH = s.style === 'catamaran_canoe_wing' ? 0.088 : 0.070;
+    for (const side of [-1, 1]) {
+      const fin = buildAeroEndplateGeo(endH, 0.19, 0.016);
+      fin.translate(side * (sHalfW * 0.97), groundClearanceM + 0.034, frontZ + 0.138);
+      ctx.targetForgedCarbon.push(fin);
+    }
+  } else if (s.style === 'twin_keel_fang_lip') {
+    for (const side of [-1, 1]) {
+      const fang = new THREE.BoxGeometry(0.026, 0.038, 0.095);
+      fang.translate(side * (sHalfW * 0.34), groundClearanceM + 0.024, frontZ - 0.016);
+      ctx.targetForgedCarbon.push(fang);
+    }
+  } else if (s.style === 'triple_strake_diffuser') {
+    for (const sx of [-sHalfW * 0.42, 0, sHalfW * 0.42]) {
+      const strake = new THREE.BoxGeometry(0.016, 0.042, 0.11);
+      strake.translate(sx, groundClearanceM + 0.022, frontZ - 0.012);
+      ctx.targetForgedCarbon.push(strake);
+    }
+  } else if (s.style === 'arrow_v_plow') {
+    const vPlow = new THREE.Shape();
+    vPlow.moveTo(-sHalfW * 0.56, 0.04);
+    vPlow.lineTo(0, -s.protrusionM * 1.45);
+    vPlow.lineTo(sHalfW * 0.56, 0.04);
+    vPlow.lineTo(sHalfW * 0.36, 0.08);
+    vPlow.lineTo(0, -s.protrusionM * 0.95);
+    vPlow.lineTo(-sHalfW * 0.36, 0.08);
+    vPlow.closePath();
+    const plowGeo = extrudePlanProfile(vPlow, 0.022, 0.003, 6);
+    plowGeo.translate(0, groundClearanceM + 0.008, frontZ + 0.012);
+    ctx.targetForgedCarbon.push(plowGeo);
+  } else if (s.style === 'stepped_gt_blade') {
+    const upperBlade = buildCurvedLightBarGeo(sHalfW * 0.86, 0.016, 0.058);
+    upperBlade.translate(0, groundClearanceM + 0.028, frontZ + 0.012);
+    ctx.targetForgedCarbon.push(upperBlade);
+  }
+}

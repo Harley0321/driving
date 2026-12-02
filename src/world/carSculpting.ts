@@ -7,7 +7,10 @@ export type WheelStyle =
   | 'helix_10'
   | 'aero_blade'
   | 'mesh_14'
-  | 'monolith_disc';
+  | 'monolith_disc'
+  | 'forged_6'
+  | 'drift_dish_5'
+  | 'rally_multi_12';
 
 export type WingStyle =
   | 'none'
@@ -15,7 +18,9 @@ export type WingStyle =
   | 'swan_neck'
   | 'dual_tier'
   | 'active_curved'
-  | 'twin_fins';
+  | 'twin_fins'
+  | 'gt_drift'
+  | 'hatch_roof';
 
 /**
  * Normalizes geometries to non-indexed with valid normals & UVs and merges them safely.
@@ -694,7 +699,10 @@ export function buildWheelArchetypeWithStyle(
   // Builds a tapered sculpted spoke arm from hub to barrel lip with concave dish angle
   const buildSingleSpokeFace = (): THREE.BufferGeometry[] => {
     const faceParts: THREE.BufferGeometry[] = [];
-    const isConcave = wheelStyle === 'helix_10';
+    const isConcave =
+      wheelStyle === 'helix_10' ||
+      wheelStyle === 'forged_6' ||
+      wheelStyle === 'drift_dish_5';
     const hub = new THREE.CylinderGeometry(
       radius * (isConcave ? 0.145 : 0.16),
       radius * (isConcave ? 0.168 : 0.185),
@@ -723,14 +731,20 @@ export function buildWheelArchetypeWithStyle(
     valve.translate(width * 0.34, rimR * 0.90, 0.012);
     faceParts.push(valve);
 
-    if (wheelStyle === 'mesh_14' || wheelStyle === 'monolith_disc') {
+    if (
+      wheelStyle === 'mesh_14' ||
+      wheelStyle === 'monolith_disc' ||
+      wheelStyle === 'forged_6' ||
+      wheelStyle === 'drift_dish_5' ||
+      wheelStyle === 'rally_multi_12'
+    ) {
       const boltRingR = radius * 0.125;
       for (let li = 0; li < 5; li++) {
         const la = (li / 5) * Math.PI * 2;
         const lug = new THREE.CylinderGeometry(0.009, 0.009, 0.022, 6);
         lug.rotateZ(Math.PI / 2);
         lug.translate(
-          width * (wheelStyle === 'monolith_disc' ? 0.365 : 0.32),
+          width * (wheelStyle === 'monolith_disc' ? 0.365 : isConcave ? 0.24 : 0.32),
           Math.sin(la) * boltRingR,
           Math.cos(la) * boltRingR
         );
@@ -829,6 +843,64 @@ export function buildWheelArchetypeWithStyle(
         sp.rotateZ(-0.09);
         sp.rotateX((i / 14) * Math.PI * 2);
         sp.translate(width * 0.29, 0, 0);
+        faceParts.push(sp);
+      }
+    } else if (wheelStyle === 'forged_6') {
+      // Crisp 6-spoke forged JDM monoblock concave wheel
+      const spoke = new THREE.Shape();
+      spoke.moveTo(-0.016, rInner);
+      spoke.lineTo(0.016, rInner);
+      spoke.lineTo(0.023, rOuter);
+      spoke.lineTo(-0.023, rOuter);
+      spoke.closePath();
+
+      for (let i = 0; i < 6; i++) {
+        const sp = extrudeSideProfile(spoke, 0.020, 0.003, 6);
+        sp.rotateZ(-0.24);
+        sp.rotateX((i / 6) * Math.PI * 2);
+        sp.translate(width * 0.18, 0, 0);
+        faceParts.push(sp);
+      }
+    } else if (wheelStyle === 'drift_dish_5') {
+      // Deep-stepped lip 5-spoke drift wheel with chamfered star arms
+      const stepLip = new THREE.TorusGeometry(rimR * 0.92, 0.014, 8, 28);
+      stepLip.rotateY(Math.PI / 2);
+      stepLip.translate(width * 0.36, 0, 0);
+      faceParts.push(stepLip);
+
+      const arm = new THREE.Shape();
+      arm.moveTo(-0.020, rInner);
+      arm.lineTo(0.020, rInner);
+      arm.lineTo(0.032, rimR * 0.88);
+      arm.lineTo(-0.032, rimR * 0.88);
+      arm.closePath();
+
+      for (let i = 0; i < 5; i++) {
+        const sp = extrudeSideProfile(arm, 0.022, 0.003, 6);
+        sp.rotateZ(-0.28);
+        sp.rotateX((i / 5) * Math.PI * 2);
+        sp.translate(width * 0.145, 0, 0);
+        faceParts.push(sp);
+      }
+    } else if (wheelStyle === 'rally_multi_12') {
+      // Tarmac-spec 12-spoke rally wheel with reinforced outer ring
+      const rallyRing = new THREE.TorusGeometry(rimR * 0.93, 0.009, 8, 28);
+      rallyRing.rotateY(Math.PI / 2);
+      rallyRing.translate(width * 0.32, 0, 0);
+      faceParts.push(rallyRing);
+
+      const spoke = new THREE.Shape();
+      spoke.moveTo(-0.010, rInner);
+      spoke.lineTo(0.010, rInner);
+      spoke.lineTo(0.012, rOuter);
+      spoke.lineTo(-0.012, rOuter);
+      spoke.closePath();
+
+      for (let i = 0; i < 12; i++) {
+        const sp = extrudeSideProfile(spoke, 0.016, 0.002, 4);
+        sp.rotateZ(-0.10);
+        sp.rotateX((i / 12) * Math.PI * 2);
+        sp.translate(width * 0.28, 0, 0);
         faceParts.push(sp);
       }
     } else {
@@ -1125,6 +1197,70 @@ export function buildBrandBadgeGeo(
     const rivet = new THREE.CylinderGeometry(s * 0.18, s * 0.18, depthZ * 1.25, 10);
     rivet.rotateX(Math.PI / 2);
     parts.push(slash, rivet);
+  } else if (emblemKind === 'asagiri_torii') {
+    const ring = new THREE.TorusGeometry(s * 0.80, s * 0.11, 8, 22);
+    const topBar = new THREE.BoxGeometry(s * 1.25, s * 0.15, depthZ * 1.15);
+    topBar.translate(0, s * 0.34, 0);
+    const midBar = new THREE.BoxGeometry(s * 0.96, s * 0.12, depthZ * 1.12);
+    midBar.translate(0, s * 0.04, 0);
+    const pL = new THREE.BoxGeometry(s * 0.14, s * 0.92, depthZ * 1.12);
+    pL.translate(-s * 0.28, -s * 0.10, 0);
+    const pR = new THREE.BoxGeometry(s * 0.14, s * 0.92, depthZ * 1.12);
+    pR.translate(s * 0.28, -s * 0.10, 0);
+    parts.push(ring, topBar, midBar, pL, pR);
+  } else if (emblemKind === 'tatsumi_crest') {
+    const shield = new THREE.Shape();
+    shield.moveTo(0, s * 0.96);
+    shield.lineTo(s * 0.86, s * 0.38);
+    shield.lineTo(s * 0.56, -s * 0.86);
+    shield.lineTo(-s * 0.56, -s * 0.86);
+    shield.lineTo(-s * 0.86, s * 0.38);
+    shield.closePath();
+    pushShape(shield, 0.9);
+    const diamond = new THREE.Shape();
+    diamond.moveTo(0, s * 0.58);
+    diamond.lineTo(s * 0.44, -s * 0.05);
+    diamond.lineTo(0, -s * 0.48);
+    diamond.lineTo(-s * 0.44, -s * 0.05);
+    diamond.closePath();
+    pushShape(diamond, 1.22);
+  } else if (emblemKind === 'hoshino_star') {
+    const oval = new THREE.TorusGeometry(s * 0.72, s * 0.12, 8, 20);
+    oval.scale(1.18, 0.82, 1.0);
+    parts.push(oval);
+    const star = new THREE.Shape();
+    star.moveTo(0, s * 0.56);
+    star.lineTo(s * 0.16, s * 0.16);
+    star.lineTo(s * 0.56, 0);
+    star.lineTo(s * 0.16, -s * 0.16);
+    star.lineTo(0, -s * 0.56);
+    star.lineTo(-s * 0.16, -s * 0.16);
+    star.lineTo(-s * 0.56, 0);
+    star.lineTo(-s * 0.16, s * 0.16);
+    star.closePath();
+    pushShape(star, 1.2);
+  } else if (emblemKind === 'shiden_bolt') {
+    const tri = new THREE.Shape();
+    tri.moveTo(0, s * 0.96);
+    tri.lineTo(s * 0.92, -s * 0.68);
+    tri.lineTo(-s * 0.92, -s * 0.68);
+    tri.closePath();
+    const inner = new THREE.Path();
+    inner.moveTo(0, s * 0.58);
+    inner.lineTo(-s * 0.56, -s * 0.46);
+    inner.lineTo(s * 0.56, -s * 0.46);
+    inner.closePath();
+    tri.holes.push(inner);
+    pushShape(tri);
+    const spark = new THREE.Shape();
+    spark.moveTo(s * 0.12, s * 0.44);
+    spark.lineTo(-s * 0.26, -s * 0.04);
+    spark.lineTo(s * 0.06, -s * 0.04);
+    spark.lineTo(-s * 0.12, -s * 0.52);
+    spark.lineTo(s * 0.26, -s * 0.02);
+    spark.lineTo(-s * 0.06, -s * 0.02);
+    spark.closePath();
+    pushShape(spark, 1.22);
   } else {
     // 'caldera_delta'
     const delta = new THREE.Shape();

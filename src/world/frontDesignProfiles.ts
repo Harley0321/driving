@@ -1,0 +1,3208 @@
+import type {CarId} from '../types';
+
+export type FrontFaceShape =
+  | 'catamaran_twin_keel'
+  | 'razor_needle'
+  | 'hammerhead_flat'
+  | 'monolith_vertical'
+  | 'stepped_gt_brow'
+  | 'sculpted_arch_coupe'
+  | 'delta_arrow_wedge'
+  | 'bullnose_fastback'
+  | 'fortress_prow'
+  | 'low_sling_tunnel'
+  | 'aero_bridge_nose'
+  | 'broad_sculpted_saloon';
+
+export type GrilleShapeStyle =
+  | 'horizon_forged_blade'
+  | 'vortex_arch_kite'
+  | 'split_prism_catamaran'
+  | 'twin_fang_tunnel'
+  | 'delta_spear_jaw'
+  | 'venturi_hammer_slot'
+  | 'chevron_wing_bridge'
+  | 'concealed_shutter_visor'
+  | 'triple_cell_turbine'
+  | 'arrow_split_nostril'
+  | 'scalloped_jet_mouth'
+  | 'gt_wide_crescent'
+  | 'sculpted_twin_keel'
+  | 'gt_cup_trapezoid'
+  | 'wide_louvre_dam'
+  | 'blade_slot_nose'
+  | 'serrated_apex_jaw'
+  | 'lm_endurance_mouth'
+  | 'wave_gullwing_grille'
+  | 'twin_intake_race'
+  | 'pinched_vortex_gt'
+  | 'monolith_waterfall'
+  | 'illuminated_piano_grille'
+  | 'bastion_armor_portico'
+  | 'stepped_cathedral_frame'
+  | 'colossus_rib_shield'
+  | 'belgravia_crown_mesh'
+  | 'savile_crosshatch_crest'
+  | 'henley_gt_oval'
+  | 'cambria_horizon_vane'
+  | 'lario_body_slat'
+  | 'brenner_shield_visor'
+  | 'greif_twin_octa'
+  | 'akira_hex_turbine'
+  | 'touring_hex_slat'
+  | 'estate_twin_bar'
+  | 'aero_crossover_slot'
+  | 'atelier_crown_arch'
+  | 'hakone_slat_visor'
+  | 'suisei_oval_intercooler'
+  | 'kaze_smile_intake'
+  | 'hayate_drift_mouth'
+  | 'raiju_split_intercooler'
+  | 'arashi_rally_hex'
+  | 'rekka_trapezoid_dam'
+  | 'hibiki_mesh_brow'
+  | 'kurokaze_box_dam'
+  | 'sora_wide_blade';
+
+export type GrillePatternStyle =
+  | 'vertical_slats'
+  | 'horizontal_louvers'
+  | 'diamond_lattice'
+  | 'aero_teeth'
+  | 'split_wing_blade'
+  | 'honeycomb_bar'
+  | 'open_venturi'
+  | 'twin_bridge';
+
+export type HeadlightDesignStyle =
+  | 'lumiere_razor_spear'
+  | 'solen_twin_halo_rings'
+  | 'skagen_triple_blade_tier'
+  | 'couronne_quad_micro_matrix'
+  | 'breva_chevron_claw'
+  | 'stratum_orbital_arc'
+  | 'kalmar_cross_x_prism'
+  | 'astrale_horizon_visor_bar'
+  | 'cairn_stacked_vertical_pods'
+  | 'grat9_swept_drl_blade'
+  | 'mojave_split_brow_and_pod'
+  | 'rubino_sleek_eyelid_slit'
+  | 'severn_c_clamp_turbine'
+  | 'karst_recessed_round_cowl'
+  | 'kamm_teardrop_ridge'
+  | 'raijin_boomerang_fang'
+  | 'saetta_stepped_lightning'
+  | 'redrock_endurance_quad_stack'
+  | 'riptide_trident_spears'
+  | 'sturm_hex_triple_lens'
+  | 'svelto_slanted_twin_jewels'
+  | 'palladian_monolith_frame'
+  | 'nocturne_split_twin_slit'
+  | 'bastion_armor_quad_bracket'
+  | 'archon_double_l_crystal'
+  | 'colossus_stacked_suv_cubes'
+  | 'belgravia_twin_oval_halos'
+  | 'savile_stepped_halo_quad'
+  | 'henley_single_crystal_ring'
+  | 'cambria_wing_orb_blade'
+  | 'lario_central_spear_eye'
+  | 'brenner_dual_edge_louver'
+  | 'greif_u_cradle_twin_pod'
+  | 'akira_triple_prism_brow'
+  | 'hakone_semi_popup'
+  | 'suisei_quad_orb_pod'
+  | 'kaze_sleek_projector_bar'
+  | 'hayate_triple_slant_led'
+  | 'raiju_twin_blade_quad'
+  | 'arashi_c_clamp_rally'
+  | 'rekka_shark_slit_brow'
+  | 'hibiki_crystal_block'
+  | 'kurokaze_tri_slash_eye'
+  | 'sora_flush_ribbon_lens';
+
+export type HoodDesignStyle =
+  | 'smooth_crest'
+  | 'center_spine_ridge'
+  | 'power_dome'
+  | 'twin_naca_ducts'
+  | 'deep_s_duct'
+  | 'twin_louver_extractors'
+  | 'v_scallop_channel'
+  | 'dual_muscle_bulges'
+  | 'triple_gill_slits'
+  | 'clamshell_nostrils'
+  | 'cowl_bridge_extractor'
+  | 'armored_plateau_ribs';
+
+export type IntakeDesignStyle =
+  | 'wing_curtains'
+  | 'vertical_air_blades'
+  | 'triangular_delta'
+  | 'twin_strake_pockets'
+  | 'stepped_radar_pods'
+  | 'open_venturi_tunnels'
+  | 'vertical_fang_dams'
+  | 'diagonal_turbo_scoops'
+  | 'hex_fog_clusters'
+  | 'flush_side_slots'
+  | 'louvered_brake_ducts'
+  | 'swept_cheek_scoops';
+
+export type BumperLineStyle =
+  | 'clean_wrap'
+  | 'stepped_brow_lip'
+  | 'central_keel_splitter'
+  | 'twin_cheek_pillars'
+  | 'horizontal_aero_whiskers'
+  | 'armored_skid_frame';
+
+export type SplitterDesignStyle =
+  | 'forged_endplate_wing'
+  | 'twin_keel_fang_lip'
+  | 'stepped_gt_blade'
+  | 'catamaran_canoe_wing'
+  | 'body_chin_spoiler'
+  | 'triple_strake_diffuser'
+  | 'arrow_v_plow'
+  | 'chrome_lower_beam'
+  | 'suv_aluminum_skid'
+  | 'minimal_aero_lip';
+
+export type FrontTrimFinish = 'chrome' | 'dark_chrome' | 'carbon' | 'brushed_alum' | 'body';
+
+export interface FrontFaceProportions {
+  noseShape: FrontFaceShape;
+  noseHeightOffsetM: number;
+  noseTaper: number;
+  cornerPullM: number;
+  noseUpperRakeM: number;
+  noseUnderRakeM: number;
+  fenderCrestBoost: number;
+  hoodCrownBoost: number;
+  hoodPowExp: number;
+  frontApexBiasY: number;
+}
+
+export interface FrontGrilleConfig {
+  style: GrilleShapeStyle;
+  pattern: GrillePatternStyle;
+  widthRatio: number;
+  heightM: number;
+  yOffsetM: number;
+  depthM: number;
+  finish: FrontTrimFinish;
+  accentBars: number;
+}
+
+export interface FrontHeadlightConfig {
+  style: HeadlightDesignStyle;
+  widthM: number;
+  heightM: number;
+  uFrac: number;
+  zOffsetM: number;
+  yLiftM: number;
+  yawAbs: number;
+  pitchScale: number;
+  rollAbs: number;
+  housingFinish: 'trim' | 'chrome' | 'dark_chrome';
+}
+
+export interface FrontHoodConfig {
+  style: HoodDesignStyle;
+  ventWidthScale: number;
+  ventOffsetZ: number;
+  hasFenderLouvers?: boolean;
+}
+
+export interface FrontIntakeConfig {
+  style: IntakeDesignStyle;
+  widthRatio: number;
+  heightM: number;
+  yOffsetM: number;
+  finish: FrontTrimFinish;
+  hasCanards?: boolean;
+}
+
+export interface FrontBumperConfig {
+  style: BumperLineStyle;
+  browLipM: number;
+  chinBridgeM: number;
+}
+
+export interface FrontSplitterConfig {
+  style: SplitterDesignStyle;
+  widthRatio: number;
+  depthM: number;
+  protrusionM: number;
+  finish: FrontTrimFinish;
+}
+
+export interface FrontDesignProfile {
+  id: string;
+  face: FrontFaceProportions;
+  grille: FrontGrilleConfig;
+  headlight: FrontHeadlightConfig;
+  hood: FrontHoodConfig;
+  intake: FrontIntakeConfig;
+  bumper: FrontBumperConfig;
+  splitter: FrontSplitterConfig;
+}
+
+export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
+  bellerive_lumiere: {
+    id: 'front_bellerive_lumiere',
+    face: {
+      noseShape: 'sculpted_arch_coupe',
+      noseHeightOffsetM: 0.0,
+      noseTaper: 0.82,
+      cornerPullM: 0.108,
+      noseUpperRakeM: 0.068,
+      noseUnderRakeM: 0.024,
+      fenderCrestBoost: 0.026,
+      hoodCrownBoost: 0.024,
+      hoodPowExp: 0.36,
+      frontApexBiasY: 0.46,
+    },
+    grille: {
+      style: 'horizon_forged_blade',
+      pattern: 'split_wing_blade',
+      widthRatio: 1.18,
+      heightM: 0.195,
+      yOffsetM: 0.0,
+      depthM: 0.074,
+      finish: 'carbon',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'lumiere_razor_spear',
+      widthM: 0.36,
+      heightM: 0.056,
+      uFrac: 0.66,
+      zOffsetM: 0.10,
+      yLiftM: -0.004,
+      yawAbs: 0.27,
+      pitchScale: 0.68,
+      rollAbs: 0.08,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'power_dome',
+      ventWidthScale: 1.0,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'wing_curtains',
+      widthRatio: 0.24,
+      heightM: 0.102,
+      yOffsetM: -0.018,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.014,
+      chinBridgeM: 0.020,
+    },
+    splitter: {
+      style: 'forged_endplate_wing',
+      widthRatio: 0.93,
+      depthM: 0.24,
+      protrusionM: 0.066,
+      finish: 'carbon',
+    },
+  },
+
+  veltari_solen: {
+    id: 'front_veltari_solen',
+    face: {
+      noseShape: 'catamaran_twin_keel',
+      noseHeightOffsetM: -0.018,
+      noseTaper: 0.77,
+      cornerPullM: 0.126,
+      noseUpperRakeM: 0.088,
+      noseUnderRakeM: 0.028,
+      fenderCrestBoost: 0.032,
+      hoodCrownBoost: 0.008,
+      hoodPowExp: 0.48,
+      frontApexBiasY: 0.42,
+    },
+    grille: {
+      style: 'split_prism_catamaran',
+      pattern: 'twin_bridge',
+      widthRatio: 1.16,
+      heightM: 0.145,
+      yOffsetM: 0.0,
+      depthM: 0.064,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'solen_twin_halo_rings',
+      widthM: 0.22,
+      heightM: 0.078,
+      uFrac: 0.64,
+      zOffsetM: 0.16,
+      yLiftM: 0.008,
+      yawAbs: 0.24,
+      pitchScale: 0.88,
+      rollAbs: 0.04,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'twin_naca_ducts',
+      ventWidthScale: 0.92,
+      ventOffsetZ: -0.10,
+    },
+    intake: {
+      style: 'open_venturi_tunnels',
+      widthRatio: 0.34,
+      heightM: 0.095,
+      yOffsetM: -0.01,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'central_keel_splitter',
+      browLipM: 0.012,
+      chinBridgeM: 0.032,
+    },
+    splitter: {
+      style: 'catamaran_canoe_wing',
+      widthRatio: 0.95,
+      depthM: 0.22,
+      protrusionM: 0.076,
+      finish: 'carbon',
+    },
+  },
+
+  nordmark_skagen: {
+    id: 'front_nordmark_skagen',
+    face: {
+      noseShape: 'aero_bridge_nose',
+      noseHeightOffsetM: -0.008,
+      noseTaper: 0.80,
+      cornerPullM: 0.138,
+      noseUpperRakeM: 0.092,
+      noseUnderRakeM: 0.024,
+      fenderCrestBoost: 0.026,
+      hoodCrownBoost: -0.006,
+      hoodPowExp: 0.50,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'twin_fang_tunnel',
+      pattern: 'aero_teeth',
+      widthRatio: 1.24,
+      heightM: 0.132,
+      yOffsetM: -0.004,
+      depthM: 0.066,
+      finish: 'carbon',
+      accentBars: 4,
+    },
+    headlight: {
+      style: 'skagen_triple_blade_tier',
+      widthM: 0.25,
+      heightM: 0.088,
+      uFrac: 0.65,
+      zOffsetM: 0.15,
+      yLiftM: 0.006,
+      yawAbs: 0.28,
+      pitchScale: 0.86,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'deep_s_duct',
+      ventWidthScale: 1.15,
+      ventOffsetZ: -0.14,
+    },
+    intake: {
+      style: 'vertical_air_blades',
+      widthRatio: 0.30,
+      heightM: 0.135,
+      yOffsetM: 0.015,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.014,
+      chinBridgeM: 0.024,
+    },
+    splitter: {
+      style: 'triple_strake_diffuser',
+      widthRatio: 0.96,
+      depthM: 0.23,
+      protrusionM: 0.082,
+      finish: 'carbon',
+    },
+  },
+
+  bellerive_couronne: {
+    id: 'front_bellerive_couronne',
+    face: {
+      noseShape: 'sculpted_arch_coupe',
+      noseHeightOffsetM: 0.055,
+      noseTaper: 0.83,
+      cornerPullM: 0.104,
+      noseUpperRakeM: 0.062,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.022,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.48,
+    },
+    grille: {
+      style: 'vortex_arch_kite',
+      pattern: 'horizontal_louvers',
+      widthRatio: 0.46,
+      heightM: 0.26,
+      yOffsetM: 0.065,
+      depthM: 0.068,
+      finish: 'chrome',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'couronne_quad_micro_matrix',
+      widthM: 0.25,
+      heightM: 0.044,
+      uFrac: 0.66,
+      zOffsetM: 0.13,
+      yLiftM: 0.006,
+      yawAbs: 0.25,
+      pitchScale: 0.85,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'center_spine_ridge',
+      ventWidthScale: 0.95,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'wing_curtains',
+      widthRatio: 0.50,
+      heightM: 0.115,
+      yOffsetM: 0.030,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.016,
+      chinBridgeM: 0.022,
+    },
+    splitter: {
+      style: 'stepped_gt_blade',
+      widthRatio: 0.94,
+      depthM: 0.21,
+      protrusionM: 0.068,
+      finish: 'carbon',
+    },
+  },
+
+  valcaro_breva: {
+    id: 'front_valcaro_breva',
+    face: {
+      noseShape: 'delta_arrow_wedge',
+      noseHeightOffsetM: -0.022,
+      noseTaper: 0.72,
+      cornerPullM: 0.155,
+      noseUpperRakeM: 0.098,
+      noseUnderRakeM: 0.026,
+      fenderCrestBoost: 0.030,
+      hoodCrownBoost: -0.004,
+      hoodPowExp: 0.52,
+      frontApexBiasY: 0.40,
+    },
+    grille: {
+      style: 'delta_spear_jaw',
+      pattern: 'open_venturi',
+      widthRatio: 1.24,
+      heightM: 0.130,
+      yOffsetM: 0.004,
+      depthM: 0.068,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'breva_chevron_claw',
+      widthM: 0.24,
+      heightM: 0.074,
+      uFrac: 0.64,
+      zOffsetM: 0.14,
+      yLiftM: 0.008,
+      yawAbs: 0.26,
+      pitchScale: 0.88,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'v_scallop_channel',
+      ventWidthScale: 1.05,
+      ventOffsetZ: -0.14,
+    },
+    intake: {
+      style: 'vertical_fang_dams',
+      widthRatio: 0.42,
+      heightM: 0.124,
+      yOffsetM: 0.008,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'central_keel_splitter',
+      browLipM: 0.015,
+      chinBridgeM: 0.036,
+    },
+    splitter: {
+      style: 'arrow_v_plow',
+      widthRatio: 0.95,
+      depthM: 0.22,
+      protrusionM: 0.088,
+      finish: 'carbon',
+    },
+  },
+
+  morven_stratum: {
+    id: 'front_morven_stratum',
+    face: {
+      noseShape: 'low_sling_tunnel',
+      noseHeightOffsetM: -0.032,
+      noseTaper: 0.71,
+      cornerPullM: 0.148,
+      noseUpperRakeM: 0.102,
+      noseUnderRakeM: 0.032,
+      fenderCrestBoost: 0.044,
+      hoodCrownBoost: -0.010,
+      hoodPowExp: 0.54,
+      frontApexBiasY: 0.39,
+    },
+    grille: {
+      style: 'venturi_hammer_slot',
+      pattern: 'split_wing_blade',
+      widthRatio: 1.20,
+      heightM: 0.118,
+      yOffsetM: -0.008,
+      depthM: 0.066,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'stratum_orbital_arc',
+      widthM: 0.25,
+      heightM: 0.095,
+      uFrac: 0.64,
+      zOffsetM: 0.15,
+      yLiftM: 0.010,
+      yawAbs: 0.27,
+      pitchScale: 0.92,
+      rollAbs: 0.06,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'cowl_bridge_extractor',
+      ventWidthScale: 1.18,
+      ventOffsetZ: -0.16,
+    },
+    intake: {
+      style: 'open_venturi_tunnels',
+      widthRatio: 0.38,
+      heightM: 0.112,
+      yOffsetM: 0.006,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.010,
+      chinBridgeM: 0.028,
+    },
+    splitter: {
+      style: 'catamaran_canoe_wing',
+      widthRatio: 0.97,
+      depthM: 0.23,
+      protrusionM: 0.084,
+      finish: 'carbon',
+    },
+  },
+
+  nordmark_kalmar: {
+    id: 'front_nordmark_kalmar',
+    face: {
+      noseShape: 'hammerhead_flat',
+      noseHeightOffsetM: 0.008,
+      noseTaper: 0.85,
+      cornerPullM: 0.094,
+      noseUpperRakeM: 0.072,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.012,
+      hoodPowExp: 0.44,
+      frontApexBiasY: 0.46,
+    },
+    grille: {
+      style: 'chevron_wing_bridge',
+      pattern: 'diamond_lattice',
+      widthRatio: 1.10,
+      heightM: 0.150,
+      yOffsetM: 0.006,
+      depthM: 0.064,
+      finish: 'brushed_alum',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'kalmar_cross_x_prism',
+      widthM: 0.24,
+      heightM: 0.074,
+      uFrac: 0.65,
+      zOffsetM: 0.13,
+      yLiftM: 0.006,
+      yawAbs: 0.22,
+      pitchScale: 0.82,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'twin_louver_extractors',
+      ventWidthScale: 0.95,
+      ventOffsetZ: -0.06,
+    },
+    intake: {
+      style: 'diagonal_turbo_scoops',
+      widthRatio: 0.34,
+      heightM: 0.105,
+      yOffsetM: -0.004,
+      finish: 'brushed_alum',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'twin_keel_fang_lip',
+      widthRatio: 0.93,
+      depthM: 0.20,
+      protrusionM: 0.068,
+      finish: 'carbon',
+    },
+  },
+
+  veltari_astrale: {
+    id: 'front_veltari_astrale',
+    face: {
+      noseShape: 'razor_needle',
+      noseHeightOffsetM: -0.022,
+      noseTaper: 0.74,
+      cornerPullM: 0.146,
+      noseUpperRakeM: 0.096,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.020,
+      hoodCrownBoost: 0.010,
+      hoodPowExp: 0.54,
+      frontApexBiasY: 0.41,
+    },
+    grille: {
+      style: 'concealed_shutter_visor',
+      pattern: 'honeycomb_bar',
+      widthRatio: 1.14,
+      heightM: 0.110,
+      yOffsetM: -0.012,
+      depthM: 0.060,
+      finish: 'dark_chrome',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'astrale_horizon_visor_bar',
+      widthM: 0.34,
+      heightM: 0.036,
+      uFrac: 0.58,
+      zOffsetM: 0.10,
+      yLiftM: 0.004,
+      yawAbs: 0.18,
+      pitchScale: 0.78,
+      rollAbs: 0.03,
+      housingFinish: 'dark_chrome',
+    },
+    hood: {
+      style: 'clamshell_nostrils',
+      ventWidthScale: 0.88,
+      ventOffsetZ: -0.05,
+    },
+    intake: {
+      style: 'flush_side_slots',
+      widthRatio: 0.26,
+      heightM: 0.088,
+      yOffsetM: 0.004,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.010,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'minimal_aero_lip',
+      widthRatio: 0.91,
+      depthM: 0.19,
+      protrusionM: 0.056,
+      finish: 'carbon',
+    },
+  },
+
+  morven_cairn: {
+    id: 'front_morven_cairn',
+    face: {
+      noseShape: 'stepped_gt_brow',
+      noseHeightOffsetM: -0.004,
+      noseTaper: 0.78,
+      cornerPullM: 0.130,
+      noseUpperRakeM: 0.084,
+      noseUnderRakeM: 0.025,
+      fenderCrestBoost: 0.034,
+      hoodCrownBoost: 0.002,
+      hoodPowExp: 0.47,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'triple_cell_turbine',
+      pattern: 'honeycomb_bar',
+      widthRatio: 1.18,
+      heightM: 0.148,
+      yOffsetM: 0.004,
+      depthM: 0.064,
+      finish: 'carbon',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'cairn_stacked_vertical_pods',
+      widthM: 0.18,
+      heightM: 0.105,
+      uFrac: 0.68,
+      zOffsetM: 0.15,
+      yLiftM: 0.008,
+      yawAbs: 0.26,
+      pitchScale: 0.88,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'deep_s_duct',
+      ventWidthScale: 1.0,
+      ventOffsetZ: -0.08,
+    },
+    intake: {
+      style: 'louvered_brake_ducts',
+      widthRatio: 0.34,
+      heightM: 0.114,
+      yOffsetM: 0.008,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.014,
+      chinBridgeM: 0.022,
+    },
+    splitter: {
+      style: 'forged_endplate_wing',
+      widthRatio: 0.95,
+      depthM: 0.22,
+      protrusionM: 0.078,
+      finish: 'carbon',
+    },
+  },
+
+  tauern_grat9: {
+    id: 'front_tauern_grat9',
+    face: {
+      noseShape: 'razor_needle',
+      noseHeightOffsetM: 0.018,
+      noseTaper: 0.77,
+      cornerPullM: 0.136,
+      noseUpperRakeM: 0.086,
+      noseUnderRakeM: 0.024,
+      fenderCrestBoost: 0.026,
+      hoodCrownBoost: 0.008,
+      hoodPowExp: 0.52,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'arrow_split_nostril',
+      pattern: 'horizontal_louvers',
+      widthRatio: 1.08,
+      heightM: 0.120,
+      yOffsetM: -0.008,
+      depthM: 0.060,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'grat9_swept_drl_blade',
+      widthM: 0.24,
+      heightM: 0.058,
+      uFrac: 0.65,
+      zOffsetM: 0.16,
+      yLiftM: 0.005,
+      yawAbs: 0.25,
+      pitchScale: 0.86,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'dual_muscle_bulges',
+      ventWidthScale: 0.96,
+      ventOffsetZ: -0.06,
+    },
+    intake: {
+      style: 'swept_cheek_scoops',
+      widthRatio: 0.36,
+      heightM: 0.092,
+      yOffsetM: -0.006,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.015,
+      chinBridgeM: 0.022,
+    },
+    splitter: {
+      style: 'stepped_gt_blade',
+      widthRatio: 0.93,
+      depthM: 0.21,
+      protrusionM: 0.070,
+      finish: 'carbon',
+    },
+  },
+
+  caldera_mojave: {
+    id: 'front_caldera_mojave',
+    face: {
+      noseShape: 'hammerhead_flat',
+      noseHeightOffsetM: 0.002,
+      noseTaper: 0.84,
+      cornerPullM: 0.118,
+      noseUpperRakeM: 0.082,
+      noseUnderRakeM: 0.026,
+      fenderCrestBoost: 0.028,
+      hoodCrownBoost: 0.014,
+      hoodPowExp: 0.46,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'scalloped_jet_mouth',
+      pattern: 'aero_teeth',
+      widthRatio: 1.24,
+      heightM: 0.155,
+      yOffsetM: 0.0,
+      depthM: 0.068,
+      finish: 'dark_chrome',
+      accentBars: 5,
+    },
+    headlight: {
+      style: 'mojave_split_brow_and_pod',
+      widthM: 0.28,
+      heightM: 0.044,
+      uFrac: 0.66,
+      zOffsetM: 0.14,
+      yLiftM: 0.008,
+      yawAbs: 0.24,
+      pitchScale: 0.84,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'triple_gill_slits',
+      ventWidthScale: 1.05,
+      ventOffsetZ: -0.08,
+    },
+    intake: {
+      style: 'triangular_delta',
+      widthRatio: 0.36,
+      heightM: 0.118,
+      yOffsetM: 0.010,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'central_keel_splitter',
+      browLipM: 0.014,
+      chinBridgeM: 0.024,
+    },
+    splitter: {
+      style: 'triple_strake_diffuser',
+      widthRatio: 0.96,
+      depthM: 0.23,
+      protrusionM: 0.084,
+      finish: 'carbon',
+    },
+  },
+
+  veltari_rubino: {
+    id: 'front_veltari_rubino',
+    face: {
+      noseShape: 'low_sling_tunnel',
+      noseHeightOffsetM: -0.014,
+      noseTaper: 0.79,
+      cornerPullM: 0.128,
+      noseUpperRakeM: 0.084,
+      noseUnderRakeM: 0.024,
+      fenderCrestBoost: 0.028,
+      hoodCrownBoost: 0.012,
+      hoodPowExp: 0.45,
+      frontApexBiasY: 0.43,
+    },
+    grille: {
+      style: 'gt_wide_crescent',
+      pattern: 'split_wing_blade',
+      widthRatio: 1.34,
+      heightM: 0.128,
+      yOffsetM: -0.004,
+      depthM: 0.066,
+      finish: 'body',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'rubino_sleek_eyelid_slit',
+      widthM: 0.27,
+      heightM: 0.046,
+      uFrac: 0.64,
+      zOffsetM: 0.16,
+      yLiftM: 0.010,
+      yawAbs: 0.24,
+      pitchScale: 0.90,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'twin_louver_extractors',
+      ventWidthScale: 1.0,
+      ventOffsetZ: -0.14,
+    },
+    intake: {
+      style: 'twin_strake_pockets',
+      widthRatio: 0.32,
+      heightM: 0.104,
+      yOffsetM: -0.004,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.012,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'forged_endplate_wing',
+      widthRatio: 0.94,
+      depthM: 0.21,
+      protrusionM: 0.072,
+      finish: 'carbon',
+    },
+  },
+
+  morven_severn: {
+    id: 'front_morven_severn',
+    face: {
+      noseShape: 'catamaran_twin_keel',
+      noseHeightOffsetM: -0.008,
+      noseTaper: 0.77,
+      cornerPullM: 0.125,
+      noseUpperRakeM: 0.086,
+      noseUnderRakeM: 0.025,
+      fenderCrestBoost: 0.030,
+      hoodCrownBoost: 0.006,
+      hoodPowExp: 0.46,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'sculpted_twin_keel',
+      pattern: 'twin_bridge',
+      widthRatio: 1.18,
+      heightM: 0.132,
+      yOffsetM: 0.002,
+      depthM: 0.064,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'severn_c_clamp_turbine',
+      widthM: 0.25,
+      heightM: 0.076,
+      uFrac: 0.65,
+      zOffsetM: 0.15,
+      yLiftM: 0.008,
+      yawAbs: 0.26,
+      pitchScale: 0.90,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'clamshell_nostrils',
+      ventWidthScale: 0.94,
+      ventOffsetZ: -0.06,
+    },
+    intake: {
+      style: 'vertical_air_blades',
+      widthRatio: 0.30,
+      heightM: 0.118,
+      yOffsetM: 0.008,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.012,
+      chinBridgeM: 0.026,
+    },
+    splitter: {
+      style: 'twin_keel_fang_lip',
+      widthRatio: 0.94,
+      depthM: 0.21,
+      protrusionM: 0.072,
+      finish: 'carbon',
+    },
+  },
+
+  tauern_karst6: {
+    id: 'front_tauern_karst6',
+    face: {
+      noseShape: 'stepped_gt_brow',
+      noseHeightOffsetM: 0.022,
+      noseTaper: 0.80,
+      cornerPullM: 0.124,
+      noseUpperRakeM: 0.082,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.032,
+      hoodCrownBoost: 0.004,
+      hoodPowExp: 0.52,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'gt_cup_trapezoid',
+      pattern: 'honeycomb_bar',
+      widthRatio: 0.94,
+      heightM: 0.116,
+      yOffsetM: -0.012,
+      depthM: 0.058,
+      finish: 'carbon',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'karst_recessed_round_cowl',
+      widthM: 0.21,
+      heightM: 0.086,
+      uFrac: 0.65,
+      zOffsetM: 0.15,
+      yLiftM: 0.010,
+      yawAbs: 0.24,
+      pitchScale: 0.86,
+      rollAbs: 0.04,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'twin_louver_extractors',
+      ventWidthScale: 0.94,
+      ventOffsetZ: -0.14,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'triangular_delta',
+      widthRatio: 0.36,
+      heightM: 0.096,
+      yOffsetM: -0.008,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'forged_endplate_wing',
+      widthRatio: 0.92,
+      depthM: 0.21,
+      protrusionM: 0.072,
+      finish: 'carbon',
+    },
+  },
+
+  tauern_kamm: {
+    id: 'front_tauern_kamm',
+    face: {
+      noseShape: 'sculpted_arch_coupe',
+      noseHeightOffsetM: 0.004,
+      noseTaper: 0.81,
+      cornerPullM: 0.118,
+      noseUpperRakeM: 0.076,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.026,
+      hoodCrownBoost: 0.010,
+      hoodPowExp: 0.50,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'wide_louvre_dam',
+      pattern: 'horizontal_louvers',
+      widthRatio: 1.04,
+      heightM: 0.104,
+      yOffsetM: -0.014,
+      depthM: 0.056,
+      finish: 'dark_chrome',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'kamm_teardrop_ridge',
+      widthM: 0.20,
+      heightM: 0.072,
+      uFrac: 0.65,
+      zOffsetM: 0.15,
+      yLiftM: 0.010,
+      yawAbs: 0.23,
+      pitchScale: 0.86,
+      rollAbs: 0.04,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'smooth_crest',
+      ventWidthScale: 0.9,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'swept_cheek_scoops',
+      widthRatio: 0.34,
+      heightM: 0.088,
+      yOffsetM: -0.012,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.010,
+      chinBridgeM: 0.014,
+    },
+    splitter: {
+      style: 'body_chin_spoiler',
+      widthRatio: 0.90,
+      depthM: 0.19,
+      protrusionM: 0.054,
+      finish: 'body',
+    },
+  },
+
+  kurogane_raijin: {
+    id: 'front_kurogane_raijin',
+    face: {
+      noseShape: 'bullnose_fastback',
+      noseHeightOffsetM: -0.008,
+      noseTaper: 0.83,
+      cornerPullM: 0.106,
+      noseUpperRakeM: 0.060,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.022,
+      hoodCrownBoost: 0.016,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'blade_slot_nose',
+      pattern: 'twin_bridge',
+      widthRatio: 0.88,
+      heightM: 0.120,
+      yOffsetM: -0.024,
+      depthM: 0.058,
+      finish: 'dark_chrome',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'raijin_boomerang_fang',
+      widthM: 0.26,
+      heightM: 0.072,
+      uFrac: 0.65,
+      zOffsetM: 0.10,
+      yLiftM: 0.006,
+      yawAbs: 0.24,
+      pitchScale: 0.78,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'twin_naca_ducts',
+      ventWidthScale: 0.92,
+      ventOffsetZ: -0.04,
+    },
+    intake: {
+      style: 'vertical_fang_dams',
+      widthRatio: 0.30,
+      heightM: 0.108,
+      yOffsetM: -0.018,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'stepped_gt_blade',
+      widthRatio: 0.91,
+      depthM: 0.20,
+      protrusionM: 0.058,
+      finish: 'carbon',
+    },
+  },
+
+  valcaro_saetta: {
+    id: 'front_valcaro_saetta',
+    face: {
+      noseShape: 'delta_arrow_wedge',
+      noseHeightOffsetM: -0.018,
+      noseTaper: 0.74,
+      cornerPullM: 0.148,
+      noseUpperRakeM: 0.094,
+      noseUnderRakeM: 0.025,
+      fenderCrestBoost: 0.028,
+      hoodCrownBoost: -0.002,
+      hoodPowExp: 0.50,
+      frontApexBiasY: 0.42,
+    },
+    grille: {
+      style: 'serrated_apex_jaw',
+      pattern: 'aero_teeth',
+      widthRatio: 1.20,
+      heightM: 0.128,
+      yOffsetM: 0.006,
+      depthM: 0.066,
+      finish: 'carbon',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'saetta_stepped_lightning',
+      widthM: 0.24,
+      heightM: 0.072,
+      uFrac: 0.64,
+      zOffsetM: 0.14,
+      yLiftM: 0.008,
+      yawAbs: 0.26,
+      pitchScale: 0.88,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'v_scallop_channel',
+      ventWidthScale: 0.98,
+      ventOffsetZ: -0.10,
+    },
+    intake: {
+      style: 'diagonal_turbo_scoops',
+      widthRatio: 0.44,
+      heightM: 0.122,
+      yOffsetM: 0.006,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'central_keel_splitter',
+      browLipM: 0.014,
+      chinBridgeM: 0.030,
+    },
+    splitter: {
+      style: 'arrow_v_plow',
+      widthRatio: 0.95,
+      depthM: 0.22,
+      protrusionM: 0.082,
+      finish: 'carbon',
+    },
+  },
+
+  caldera_redrock: {
+    id: 'front_caldera_redrock',
+    face: {
+      noseShape: 'low_sling_tunnel',
+      noseHeightOffsetM: -0.026,
+      noseTaper: 0.78,
+      cornerPullM: 0.132,
+      noseUpperRakeM: 0.090,
+      noseUnderRakeM: 0.028,
+      fenderCrestBoost: 0.036,
+      hoodCrownBoost: -0.006,
+      hoodPowExp: 0.48,
+      frontApexBiasY: 0.41,
+    },
+    grille: {
+      style: 'lm_endurance_mouth',
+      pattern: 'open_venturi',
+      widthRatio: 1.24,
+      heightM: 0.130,
+      yOffsetM: -0.004,
+      depthM: 0.064,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'redrock_endurance_quad_stack',
+      widthM: 0.22,
+      heightM: 0.086,
+      uFrac: 0.65,
+      zOffsetM: 0.15,
+      yLiftM: 0.006,
+      yawAbs: 0.25,
+      pitchScale: 0.88,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'cowl_bridge_extractor',
+      ventWidthScale: 1.10,
+      ventOffsetZ: -0.14,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'open_venturi_tunnels',
+      widthRatio: 0.38,
+      heightM: 0.110,
+      yOffsetM: 0.002,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.015,
+      chinBridgeM: 0.022,
+    },
+    splitter: {
+      style: 'triple_strake_diffuser',
+      widthRatio: 0.96,
+      depthM: 0.22,
+      protrusionM: 0.080,
+      finish: 'carbon',
+    },
+  },
+
+  caldera_riptide: {
+    id: 'front_caldera_riptide',
+    face: {
+      noseShape: 'hammerhead_flat',
+      noseHeightOffsetM: 0.012,
+      noseTaper: 0.85,
+      cornerPullM: 0.112,
+      noseUpperRakeM: 0.072,
+      noseUnderRakeM: 0.024,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.022,
+      hoodPowExp: 0.43,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'wave_gullwing_grille',
+      pattern: 'split_wing_blade',
+      widthRatio: 1.22,
+      heightM: 0.136,
+      yOffsetM: 0.004,
+      depthM: 0.066,
+      finish: 'dark_chrome',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'riptide_trident_spears',
+      widthM: 0.26,
+      heightM: 0.066,
+      uFrac: 0.65,
+      zOffsetM: 0.14,
+      yLiftM: 0.006,
+      yawAbs: 0.24,
+      pitchScale: 0.84,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'power_dome',
+      ventWidthScale: 1.04,
+      ventOffsetZ: -0.02,
+    },
+    intake: {
+      style: 'twin_strake_pockets',
+      widthRatio: 0.44,
+      heightM: 0.118,
+      yOffsetM: 0.004,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.014,
+      chinBridgeM: 0.020,
+    },
+    splitter: {
+      style: 'twin_keel_fang_lip',
+      widthRatio: 0.94,
+      depthM: 0.21,
+      protrusionM: 0.072,
+      finish: 'carbon',
+    },
+  },
+
+  eisenhart_sturm: {
+    id: 'front_eisenhart_sturm',
+    face: {
+      noseShape: 'bullnose_fastback',
+      noseHeightOffsetM: 0.015,
+      noseTaper: 0.84,
+      cornerPullM: 0.102,
+      noseUpperRakeM: 0.056,
+      noseUnderRakeM: 0.024,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.022,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.47,
+    },
+    grille: {
+      style: 'twin_intake_race',
+      pattern: 'horizontal_louvers',
+      widthRatio: 1.18,
+      heightM: 0.21,
+      yOffsetM: -0.01,
+      depthM: 0.062,
+      finish: 'brushed_alum',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'sturm_hex_triple_lens',
+      widthM: 0.27,
+      heightM: 0.072,
+      uFrac: 0.65,
+      zOffsetM: 0.09,
+      yLiftM: 0.006,
+      yawAbs: 0.24,
+      pitchScale: 0.80,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'triple_gill_slits',
+      ventWidthScale: 1.05,
+      ventOffsetZ: -0.04,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'louvered_brake_ducts',
+      widthRatio: 0.34,
+      heightM: 0.112,
+      yOffsetM: -0.010,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.014,
+      chinBridgeM: 0.022,
+    },
+    splitter: {
+      style: 'forged_endplate_wing',
+      widthRatio: 0.95,
+      depthM: 0.22,
+      protrusionM: 0.070,
+      finish: 'carbon',
+    },
+  },
+
+  veltari_svelto: {
+    id: 'front_veltari_svelto',
+    face: {
+      noseShape: 'sculpted_arch_coupe',
+      noseHeightOffsetM: 0.004,
+      noseTaper: 0.80,
+      cornerPullM: 0.120,
+      noseUpperRakeM: 0.078,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.026,
+      hoodCrownBoost: 0.014,
+      hoodPowExp: 0.44,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'pinched_vortex_gt',
+      pattern: 'diamond_lattice',
+      widthRatio: 1.12,
+      heightM: 0.148,
+      yOffsetM: 0.002,
+      depthM: 0.062,
+      finish: 'chrome',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'svelto_slanted_twin_jewels',
+      widthM: 0.25,
+      heightM: 0.064,
+      uFrac: 0.65,
+      zOffsetM: 0.14,
+      yLiftM: 0.006,
+      yawAbs: 0.25,
+      pitchScale: 0.82,
+      rollAbs: 0.06,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'center_spine_ridge',
+      ventWidthScale: 0.95,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'swept_cheek_scoops',
+      widthRatio: 0.30,
+      heightM: 0.092,
+      yOffsetM: -0.004,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.012,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'body_chin_spoiler',
+      widthRatio: 0.92,
+      depthM: 0.20,
+      protrusionM: 0.058,
+      finish: 'body',
+    },
+  },
+
+  margrave_palladian: {
+    id: 'front_margrave_palladian',
+    face: {
+      noseShape: 'monolith_vertical',
+      noseHeightOffsetM: 0.020,
+      noseTaper: 0.92,
+      cornerPullM: 0.044,
+      noseUpperRakeM: 0.020,
+      noseUnderRakeM: 0.014,
+      fenderCrestBoost: 0.008,
+      hoodCrownBoost: 0.020,
+      hoodPowExp: 0.38,
+      frontApexBiasY: 0.48,
+    },
+    grille: {
+      style: 'monolith_waterfall',
+      pattern: 'vertical_slats',
+      widthRatio: 0.72,
+      heightM: 0.42,
+      yOffsetM: 0.0,
+      depthM: 0.064,
+      finish: 'chrome',
+      accentBars: 9,
+    },
+    headlight: {
+      style: 'palladian_monolith_frame',
+      widthM: 0.28,
+      heightM: 0.080,
+      uFrac: 0.64,
+      zOffsetM: 0.04,
+      yLiftM: 0.115,
+      yawAbs: 0.06,
+      pitchScale: 0.2,
+      rollAbs: 0.0,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'center_spine_ridge',
+      ventWidthScale: 0.90,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'stepped_radar_pods',
+      widthRatio: 1.38,
+      heightM: 0.072,
+      yOffsetM: 0.052,
+      finish: 'chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.010,
+      chinBridgeM: 0.014,
+    },
+    splitter: {
+      style: 'chrome_lower_beam',
+      widthRatio: 0.88,
+      depthM: 0.16,
+      protrusionM: 0.026,
+      finish: 'chrome',
+    },
+  },
+
+  margrave_nocturne: {
+    id: 'front_margrave_nocturne',
+    face: {
+      noseShape: 'broad_sculpted_saloon',
+      noseHeightOffsetM: -0.020,
+      noseTaper: 0.88,
+      cornerPullM: 0.068,
+      noseUpperRakeM: 0.036,
+      noseUnderRakeM: 0.016,
+      fenderCrestBoost: 0.014,
+      hoodCrownBoost: 0.014,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'illuminated_piano_grille',
+      pattern: 'vertical_slats',
+      widthRatio: 0.84,
+      heightM: 0.34,
+      yOffsetM: -0.02,
+      depthM: 0.062,
+      finish: 'dark_chrome',
+      accentBars: 7,
+    },
+    headlight: {
+      style: 'nocturne_split_twin_slit',
+      widthM: 0.29,
+      heightM: 0.052,
+      uFrac: 0.65,
+      zOffsetM: 0.06,
+      yLiftM: 0.008,
+      yawAbs: 0.12,
+      pitchScale: 0.45,
+      rollAbs: 0.02,
+      housingFinish: 'dark_chrome',
+    },
+    hood: {
+      style: 'smooth_crest',
+      ventWidthScale: 0.90,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'flush_side_slots',
+      widthRatio: 0.34,
+      heightM: 0.076,
+      yOffsetM: -0.014,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.012,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'minimal_aero_lip',
+      widthRatio: 0.90,
+      depthM: 0.17,
+      protrusionM: 0.034,
+      finish: 'dark_chrome',
+    },
+  },
+
+  margrave_bastion: {
+    id: 'front_margrave_bastion',
+    face: {
+      noseShape: 'fortress_prow',
+      noseHeightOffsetM: 0.028,
+      noseTaper: 0.91,
+      cornerPullM: 0.050,
+      noseUpperRakeM: 0.024,
+      noseUnderRakeM: 0.014,
+      fenderCrestBoost: 0.018,
+      hoodCrownBoost: 0.026,
+      hoodPowExp: 0.36,
+      frontApexBiasY: 0.52,
+    },
+    grille: {
+      style: 'bastion_armor_portico',
+      pattern: 'vertical_slats',
+      widthRatio: 0.86,
+      heightM: 0.44,
+      yOffsetM: 0.0,
+      depthM: 0.068,
+      finish: 'brushed_alum',
+      accentBars: 7,
+    },
+    headlight: {
+      style: 'bastion_armor_quad_bracket',
+      widthM: 0.28,
+      heightM: 0.098,
+      uFrac: 0.66,
+      zOffsetM: 0.04,
+      yLiftM: 0.008,
+      yawAbs: 0.08,
+      pitchScale: 0.35,
+      rollAbs: 0.0,
+      housingFinish: 'dark_chrome',
+    },
+    hood: {
+      style: 'armored_plateau_ribs',
+      ventWidthScale: 1.05,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'hex_fog_clusters',
+      widthRatio: 0.36,
+      heightM: 0.110,
+      yOffsetM: 0.010,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'armored_skid_frame',
+      browLipM: 0.016,
+      chinBridgeM: 0.028,
+    },
+    splitter: {
+      style: 'suv_aluminum_skid',
+      widthRatio: 0.88,
+      depthM: 0.18,
+      protrusionM: 0.032,
+      finish: 'brushed_alum',
+    },
+  },
+
+  eisenhart_archon: {
+    id: 'front_eisenhart_archon',
+    face: {
+      noseShape: 'broad_sculpted_saloon',
+      noseHeightOffsetM: 0.008,
+      noseTaper: 0.87,
+      cornerPullM: 0.072,
+      noseUpperRakeM: 0.030,
+      noseUnderRakeM: 0.016,
+      fenderCrestBoost: 0.016,
+      hoodCrownBoost: 0.018,
+      hoodPowExp: 0.40,
+      frontApexBiasY: 0.47,
+    },
+    grille: {
+      style: 'stepped_cathedral_frame',
+      pattern: 'horizontal_louvers',
+      widthRatio: 0.82,
+      heightM: 0.29,
+      yOffsetM: 0.0,
+      depthM: 0.062,
+      finish: 'chrome',
+      accentBars: 5,
+    },
+    headlight: {
+      style: 'archon_double_l_crystal',
+      widthM: 0.31,
+      heightM: 0.072,
+      uFrac: 0.65,
+      zOffsetM: 0.07,
+      yLiftM: 0.006,
+      yawAbs: 0.16,
+      pitchScale: 0.55,
+      rollAbs: 0.03,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'dual_muscle_bulges',
+      ventWidthScale: 0.94,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'twin_strake_pockets',
+      widthRatio: 0.36,
+      heightM: 0.088,
+      yOffsetM: -0.008,
+      finish: 'chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'chrome_lower_beam',
+      widthRatio: 0.88,
+      depthM: 0.17,
+      protrusionM: 0.034,
+      finish: 'chrome',
+    },
+  },
+
+  eisenhart_colossus: {
+    id: 'front_eisenhart_colossus',
+    face: {
+      noseShape: 'fortress_prow',
+      noseHeightOffsetM: 0.022,
+      noseTaper: 0.90,
+      cornerPullM: 0.062,
+      noseUpperRakeM: 0.032,
+      noseUnderRakeM: 0.016,
+      fenderCrestBoost: 0.020,
+      hoodCrownBoost: 0.024,
+      hoodPowExp: 0.38,
+      frontApexBiasY: 0.50,
+    },
+    grille: {
+      style: 'colossus_rib_shield',
+      pattern: 'twin_bridge',
+      widthRatio: 1.06,
+      heightM: 0.32,
+      yOffsetM: 0.01,
+      depthM: 0.066,
+      finish: 'chrome',
+      accentBars: 4,
+    },
+    headlight: {
+      style: 'colossus_stacked_suv_cubes',
+      widthM: 0.28,
+      heightM: 0.084,
+      uFrac: 0.66,
+      zOffsetM: 0.05,
+      yLiftM: -0.010,
+      yawAbs: 0.12,
+      pitchScale: 0.40,
+      rollAbs: 0.02,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'power_dome',
+      ventWidthScale: 1.08,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'stepped_radar_pods',
+      widthRatio: 1.46,
+      heightM: 0.082,
+      yOffsetM: 0.055,
+      finish: 'chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'armored_skid_frame',
+      browLipM: 0.016,
+      chinBridgeM: 0.026,
+    },
+    splitter: {
+      style: 'suv_aluminum_skid',
+      widthRatio: 0.90,
+      depthM: 0.18,
+      protrusionM: 0.036,
+      finish: 'brushed_alum',
+    },
+  },
+
+  margrave_belgravia: {
+    id: 'front_margrave_belgravia',
+    face: {
+      noseShape: 'broad_sculpted_saloon',
+      noseHeightOffsetM: 0.0,
+      noseTaper: 0.86,
+      cornerPullM: 0.078,
+      noseUpperRakeM: 0.044,
+      noseUnderRakeM: 0.018,
+      fenderCrestBoost: 0.018,
+      hoodCrownBoost: 0.016,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.46,
+    },
+    grille: {
+      style: 'belgravia_crown_mesh',
+      pattern: 'diamond_lattice',
+      widthRatio: 0.86,
+      heightM: 0.24,
+      yOffsetM: 0.0,
+      depthM: 0.062,
+      finish: 'chrome',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'belgravia_twin_oval_halos',
+      widthM: 0.28,
+      heightM: 0.092,
+      uFrac: 0.60,
+      zOffsetM: 0.11,
+      yLiftM: -0.010,
+      yawAbs: 0.22,
+      pitchScale: 0.66,
+      rollAbs: 0.03,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'center_spine_ridge',
+      ventWidthScale: 0.92,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'louvered_brake_ducts',
+      widthRatio: 0.34,
+      heightM: 0.088,
+      yOffsetM: -0.008,
+      finish: 'chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.012,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'chrome_lower_beam',
+      widthRatio: 0.89,
+      depthM: 0.18,
+      protrusionM: 0.036,
+      finish: 'chrome',
+    },
+  },
+
+  margrave_savile: {
+    id: 'front_margrave_savile',
+    face: {
+      noseShape: 'fortress_prow',
+      noseHeightOffsetM: 0.008,
+      noseTaper: 0.88,
+      cornerPullM: 0.068,
+      noseUpperRakeM: 0.038,
+      noseUnderRakeM: 0.018,
+      fenderCrestBoost: 0.018,
+      hoodCrownBoost: 0.020,
+      hoodPowExp: 0.40,
+      frontApexBiasY: 0.49,
+    },
+    grille: {
+      style: 'savile_crosshatch_crest',
+      pattern: 'diamond_lattice',
+      widthRatio: 0.92,
+      heightM: 0.28,
+      yOffsetM: 0.005,
+      depthM: 0.064,
+      finish: 'brushed_alum',
+      accentBars: 4,
+    },
+    headlight: {
+      style: 'savile_stepped_halo_quad',
+      widthM: 0.29,
+      heightM: 0.096,
+      uFrac: 0.62,
+      zOffsetM: 0.09,
+      yLiftM: -0.012,
+      yawAbs: 0.18,
+      pitchScale: 0.56,
+      rollAbs: 0.03,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'clamshell_nostrils',
+      ventWidthScale: 1.0,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'hex_fog_clusters',
+      widthRatio: 0.36,
+      heightM: 0.096,
+      yOffsetM: 0.0,
+      finish: 'brushed_alum',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.014,
+      chinBridgeM: 0.020,
+    },
+    splitter: {
+      style: 'suv_aluminum_skid',
+      widthRatio: 0.89,
+      depthM: 0.18,
+      protrusionM: 0.036,
+      finish: 'brushed_alum',
+    },
+  },
+
+  margrave_henley: {
+    id: 'front_margrave_henley',
+    face: {
+      noseShape: 'sculpted_arch_coupe',
+      noseHeightOffsetM: -0.012,
+      noseTaper: 0.83,
+      cornerPullM: 0.096,
+      noseUpperRakeM: 0.056,
+      noseUnderRakeM: 0.020,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.020,
+      hoodPowExp: 0.40,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'henley_gt_oval',
+      pattern: 'split_wing_blade',
+      widthRatio: 0.90,
+      heightM: 0.21,
+      yOffsetM: -0.010,
+      depthM: 0.062,
+      finish: 'chrome',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'henley_single_crystal_ring',
+      widthM: 0.21,
+      heightM: 0.105,
+      uFrac: 0.60,
+      zOffsetM: 0.11,
+      yLiftM: -0.010,
+      yawAbs: 0.24,
+      pitchScale: 0.68,
+      rollAbs: 0.03,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'power_dome',
+      ventWidthScale: 0.96,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'wing_curtains',
+      widthRatio: 0.28,
+      heightM: 0.090,
+      yOffsetM: -0.010,
+      finish: 'chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.012,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'body_chin_spoiler',
+      widthRatio: 0.91,
+      depthM: 0.19,
+      protrusionM: 0.048,
+      finish: 'body',
+    },
+  },
+
+  morven_cambria: {
+    id: 'front_morven_cambria',
+    face: {
+      noseShape: 'bullnose_fastback',
+      noseHeightOffsetM: 0.006,
+      noseTaper: 0.84,
+      cornerPullM: 0.104,
+      noseUpperRakeM: 0.056,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.022,
+      hoodCrownBoost: 0.020,
+      hoodPowExp: 0.40,
+      frontApexBiasY: 0.46,
+    },
+    grille: {
+      style: 'cambria_horizon_vane',
+      pattern: 'horizontal_louvers',
+      widthRatio: 1.18,
+      heightM: 0.21,
+      yOffsetM: 0.0,
+      depthM: 0.064,
+      finish: 'chrome',
+      accentBars: 4,
+    },
+    headlight: {
+      style: 'cambria_wing_orb_blade',
+      widthM: 0.29,
+      heightM: 0.068,
+      uFrac: 0.65,
+      zOffsetM: 0.09,
+      yLiftM: 0.004,
+      yawAbs: 0.24,
+      pitchScale: 0.78,
+      rollAbs: 0.04,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'twin_louver_extractors',
+      ventWidthScale: 0.98,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'swept_cheek_scoops',
+      widthRatio: 0.28,
+      heightM: 0.088,
+      yOffsetM: -0.012,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'stepped_gt_blade',
+      widthRatio: 0.93,
+      depthM: 0.20,
+      protrusionM: 0.054,
+      finish: 'carbon',
+    },
+  },
+
+  veltari_lario: {
+    id: 'front_veltari_lario',
+    face: {
+      noseShape: 'sculpted_arch_coupe',
+      noseHeightOffsetM: -0.010,
+      noseTaper: 0.82,
+      cornerPullM: 0.112,
+      noseUpperRakeM: 0.062,
+      noseUnderRakeM: 0.020,
+      fenderCrestBoost: 0.022,
+      hoodCrownBoost: 0.016,
+      hoodPowExp: 0.39,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'lario_body_slat',
+      pattern: 'horizontal_louvers',
+      widthRatio: 1.06,
+      heightM: 0.145,
+      yOffsetM: 0.0,
+      depthM: 0.058,
+      finish: 'body',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'lario_central_spear_eye',
+      widthM: 0.28,
+      heightM: 0.058,
+      uFrac: 0.66,
+      zOffsetM: 0.09,
+      yLiftM: -0.008,
+      yawAbs: 0.25,
+      pitchScale: 0.65,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'smooth_crest',
+      ventWidthScale: 0.90,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'flush_side_slots',
+      widthRatio: 0.26,
+      heightM: 0.084,
+      yOffsetM: -0.010,
+      finish: 'body',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.010,
+      chinBridgeM: 0.014,
+    },
+    splitter: {
+      style: 'body_chin_spoiler',
+      widthRatio: 0.91,
+      depthM: 0.19,
+      protrusionM: 0.048,
+      finish: 'body',
+    },
+  },
+
+  tauern_brenner: {
+    id: 'front_tauern_brenner',
+    face: {
+      noseShape: 'razor_needle',
+      noseHeightOffsetM: -0.022,
+      noseTaper: 0.81,
+      cornerPullM: 0.118,
+      noseUpperRakeM: 0.074,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.020,
+      hoodCrownBoost: 0.008,
+      hoodPowExp: 0.48,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'brenner_shield_visor',
+      pattern: 'honeycomb_bar',
+      widthRatio: 0.92,
+      heightM: 0.140,
+      yOffsetM: -0.012,
+      depthM: 0.056,
+      finish: 'brushed_alum',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'brenner_dual_edge_louver',
+      widthM: 0.26,
+      heightM: 0.056,
+      uFrac: 0.65,
+      zOffsetM: 0.14,
+      yLiftM: 0.004,
+      yawAbs: 0.24,
+      pitchScale: 0.84,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'v_scallop_channel',
+      ventWidthScale: 0.92,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'vertical_air_blades',
+      widthRatio: 0.34,
+      heightM: 0.092,
+      yOffsetM: -0.010,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.012,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'minimal_aero_lip',
+      widthRatio: 0.91,
+      depthM: 0.19,
+      protrusionM: 0.050,
+      finish: 'carbon',
+    },
+  },
+
+  eisenhart_greif: {
+    id: 'front_eisenhart_greif',
+    face: {
+      noseShape: 'bullnose_fastback',
+      noseHeightOffsetM: 0.014,
+      noseTaper: 0.85,
+      cornerPullM: 0.092,
+      noseUpperRakeM: 0.052,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.020,
+      hoodCrownBoost: 0.020,
+      hoodPowExp: 0.41,
+      frontApexBiasY: 0.47,
+    },
+    grille: {
+      style: 'greif_twin_octa',
+      pattern: 'vertical_slats',
+      widthRatio: 0.90,
+      heightM: 0.23,
+      yOffsetM: 0.012,
+      depthM: 0.064,
+      finish: 'chrome',
+      accentBars: 4,
+    },
+    headlight: {
+      style: 'greif_u_cradle_twin_pod',
+      widthM: 0.30,
+      heightM: 0.072,
+      uFrac: 0.67,
+      zOffsetM: 0.07,
+      yLiftM: -0.012,
+      yawAbs: 0.24,
+      pitchScale: 0.58,
+      rollAbs: 0.06,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'dual_muscle_bulges',
+      ventWidthScale: 0.96,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'twin_strake_pockets',
+      widthRatio: 0.30,
+      heightM: 0.095,
+      yOffsetM: -0.008,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'stepped_gt_blade',
+      widthRatio: 0.93,
+      depthM: 0.20,
+      protrusionM: 0.054,
+      finish: 'carbon',
+    },
+  },
+
+  kurogane_akira: {
+    id: 'front_kurogane_akira',
+    face: {
+      noseShape: 'stepped_gt_brow',
+      noseHeightOffsetM: 0.010,
+      noseTaper: 0.82,
+      cornerPullM: 0.110,
+      noseUpperRakeM: 0.056,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.022,
+      hoodCrownBoost: 0.016,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.46,
+    },
+    grille: {
+      style: 'akira_hex_turbine',
+      pattern: 'horizontal_louvers',
+      widthRatio: 1.02,
+      heightM: 0.27,
+      yOffsetM: 0.010,
+      depthM: 0.062,
+      finish: 'chrome',
+      accentBars: 4,
+    },
+    headlight: {
+      style: 'akira_triple_prism_brow',
+      widthM: 0.24,
+      heightM: 0.072,
+      uFrac: 0.66,
+      zOffsetM: 0.09,
+      yLiftM: -0.006,
+      yawAbs: 0.24,
+      pitchScale: 0.72,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'triple_gill_slits',
+      ventWidthScale: 0.94,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'vertical_fang_dams',
+      widthRatio: 0.30,
+      heightM: 0.104,
+      yOffsetM: -0.010,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'central_keel_splitter',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'twin_keel_fang_lip',
+      widthRatio: 0.92,
+      depthM: 0.20,
+      protrusionM: 0.056,
+      finish: 'carbon',
+    },
+  },
+
+  asagiri_hakone_lt: {
+    id: 'front_asagiri_hakone_lt',
+    face: {
+      noseShape: 'razor_needle',
+      noseHeightOffsetM: -0.024,
+      noseTaper: 0.78,
+      cornerPullM: 0.068,
+      noseUpperRakeM: 0.052,
+      noseUnderRakeM: 0.026,
+      fenderCrestBoost: 0.018,
+      hoodCrownBoost: 0.008,
+      hoodPowExp: 0.44,
+      frontApexBiasY: 0.40,
+    },
+    grille: {
+      style: 'hakone_slat_visor',
+      pattern: 'horizontal_louvers',
+      widthRatio: 0.88,
+      heightM: 0.145,
+      yOffsetM: 0.016,
+      depthM: 0.054,
+      finish: 'dark_chrome',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'hakone_semi_popup',
+      widthM: 0.22,
+      heightM: 0.062,
+      uFrac: 0.68,
+      zOffsetM: 0.10,
+      yLiftM: 0.004,
+      yawAbs: 0.10,
+      pitchScale: 0.40,
+      rollAbs: 0.0,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'center_spine_ridge',
+      ventWidthScale: 0.82,
+      ventOffsetZ: 0.04,
+    },
+    intake: {
+      style: 'louvered_brake_ducts',
+      widthRatio: 0.28,
+      heightM: 0.082,
+      yOffsetM: -0.022,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.014,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'body_chin_spoiler',
+      widthRatio: 0.90,
+      depthM: 0.16,
+      protrusionM: 0.036,
+      finish: 'dark_chrome',
+    },
+  },
+
+  tatsumi_suisei_r: {
+    id: 'front_tatsumi_suisei_r',
+    face: {
+      noseShape: 'sculpted_arch_coupe',
+      noseHeightOffsetM: -0.008,
+      noseTaper: 0.80,
+      cornerPullM: 0.095,
+      noseUpperRakeM: 0.048,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.022,
+      hoodCrownBoost: 0.016,
+      hoodPowExp: 0.39,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'suisei_oval_intercooler',
+      pattern: 'open_venturi',
+      widthRatio: 1.06,
+      heightM: 0.210,
+      yOffsetM: -0.008,
+      depthM: 0.062,
+      finish: 'brushed_alum',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'suisei_quad_orb_pod',
+      widthM: 0.25,
+      heightM: 0.072,
+      uFrac: 0.66,
+      zOffsetM: 0.09,
+      yLiftM: -0.004,
+      yawAbs: 0.24,
+      pitchScale: 0.52,
+      rollAbs: 0.02,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'twin_naca_ducts',
+      ventWidthScale: 0.96,
+      ventOffsetZ: -0.02,
+    },
+    intake: {
+      style: 'flush_side_slots',
+      widthRatio: 0.28,
+      heightM: 0.098,
+      yOffsetM: -0.014,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.010,
+      chinBridgeM: 0.014,
+    },
+    splitter: {
+      style: 'stepped_gt_blade',
+      widthRatio: 0.94,
+      depthM: 0.20,
+      protrusionM: 0.052,
+      finish: 'carbon',
+    },
+  },
+
+  shiden_kaze_r2: {
+    id: 'front_shiden_kaze_r2',
+    face: {
+      noseShape: 'low_sling_tunnel',
+      noseHeightOffsetM: -0.026,
+      noseTaper: 0.76,
+      cornerPullM: 0.112,
+      noseUpperRakeM: 0.058,
+      noseUnderRakeM: 0.026,
+      fenderCrestBoost: 0.028,
+      hoodCrownBoost: 0.010,
+      hoodPowExp: 0.36,
+      frontApexBiasY: 0.40,
+    },
+    grille: {
+      style: 'kaze_smile_intake',
+      pattern: 'honeycomb_bar',
+      widthRatio: 1.08,
+      heightM: 0.175,
+      yOffsetM: -0.016,
+      depthM: 0.060,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'kaze_sleek_projector_bar',
+      widthM: 0.24,
+      heightM: 0.054,
+      uFrac: 0.67,
+      zOffsetM: 0.09,
+      yLiftM: -0.004,
+      yawAbs: 0.26,
+      pitchScale: 0.64,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'v_scallop_channel',
+      ventWidthScale: 0.92,
+      ventOffsetZ: 0.0,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'swept_cheek_scoops',
+      widthRatio: 0.31,
+      heightM: 0.094,
+      yOffsetM: -0.012,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.012,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'forged_endplate_wing',
+      widthRatio: 0.96,
+      depthM: 0.21,
+      protrusionM: 0.062,
+      finish: 'carbon',
+    },
+  },
+
+  asagiri_hayate_drift: {
+    id: 'front_asagiri_hayate_drift',
+    face: {
+      noseShape: 'delta_arrow_wedge',
+      noseHeightOffsetM: -0.012,
+      noseTaper: 0.80,
+      cornerPullM: 0.104,
+      noseUpperRakeM: 0.050,
+      noseUnderRakeM: 0.022,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.016,
+      hoodPowExp: 0.40,
+      frontApexBiasY: 0.44,
+    },
+    grille: {
+      style: 'hayate_drift_mouth',
+      pattern: 'open_venturi',
+      widthRatio: 1.14,
+      heightM: 0.220,
+      yOffsetM: -0.010,
+      depthM: 0.064,
+      finish: 'brushed_alum',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'hayate_triple_slant_led',
+      widthM: 0.25,
+      heightM: 0.058,
+      uFrac: 0.66,
+      zOffsetM: 0.08,
+      yLiftM: -0.002,
+      yawAbs: 0.28,
+      pitchScale: 0.68,
+      rollAbs: 0.08,
+      housingFinish: 'dark_chrome',
+    },
+    hood: {
+      style: 'twin_louver_extractors',
+      ventWidthScale: 1.06,
+      ventOffsetZ: 0.02,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'vertical_fang_dams',
+      widthRatio: 0.32,
+      heightM: 0.110,
+      yOffsetM: -0.012,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.016,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'catamaran_canoe_wing',
+      widthRatio: 0.98,
+      depthM: 0.22,
+      protrusionM: 0.072,
+      finish: 'carbon',
+    },
+  },
+
+  kurogane_raiju_awd: {
+    id: 'front_kurogane_raiju_awd',
+    face: {
+      noseShape: 'stepped_gt_brow',
+      noseHeightOffsetM: 0.006,
+      noseTaper: 0.84,
+      cornerPullM: 0.092,
+      noseUpperRakeM: 0.044,
+      noseUnderRakeM: 0.018,
+      fenderCrestBoost: 0.022,
+      hoodCrownBoost: 0.018,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.48,
+    },
+    grille: {
+      style: 'raiju_split_intercooler',
+      pattern: 'twin_bridge',
+      widthRatio: 1.04,
+      heightM: 0.230,
+      yOffsetM: 0.006,
+      depthM: 0.062,
+      finish: 'dark_chrome',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'raiju_twin_blade_quad',
+      widthM: 0.24,
+      heightM: 0.064,
+      uFrac: 0.66,
+      zOffsetM: 0.08,
+      yLiftM: 0.002,
+      yawAbs: 0.20,
+      pitchScale: 0.56,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'triple_gill_slits',
+      ventWidthScale: 1.0,
+      ventOffsetZ: 0.0,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'open_venturi_tunnels',
+      widthRatio: 0.30,
+      heightM: 0.105,
+      yOffsetM: -0.014,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'central_keel_splitter',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'triple_strake_diffuser',
+      widthRatio: 0.95,
+      depthM: 0.21,
+      protrusionM: 0.060,
+      finish: 'carbon',
+    },
+  },
+
+  hoshino_arashi_b4: {
+    id: 'front_hoshino_arashi_b4',
+    face: {
+      noseShape: 'broad_sculpted_saloon',
+      noseHeightOffsetM: 0.012,
+      noseTaper: 0.85,
+      cornerPullM: 0.088,
+      noseUpperRakeM: 0.042,
+      noseUnderRakeM: 0.018,
+      fenderCrestBoost: 0.020,
+      hoodCrownBoost: 0.024,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.48,
+    },
+    grille: {
+      style: 'arashi_rally_hex',
+      pattern: 'diamond_lattice',
+      widthRatio: 0.98,
+      heightM: 0.195,
+      yOffsetM: 0.032,
+      depthM: 0.058,
+      finish: 'dark_chrome',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'arashi_c_clamp_rally',
+      widthM: 0.25,
+      heightM: 0.072,
+      uFrac: 0.66,
+      zOffsetM: 0.08,
+      yLiftM: 0.004,
+      yawAbs: 0.22,
+      pitchScale: 0.56,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'power_dome',
+      ventWidthScale: 1.12,
+      ventOffsetZ: -0.06,
+    },
+    intake: {
+      style: 'hex_fog_clusters',
+      widthRatio: 0.30,
+      heightM: 0.112,
+      yOffsetM: -0.010,
+      finish: 'dark_chrome',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.016,
+      chinBridgeM: 0.016,
+    },
+    splitter: {
+      style: 'stepped_gt_blade',
+      widthRatio: 0.92,
+      depthM: 0.18,
+      protrusionM: 0.046,
+      finish: 'carbon',
+    },
+  },
+
+  tatsumi_rekka_rs: {
+    id: 'front_tatsumi_rekka_rs',
+    face: {
+      noseShape: 'hammerhead_flat',
+      noseHeightOffsetM: 0.010,
+      noseTaper: 0.84,
+      cornerPullM: 0.096,
+      noseUpperRakeM: 0.046,
+      noseUnderRakeM: 0.016,
+      fenderCrestBoost: 0.022,
+      hoodCrownBoost: 0.018,
+      hoodPowExp: 0.44,
+      frontApexBiasY: 0.48,
+    },
+    grille: {
+      style: 'rekka_trapezoid_dam',
+      pattern: 'aero_teeth',
+      widthRatio: 1.06,
+      heightM: 0.250,
+      yOffsetM: 0.012,
+      depthM: 0.064,
+      finish: 'carbon',
+      accentBars: 5,
+    },
+    headlight: {
+      style: 'rekka_shark_slit_brow',
+      widthM: 0.26,
+      heightM: 0.056,
+      uFrac: 0.65,
+      zOffsetM: 0.08,
+      yLiftM: 0.006,
+      yawAbs: 0.24,
+      pitchScale: 0.58,
+      rollAbs: 0.06,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'cowl_bridge_extractor',
+      ventWidthScale: 0.98,
+      ventOffsetZ: -0.04,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'diagonal_turbo_scoops',
+      widthRatio: 0.30,
+      heightM: 0.106,
+      yOffsetM: -0.014,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'twin_cheek_pillars',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'arrow_v_plow',
+      widthRatio: 0.93,
+      depthM: 0.19,
+      protrusionM: 0.054,
+      finish: 'carbon',
+    },
+  },
+
+  shiden_hibiki_cs: {
+    id: 'front_shiden_hibiki_cs',
+    face: {
+      noseShape: 'aero_bridge_nose',
+      noseHeightOffsetM: -0.008,
+      noseTaper: 0.85,
+      cornerPullM: 0.082,
+      noseUpperRakeM: 0.044,
+      noseUnderRakeM: 0.018,
+      fenderCrestBoost: 0.016,
+      hoodCrownBoost: 0.012,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.45,
+    },
+    grille: {
+      style: 'hibiki_mesh_brow',
+      pattern: 'diamond_lattice',
+      widthRatio: 1.02,
+      heightM: 0.165,
+      yOffsetM: 0.018,
+      depthM: 0.054,
+      finish: 'dark_chrome',
+      accentBars: 4,
+    },
+    headlight: {
+      style: 'hibiki_crystal_block',
+      widthM: 0.23,
+      heightM: 0.068,
+      uFrac: 0.66,
+      zOffsetM: 0.08,
+      yLiftM: 0.002,
+      yawAbs: 0.22,
+      pitchScale: 0.56,
+      rollAbs: 0.02,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'v_scallop_channel',
+      ventWidthScale: 0.88,
+      ventOffsetZ: 0.02,
+    },
+    intake: {
+      style: 'wing_curtains',
+      widthRatio: 0.28,
+      heightM: 0.094,
+      yOffsetM: -0.016,
+      finish: 'body',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'stepped_brow_lip',
+      browLipM: 0.012,
+      chinBridgeM: 0.014,
+    },
+    splitter: {
+      style: 'minimal_aero_lip',
+      widthRatio: 0.90,
+      depthM: 0.17,
+      protrusionM: 0.040,
+      finish: 'dark_chrome',
+    },
+  },
+
+  hoshino_kurokaze_4w: {
+    id: 'front_hoshino_kurokaze_4w',
+    face: {
+      noseShape: 'fortress_prow',
+      noseHeightOffsetM: 0.010,
+      noseTaper: 0.86,
+      cornerPullM: 0.086,
+      noseUpperRakeM: 0.040,
+      noseUnderRakeM: 0.016,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.018,
+      hoodPowExp: 0.44,
+      frontApexBiasY: 0.47,
+    },
+    grille: {
+      style: 'kurokaze_box_dam',
+      pattern: 'honeycomb_bar',
+      widthRatio: 1.12,
+      heightM: 0.225,
+      yOffsetM: -0.012,
+      depthM: 0.062,
+      finish: 'carbon',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'kurokaze_tri_slash_eye',
+      widthM: 0.24,
+      heightM: 0.062,
+      uFrac: 0.66,
+      zOffsetM: 0.08,
+      yLiftM: 0.004,
+      yawAbs: 0.24,
+      pitchScale: 0.62,
+      rollAbs: 0.05,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'twin_louver_extractors',
+      ventWidthScale: 0.96,
+      ventOffsetZ: 0.0,
+      hasFenderLouvers: true,
+    },
+    intake: {
+      style: 'vertical_air_blades',
+      widthRatio: 0.30,
+      heightM: 0.114,
+      yOffsetM: -0.010,
+      finish: 'carbon',
+      hasCanards: true,
+    },
+    bumper: {
+      style: 'central_keel_splitter',
+      browLipM: 0.014,
+      chinBridgeM: 0.018,
+    },
+    splitter: {
+      style: 'forged_endplate_wing',
+      widthRatio: 0.94,
+      depthM: 0.19,
+      protrusionM: 0.050,
+      finish: 'carbon',
+    },
+  },
+
+  tatsumi_sora_m: {
+    id: 'front_tatsumi_sora_m',
+    face: {
+      noseShape: 'catamaran_twin_keel',
+      noseHeightOffsetM: -0.006,
+      noseTaper: 0.77,
+      cornerPullM: 0.106,
+      noseUpperRakeM: 0.056,
+      noseUnderRakeM: 0.024,
+      fenderCrestBoost: 0.024,
+      hoodCrownBoost: 0.012,
+      hoodPowExp: 0.38,
+      frontApexBiasY: 0.42,
+    },
+    grille: {
+      style: 'sora_wide_blade',
+      pattern: 'split_wing_blade',
+      widthRatio: 1.12,
+      heightM: 0.155,
+      yOffsetM: -0.012,
+      depthM: 0.056,
+      finish: 'carbon',
+      accentBars: 2,
+    },
+    headlight: {
+      style: 'sora_flush_ribbon_lens',
+      widthM: 0.24,
+      heightM: 0.048,
+      uFrac: 0.65,
+      zOffsetM: 0.09,
+      yLiftM: 0.002,
+      yawAbs: 0.22,
+      pitchScale: 0.62,
+      rollAbs: 0.04,
+      housingFinish: 'trim',
+    },
+    hood: {
+      style: 'deep_s_duct',
+      ventWidthScale: 0.92,
+      ventOffsetZ: 0.02,
+    },
+    intake: {
+      style: 'triangular_delta',
+      widthRatio: 0.30,
+      heightM: 0.088,
+      yOffsetM: -0.014,
+      finish: 'carbon',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'horizontal_aero_whiskers',
+      browLipM: 0.012,
+      chinBridgeM: 0.014,
+    },
+    splitter: {
+      style: 'body_chin_spoiler',
+      widthRatio: 0.93,
+      depthM: 0.19,
+      protrusionM: 0.048,
+      finish: 'carbon',
+    },
+  },
+};
+
+export const TRAFFIC_FRONT_PROFILES: Record<string, FrontDesignProfile> = {
+  exec_sedan_silver: {
+    id: 'front_traffic_exec_sedan_silver',
+    face: {
+      noseShape: 'broad_sculpted_saloon',
+      noseHeightOffsetM: 0.0,
+      noseTaper: 0.86,
+      cornerPullM: 0.084,
+      noseUpperRakeM: 0.044,
+      noseUnderRakeM: 0.018,
+      fenderCrestBoost: 0.016,
+      hoodCrownBoost: 0.014,
+      hoodPowExp: 0.42,
+      frontApexBiasY: 0.46,
+    },
+    grille: {
+      style: 'touring_hex_slat',
+      pattern: 'horizontal_louvers',
+      widthRatio: 0.96,
+      heightM: 0.20,
+      yOffsetM: 0.04,
+      depthM: 0.058,
+      finish: 'chrome',
+      accentBars: 3,
+    },
+    headlight: {
+      style: 'archon_double_l_crystal',
+      widthM: 0.27,
+      heightM: 0.064,
+      uFrac: 0.65,
+      zOffsetM: 0.08,
+      yLiftM: 0.004,
+      yawAbs: 0.22,
+      pitchScale: 0.72,
+      rollAbs: 0.04,
+      housingFinish: 'chrome',
+    },
+    hood: {
+      style: 'center_spine_ridge',
+      ventWidthScale: 0.90,
+      ventOffsetZ: 0.0,
+    },
+    intake: {
+      style: 'stepped_radar_pods',
+      widthRatio: 0.96,
+      heightM: 0.08,
+      yOffsetM: -0.01,
+      finish: 'dark_chrome',
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.010,
+      chinBridgeM: 0.014,
+    },
+    splitter: {
+      style: 'minimal_aero_lip',
+      widthRatio: 0.88,
+      depthM: 0.16,
+      protrusionM: 0.032,
+      finish: 'dark_chrome',
+    },
+  },
+  luxury_suv_obsidian: {
+    ...CAR_FRONT_PROFILES.margrave_bastion,
+    id: 'front_traffic_luxury_suv_obsidian',
+    grille: {
+      style: 'estate_twin_bar',
+      pattern: 'twin_bridge',
+      widthRatio: 1.02,
+      heightM: 0.24,
+      yOffsetM: 0.04,
+      depthM: 0.060,
+      finish: 'dark_chrome',
+      accentBars: 3,
+    },
+  },
+  suv_pearl: {
+    ...CAR_FRONT_PROFILES.eisenhart_colossus,
+    id: 'front_traffic_suv_pearl',
+    grille: {
+      style: 'aero_crossover_slot',
+      pattern: 'honeycomb_bar',
+      widthRatio: 0.98,
+      heightM: 0.18,
+      yOffsetM: 0.02,
+      depthM: 0.056,
+      finish: 'brushed_alum',
+      accentBars: 2,
+    },
+    headlight: {
+      ...CAR_FRONT_PROFILES.tauern_brenner.headlight,
+      yLiftM: -0.014,
+      pitchScale: 0.42,
+    },
+  },
+  sedan_emerald: {
+    ...CAR_FRONT_PROFILES.margrave_belgravia,
+    id: 'front_traffic_sedan_emerald',
+    grille: {
+      style: 'atelier_crown_arch',
+      pattern: 'vertical_slats',
+      widthRatio: 0.88,
+      heightM: 0.22,
+      yOffsetM: 0.02,
+      depthM: 0.058,
+      finish: 'chrome',
+      accentBars: 5,
+    },
+    headlight: {
+      ...CAR_FRONT_PROFILES.morven_cambria.headlight,
+      style: 'cambria_wing_orb_blade',
+    },
+  },
+  exotic_supercar_rosso: {
+    ...CAR_FRONT_PROFILES.veltari_rubino,
+    id: 'front_traffic_exotic_supercar_rosso',
+  },
+  gt_coupe_sapphire: {
+    ...CAR_FRONT_PROFILES.eisenhart_greif,
+    id: 'front_traffic_gt_coupe_sapphire',
+  },
+  supercar_amber: {
+    ...CAR_FRONT_PROFILES.valcaro_saetta,
+    id: 'front_traffic_supercar_amber',
+  },
+  coupe_graphite: {
+    ...CAR_FRONT_PROFILES.morven_cambria,
+    id: 'front_traffic_coupe_graphite',
+  },
+};
+
+export function resolveFrontDesignProfile(spec: {
+  id?: string;
+  carId?: string;
+  frontDesignId?: string;
+  style?: string;
+}): FrontDesignProfile {
+  const key = spec.frontDesignId ?? spec.carId;
+  if (key && key in CAR_FRONT_PROFILES) {
+    return CAR_FRONT_PROFILES[key as CarId];
+  }
+  if (spec.id && spec.id in TRAFFIC_FRONT_PROFILES) {
+    return TRAFFIC_FRONT_PROFILES[spec.id];
+  }
+  if (spec.style === 'suv') return CAR_FRONT_PROFILES.margrave_bastion;
+  if (spec.style === 'sedan') return CAR_FRONT_PROFILES.eisenhart_archon;
+  if (spec.style === 'coupe') return CAR_FRONT_PROFILES.morven_cambria;
+  return CAR_FRONT_PROFILES.valcaro_breva;
+}
+
+export function getFrontDesignSignature(profile: FrontDesignProfile): string {
+  const f = profile.face;
+  const g = profile.grille;
+  const h = profile.headlight;
+  const hd = profile.hood;
+  const i = profile.intake;
+  const b = profile.bumper;
+  const s = profile.splitter;
+  return [
+    profile.id,
+    f.noseShape,
+    f.noseHeightOffsetM.toFixed(3),
+    f.noseTaper.toFixed(3),
+    f.cornerPullM.toFixed(3),
+    g.style,
+    g.pattern,
+    g.finish,
+    h.style,
+    hd.style,
+    hd.hasFenderLouvers ? '1' : '0',
+    i.style,
+    i.hasCanards ? '1' : '0',
+    b.style,
+    s.style,
+  ].join(':');
+}

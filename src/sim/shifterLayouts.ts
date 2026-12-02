@@ -312,6 +312,18 @@ export const CAR_SHIFTER_FAMILY: Record<CarId, ShifterLayoutFamilyId> = {
   eisenhart_greif: 'euro_7', // Eisenhart Greif V8 — 7-speed H-pattern (R top-left, 7 top-right)
   kurogane_akira: 'top_left_6', // Kurogane Akira V8 — 6-speed GT cruiser
   bellerive_lumiere: 'bottom_right_6', // Bellerive Lumiere V12 — 6-speed open-gate grand tourer
+
+  // JDM Legends (Coupes, Drift, Rally Sedans & Hatchbacks)
+  asagiri_hakone_lt: 'classic_5', // Asagiri Hakone LT-R — crisp 5-speed touge mechanical gearbox
+  tatsumi_suisei_r: 'bottom_right_6', // Tatsumi Suisei GT-6 — heavy-duty 6-speed close-ratio dog-ring box
+  shiden_kaze_r2: 'top_left_6', // Shiden Kaze Twin-Rotor — 6-speed featherweight rotary box
+  asagiri_hayate_drift: 'bottom_right_6', // Asagiri Hayate Spec-D — 6-speed short-throw drift gearbox
+  kurogane_raiju_awd: 'top_left_6', // Kurogane Raiju Track AWD — 6-speed reinforced AWD box
+  hoshino_arashi_b4: 'top_left_6', // Hoshino Arashi Boxer S4 — 6-speed rally AWD dogleg-reverse lockout box
+  tatsumi_rekka_rs: 'bottom_right_6', // Tatsumi Rekka RS-9 — 6-speed tarmac AWD close-ratio box
+  shiden_hibiki_cs: 'bottom_right_6', // Shiden Hibiki CS — 6-speed crisp titanium-knob hatch shifter
+  hoshino_kurokaze_4w: 'top_left_6', // Hoshino Kurokaze 4W — 6-speed gravel/tarmac AWD box
+  tatsumi_sora_m: 'bottom_right_6', // Tatsumi Sora V6 — 6-speed titanium-ball mid-engine manual
 };
 
 export function getShifterLayoutByFamily(
