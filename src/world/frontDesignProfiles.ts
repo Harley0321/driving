@@ -170,6 +170,17 @@ export type SplitterDesignStyle =
 
 export type FrontTrimFinish = 'chrome' | 'dark_chrome' | 'carbon' | 'brushed_alum' | 'body';
 
+export type FrontPowertrainKind =
+  | 'petrol'
+  | 'diesel'
+  | 'turbo'
+  | 'v6'
+  | 'v8'
+  | 'hybrid'
+  | 'electric';
+
+export type FrontPerformanceTier = 'touring' | 'sport' | 'track' | 'hyper';
+
 export interface FrontFaceProportions {
   noseShape: FrontFaceShape;
   noseHeightOffsetM: number;
@@ -239,6 +250,11 @@ export interface FrontSplitterConfig {
 
 export interface FrontDesignProfile {
   id: string;
+  powertrain: FrontPowertrainKind;
+  performanceTier: FrontPerformanceTier;
+  hasIntercooler?: boolean;
+  hasHybridCoolingDam?: boolean;
+  isClosedEvNose?: boolean;
   face: FrontFaceProportions;
   grille: FrontGrilleConfig;
   headlight: FrontHeadlightConfig;
@@ -251,9 +267,12 @@ export interface FrontDesignProfile {
 export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
   bellerive_lumiere: {
     id: 'front_bellerive_lumiere',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: false,
     face: {
       noseShape: 'sculpted_arch_coupe',
-      noseHeightOffsetM: 0.006,
+      noseHeightOffsetM: 0.008,
       noseTaper: 0.84,
       cornerPullM: 0.082,
       noseUpperRakeM: 0.026,
@@ -279,7 +298,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.056,
       uFrac: 0.66,
       zOffsetM: 0.08,
-      yLiftM: -0.002,
+      yLiftM: -0.004,
       yawAbs: 0.27,
       pitchScale: 0.44,
       rollAbs: 0.08,
@@ -314,9 +333,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   veltari_solen: {
     id: 'front_veltari_solen',
+    powertrain: 'turbo',
+    performanceTier: 'hyper',
+    hasIntercooler: true,
     face: {
       noseShape: 'catamaran_twin_keel',
-      noseHeightOffsetM: -0.004,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.79,
       cornerPullM: 0.088,
       noseUpperRakeM: 0.028,
@@ -329,10 +351,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'split_prism_catamaran',
       pattern: 'twin_bridge',
-      widthRatio: 1.16,
-      heightM: 0.145,
+      widthRatio: 1.22,
+      heightM: 0.155,
       yOffsetM: 0.0,
-      depthM: 0.064,
+      depthM: 0.066,
       finish: 'carbon',
       accentBars: 2,
     },
@@ -342,7 +364,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.078,
       uFrac: 0.64,
       zOffsetM: 0.09,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.24,
       pitchScale: 0.46,
       rollAbs: 0.04,
@@ -350,13 +372,13 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     hood: {
       style: 'twin_naca_ducts',
-      ventWidthScale: 0.92,
+      ventWidthScale: 0.96,
       ventOffsetZ: -0.10,
     },
     intake: {
       style: 'open_venturi_tunnels',
-      widthRatio: 0.34,
-      heightM: 0.095,
+      widthRatio: 0.36,
+      heightM: 0.102,
       yOffsetM: -0.01,
       finish: 'carbon',
       hasCanards: false,
@@ -377,9 +399,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   nordmark_skagen: {
     id: 'front_nordmark_skagen',
+    powertrain: 'turbo',
+    performanceTier: 'hyper',
+    hasIntercooler: true,
     face: {
       noseShape: 'aero_bridge_nose',
-      noseHeightOffsetM: 0.0,
+      noseHeightOffsetM: 0.004,
       noseTaper: 0.82,
       cornerPullM: 0.090,
       noseUpperRakeM: 0.026,
@@ -392,10 +417,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'twin_fang_tunnel',
       pattern: 'aero_teeth',
-      widthRatio: 1.24,
-      heightM: 0.132,
+      widthRatio: 1.30,
+      heightM: 0.145,
       yOffsetM: -0.004,
-      depthM: 0.066,
+      depthM: 0.068,
       finish: 'carbon',
       accentBars: 4,
     },
@@ -413,13 +438,14 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     hood: {
       style: 'deep_s_duct',
-      ventWidthScale: 1.15,
+      ventWidthScale: 1.18,
       ventOffsetZ: -0.14,
+      hasFenderLouvers: true,
     },
     intake: {
       style: 'vertical_air_blades',
-      widthRatio: 0.30,
-      heightM: 0.135,
+      widthRatio: 0.34,
+      heightM: 0.142,
       yOffsetM: 0.015,
       finish: 'carbon',
       hasCanards: true,
@@ -440,8 +466,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   bellerive_couronne: {
     id: 'front_bellerive_couronne',
+    powertrain: 'hybrid',
+    performanceTier: 'hyper',
+    hasIntercooler: false,
+    hasHybridCoolingDam: true,
     face: {
-      noseShape: 'sculpted_arch_coupe',
+      noseShape: 'aero_bridge_nose',
       noseHeightOffsetM: 0.010,
       noseTaper: 0.85,
       cornerPullM: 0.078,
@@ -503,9 +533,13 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   valcaro_breva: {
     id: 'front_valcaro_breva',
+    powertrain: 'hybrid',
+    performanceTier: 'hyper',
+    hasIntercooler: false,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'delta_arrow_wedge',
-      noseHeightOffsetM: -0.002,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.76,
       cornerPullM: 0.094,
       noseUpperRakeM: 0.030,
@@ -519,7 +553,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       style: 'delta_spear_jaw',
       pattern: 'open_venturi',
       widthRatio: 1.24,
-      heightM: 0.130,
+      heightM: 0.138,
       yOffsetM: 0.004,
       depthM: 0.068,
       finish: 'carbon',
@@ -531,7 +565,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.074,
       uFrac: 0.64,
       zOffsetM: 0.09,
-      yLiftM: 0.004,
+      yLiftM: -0.026,
       yawAbs: 0.26,
       pitchScale: 0.46,
       rollAbs: 0.05,
@@ -566,9 +600,13 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   morven_stratum: {
     id: 'front_morven_stratum',
+    powertrain: 'hybrid',
+    performanceTier: 'hyper',
+    hasIntercooler: false,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'low_sling_tunnel',
-      noseHeightOffsetM: -0.004,
+      noseHeightOffsetM: 0.004,
       noseTaper: 0.75,
       cornerPullM: 0.090,
       noseUpperRakeM: 0.028,
@@ -581,8 +619,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'venturi_hammer_slot',
       pattern: 'split_wing_blade',
-      widthRatio: 1.20,
-      heightM: 0.118,
+      widthRatio: 1.22,
+      heightM: 0.128,
       yOffsetM: -0.004,
       depthM: 0.066,
       finish: 'carbon',
@@ -594,7 +632,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.095,
       uFrac: 0.64,
       zOffsetM: 0.09,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.27,
       pitchScale: 0.48,
       rollAbs: 0.06,
@@ -604,6 +642,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       style: 'cowl_bridge_extractor',
       ventWidthScale: 1.18,
       ventOffsetZ: -0.16,
+      hasFenderLouvers: true,
     },
     intake: {
       style: 'open_venturi_tunnels',
@@ -629,9 +668,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   nordmark_kalmar: {
     id: 'front_nordmark_kalmar',
+    powertrain: 'v8',
+    performanceTier: 'hyper',
+    hasIntercooler: false,
     face: {
       noseShape: 'hammerhead_flat',
-      noseHeightOffsetM: 0.006,
+      noseHeightOffsetM: 0.008,
       noseTaper: 0.86,
       cornerPullM: 0.072,
       noseUpperRakeM: 0.022,
@@ -657,7 +699,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.074,
       uFrac: 0.65,
       zOffsetM: 0.085,
-      yLiftM: 0.002,
+      yLiftM: -0.024,
       yawAbs: 0.22,
       pitchScale: 0.42,
       rollAbs: 0.04,
@@ -692,9 +734,13 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   veltari_astrale: {
     id: 'front_veltari_astrale',
+    powertrain: 'hybrid',
+    performanceTier: 'hyper',
+    hasIntercooler: false,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'razor_needle',
-      noseHeightOffsetM: -0.002,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.78,
       cornerPullM: 0.086,
       noseUpperRakeM: 0.026,
@@ -708,7 +754,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       style: 'concealed_shutter_visor',
       pattern: 'honeycomb_bar',
       widthRatio: 1.14,
-      heightM: 0.110,
+      heightM: 0.118,
       yOffsetM: -0.008,
       depthM: 0.060,
       finish: 'dark_chrome',
@@ -755,9 +801,13 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   morven_cairn: {
     id: 'front_morven_cairn',
+    powertrain: 'hybrid',
+    performanceTier: 'hyper',
+    hasIntercooler: true,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'stepped_gt_brow',
-      noseHeightOffsetM: 0.004,
+      noseHeightOffsetM: 0.006,
       noseTaper: 0.81,
       cornerPullM: 0.084,
       noseUpperRakeM: 0.024,
@@ -770,8 +820,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'triple_cell_turbine',
       pattern: 'honeycomb_bar',
-      widthRatio: 1.18,
-      heightM: 0.148,
+      widthRatio: 1.22,
+      heightM: 0.156,
       yOffsetM: 0.002,
       depthM: 0.064,
       finish: 'carbon',
@@ -783,7 +833,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.105,
       uFrac: 0.68,
       zOffsetM: 0.09,
-      yLiftM: 0.002,
+      yLiftM: -0.018,
       yawAbs: 0.26,
       pitchScale: 0.46,
       rollAbs: 0.05,
@@ -818,6 +868,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   tauern_grat9: {
     id: 'front_tauern_grat9',
+    powertrain: 'hybrid',
+    performanceTier: 'hyper',
+    hasIntercooler: true,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'razor_needle',
       noseHeightOffsetM: 0.010,
@@ -833,10 +887,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'arrow_split_nostril',
       pattern: 'horizontal_louvers',
-      widthRatio: 1.08,
-      heightM: 0.120,
+      widthRatio: 1.12,
+      heightM: 0.130,
       yOffsetM: -0.004,
-      depthM: 0.060,
+      depthM: 0.062,
       finish: 'carbon',
       accentBars: 2,
     },
@@ -860,7 +914,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     intake: {
       style: 'swept_cheek_scoops',
       widthRatio: 0.36,
-      heightM: 0.092,
+      heightM: 0.096,
       yOffsetM: -0.006,
       finish: 'carbon',
       hasCanards: false,
@@ -881,9 +935,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   caldera_mojave: {
     id: 'front_caldera_mojave',
+    powertrain: 'turbo',
+    performanceTier: 'hyper',
+    hasIntercooler: true,
     face: {
       noseShape: 'hammerhead_flat',
-      noseHeightOffsetM: 0.006,
+      noseHeightOffsetM: 0.008,
       noseTaper: 0.86,
       cornerPullM: 0.080,
       noseUpperRakeM: 0.022,
@@ -896,10 +953,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'scalloped_jet_mouth',
       pattern: 'aero_teeth',
-      widthRatio: 1.24,
-      heightM: 0.155,
+      widthRatio: 1.32,
+      heightM: 0.172,
       yOffsetM: 0.0,
-      depthM: 0.068,
+      depthM: 0.070,
       finish: 'dark_chrome',
       accentBars: 5,
     },
@@ -909,7 +966,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.044,
       uFrac: 0.66,
       zOffsetM: 0.085,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.24,
       pitchScale: 0.44,
       rollAbs: 0.05,
@@ -944,9 +1001,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   veltari_rubino: {
     id: 'front_veltari_rubino',
+    powertrain: 'v8',
+    performanceTier: 'track',
+    hasIntercooler: false,
     face: {
       noseShape: 'low_sling_tunnel',
-      noseHeightOffsetM: -0.002,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.81,
       cornerPullM: 0.084,
       noseUpperRakeM: 0.026,
@@ -972,7 +1032,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.046,
       uFrac: 0.64,
       zOffsetM: 0.09,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.24,
       pitchScale: 0.46,
       rollAbs: 0.04,
@@ -1007,9 +1067,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   morven_severn: {
     id: 'front_morven_severn',
+    powertrain: 'turbo',
+    performanceTier: 'track',
+    hasIntercooler: true,
     face: {
       noseShape: 'catamaran_twin_keel',
-      noseHeightOffsetM: 0.002,
+      noseHeightOffsetM: 0.004,
       noseTaper: 0.80,
       cornerPullM: 0.084,
       noseUpperRakeM: 0.026,
@@ -1022,10 +1085,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'sculpted_twin_keel',
       pattern: 'twin_bridge',
-      widthRatio: 1.18,
-      heightM: 0.132,
+      widthRatio: 1.24,
+      heightM: 0.145,
       yOffsetM: 0.002,
-      depthM: 0.064,
+      depthM: 0.066,
       finish: 'carbon',
       accentBars: 2,
     },
@@ -1035,7 +1098,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.076,
       uFrac: 0.65,
       zOffsetM: 0.09,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.26,
       pitchScale: 0.46,
       rollAbs: 0.05,
@@ -1043,13 +1106,13 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     hood: {
       style: 'clamshell_nostrils',
-      ventWidthScale: 0.94,
+      ventWidthScale: 0.96,
       ventOffsetZ: -0.06,
     },
     intake: {
       style: 'vertical_air_blades',
-      widthRatio: 0.30,
-      heightM: 0.118,
+      widthRatio: 0.32,
+      heightM: 0.124,
       yOffsetM: 0.006,
       finish: 'carbon',
       hasCanards: false,
@@ -1070,6 +1133,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   tauern_karst6: {
     id: 'front_tauern_karst6',
+    powertrain: 'petrol',
+    performanceTier: 'track',
+    hasIntercooler: false,
     face: {
       noseShape: 'stepped_gt_brow',
       noseHeightOffsetM: 0.012,
@@ -1098,7 +1164,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.086,
       uFrac: 0.65,
       zOffsetM: 0.095,
-      yLiftM: 0.004,
+      yLiftM: -0.018,
       yawAbs: 0.24,
       pitchScale: 0.46,
       rollAbs: 0.04,
@@ -1134,9 +1200,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   tauern_kamm: {
     id: 'front_tauern_kamm',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: false,
     face: {
       noseShape: 'sculpted_arch_coupe',
-      noseHeightOffsetM: 0.004,
+      noseHeightOffsetM: 0.006,
       noseTaper: 0.83,
       cornerPullM: 0.078,
       noseUpperRakeM: 0.024,
@@ -1162,7 +1231,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.072,
       uFrac: 0.65,
       zOffsetM: 0.095,
-      yLiftM: 0.004,
+      yLiftM: -0.022,
       yawAbs: 0.23,
       pitchScale: 0.46,
       rollAbs: 0.04,
@@ -1197,9 +1266,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   kurogane_raijin: {
     id: 'front_kurogane_raijin',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: false,
     face: {
       noseShape: 'delta_arrow_wedge',
-      noseHeightOffsetM: 0.004,
+      noseHeightOffsetM: 0.006,
       noseTaper: 0.84,
       cornerPullM: 0.078,
       noseUpperRakeM: 0.024,
@@ -1260,9 +1332,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   valcaro_saetta: {
     id: 'front_valcaro_saetta',
+    powertrain: 'v8',
+    performanceTier: 'track',
+    hasIntercooler: false,
     face: {
       noseShape: 'delta_arrow_wedge',
-      noseHeightOffsetM: -0.002,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.78,
       cornerPullM: 0.090,
       noseUpperRakeM: 0.028,
@@ -1288,7 +1363,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.072,
       uFrac: 0.64,
       zOffsetM: 0.09,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.26,
       pitchScale: 0.46,
       rollAbs: 0.05,
@@ -1323,9 +1398,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   caldera_redrock: {
     id: 'front_caldera_redrock',
+    powertrain: 'v6',
+    performanceTier: 'track',
+    hasIntercooler: true,
     face: {
       noseShape: 'low_sling_tunnel',
-      noseHeightOffsetM: 0.0,
+      noseHeightOffsetM: 0.004,
       noseTaper: 0.81,
       cornerPullM: 0.084,
       noseUpperRakeM: 0.026,
@@ -1338,10 +1416,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'lm_endurance_mouth',
       pattern: 'open_venturi',
-      widthRatio: 1.24,
-      heightM: 0.130,
+      widthRatio: 1.26,
+      heightM: 0.142,
       yOffsetM: -0.002,
-      depthM: 0.064,
+      depthM: 0.066,
       finish: 'carbon',
       accentBars: 2,
     },
@@ -1351,7 +1429,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.086,
       uFrac: 0.65,
       zOffsetM: 0.09,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.25,
       pitchScale: 0.46,
       rollAbs: 0.05,
@@ -1366,7 +1444,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     intake: {
       style: 'open_venturi_tunnels',
       widthRatio: 0.38,
-      heightM: 0.110,
+      heightM: 0.114,
       yOffsetM: 0.002,
       finish: 'carbon',
       hasCanards: true,
@@ -1387,6 +1465,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   caldera_riptide: {
     id: 'front_caldera_riptide',
+    powertrain: 'v8',
+    performanceTier: 'track',
+    hasIntercooler: false,
     face: {
       noseShape: 'hammerhead_flat',
       noseHeightOffsetM: 0.008,
@@ -1450,6 +1531,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   eisenhart_sturm: {
     id: 'front_eisenhart_sturm',
+    powertrain: 'v8',
+    performanceTier: 'track',
+    hasIntercooler: true,
     face: {
       noseShape: 'fortress_prow',
       noseHeightOffsetM: 0.012,
@@ -1465,10 +1549,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'twin_intake_race',
       pattern: 'horizontal_louvers',
-      widthRatio: 1.18,
-      heightM: 0.21,
+      widthRatio: 1.24,
+      heightM: 0.22,
       yOffsetM: -0.006,
-      depthM: 0.062,
+      depthM: 0.064,
       finish: 'brushed_alum',
       accentBars: 3,
     },
@@ -1493,7 +1577,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     intake: {
       style: 'louvered_brake_ducts',
       widthRatio: 0.34,
-      heightM: 0.112,
+      heightM: 0.114,
       yOffsetM: -0.008,
       finish: 'carbon',
       hasCanards: true,
@@ -1514,6 +1598,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   veltari_svelto: {
     id: 'front_veltari_svelto',
+    powertrain: 'v6',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'sculpted_arch_coupe',
       noseHeightOffsetM: 0.004,
@@ -1529,10 +1616,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'pinched_vortex_gt',
       pattern: 'diamond_lattice',
-      widthRatio: 1.12,
-      heightM: 0.148,
+      widthRatio: 1.16,
+      heightM: 0.156,
       yOffsetM: 0.002,
-      depthM: 0.062,
+      depthM: 0.064,
       finish: 'chrome',
       accentBars: 2,
     },
@@ -1542,7 +1629,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.064,
       uFrac: 0.65,
       zOffsetM: 0.085,
-      yLiftM: 0.004,
+      yLiftM: 0.002,
       yawAbs: 0.25,
       pitchScale: 0.44,
       rollAbs: 0.06,
@@ -1556,7 +1643,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     intake: {
       style: 'swept_cheek_scoops',
       widthRatio: 0.30,
-      heightM: 0.092,
+      heightM: 0.096,
       yOffsetM: -0.004,
       finish: 'carbon',
       hasCanards: false,
@@ -1577,6 +1664,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   margrave_palladian: {
     id: 'front_margrave_palladian',
+    powertrain: 'v8',
+    performanceTier: 'touring',
+    hasIntercooler: true,
     face: {
       noseShape: 'monolith_vertical',
       noseHeightOffsetM: 0.022,
@@ -1640,9 +1730,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   margrave_nocturne: {
     id: 'front_margrave_nocturne',
+    powertrain: 'v8',
+    performanceTier: 'touring',
+    hasIntercooler: true,
     face: {
       noseShape: 'broad_sculpted_saloon',
-      noseHeightOffsetM: -0.014,
+      noseHeightOffsetM: 0.008,
       noseTaper: 0.89,
       cornerPullM: 0.064,
       noseUpperRakeM: 0.026,
@@ -1668,7 +1761,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.052,
       uFrac: 0.65,
       zOffsetM: 0.06,
-      yLiftM: 0.008,
+      yLiftM: 0.004,
       yawAbs: 0.12,
       pitchScale: 0.40,
       rollAbs: 0.02,
@@ -1703,6 +1796,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   margrave_bastion: {
     id: 'front_margrave_bastion',
+    powertrain: 'v8',
+    performanceTier: 'touring',
+    hasIntercooler: true,
     face: {
       noseShape: 'fortress_prow',
       noseHeightOffsetM: 0.024,
@@ -1766,6 +1862,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   eisenhart_archon: {
     id: 'front_eisenhart_archon',
+    powertrain: 'v8',
+    performanceTier: 'touring',
+    hasIntercooler: true,
     face: {
       noseShape: 'stepped_gt_brow',
       noseHeightOffsetM: 0.016,
@@ -1829,6 +1928,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   eisenhart_colossus: {
     id: 'front_eisenhart_colossus',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'fortress_prow',
       noseHeightOffsetM: 0.022,
@@ -1892,6 +1994,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   margrave_belgravia: {
     id: 'front_margrave_belgravia',
+    powertrain: 'hybrid',
+    performanceTier: 'sport',
+    hasIntercooler: true,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'broad_sculpted_saloon',
       noseHeightOffsetM: 0.008,
@@ -1907,10 +2013,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'belgravia_crown_mesh',
       pattern: 'diamond_lattice',
-      widthRatio: 0.86,
-      heightM: 0.24,
+      widthRatio: 0.92,
+      heightM: 0.25,
       yOffsetM: 0.0,
-      depthM: 0.062,
+      depthM: 0.064,
       finish: 'chrome',
       accentBars: 3,
     },
@@ -1920,7 +2026,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.092,
       uFrac: 0.60,
       zOffsetM: 0.085,
-      yLiftM: -0.004,
+      yLiftM: -0.020,
       yawAbs: 0.22,
       pitchScale: 0.46,
       rollAbs: 0.03,
@@ -1955,8 +2061,11 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   margrave_savile: {
     id: 'front_margrave_savile',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
-      noseShape: 'fortress_prow',
+      noseShape: 'monolith_vertical',
       noseHeightOffsetM: 0.014,
       noseTaper: 0.89,
       cornerPullM: 0.060,
@@ -1970,10 +2079,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'savile_crosshatch_crest',
       pattern: 'diamond_lattice',
-      widthRatio: 0.92,
-      heightM: 0.28,
+      widthRatio: 0.96,
+      heightM: 0.29,
       yOffsetM: 0.005,
-      depthM: 0.064,
+      depthM: 0.066,
       finish: 'brushed_alum',
       accentBars: 4,
     },
@@ -1983,7 +2092,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.096,
       uFrac: 0.62,
       zOffsetM: 0.075,
-      yLiftM: -0.006,
+      yLiftM: -0.020,
       yawAbs: 0.18,
       pitchScale: 0.42,
       rollAbs: 0.03,
@@ -2018,6 +2127,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   margrave_henley: {
     id: 'front_margrave_henley',
+    powertrain: 'hybrid',
+    performanceTier: 'sport',
+    hasIntercooler: true,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'bullnose_fastback',
       noseHeightOffsetM: 0.010,
@@ -2033,10 +2146,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'henley_gt_oval',
       pattern: 'split_wing_blade',
-      widthRatio: 0.90,
-      heightM: 0.21,
+      widthRatio: 0.96,
+      heightM: 0.22,
       yOffsetM: -0.006,
-      depthM: 0.062,
+      depthM: 0.064,
       finish: 'chrome',
       accentBars: 2,
     },
@@ -2046,7 +2159,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.105,
       uFrac: 0.60,
       zOffsetM: 0.085,
-      yLiftM: -0.004,
+      yLiftM: -0.020,
       yawAbs: 0.24,
       pitchScale: 0.44,
       rollAbs: 0.03,
@@ -2081,6 +2194,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   morven_cambria: {
     id: 'front_morven_cambria',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'bullnose_fastback',
       noseHeightOffsetM: 0.008,
@@ -2144,9 +2260,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   veltari_lario: {
     id: 'front_veltari_lario',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'hammerhead_flat',
-      noseHeightOffsetM: 0.002,
+      noseHeightOffsetM: 0.004,
       noseTaper: 0.84,
       cornerPullM: 0.078,
       noseUpperRakeM: 0.024,
@@ -2159,10 +2278,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'lario_body_slat',
       pattern: 'horizontal_louvers',
-      widthRatio: 1.06,
-      heightM: 0.145,
+      widthRatio: 1.12,
+      heightM: 0.156,
       yOffsetM: 0.0,
-      depthM: 0.058,
+      depthM: 0.060,
       finish: 'body',
       accentBars: 3,
     },
@@ -2185,8 +2304,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     intake: {
       style: 'flush_side_slots',
-      widthRatio: 0.26,
-      heightM: 0.084,
+      widthRatio: 0.28,
+      heightM: 0.088,
       yOffsetM: -0.010,
       finish: 'body',
       hasCanards: false,
@@ -2207,6 +2326,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   tauern_brenner: {
     id: 'front_tauern_brenner',
+    powertrain: 'hybrid',
+    performanceTier: 'sport',
+    hasIntercooler: true,
+    hasHybridCoolingDam: true,
     face: {
       noseShape: 'aero_bridge_nose',
       noseHeightOffsetM: 0.004,
@@ -2222,10 +2345,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'brenner_shield_visor',
       pattern: 'honeycomb_bar',
-      widthRatio: 0.92,
-      heightM: 0.140,
+      widthRatio: 0.98,
+      heightM: 0.150,
       yOffsetM: -0.006,
-      depthM: 0.056,
+      depthM: 0.058,
       finish: 'brushed_alum',
       accentBars: 2,
     },
@@ -2249,7 +2372,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     intake: {
       style: 'vertical_air_blades',
       widthRatio: 0.34,
-      heightM: 0.092,
+      heightM: 0.096,
       yOffsetM: -0.010,
       finish: 'dark_chrome',
       hasCanards: false,
@@ -2270,6 +2393,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   eisenhart_greif: {
     id: 'front_eisenhart_greif',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'stepped_gt_brow',
       noseHeightOffsetM: 0.010,
@@ -2285,8 +2411,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'greif_twin_octa',
       pattern: 'vertical_slats',
-      widthRatio: 0.90,
-      heightM: 0.23,
+      widthRatio: 0.96,
+      heightM: 0.24,
       yOffsetM: 0.012,
       depthM: 0.064,
       finish: 'chrome',
@@ -2298,7 +2424,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       heightM: 0.072,
       uFrac: 0.67,
       zOffsetM: 0.075,
-      yLiftM: -0.004,
+      yLiftM: -0.002,
       yawAbs: 0.24,
       pitchScale: 0.42,
       rollAbs: 0.06,
@@ -2311,8 +2437,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     intake: {
       style: 'twin_strake_pockets',
-      widthRatio: 0.30,
-      heightM: 0.095,
+      widthRatio: 0.32,
+      heightM: 0.098,
       yOffsetM: -0.008,
       finish: 'dark_chrome',
       hasCanards: false,
@@ -2333,6 +2459,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   kurogane_akira: {
     id: 'front_kurogane_akira',
+    powertrain: 'v8',
+    performanceTier: 'sport',
+    hasIntercooler: false,
     face: {
       noseShape: 'aero_bridge_nose',
       noseHeightOffsetM: 0.012,
@@ -2396,9 +2525,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   asagiri_hakone_lt: {
     id: 'front_asagiri_hakone_lt',
+    powertrain: 'petrol',
+    performanceTier: 'touring',
+    hasIntercooler: false,
     face: {
       noseShape: 'razor_needle',
-      noseHeightOffsetM: -0.002,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.80,
       cornerPullM: 0.068,
       noseUpperRakeM: 0.026,
@@ -2411,10 +2543,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'hakone_slat_visor',
       pattern: 'horizontal_louvers',
-      widthRatio: 0.88,
-      heightM: 0.145,
+      widthRatio: 0.82,
+      heightM: 0.132,
       yOffsetM: 0.014,
-      depthM: 0.054,
+      depthM: 0.052,
       finish: 'dark_chrome',
       accentBars: 2,
     },
@@ -2437,8 +2569,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     intake: {
       style: 'louvered_brake_ducts',
-      widthRatio: 0.28,
-      heightM: 0.082,
+      widthRatio: 0.26,
+      heightM: 0.076,
       yOffsetM: -0.022,
       finish: 'dark_chrome',
       hasCanards: false,
@@ -2459,6 +2591,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   tatsumi_suisei_r: {
     id: 'front_tatsumi_suisei_r',
+    powertrain: 'turbo',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'sculpted_arch_coupe',
       noseHeightOffsetM: 0.002,
@@ -2474,10 +2609,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'suisei_oval_intercooler',
       pattern: 'open_venturi',
-      widthRatio: 1.06,
-      heightM: 0.210,
+      widthRatio: 1.12,
+      heightM: 0.225,
       yOffsetM: 0.008,
-      depthM: 0.062,
+      depthM: 0.064,
       finish: 'brushed_alum',
       accentBars: 3,
     },
@@ -2522,9 +2657,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   shiden_kaze_r2: {
     id: 'front_shiden_kaze_r2',
+    powertrain: 'turbo',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'low_sling_tunnel',
-      noseHeightOffsetM: -0.004,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.79,
       cornerPullM: 0.084,
       noseUpperRakeM: 0.026,
@@ -2537,10 +2675,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'kaze_smile_intake',
       pattern: 'honeycomb_bar',
-      widthRatio: 1.08,
-      heightM: 0.175,
+      widthRatio: 1.14,
+      heightM: 0.190,
       yOffsetM: -0.002,
-      depthM: 0.060,
+      depthM: 0.062,
       finish: 'carbon',
       accentBars: 2,
     },
@@ -2565,7 +2703,7 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     intake: {
       style: 'swept_cheek_scoops',
       widthRatio: 0.31,
-      heightM: 0.094,
+      heightM: 0.098,
       yOffsetM: -0.010,
       finish: 'carbon',
       hasCanards: true,
@@ -2586,6 +2724,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   asagiri_hayate_drift: {
     id: 'front_asagiri_hayate_drift',
+    powertrain: 'turbo',
+    performanceTier: 'track',
+    hasIntercooler: true,
     face: {
       noseShape: 'delta_arrow_wedge',
       noseHeightOffsetM: 0.002,
@@ -2601,10 +2742,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'hayate_drift_mouth',
       pattern: 'open_venturi',
-      widthRatio: 1.14,
-      heightM: 0.220,
+      widthRatio: 1.22,
+      heightM: 0.240,
       yOffsetM: 0.006,
-      depthM: 0.064,
+      depthM: 0.066,
       finish: 'brushed_alum',
       accentBars: 3,
     },
@@ -2628,8 +2769,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     intake: {
       style: 'vertical_fang_dams',
-      widthRatio: 0.32,
-      heightM: 0.110,
+      widthRatio: 0.34,
+      heightM: 0.114,
       yOffsetM: -0.008,
       finish: 'carbon',
       hasCanards: true,
@@ -2650,6 +2791,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   kurogane_raiju_awd: {
     id: 'front_kurogane_raiju_awd',
+    powertrain: 'turbo',
+    performanceTier: 'track',
+    hasIntercooler: true,
     face: {
       noseShape: 'stepped_gt_brow',
       noseHeightOffsetM: 0.006,
@@ -2665,10 +2809,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'raiju_split_intercooler',
       pattern: 'twin_bridge',
-      widthRatio: 1.04,
-      heightM: 0.230,
+      widthRatio: 1.10,
+      heightM: 0.240,
       yOffsetM: 0.010,
-      depthM: 0.062,
+      depthM: 0.064,
       finish: 'dark_chrome',
       accentBars: 3,
     },
@@ -2692,8 +2836,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     intake: {
       style: 'open_venturi_tunnels',
-      widthRatio: 0.30,
-      heightM: 0.105,
+      widthRatio: 0.32,
+      heightM: 0.110,
       yOffsetM: -0.012,
       finish: 'carbon',
       hasCanards: true,
@@ -2714,6 +2858,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   hoshino_arashi_b4: {
     id: 'front_hoshino_arashi_b4',
+    powertrain: 'turbo',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'broad_sculpted_saloon',
       noseHeightOffsetM: 0.006,
@@ -2729,10 +2876,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'arashi_rally_hex',
       pattern: 'diamond_lattice',
-      widthRatio: 0.98,
-      heightM: 0.195,
+      widthRatio: 1.04,
+      heightM: 0.210,
       yOffsetM: 0.008,
-      depthM: 0.058,
+      depthM: 0.060,
       finish: 'dark_chrome',
       accentBars: 3,
     },
@@ -2777,6 +2924,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   tatsumi_rekka_rs: {
     id: 'front_tatsumi_rekka_rs',
+    powertrain: 'turbo',
+    performanceTier: 'track',
+    hasIntercooler: true,
     face: {
       noseShape: 'hammerhead_flat',
       noseHeightOffsetM: 0.004,
@@ -2792,10 +2942,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'rekka_trapezoid_dam',
       pattern: 'aero_teeth',
-      widthRatio: 1.06,
-      heightM: 0.250,
+      widthRatio: 1.12,
+      heightM: 0.255,
       yOffsetM: 0.006,
-      depthM: 0.064,
+      depthM: 0.066,
       finish: 'carbon',
       accentBars: 5,
     },
@@ -2819,8 +2969,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     intake: {
       style: 'diagonal_turbo_scoops',
-      widthRatio: 0.30,
-      heightM: 0.106,
+      widthRatio: 0.32,
+      heightM: 0.110,
       yOffsetM: -0.014,
       finish: 'carbon',
       hasCanards: true,
@@ -2841,9 +2991,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   shiden_hibiki_cs: {
     id: 'front_shiden_hibiki_cs',
+    powertrain: 'petrol',
+    performanceTier: 'sport',
+    hasIntercooler: false,
     face: {
       noseShape: 'aero_bridge_nose',
-      noseHeightOffsetM: 0.0,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.86,
       cornerPullM: 0.068,
       noseUpperRakeM: 0.022,
@@ -2856,8 +3009,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'hibiki_mesh_brow',
       pattern: 'diamond_lattice',
-      widthRatio: 1.02,
-      heightM: 0.165,
+      widthRatio: 0.98,
+      heightM: 0.155,
       yOffsetM: 0.006,
       depthM: 0.054,
       finish: 'dark_chrome',
@@ -2882,8 +3035,8 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     },
     intake: {
       style: 'wing_curtains',
-      widthRatio: 0.28,
-      heightM: 0.094,
+      widthRatio: 0.27,
+      heightM: 0.088,
       yOffsetM: -0.020,
       finish: 'body',
       hasCanards: false,
@@ -2904,6 +3057,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   hoshino_kurokaze_4w: {
     id: 'front_hoshino_kurokaze_4w',
+    powertrain: 'turbo',
+    performanceTier: 'sport',
+    hasIntercooler: true,
     face: {
       noseShape: 'fortress_prow',
       noseHeightOffsetM: 0.006,
@@ -2919,10 +3075,10 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
     grille: {
       style: 'kurokaze_box_dam',
       pattern: 'honeycomb_bar',
-      widthRatio: 1.12,
-      heightM: 0.225,
+      widthRatio: 1.14,
+      heightM: 0.230,
       yOffsetM: -0.004,
-      depthM: 0.062,
+      depthM: 0.064,
       finish: 'carbon',
       accentBars: 3,
     },
@@ -2968,9 +3124,12 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 
   tatsumi_sora_m: {
     id: 'front_tatsumi_sora_m',
+    powertrain: 'v6',
+    performanceTier: 'sport',
+    hasIntercooler: false,
     face: {
       noseShape: 'catamaran_twin_keel',
-      noseHeightOffsetM: 0.0,
+      noseHeightOffsetM: 0.002,
       noseTaper: 0.80,
       cornerPullM: 0.082,
       noseUpperRakeM: 0.026,
@@ -2984,9 +3143,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
       style: 'sora_wide_blade',
       pattern: 'split_wing_blade',
       widthRatio: 1.12,
-      heightM: 0.155,
+      heightM: 0.165,
       yOffsetM: 0.004,
-      depthM: 0.056,
+      depthM: 0.058,
       finish: 'carbon',
       accentBars: 2,
     },
@@ -3033,6 +3192,9 @@ export const CAR_FRONT_PROFILES: Record<CarId, FrontDesignProfile> = {
 export const TRAFFIC_FRONT_PROFILES: Record<string, FrontDesignProfile> = {
   exec_sedan_silver: {
     id: 'front_traffic_exec_sedan_silver',
+    powertrain: 'turbo',
+    performanceTier: 'touring',
+    hasIntercooler: true,
     face: {
       noseShape: 'broad_sculpted_saloon',
       noseHeightOffsetM: 0.006,
@@ -3048,10 +3210,10 @@ export const TRAFFIC_FRONT_PROFILES: Record<string, FrontDesignProfile> = {
     grille: {
       style: 'touring_hex_slat',
       pattern: 'horizontal_louvers',
-      widthRatio: 0.96,
-      heightM: 0.20,
+      widthRatio: 1.00,
+      heightM: 0.21,
       yOffsetM: 0.02,
-      depthM: 0.058,
+      depthM: 0.060,
       finish: 'chrome',
       accentBars: 3,
     },
@@ -3074,8 +3236,8 @@ export const TRAFFIC_FRONT_PROFILES: Record<string, FrontDesignProfile> = {
     },
     intake: {
       style: 'stepped_radar_pods',
-      widthRatio: 0.96,
-      heightM: 0.08,
+      widthRatio: 1.02,
+      heightM: 0.088,
       yOffsetM: -0.01,
       finish: 'dark_chrome',
     },
@@ -3095,48 +3257,114 @@ export const TRAFFIC_FRONT_PROFILES: Record<string, FrontDesignProfile> = {
   luxury_suv_obsidian: {
     ...CAR_FRONT_PROFILES.margrave_bastion,
     id: 'front_traffic_luxury_suv_obsidian',
+    powertrain: 'diesel',
+    performanceTier: 'touring',
+    hasIntercooler: true,
+    hasHybridCoolingDam: false,
+    isClosedEvNose: false,
     grille: {
       style: 'estate_twin_bar',
       pattern: 'twin_bridge',
-      widthRatio: 1.02,
-      heightM: 0.24,
+      widthRatio: 1.06,
+      heightM: 0.25,
       yOffsetM: 0.04,
-      depthM: 0.060,
+      depthM: 0.062,
       finish: 'dark_chrome',
       accentBars: 3,
     },
   },
   suv_pearl: {
-    ...CAR_FRONT_PROFILES.eisenhart_colossus,
     id: 'front_traffic_suv_pearl',
+    powertrain: 'electric',
+    performanceTier: 'sport',
+    isClosedEvNose: true,
+    hasIntercooler: false,
+    hasHybridCoolingDam: false,
+    face: {
+      noseShape: 'aero_bridge_nose',
+      noseHeightOffsetM: 0.008,
+      noseTaper: 0.86,
+      cornerPullM: 0.072,
+      noseUpperRakeM: 0.020,
+      noseUnderRakeM: 0.016,
+      fenderCrestBoost: 0.012,
+      hoodCrownBoost: 0.014,
+      hoodPowExp: 0.84,
+      frontApexBiasY: 0.56,
+    },
     grille: {
       style: 'aero_crossover_slot',
       pattern: 'honeycomb_bar',
-      widthRatio: 0.98,
-      heightM: 0.18,
-      yOffsetM: 0.02,
-      depthM: 0.056,
+      widthRatio: 0.82,
+      heightM: 0.082,
+      yOffsetM: -0.06,
+      depthM: 0.040,
       finish: 'brushed_alum',
-      accentBars: 2,
+      accentBars: 1,
     },
     headlight: {
       ...CAR_FRONT_PROFILES.tauern_brenner.headlight,
-      yLiftM: -0.014,
+      yLiftM: -0.010,
       pitchScale: 0.42,
+    },
+    hood: {
+      style: 'smooth_crest',
+      ventWidthScale: 0.80,
+      ventOffsetZ: 0.0,
+      hasFenderLouvers: false,
+    },
+    intake: {
+      style: 'flush_side_slots',
+      widthRatio: 0.24,
+      heightM: 0.064,
+      yOffsetM: -0.024,
+      finish: 'body',
+      hasCanards: false,
+    },
+    bumper: {
+      style: 'clean_wrap',
+      browLipM: 0.008,
+      chinBridgeM: 0.012,
+    },
+    splitter: {
+      style: 'minimal_aero_lip',
+      widthRatio: 0.88,
+      depthM: 0.14,
+      protrusionM: 0.026,
+      finish: 'body',
     },
   },
   sedan_emerald: {
     ...CAR_FRONT_PROFILES.margrave_belgravia,
     id: 'front_traffic_sedan_emerald',
+    powertrain: 'petrol',
+    performanceTier: 'touring',
+    hasIntercooler: false,
+    hasHybridCoolingDam: false,
+    isClosedEvNose: false,
     grille: {
       style: 'atelier_crown_arch',
       pattern: 'vertical_slats',
-      widthRatio: 0.88,
-      heightM: 0.22,
+      widthRatio: 0.84,
+      heightM: 0.20,
       yOffsetM: 0.02,
-      depthM: 0.058,
+      depthM: 0.054,
       finish: 'chrome',
       accentBars: 5,
+    },
+    hood: {
+      style: 'smooth_crest',
+      ventWidthScale: 0.84,
+      ventOffsetZ: 0.0,
+      hasFenderLouvers: false,
+    },
+    intake: {
+      style: 'flush_side_slots',
+      widthRatio: 0.26,
+      heightM: 0.074,
+      yOffsetM: -0.018,
+      finish: 'dark_chrome',
+      hasCanards: false,
     },
     headlight: {
       ...CAR_FRONT_PROFILES.morven_cambria.headlight,
@@ -3158,6 +3386,9 @@ export const TRAFFIC_FRONT_PROFILES: Record<string, FrontDesignProfile> = {
   coupe_graphite: {
     ...CAR_FRONT_PROFILES.morven_cambria,
     id: 'front_traffic_coupe_graphite',
+    powertrain: 'v6',
+    performanceTier: 'sport',
+    hasIntercooler: true,
   },
 };
 
@@ -3190,6 +3421,11 @@ export function getFrontDesignSignature(profile: FrontDesignProfile): string {
   const s = profile.splitter;
   return [
     profile.id,
+    profile.powertrain,
+    profile.performanceTier,
+    profile.hasIntercooler ? 'ic1' : 'ic0',
+    profile.hasHybridCoolingDam ? 'hy1' : 'hy0',
+    profile.isClosedEvNose ? 'ev1' : 'ev0',
     f.noseShape,
     f.noseHeightOffsetM.toFixed(3),
     f.noseTaper.toFixed(3),

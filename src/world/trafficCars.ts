@@ -890,7 +890,7 @@ function buildLoftedBodyShell(
     : isSuv
       ? (isEisenhart ? 0.75 : isBelgravia ? 0.74 : 0.73)
       : isEisenhart
-        ? (isSaloon ? 0.68 : arch === 'track_sturm' ? 0.65 : 0.65)
+        ? (isSaloon ? 0.68 : 0.65)
         : isBelgravia
           ? (isSaloon ? 0.68 : 0.67)
           : isJdm
@@ -2161,7 +2161,7 @@ function buildCarGeometriesDetailed(
     : isSuv
       ? 0.52
       : isEisenhart
-        ? (spec.style === 'sedan' ? 0.44 : arch === 'track_sturm' ? 0.38 : 0.40)
+        ? (spec.style === 'sedan' ? 0.44 : 0.40)
         : isBelgravia
           ? (spec.style === 'sedan' ? 0.43 : 0.41)
           : isJdmArch(arch)

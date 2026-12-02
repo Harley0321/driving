@@ -199,3 +199,60 @@ test('all 44 showroom cars produce distinct sculpted front-end 3D geometry and r
 
   assert.equal(frontMeshSignatures.size, 44);
 });
+
+test('all 7 powertrain classes are represented with accurate EV, turbo/intercooler, hybrid, diesel, and NA cooling geometry', () => {
+  const seenPowertrains = new Set<string>();
+  for (const carId of CAR_ORDER) {
+    const profile = CAR_FRONT_PROFILES[carId];
+    seenPowertrains.add(profile.powertrain);
+    assert.ok(
+      profile.face.noseHeightOffsetM >= 0,
+      `${carId} noseHeightOffsetM (${profile.face.noseHeightOffsetM}) must not droop negative`
+    );
+  }
+  for (const spec of TRAFFIC_CAR_FLEET) {
+    seenPowertrains.add(resolveFrontDesignProfile(spec).powertrain);
+  }
+
+  for (const expected of ['petrol', 'diesel', 'turbo', 'v6', 'v8', 'hybrid', 'electric']) {
+    assert.equal(seenPowertrains.has(expected), true, `Missing powertrain coverage: ${expected}`);
+  }
+
+  const evProfile = TRAFFIC_FRONT_PROFILES.suv_pearl;
+  assert.equal(evProfile.powertrain, 'electric');
+  assert.equal(evProfile.isClosedEvNose, true);
+  assert.equal(evProfile.hasIntercooler, false);
+  assert.ok(evProfile.grille.heightM <= 0.10, 'EV lower cooling slot must stay compact');
+
+  const dieselProfile = TRAFFIC_FRONT_PROFILES.luxury_suv_obsidian;
+  assert.equal(dieselProfile.powertrain, 'diesel');
+  assert.equal(dieselProfile.hasIntercooler, true);
+
+  for (const hybridId of ['bellerive_couronne', 'margrave_belgravia', 'tauern_brenner'] as const) {
+    assert.equal(CAR_FRONT_PROFILES[hybridId].powertrain, 'hybrid');
+    assert.equal(CAR_FRONT_PROFILES[hybridId].hasHybridCoolingDam, true);
+  }
+
+  const turboDrift = CAR_FRONT_PROFILES.asagiri_hayate_drift;
+  const naTourer = CAR_FRONT_PROFILES.asagiri_hakone_lt;
+  assert.equal(turboDrift.powertrain, 'turbo');
+  assert.equal(turboDrift.hasIntercooler, true);
+  assert.equal(naTourer.powertrain, 'petrol');
+  assert.equal(naTourer.hasIntercooler, false);
+  assert.ok(
+    turboDrift.grille.widthRatio > naTourer.grille.widthRatio &&
+      turboDrift.grille.heightM > naTourer.grille.heightM,
+    'High-power turbo car must have wider and taller cooling grille than NA touring coupe'
+  );
+
+  const turboSpec = getShowroomSpecForCar(CAR_PRESETS.asagiri_hayate_drift);
+  const turboGeo = buildShowroomCarGeometries(turboSpec);
+  assert.ok(
+    turboGeo.brushedAluminumGeo && turboGeo.brushedAluminumGeo.getAttribute('position').count > 0,
+    'Intercooled turbo car must build brushed-aluminum intercooler core geometry'
+  );
+  Object.values(turboGeo.geoSet).forEach((g) => g.dispose());
+  turboGeo.forgedCarbonGeo?.dispose();
+  turboGeo.brushedAluminumGeo?.dispose();
+});
+

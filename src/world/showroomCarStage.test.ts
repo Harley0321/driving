@@ -234,18 +234,7 @@ test('all 44 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
     Object.values(geoSet).forEach((g) => g.dispose());
   }
 
-  for (const id of [
-    'asagiri_hakone_lt',
-    'tatsumi_suisei_r',
-    'shiden_kaze_r2',
-    'asagiri_hayate_drift',
-    'kurogane_raiju_awd',
-    'hoshino_arashi_b4',
-    'tatsumi_rekka_rs',
-    'shiden_hibiki_cs',
-    'hoshino_kurokaze_4w',
-    'tatsumi_sora_m',
-  ] as const) {
+  for (const id of CAR_ORDER) {
     const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
     const geoSet = buildTrafficCarGeometries(spec);
     geoSet.bodyGeo.computeBoundingBox();
@@ -262,7 +251,7 @@ test('all 44 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
       }
     }
     const frontWheelTopY = (spec.frontWheelRadiusM ?? spec.wheelRadiusM) * 2;
-    const minNoseToWheelRatio = spec.style === 'supercar' ? 0.85 : 0.90;
+    const minNoseToWheelRatio = spec.style === 'supercar' ? 0.87 : 0.90;
     assert.ok(
       frontNoseTopY >= frontWheelTopY * minNoseToWheelRatio,
       `${id} front nose crown (${frontNoseTopY.toFixed(3)}m) must not droop steeply below wheel height (${frontWheelTopY.toFixed(3)}m)`
