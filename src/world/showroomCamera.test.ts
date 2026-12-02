@@ -137,6 +137,37 @@ test('solveShowroomCameraFrame pulls portrait camera back inside cyclorama bound
     mobileCabin.position[2] - cabinPose.lookAt[2]
   );
   assert.ok(cabinDist <= 5.0, `Cabin mobile view stays close (${cabinDist.toFixed(2)}m)`);
-});
 
+  // Verify car sits lower (centered in open stage window) on both mobile portrait and mobile landscape
+  const sampleHero = getShowroomCameraPose('hero', CAR_PRESETS.bellerive_lumiere);
+  const portraitCentered = solveShowroomCameraFrame({
+    position: sampleHero.position,
+    lookAt: sampleHero.lookAt,
+    fovDeg: sampleHero.fovDeg,
+    aspect: 390 / 844,
+    carLengthM: CAR_PRESETS.bellerive_lumiere.lengthM,
+    preset: 'hero',
+    mobileLayout: true,
+  });
+  assert.ok(
+    portraitCentered.lookAt[1] > sampleHero.lookAt[1] + 0.8 &&
+      portraitCentered.position[1] > portraitCentered.lookAt[1],
+    'Mobile portrait raises lookAt.y and camera.y to lower the car into center stage'
+  );
+
+  const landscapeCentered = solveShowroomCameraFrame({
+    position: sampleHero.position,
+    lookAt: sampleHero.lookAt,
+    fovDeg: sampleHero.fovDeg,
+    aspect: 844 / 390,
+    carLengthM: CAR_PRESETS.bellerive_lumiere.lengthM,
+    preset: 'hero',
+    mobileLayout: true,
+  });
+  assert.ok(
+    landscapeCentered.lookAt[1] > sampleHero.lookAt[1] + 0.8 &&
+      landscapeCentered.position[1] > landscapeCentered.lookAt[1],
+    'Mobile landscape raises lookAt.y and camera.y to lower the car below the top header card'
+  );
+});
 

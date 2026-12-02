@@ -685,6 +685,12 @@ export class HGateShifterWidget {
     this.renderKnobTransform();
   }
 
+  refreshLayout(): void {
+    this.cachedSvgRect = null;
+    this.lastKnobRenderKey = '';
+    this.renderKnobTransform();
+  }
+
   dispose(): void {
     if (this.rafId !== null) {
       window.cancelAnimationFrame(this.rafId);
@@ -1163,6 +1169,15 @@ export class SwipeShifterWidget {
     this.renderVisual();
   }
 
+  refreshLayout(): void {
+    const padH = this.padEl.clientHeight;
+    const knobH = this.knobEl.clientHeight;
+    if (padH > 0) this.cachedPadH = padH;
+    if (knobH > 0) this.cachedKnobH = knobH;
+    this.lastRenderKey = '';
+    this.renderVisual();
+  }
+
   dispose(): void {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -1423,6 +1438,15 @@ export class TouchPedalControl {
     this.lastRenderedPct = -1;
     this.lastRenderedState = '';
     this.updateVisual(0);
+  }
+
+  refreshLayout(): void {
+    this.cachedTrackRect = null;
+    const trackH = this.trackEl.clientHeight;
+    const padH = this.padEl.clientHeight;
+    if (trackH > 0) this.cachedTrackH = trackH;
+    if (padH > 0) this.cachedPadH = padH;
+    this.lastTravelMax = -1;
   }
 
   dispose(): void {
@@ -1715,6 +1739,11 @@ export class TouchSteeringWheel {
     this.element.dataset.dir = 'center';
     this.element.classList.remove('is-grabbed');
     this.updateVisual(0);
+  }
+
+  refreshLayout(): void {
+    const w = this.wheelRotor.clientWidth || this.wheelHitEl.clientWidth;
+    if (w > 0) this.cachedWheelDiameter = w;
   }
 
   dispose(): void {
@@ -2109,6 +2138,14 @@ export class TouchDriverCockpit {
       }
       this.centerShiftLabelEl.textContent = shiftPrompt.label;
     }
+  }
+
+  refreshLayout(): void {
+    this.wheel.refreshLayout();
+    this.clutchPedal.refreshLayout();
+    this.brakePedal.refreshLayout();
+    this.throttlePedal.refreshLayout();
+    this.shifter.refreshLayout();
   }
 
   reset(): void {

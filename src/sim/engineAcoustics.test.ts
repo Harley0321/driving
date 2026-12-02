@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
 import {getMaxForwardGear} from './shifterLayouts';
 import {computeOutsideNoiseIsolation} from '../systems/AudioEngine';
+import type {AiAudioVehicleSnapshot, CarPreset} from '../types';
+import {TRAFFIC_CAR_FLEET} from '../world/trafficCars';
 import {
   AudioVoiceBudget,
+  computeAiVehicleAudioMix,
   computeBandLimitedHarmonics,
   computeEngineAcoustics,
   computeEngineLoad,
@@ -14,7 +17,10 @@ import {
   createMasterLimiterCurve,
   createSeamlessNoiseSamples,
   detectAudioDeviceProfile,
+  estimateAiVehicleEngineState,
   getCarAcousticSpec,
+  resolveCarEngineSoundType,
+  selectActiveAiAudioTargets,
   smoothSlewRpm,
 } from './engineAcoustics';
 
@@ -392,4 +398,215 @@ test('band-limited PeriodicWave harmonics, RPM slew smoother, and AudioVoiceBudg
   // Expired voices release cleanly
   assert.equal(budget.activeCount(1.5), 0);
 });
+
+test('all 7 engine sound types (petrol, diesel, turbo, electric, v6, v8, other) synthesize matched acoustic signatures and performance scaling', () => {
+  const baseCar = CAR_PRESETS.kurogane_akira;
+
+  const petrolCar: CarPreset = {
+    ...baseCar,
+    id: 'test_petrol' as CarPreset['id'],
+    soundProfile: 'petrol',
+    engineLabel: '2.4L NA Petrol I4',
+    powerHp: 215,
+    peakTorqueNm: 260,
+    redlineRpm: 6600,
+    maxRpm: 7200,
+  };
+  const turboCar: CarPreset = {
+    ...baseCar,
+    id: 'test_turbo' as CarPreset['id'],
+    soundProfile: 'turbo',
+    engineLabel: '2.0L Turbo Petrol I4',
+    powerHp: 380,
+    peakTorqueNm: 480,
+    redlineRpm: 7200,
+    maxRpm: 7800,
+  };
+  const dieselCar: CarPreset = {
+    ...baseCar,
+    id: 'test_diesel' as CarPreset['id'],
+    soundProfile: 'diesel',
+    engineLabel: '3.5L V6 Turbodiesel',
+    powerHp: 340,
+    peakTorqueNm: 760,
+    redlineRpm: 4600,
+    maxRpm: 5100,
+  };
+  const electricCar: CarPreset = {
+    ...baseCar,
+    id: 'test_electric' as CarPreset['id'],
+    soundProfile: 'electric',
+    engineLabel: 'Dual-Motor AWD Electric',
+    powerHp: 680,
+    peakTorqueNm: 850,
+    idleRpm: 0,
+    redlineRpm: 14000,
+    maxRpm: 15000,
+  };
+
+  const petrol = computeEngineAcoustics(petrolCar, 4200, 0.75, 1.0, {
+    gear: 3,
+    clutchEngagement: 1,
+    speedKmh: 95,
+  });
+  const turbo = computeEngineAcoustics(turboCar, 4200, 0.75, 1.0, {
+    gear: 3,
+    clutchEngagement: 1,
+    speedKmh: 95,
+  });
+  const diesel = computeEngineAcoustics(dieselCar, 2400, 0.75, 1.0, {
+    gear: 3,
+    clutchEngagement: 1,
+    speedKmh: 75,
+  });
+  const evMoving = computeEngineAcoustics(electricCar, 6200, 0.7, 1.0, {
+    gear: 1,
+    clutchEngagement: 1,
+    speedKmh: 110,
+  });
+  const evStopped = computeEngineAcoustics(electricCar, 0, 0, 1.0, {
+    gear: 0,
+    clutchEngagement: 1,
+    speedKmh: 0,
+  });
+
+  assert.equal(petrol.engineType, 'petrol');
+  assert.equal(petrol.crankType, 'inline_4');
+  assert.equal(petrol.isTurbocharged, false);
+  assert.equal(petrol.firingHz, 140); // (4200/60) * 2
+
+  assert.equal(turbo.engineType, 'turbo');
+  assert.equal(turbo.isTurbocharged, true);
+  assert.ok(turbo.turboSpoolLevel > 0.35 && turbo.turboAirGain > 0);
+
+  assert.equal(diesel.engineType, 'diesel');
+  assert.equal(diesel.crankType, 'diesel');
+  assert.ok(diesel.subGain > petrol.subGain, 'diesel torque produces stronger sub foundation');
+  assert.ok(diesel.filterCutoffHz < turbo.filterCutoffHz, 'diesel stays deeper & darker');
+  assert.equal(diesel.overrunPopCount, 0);
+
+  assert.equal(evMoving.engineType, 'electric');
+  assert.equal(evMoving.crankType, 'electric');
+  assert.equal(evMoving.masterEngineGain, 0);
+  assert.equal(evMoving.subGain, 0);
+  assert.equal(evMoving.turboAirGain, 0);
+  assert.ok(evMoving.hybridWhineGain > 0.02, 'moving EV emits clean inverter traction hum');
+  assert.equal(evStopped.hybridWhineGain, 0, 'stationary EV sits silent');
+
+  // Verify existing player fleet covers v6, v8, and other (V10/V12/Flat-6)
+  assert.equal(resolveCarEngineSoundType(CAR_PRESETS.veltari_svelto), 'v6');
+  assert.equal(resolveCarEngineSoundType(CAR_PRESETS.eisenhart_greif), 'v8');
+  assert.equal(resolveCarEngineSoundType(CAR_PRESETS.veltari_rubino), 'other');
+  assert.equal(resolveCarEngineSoundType(CAR_PRESETS.tauern_karst6), 'other');
+  assert.equal(resolveCarEngineSoundType(CAR_PRESETS.kurogane_raijin), 'other');
+
+  // Traffic fleet covers all 7 requested sound types
+  const fleetTypes = new Set(TRAFFIC_CAR_FLEET.map((c) => c.engineType));
+  for (const kind of ['petrol', 'diesel', 'turbo', 'electric', 'v6', 'v8', 'other'] as const) {
+    assert.ok(fleetTypes.has(kind), `Traffic fleet should include ${kind}`);
+  }
+
+  // New crank architectures generate band-limited PeriodicWave harmonics
+  for (const crank of ['inline_4', 'diesel', 'electric'] as const) {
+    const {imag} = computeBandLimitedHarmonics(crank, 'main');
+    assert.equal(imag[0], 0);
+    assert.ok(imag[1] > 0.5);
+  }
+});
+
+test('AI vehicle engine estimation and distance-tiered spatial audio optimize distant cars cleanly', () => {
+  const v12Race = estimateAiVehicleEngineState({
+    speedMs: 55,
+    accelerating: true,
+    braking: false,
+    idleRpm: CAR_PRESETS.veltari_rubino.idleRpm,
+    redlineRpm: CAR_PRESETS.veltari_rubino.redlineRpm,
+    maxRpm: CAR_PRESETS.veltari_rubino.maxRpm,
+    engineType: 'other',
+    car: CAR_PRESETS.veltari_rubino,
+  });
+  assert.ok(v12Race.rpm > 3500 && v12Race.rpm <= CAR_PRESETS.veltari_rubino.maxRpm);
+  assert.ok(v12Race.throttle > 0.7);
+
+  const evStopped = estimateAiVehicleEngineState({
+    speedMs: 0,
+    accelerating: false,
+    braking: true,
+    idleRpm: 0,
+    redlineRpm: 14000,
+    maxRpm: 15000,
+    engineType: 'electric',
+  });
+  assert.equal(evStopped.rpm, 0);
+  assert.equal(evStopped.throttle, 0);
+
+  const baseNear: AiAudioVehicleSnapshot = {
+    id: 'ai_1',
+    engineType: 'v8',
+    engineLabel: '4.4L Twin-Turbo V8',
+    cylinders: 8,
+    isTurbocharged: true,
+    isHybrid: false,
+    powerHp: 625,
+    peakTorqueNm: 760,
+    idleRpm: 720,
+    redlineRpm: 7200,
+    maxRpm: 7700,
+    rpm: 5200,
+    throttle: 0.85,
+    speedMs: 48,
+    relS: 14,
+    relLateralM: -3.2,
+    distanceM: 14.36,
+    radialSpeedMs: -12, // closing fast
+    engineRunning: true,
+  };
+  const nearMix = computeAiVehicleAudioMix(baseNear, {playerCabinIsolation: 0.2});
+  const distantMix = computeAiVehicleAudioMix(
+    {...baseNear, distanceM: 88, relS: 88, radialSpeedMs: 14},
+    {playerCabinIsolation: 0.2}
+  );
+  const culledMix = computeAiVehicleAudioMix(
+    {...baseNear, distanceM: 165, relS: 165},
+    {playerCabinIsolation: 0.2}
+  );
+
+  assert.equal(nearMix.tier, 'near');
+  assert.equal(nearMix.isHighQuality, true);
+  assert.equal(nearMix.useOptimizedLowCost, false);
+  assert.ok(nearMix.secondaryGain > 0, 'near AI retains multi-oscillator harmonic/turbo layer');
+  assert.ok(nearMix.dopplerRatio > 1.0, 'approaching vehicle shifts pitch upward');
+  assert.ok(nearMix.pan < 0, 'left lane vehicle pans left');
+
+  assert.equal(distantMix.tier, 'distant');
+  assert.equal(distantMix.isHighQuality, false);
+  assert.equal(distantMix.useOptimizedLowCost, true);
+  assert.equal(distantMix.secondaryGain, 0, 'distant AI uses single-oscillator low-cost mode');
+  assert.ok(distantMix.primaryGain < nearMix.primaryGain);
+  assert.ok(distantMix.filterCutoffHz < nearMix.filterCutoffHz);
+  assert.ok(distantMix.dopplerRatio < 1.0, 'receding vehicle shifts pitch downward');
+
+  assert.equal(culledMix.tier, 'culled');
+  assert.equal(culledMix.primaryGain, 0);
+
+  // Voice selection caps active AI vehicles and omits stationary electric vehicles
+  const candidates: AiAudioVehicleSnapshot[] = [
+    {...baseNear, id: 'far', distanceM: 110},
+    {...baseNear, id: 'closest', distanceM: 9},
+    {
+      ...baseNear,
+      id: 'ev_idle',
+      engineType: 'electric',
+      speedMs: 0,
+      throttle: 0,
+      distanceM: 6,
+    },
+    {...baseNear, id: 'mid', distanceM: 38},
+  ];
+  const chosen = selectActiveAiAudioTargets(candidates, 2, 135);
+  assert.equal(chosen.length, 2);
+  assert.equal(chosen[0].id, 'closest');
+  assert.equal(chosen[1].id, 'mid');
+});
+
 

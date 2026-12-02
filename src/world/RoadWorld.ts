@@ -12,7 +12,13 @@ import {
   stepVehicleDynamics,
   type VehicleDynamicsState,
 } from '../sim/vehicleDynamics';
+import {
+  estimateAiVehicleEngineState,
+  getAcousticSpecForCar,
+  resolveCarEngineSoundType,
+} from '../sim/engineAcoustics';
 import type {
+  AiAudioVehicleSnapshot,
   BackgroundId,
   BackgroundPreset,
   CarId,
@@ -569,6 +575,9 @@ export class RoadWorld extends THREE.Group {
   private activeTrafficScratch: TrafficCar[] = [];
   private activeAgentsScratch: TrafficAgentState[] = [];
   private stopZonesScratch: Array<{s: number}> = [];
+  private aiAudioScratch: AiAudioVehicleSnapshot[] = [];
+  private aiPrevSpeeds = new Map<string, number>();
+  private lastPlayerSpeedMs = 0;
   private tireVfxWasActive = false;
   private raceLutBaseS = Number.NaN;
   private raceLutTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
@@ -647,6 +656,138 @@ export class RoadWorld extends THREE.Group {
   getRaceSnapshot(): RaceTelemetrySnapshot | null {
     if (this.scenarioId !== 'race') return null;
     return buildRaceTelemetrySnapshot(this.raceState, this.carS);
+  }
+
+  getNearbyAiAudioSnapshots(maxDistanceM = 135): readonly AiAudioVehicleSnapshot[] {
+    const out = this.aiAudioScratch;
+    out.length = 0;
+    if (this.showroomMode) return out;
+
+    const isRace = this.scenarioId === 'race';
+    if (isRace) {
+      const loopLen = this.raceState.loopLengthM;
+      const wrappedS = wrapLoopS(this.carS, loopLen);
+      const inCountdown = this.raceState.countdownSec > 0;
+      const opps = this.raceState.opponents;
+      for (let i = 0; i < opps.length; i++) {
+        const agent = opps[i];
+        const relS = signedWrappedDelta(agent.s, wrappedS, loopLen);
+        const relLateralM = agent.laneX - this.carLateral;
+        const dist = Math.hypot(relS, relLateralM);
+        if (dist > maxDistanceM) continue;
+
+        const id = `race_${agent.id}`;
+        const prevSpd = this.aiPrevSpeeds.get(id) ?? agent.currentSpeedMs;
+        const accelerating =
+          inCountdown ||
+          (!agent.braking && agent.currentSpeedMs > prevSpd + 0.015);
+        this.aiPrevSpeeds.set(id, agent.currentSpeedMs);
+
+        const car = agent.car;
+        const engineType = resolveCarEngineSoundType(car);
+        const spec = getAcousticSpecForCar(car);
+        const est = estimateAiVehicleEngineState({
+          speedMs: agent.currentSpeedMs,
+          accelerating,
+          braking: agent.braking,
+          idleRpm: car.idleRpm,
+          redlineRpm: car.redlineRpm,
+          maxRpm: car.maxRpm,
+          engineType,
+          car,
+        });
+        const rpm =
+          inCountdown && engineType !== 'electric'
+            ? Math.min(car.redlineRpm * 0.72, car.idleRpm + 1350 + (i % 3) * 280)
+            : est.rpm;
+        const throttle = inCountdown ? 0.36 : est.throttle;
+        const radialSpeedMs =
+          dist > 0.5
+            ? ((agent.currentSpeedMs - this.lastPlayerSpeedMs) * relS) / dist
+            : 0;
+
+        out.push({
+          id,
+          engineType,
+          engineLabel: car.engineLabel,
+          cylinders: spec.cylinders,
+          isTurbocharged: spec.isTurbocharged,
+          isHybrid: spec.hybridWhineBase > 0,
+          powerHp: car.powerHp,
+          peakTorqueNm: car.peakTorqueNm,
+          idleRpm: car.idleRpm,
+          redlineRpm: car.redlineRpm,
+          maxRpm: car.maxRpm,
+          rpm,
+          throttle,
+          speedMs: agent.currentSpeedMs,
+          relS,
+          relLateralM,
+          distanceM: dist,
+          radialSpeedMs,
+          engineRunning: true,
+        });
+      }
+      return out;
+    }
+
+    const scenarioRules = SCENARIO_PRESETS[this.scenarioId];
+    if (!scenarioRules.hasTraffic || this.trafficVehicleCount <= 0) {
+      return out;
+    }
+
+    const wrappedS = wrapLoopS(this.carS, LOOP_LENGTH_M);
+    const limit = Math.min(this.trafficVehicleCount, this.trafficCars.length);
+    for (let i = 0; i < limit; i++) {
+      const tc = this.trafficCars[i];
+      const agent = tc.agent;
+      const relS = signedWrappedDelta(agent.s, wrappedS, LOOP_LENGTH_M);
+      const relLateralM = agent.laneX - this.carLateral;
+      const dist = Math.hypot(relS, relLateralM);
+      if (dist > maxDistanceM) continue;
+
+      const id = `traffic_${agent.id}`;
+      const prevSpd = this.aiPrevSpeeds.get(id) ?? agent.currentSpeedMs;
+      const accelerating = !agent.braking && agent.currentSpeedMs > prevSpd + 0.012;
+      this.aiPrevSpeeds.set(id, agent.currentSpeedMs);
+
+      const s = tc.spec;
+      const est = estimateAiVehicleEngineState({
+        speedMs: agent.currentSpeedMs,
+        accelerating,
+        braking: agent.braking,
+        idleRpm: s.idleRpm,
+        redlineRpm: s.redlineRpm,
+        maxRpm: Math.round(s.redlineRpm * 1.08),
+        engineType: s.engineType,
+      });
+      const aiVelS = agent.direction * agent.currentSpeedMs;
+      const radialSpeedMs =
+        dist > 0.5 ? ((aiVelS - this.lastPlayerSpeedMs) * relS) / dist : 0;
+
+      out.push({
+        id,
+        engineType: s.engineType,
+        engineLabel: s.engineLabel,
+        cylinders: s.cylinders,
+        isTurbocharged: s.isTurbocharged,
+        isHybrid: false,
+        powerHp: s.powerHp,
+        peakTorqueNm: s.peakTorqueNm,
+        idleRpm: s.idleRpm,
+        redlineRpm: s.redlineRpm,
+        maxRpm: Math.round(s.redlineRpm * 1.08),
+        rpm: est.rpm,
+        throttle: est.throttle,
+        speedMs: agent.currentSpeedMs,
+        relS,
+        relLateralM,
+        distanceM: dist,
+        radialSpeedMs,
+        engineRunning: true,
+      });
+    }
+    return out;
   }
 
   setRaceConfig(
@@ -4505,6 +4646,7 @@ export class RoadWorld extends THREE.Group {
   ): void {
     this.frameCounter++;
     this.skyClock += dt;
+    this.lastPlayerSpeedMs = playing ? speedMs : 0;
     this.trafficHonkToastCooldown = Math.max(0, this.trafficHonkToastCooldown - dt);
     this.trafficHonkAudioCooldown = Math.max(0, this.trafficHonkAudioCooldown - dt);
     this.skyShaderMat.uniforms.uTime.value = this.skyClock;

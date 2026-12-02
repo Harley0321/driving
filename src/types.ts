@@ -182,7 +182,20 @@ export type CarId =
   | 'bellerive_lumiere';
 
 
+export type EngineSoundType =
+  | 'petrol'
+  | 'diesel'
+  | 'turbo'
+  | 'electric'
+  | 'v6'
+  | 'v8'
+  | 'other';
+
 export type EngineSoundProfile =
+  | 'petrol'
+  | 'diesel'
+  | 'turbo'
+  | 'electric'
   | 'v12_atelier'
   | 'v12_scream'
   | 'v12_hybrid'
@@ -541,4 +554,26 @@ export interface WheelCalibration {
   steeringAssistStrength: number;
   /** Input shaping mode: auto-detect racing wheel vs gamepad thumbstick, or force one */
   controllerInputMode: 'auto' | 'gamepad' | 'wheel';
+}
+
+export interface AiAudioVehicleSnapshot {
+  id: string;
+  engineType: EngineSoundType;
+  engineLabel: string;
+  cylinders: 4 | 6 | 8 | 10 | 12;
+  isTurbocharged: boolean;
+  isHybrid: boolean;
+  powerHp: number;
+  peakTorqueNm: number;
+  idleRpm: number;
+  redlineRpm: number;
+  maxRpm: number;
+  rpm: number;
+  throttle: number;
+  speedMs: number;
+  relS: number;
+  relLateralM: number;
+  distanceM: number;
+  radialSpeedMs: number;
+  engineRunning: boolean;
 }

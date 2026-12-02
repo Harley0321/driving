@@ -4,13 +4,19 @@ import assert from 'node:assert/strict';
 import {
   clamp01,
   clampTouchTargetPx,
+  classifyDisplayLayout,
   classifyTouchViewport,
+  computeSafeGestureInsets,
   computeSteerFromButtonPair,
+  computeTouchCockpitFitMetrics,
   computeTouchPedalTravelPx,
   computeTouchPedalValueFromClientY,
   computeTouchWheelLockPx,
   formatScaleXRatio,
   formatScaleYRatio,
+  isPortraitDisplayLayout,
+  isSystemGestureEdgeTouch,
+  shouldPromptRotateLandscape,
 } from './touchLayout.ts';
 
 test('clamp01 clamps out-of-range and non-finite inputs safely', () => {
@@ -76,3 +82,84 @@ test('classifyTouchViewport and clampTouchTargetPx distinguish mobile/tablet/des
   assert.equal(clampTouchTargetPx(52), 52);
   assert.equal(clampTouchTargetPx(Number.NaN, 48), 48);
 });
+
+test('classifyDisplayLayout covers compact phones, large phones, tablets, and desktop', () => {
+  assert.equal(classifyDisplayLayout(568, 320, true), 'phone-landscape');
+  assert.equal(classifyDisplayLayout(667, 375, true), 'phone-landscape');
+  assert.equal(classifyDisplayLayout(844, 390, true), 'phone-landscape');
+  assert.equal(classifyDisplayLayout(932, 430, true), 'phone-landscape');
+  assert.equal(classifyDisplayLayout(390, 844, true), 'phone-portrait');
+  assert.equal(classifyDisplayLayout(768, 1024, true), 'tablet-portrait');
+  assert.equal(classifyDisplayLayout(1024, 768, true), 'tablet-landscape');
+  assert.equal(classifyDisplayLayout(1180, 820, true), 'tablet-landscape');
+  assert.equal(classifyDisplayLayout(1280, 800, true), 'tablet-landscape');
+  assert.equal(classifyDisplayLayout(1366, 1024, true), 'tablet-landscape');
+  assert.equal(classifyDisplayLayout(1440, 900, false), 'desktop');
+});
+
+test('shouldPromptRotateLandscape only triggers during touch portrait gameplay unless dismissed', () => {
+  assert.equal(isPortraitDisplayLayout('phone-portrait'), true);
+  assert.equal(isPortraitDisplayLayout('tablet-portrait'), true);
+  assert.equal(isPortraitDisplayLayout('tablet-landscape'), false);
+
+  assert.equal(shouldPromptRotateLandscape('phone-portrait', 'playing', true, false), true);
+  assert.equal(shouldPromptRotateLandscape('tablet-portrait', 'playing', true, false), true);
+  assert.equal(shouldPromptRotateLandscape('phone-portrait', 'playing', true, true), false);
+  assert.equal(shouldPromptRotateLandscape('phone-portrait', 'title', true, false), false);
+  assert.equal(shouldPromptRotateLandscape('phone-portrait', 'paused', true, false), false);
+  assert.equal(shouldPromptRotateLandscape('phone-landscape', 'playing', true, false), false);
+  assert.equal(shouldPromptRotateLandscape('phone-portrait', 'playing', false, false), false);
+});
+
+test('computeSafeGestureInsets protects bottom home indicator and side back-gesture zones', () => {
+  const phoneNotch = computeSafeGestureInsets(
+    { top: 0, right: 44, bottom: 21, left: 44 },
+    'phone-landscape',
+    true
+  );
+  assert.ok(phoneNotch.left >= 48);
+  assert.ok(phoneNotch.right >= 48);
+  assert.ok(phoneNotch.bottom >= 27);
+  assert.ok(phoneNotch.top >= 8);
+
+  const tabletZeroInsets = computeSafeGestureInsets(
+    { top: 0, right: 0, bottom: 0, left: 0 },
+    'tablet-landscape',
+    true
+  );
+  assert.ok(tabletZeroInsets.left >= 18);
+  assert.ok(tabletZeroInsets.right >= 18);
+  assert.ok(tabletZeroInsets.bottom >= 18);
+});
+
+test('isSystemGestureEdgeTouch detects outer edge swipes while leaving center driving area untouched', () => {
+  assert.equal(isSystemGestureEdgeTouch(6, 200, 844, 390), true);
+  assert.equal(isSystemGestureEdgeTouch(838, 200, 844, 390), true);
+  assert.equal(isSystemGestureEdgeTouch(400, 382, 844, 390), true);
+  assert.equal(isSystemGestureEdgeTouch(400, 8, 844, 390), true);
+  assert.equal(isSystemGestureEdgeTouch(120, 220, 844, 390), false);
+  assert.equal(isSystemGestureEdgeTouch(700, 260, 844, 390), false);
+});
+
+test('computeTouchCockpitFitMetrics guarantees clear center windshield and bounded controls across screen sizes', () => {
+  const sizes: Array<[number, number, 'phone-landscape' | 'tablet-landscape']> = [
+    [568, 320, 'phone-landscape'],
+    [667, 375, 'phone-landscape'],
+    [844, 390, 'phone-landscape'],
+    [932, 430, 'phone-landscape'],
+    [1024, 768, 'tablet-landscape'],
+    [1180, 820, 'tablet-landscape'],
+    [1280, 800, 'tablet-landscape'],
+    [1366, 1024, 'tablet-landscape'],
+  ];
+
+  for (const [w, h, layout] of sizes) {
+    const safe = computeSafeGestureInsets({ top: 0, right: 24, bottom: 20, left: 24 }, layout, true);
+    const fit = computeTouchCockpitFitMetrics(w, h, safe, layout);
+    assert.ok(fit.wheelDiameterPx >= 66 && fit.wheelDiameterPx <= 126);
+    assert.ok(fit.pedalTrackHeightPx >= 66 && fit.pedalTrackHeightPx <= 132);
+    assert.ok(fit.shifterPadWidthPx >= 114 && fit.shifterPadWidthPx <= 184);
+    assert.ok(fit.centerWindshieldClearHeightPx >= 80);
+  }
+});
+

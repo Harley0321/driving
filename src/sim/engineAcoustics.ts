@@ -1,6 +1,16 @@
-import type {CarId, CarPreset, Gear} from '../types';
+import type {
+  AiAudioVehicleSnapshot,
+  CarId,
+  CarPreset,
+  EngineSoundProfile,
+  EngineSoundType,
+  Gear,
+} from '../types';
 
 export type CrankArchitecture =
+  | 'inline_4'
+  | 'diesel'
+  | 'electric'
   | 'flat_plane'
   | 'cross_plane'
   | 'odd_fire'
@@ -26,7 +36,8 @@ export interface RpmBandWeights {
 }
 
 export interface EngineAcousticParams {
-  cylinders: 6 | 8 | 10 | 12;
+  engineType: EngineSoundType;
+  cylinders: 4 | 6 | 8 | 10 | 12;
   crankType: CrankArchitecture;
   isTurbocharged: boolean;
   gatedShifter: boolean;
@@ -82,7 +93,7 @@ export interface EngineAcousticParams {
 }
 
 export interface CarAcousticSpec {
-  cylinders: 6 | 8 | 10 | 12;
+  cylinders: 4 | 6 | 8 | 10 | 12;
   crankType: CrankArchitecture;
   isTurbocharged: boolean;
   gatedShifter: boolean;
@@ -1887,6 +1898,273 @@ export function getCarAcousticSpec(carId: CarId): CarAcousticSpec {
   return CAR_ACOUSTIC_SPECS[carId];
 }
 
+const GENERIC_SOUND_PROFILES = new Set<EngineSoundProfile>([
+  'petrol',
+  'diesel',
+  'turbo',
+  'electric',
+]);
+
+/**
+ * Resolves a vehicle's high-level engine sound type ('petrol' | 'diesel' |
+ * 'turbo' | 'electric' | 'v6' | 'v8' | 'other') from its profile and label.
+ */
+export function resolveCarEngineSoundType(
+  car: Pick<CarPreset, 'id' | 'soundProfile' | 'engineLabel'>
+): EngineSoundType {
+  switch (car.soundProfile) {
+    case 'electric':
+      return 'electric';
+    case 'diesel':
+      return 'diesel';
+    case 'turbo':
+      return 'turbo';
+    case 'petrol':
+      return 'petrol';
+    case 'v6_tt':
+      return 'v6';
+    case 'v8_flat':
+    case 'v8_cross':
+    case 'v8_na':
+    case 'v8_hybrid':
+    case 'v8_luxury_na':
+      return 'v8';
+    case 'v12_atelier':
+    case 'v12_scream':
+    case 'v12_hybrid':
+    case 'v12_luxury':
+    case 'v10_scream':
+    case 'flat6':
+      return 'other';
+  }
+}
+
+function buildDynamicAcousticSpec(car: CarPreset): CarAcousticSpec {
+  const powerScale = clampRange((car.powerHp - 220) / 800, 0, 1);
+  const torqueScale = clampRange((car.peakTorqueNm - 280) / 800, 0, 1);
+  const revScale = clampRange((car.redlineRpm - 4500) / 5000, 0, 1);
+  const isLuxury = car.category === 'Luxury';
+  const label = car.engineLabel.toLowerCase();
+
+  if (car.soundProfile === 'electric') {
+    return {
+      cylinders: 4,
+      crankType: 'electric',
+      isTurbocharged: false,
+      gatedShifter: false,
+      bankDetune: 1.0,
+      subRatio: 0.5,
+      harmonicRatio: 1.5,
+      overtoneRatio: 2.0,
+      order4Ratio: 3.0,
+      subBase: 0,
+      harmonicBase: 0,
+      harmonicSpan: 0,
+      overtoneBase: 0,
+      overtoneSpan: 0,
+      order4Base: 0,
+      order4Span: 0,
+      lopeOrderRatio: 0.5,
+      lopeDepth: 0,
+      exhaustDrive: 0.25,
+      cutoffMin: 300,
+      cutoffSpan: 1800,
+      filterQ: 1.0,
+      peakBase: 600,
+      peakSpan: 1200,
+      peakQ: 1.4,
+      peakGainDb: 2.0,
+      secondaryPeakBase: 1400,
+      secondaryPeakSpan: 1800,
+      secondaryPeakQ: 1.4,
+      secondaryPeakGainDb: 1.5,
+      valveOpenRpmFrac: 0.5,
+      intakeBase: 0,
+      intakeCutoffBase: 400,
+      turboWhistleMin: 0,
+      turboWhistleSpan: 0,
+      turboAirBase: 0,
+      hybridWhineBase: 0.048 + powerScale * 0.032,
+      hybridWhineMinHz: 210 + torqueScale * 40,
+      hybridWhineSpanHz: 2400 + powerScale * 950,
+      cabinIsolation: isLuxury ? 0.68 : 0.34,
+      crankBaseHz: 0,
+      crankPulses: 0,
+      overrunPopPitchHz: 0,
+      overrunPopCount: 0,
+      overrunPopIntensity: 0,
+      bovPitchHz: 0,
+      bovIntensity: 0,
+    };
+  }
+
+  if (car.soundProfile === 'diesel') {
+    const cyl: 4 | 6 | 8 = label.includes('v8') ? 8 : label.includes('i4') ? 4 : 6;
+    const isNaDiesel = label.includes('na ') || label.includes('naturally aspirated');
+    return {
+      cylinders: cyl,
+      crankType: 'diesel',
+      isTurbocharged: !isNaDiesel,
+      gatedShifter: false,
+      bankDetune: 1.007,
+      subRatio: 0.5,
+      harmonicRatio: 1.5,
+      overtoneRatio: 2.0,
+      order4Ratio: 3.0,
+      subBase: 0.40 + torqueScale * 0.06,
+      harmonicBase: 0.14,
+      harmonicSpan: 0.16,
+      overtoneBase: 0.09,
+      overtoneSpan: 0.13,
+      order4Base: 0.02,
+      order4Span: 0.04,
+      lopeOrderRatio: 0.5,
+      lopeDepth: 0.24,
+      exhaustDrive: (isLuxury ? 0.68 : 0.92) + torqueScale * 0.14,
+      cutoffMin: 185,
+      cutoffSpan: 1550 + revScale * 300,
+      filterQ: 2.0,
+      peakBase: 360,
+      peakSpan: 680,
+      peakQ: 2.2,
+      peakGainDb: 5.2,
+      secondaryPeakBase: 1450,
+      secondaryPeakSpan: 750,
+      secondaryPeakQ: 2.6,
+      secondaryPeakGainDb: 3.8,
+      valveOpenRpmFrac: 0.48,
+      intakeBase: 0.036,
+      intakeCutoffBase: 420,
+      turboWhistleMin: isNaDiesel ? 0 : 2100,
+      turboWhistleSpan: isNaDiesel ? 0 : 2350,
+      turboAirBase: isNaDiesel ? 0 : 0.044 + torqueScale * 0.014,
+      hybridWhineBase: 0,
+      hybridWhineMinHz: 0,
+      hybridWhineSpanHz: 0,
+      cabinIsolation: isLuxury ? 0.62 : 0.36,
+      crankBaseHz: 94,
+      crankPulses: 4,
+      overrunPopPitchHz: 0,
+      overrunPopCount: 0,
+      overrunPopIntensity: 0,
+      bovPitchHz: isNaDiesel ? 0 : 2250,
+      bovIntensity: isNaDiesel ? 0 : 0.2,
+    };
+  }
+
+  if (car.soundProfile === 'turbo') {
+    const cyl: 4 | 6 = label.includes('v6') || label.includes('6') ? 6 : 4;
+    return {
+      cylinders: cyl,
+      crankType: cyl === 6 ? 'v6_tt_60' : 'inline_4',
+      isTurbocharged: true,
+      gatedShifter: false,
+      bankDetune: 1.0055,
+      subRatio: 0.5,
+      harmonicRatio: 1.5,
+      overtoneRatio: 2.0,
+      order4Ratio: 3.0,
+      subBase: 0.28 + torqueScale * 0.06,
+      harmonicBase: 0.15,
+      harmonicSpan: 0.22 + revScale * 0.05,
+      overtoneBase: 0.14,
+      overtoneSpan: 0.23 + powerScale * 0.06,
+      order4Base: 0.03,
+      order4Span: 0.07,
+      lopeOrderRatio: 0.5,
+      lopeDepth: 0.03,
+      exhaustDrive: (isLuxury ? 0.78 : 1.08) + powerScale * 0.16,
+      cutoffMin: 245,
+      cutoffSpan: 2450 + revScale * 650,
+      filterQ: 2.3,
+      peakBase: 510,
+      peakSpan: 1120,
+      peakQ: 2.4,
+      peakGainDb: 5.8,
+      secondaryPeakBase: 1180,
+      secondaryPeakSpan: 1200,
+      secondaryPeakQ: 2.3,
+      secondaryPeakGainDb: 3.6,
+      valveOpenRpmFrac: 0.36,
+      intakeBase: 0.054 + powerScale * 0.015,
+      intakeCutoffBase: 560,
+      turboWhistleMin: 2450,
+      turboWhistleSpan: 3100 + powerScale * 500,
+      turboAirBase: 0.068 + powerScale * 0.02,
+      hybridWhineBase: label.includes('hybrid') ? 0.012 : 0,
+      hybridWhineMinHz: label.includes('hybrid') ? 1350 : 0,
+      hybridWhineSpanHz: label.includes('hybrid') ? 2100 : 0,
+      cabinIsolation: isLuxury ? 0.55 : 0.26,
+      crankBaseHz: 118,
+      crankPulses: 3,
+      overrunPopPitchHz: 320,
+      overrunPopCount: isLuxury ? 0 : 2,
+      overrunPopIntensity: isLuxury ? 0 : 0.72,
+      bovPitchHz: 3150,
+      bovIntensity: isLuxury ? 0.45 : 0.95,
+    };
+  }
+
+  // 'petrol' (NA I4 / standard petrol) or custom non-preset car fallback
+  const cyl: 4 | 6 | 8 = label.includes('v8') ? 8 : label.includes('v6') ? 6 : 4;
+  return {
+    cylinders: cyl,
+    crankType: cyl === 8 ? 'cross_plane' : cyl === 6 ? 'v6_tt_60' : 'inline_4',
+    isTurbocharged: false,
+    gatedShifter: false,
+    bankDetune: 1.0045,
+    subRatio: 0.5,
+    harmonicRatio: 1.5,
+    overtoneRatio: 2.0,
+    order4Ratio: 3.0,
+    subBase: 0.24 + torqueScale * 0.05,
+    harmonicBase: 0.16,
+    harmonicSpan: 0.24 + revScale * 0.06,
+    overtoneBase: 0.15,
+    overtoneSpan: 0.25 + revScale * 0.08,
+    order4Base: 0.03,
+    order4Span: 0.08,
+    lopeOrderRatio: cyl === 8 ? 0.25 : 0.5,
+    lopeDepth: cyl === 8 ? 0.22 : 0.05,
+    exhaustDrive: (isLuxury ? 0.72 : 0.96) + powerScale * 0.18,
+    cutoffMin: 260,
+    cutoffSpan: 2700 + revScale * 900,
+    filterQ: 2.4,
+    peakBase: 540,
+    peakSpan: 1180,
+    peakQ: 2.4,
+    peakGainDb: 5.8,
+    secondaryPeakBase: 1220,
+    secondaryPeakSpan: 1250,
+    secondaryPeakQ: 2.4,
+    secondaryPeakGainDb: 3.8,
+    valveOpenRpmFrac: 0.36,
+    intakeBase: 0.052 + powerScale * 0.018,
+    intakeCutoffBase: 580,
+    turboWhistleMin: 0,
+    turboWhistleSpan: 0,
+    turboAirBase: 0,
+    hybridWhineBase: label.includes('hybrid') ? 0.012 : 0,
+    hybridWhineMinHz: label.includes('hybrid') ? 1400 : 0,
+    hybridWhineSpanHz: label.includes('hybrid') ? 2200 : 0,
+    cabinIsolation: isLuxury ? 0.58 : 0.28,
+    crankBaseHz: 112,
+    crankPulses: 3,
+    overrunPopPitchHz: 310,
+    overrunPopCount: isLuxury ? 0 : 2,
+    overrunPopIntensity: isLuxury ? 0 : 0.6,
+    bovPitchHz: 0,
+    bovIntensity: 0,
+  };
+}
+
+export function getAcousticSpecForCar(car: CarPreset): CarAcousticSpec {
+  if (!GENERIC_SOUND_PROFILES.has(car.soundProfile) && CAR_ACOUSTIC_SPECS[car.id]) {
+    return CAR_ACOUSTIC_SPECS[car.id];
+  }
+  return buildDynamicAcousticSpec(car);
+}
+
 export interface LiveAcousticTechInput {
   driveMode?: 'comfort' | 'sport' | 'track';
   boostBar?: number;
@@ -2073,7 +2351,8 @@ export function computeEngineAcoustics(
   clockSec: number,
   liveTech?: LiveAcousticTechInput
 ): EngineAcousticParams {
-  const spec = CAR_ACOUSTIC_SPECS[car.id];
+  const spec = getAcousticSpecForCar(car);
+  const engineType = resolveCarEngineSoundType(car);
   const safeRpm = clampRange(rpm, 0, car.maxRpm * 1.15);
   const safeClock = Number.isFinite(clockSec) ? clockSec : 0;
   const t = clamp01(throttle);
@@ -2090,6 +2369,111 @@ export function computeEngineAcoustics(
   const gear = liveTech?.gear;
   const absGear = Math.abs(gear ?? 0);
   const highGearWarmth = absGear >= 5 ? clamp01((absGear - 4) / 2) * speedNorm : 0;
+
+  // Performance matching: high torque/power adds low-end authority & subtle presence
+  const torqueAuthority = clampRange((car.peakTorqueNm - 500) / 1000, -0.08, 0.28);
+  const powerAuthority = clampRange((car.powerHp - 550) / 1100, -0.06, 0.24);
+
+  const bandWeights = computeRpmBandWeights(
+    car,
+    safeRpm,
+    t,
+    speedKmh,
+    gear,
+    engineLoad,
+    overrunLoad,
+    0,
+    t * 0.85
+  );
+
+  // Pure electric powertrain: zero combustion firing, zero exhaust/intake/turbo,
+  // clean speed/load-reactive EV inverter & regen motor acoustics.
+  if (spec.crankType === 'electric' || engineType === 'electric') {
+    const driveIntensity = Math.max(
+      t * 0.9,
+      engineLoad,
+      overrunLoad * 0.72,
+      speedNorm * 0.65
+    );
+    const evHz = clampRange(
+      spec.hybridWhineMinHz +
+        speedNorm * spec.hybridWhineSpanHz * 0.68 +
+        rpmNorm * spec.hybridWhineSpanHz * 0.32 +
+        t * 220,
+      180,
+      4600
+    );
+    const evMoving = speedKmh > 0.6 || t > 0.04 || safeRpm > 120;
+    const evGain = evMoving
+      ? spec.hybridWhineBase *
+        (0.28 + 0.72 * driveIntensity) *
+        (0.3 + 0.7 * Math.max(speedNorm, rpmNorm, t * 0.6)) *
+        (1 + Math.max(0, powerAuthority) * 0.35) *
+        (1 - spec.cabinIsolation * 0.35)
+      : 0;
+    const evGearWhineHz = clampRange(240 + speedNorm * 1650, 200, 3200);
+    const evGearWhineGain =
+      speedKmh > 1.5
+        ? 0.005 * Math.pow(speedNorm, 0.75) * (0.35 + 0.65 * driveIntensity) * (1 - spec.cabinIsolation * 0.4)
+        : 0;
+
+    return {
+      engineType,
+      cylinders: spec.cylinders,
+      crankType: spec.crankType,
+      isTurbocharged: false,
+      gatedShifter: false,
+      firingHz: evHz,
+      bankDetune: 1,
+      subRatio: spec.subRatio,
+      harmonicRatio: spec.harmonicRatio,
+      overtoneRatio: spec.overtoneRatio,
+      order4Ratio: spec.order4Ratio,
+      bankAGain: 0,
+      bankBGain: 0,
+      subGain: 0,
+      harmonicGain: 0,
+      overtoneGain: 0,
+      order4Gain: 0,
+      lopeHz: 12,
+      lopeDepth: 0,
+      exhaustDrive: 0.25,
+      filterCutoffHz: clampRange(800 + speedNorm * 2400 + t * 800, 300, 5200),
+      filterQ: 1.0,
+      exhaustPeakHz: 900,
+      exhaustPeakQ: 1.2,
+      exhaustPeakGainDb: 0,
+      secondaryPeakHz: 2100,
+      secondaryPeakQ: 1.2,
+      secondaryPeakGainDb: 0,
+      valveOpenFactor: 0,
+      intakeGain: 0,
+      intakeCutoffHz: 400,
+      turboSpoolLevel: 0,
+      turboWhistleHz: 0,
+      turboAirGain: 0,
+      hybridWhineGain: evGain,
+      hybridWhineHz: evHz,
+      transmissionWhineHz: evGearWhineHz,
+      transmissionWhineGain: evGearWhineGain,
+      engineLoad,
+      overrunLoad,
+      freeRevFactor,
+      luggingDepth: 0,
+      cabinIsolation: spec.cabinIsolation,
+      limiterGate: 1.0,
+      masterEngineGain: 0,
+      bandWeights,
+      speedNorm,
+      crankBaseHz: 0,
+      crankPulses: 0,
+      overrunPopPitchHz: 0,
+      overrunPopCount: 0,
+      overrunPopIntensity: 0,
+      bovPitchHz: 0,
+      bovIntensity: 0,
+    };
+  }
 
   const valveBias =
     liveTech?.driveMode === 'track'
@@ -2116,7 +2500,7 @@ export function computeEngineAcoustics(
     Math.max(valveRpmOpen, valveDemand, overrunLoad * 0.35) + valveBias * 0.45
   );
 
-  // Cross-plane / odd-fire lope: strongest at idle/midrange, intensifies under lugging strain & overrun
+  // Cross-plane / odd-fire / diesel lope: strongest at idle/midrange, intensifies under lugging strain & overrun
   const lopeHz = Math.max(8, firingHz * spec.lopeOrderRatio);
   const lopeTaper =
     spec.crankType === 'v12_na' && spec.lopeDepth > 0.1
@@ -2146,7 +2530,7 @@ export function computeEngineAcoustics(
   }
 
   // Smooth 5-band RPM layer blending driven by RPM, speed, throttle, gear, load, and turbo/exhaust
-  const bandWeights = computeRpmBandWeights(
+  const refinedBandWeights = computeRpmBandWeights(
     car,
     safeRpm,
     t,
@@ -2224,32 +2608,37 @@ export function computeEngineAcoustics(
     1
   );
 
-  // 5-band blended layer gains:
-  // - Idle/Low weights anchor sub + dual crank banks
-  // - Low/Mid weights drive collector harmonic body
-  // - Mid/High/Maximum weights bloom upper overtones, intake surge & top-end scream
+  // 5-band blended layer gains with torque-scaled low-end weight
   const subGain = Math.max(
     0.055,
     spec.subBase +
-      (bandWeights.idle * 0.065 + bandWeights.low * 0.075 + highGearWarmth * 0.045) +
+      Math.max(0, torqueAuthority) * 0.03 +
+      (refinedBandWeights.idle * 0.065 +
+        refinedBandWeights.low * 0.075 +
+        highGearWarmth * 0.045) +
       (hasContext ? engineLoad * 0.075 - freeRevFactor * 0.035 + luggingDepth * 0.04 : 0)
   );
   const bankBaseGain =
     0.32 +
-    bandWeights.idle * 0.03 +
-    bandWeights.low * 0.055 +
-    bandWeights.medium * 0.045 +
+    refinedBandWeights.idle * 0.03 +
+    refinedBandWeights.low * 0.055 +
+    refinedBandWeights.medium * 0.045 +
     highGearWarmth * 0.03;
   const harmonicGain =
     spec.harmonicBase +
-    (bandWeights.low * 0.18 + bandWeights.medium * 0.62 + bandWeights.high * 0.78 + bandWeights.maximum * 0.85) *
+    (refinedBandWeights.low * 0.18 +
+      refinedBandWeights.medium * 0.62 +
+      refinedBandWeights.high * 0.78 +
+      refinedBandWeights.maximum * 0.85) *
       spec.harmonicSpan *
       0.88 +
     t * 0.09 +
     (hasContext ? engineLoad * 0.04 + overrunLoad * 0.035 : 0);
   const overtoneGain =
     (spec.overtoneBase +
-      (bandWeights.medium * 0.25 + bandWeights.high * 0.72 + bandWeights.maximum * 0.96) *
+      (refinedBandWeights.medium * 0.25 +
+        refinedBandWeights.high * 0.72 +
+        refinedBandWeights.maximum * 0.96) *
         spec.overtoneSpan *
         0.9 +
       t * 0.11 +
@@ -2258,16 +2647,17 @@ export function computeEngineAcoustics(
     sopranoRolloff;
   const order4Gain =
     (spec.order4Base +
-      (bandWeights.high * 0.45 + bandWeights.maximum * 1.05) *
+      (refinedBandWeights.high * 0.45 + refinedBandWeights.maximum * 1.05) *
         Math.pow(rpmNorm, 1.1) *
         spec.order4Span) *
     (0.4 + 0.6 * Math.max(t, engineLoad * 0.85)) *
     order4Rolloff;
 
   // Slightly soften saturation drive at extreme max RPM so upper formants stay clean & un-clipped
-  const maxRpmDriveRelief = 1 - bandWeights.maximum * 0.10;
+  const maxRpmDriveRelief = 1 - refinedBandWeights.maximum * 0.10;
   const exhaustDrive =
     spec.exhaustDrive *
+    (1 + Math.max(0, powerAuthority) * 0.04) *
     (0.85 + 0.15 * valveOpenFactor) *
     maxRpmDriveRelief *
     (hasContext ? 0.92 + engineLoad * 0.22 - freeRevFactor * 0.08 + overrunLoad * 0.06 : 1);
@@ -2278,8 +2668,8 @@ export function computeEngineAcoustics(
   const filterCutoffHz = clampRange(
     (spec.cutoffMin +
       Math.pow(rpmNorm, 1.15) * spec.cutoffSpan +
-      bandWeights.high * 220 +
-      bandWeights.maximum * 320 +
+      refinedBandWeights.high * 220 +
+      refinedBandWeights.maximum * 320 +
       t * 1350 +
       loadCutoffMod) *
       cutoffValveBoost,
@@ -2291,18 +2681,23 @@ export function computeEngineAcoustics(
     spec.peakGainDb *
     (0.72 + 0.28 * valveOpenFactor + (hasContext ? engineLoad * 0.12 : 0));
 
+  const perfGainScale = 0.96 + Math.max(0, powerAuthority) * 0.12;
   const baseMasterGain = Math.max(
     0.072,
-    0.092 +
+    (0.092 +
       rpmNorm * 0.135 +
-      (bandWeights.high * 0.016 + bandWeights.maximum * 0.028 + highGearWarmth * 0.018) +
+      (refinedBandWeights.high * 0.016 +
+        refinedBandWeights.maximum * 0.028 +
+        highGearWarmth * 0.018) +
       t * 0.108 +
       (hasContext
         ? engineLoad * 0.036 + overrunLoad * 0.042 - freeRevFactor * 0.014 + revBlipBoost
-        : 0)
+        : 0)) *
+      perfGainScale
   );
 
   return {
+    engineType,
     cylinders: spec.cylinders,
     crankType: spec.crankType,
     isTurbocharged: spec.isTurbocharged,
@@ -2330,12 +2725,13 @@ export function computeEngineAcoustics(
     secondaryPeakHz: clampRange(spec.secondaryPeakBase + rpmNorm * spec.secondaryPeakSpan, 240, 8200),
     secondaryPeakQ: spec.secondaryPeakQ,
     secondaryPeakGainDb:
-      spec.secondaryPeakGainDb * (0.7 + 0.3 * valveOpenFactor + bandWeights.maximum * 0.12),
+      spec.secondaryPeakGainDb *
+      (0.7 + 0.3 * valveOpenFactor + refinedBandWeights.maximum * 0.12),
     valveOpenFactor,
     intakeGain:
       spec.intakeBase *
       (0.18 + Math.max(t, engineLoad * 0.9) * 0.82) *
-      (0.32 + rpmNorm * 0.56 + bandWeights.maximum * 0.18 + speedNorm * 0.12) *
+      (0.32 + rpmNorm * 0.56 + refinedBandWeights.maximum * 0.18 + speedNorm * 0.12) *
       (1 + freeRevFactor * 0.12),
     intakeCutoffHz: clampRange(
       spec.intakeCutoffBase +
@@ -2362,7 +2758,7 @@ export function computeEngineAcoustics(
       0.045,
       baseMasterGain * isolationPresence * limiterGate * shiftDipScale
     ),
-    bandWeights,
+    bandWeights: refinedBandWeights,
     speedNorm,
     crankBaseHz: spec.crankBaseHz,
     crankPulses: spec.crankPulses,
@@ -2528,6 +2924,12 @@ export function computeBandLimitedHarmonics(
     upper: [0.94, 0.36, 0.15, 0.06, 0.025],
     main: (() => {
       switch (crankType) {
+        case 'inline_4':
+          return [0.95, 0.72, 0.42, 0.28, 0.18, 0.11, 0.06, 0.035, 0.02, 0.01];
+        case 'diesel':
+          return [1.0, 0.48, 0.68, 0.34, 0.44, 0.26, 0.22, 0.15, 0.10, 0.06, 0.035, 0.02];
+        case 'electric':
+          return [1.0, 0.14, 0.05, 0.015];
         case 'cross_plane':
           return [1.0, 0.62, 0.54, 0.36, 0.24, 0.15, 0.10, 0.07, 0.045, 0.03, 0.02, 0.012];
         case 'flat_plane':
@@ -2699,4 +3101,308 @@ export class AudioVoiceBudget {
     this.lastTriggerByKind.clear();
   }
 }
+
+// ============================================================================
+// AI Traffic & Race Opponent Engine State & Distance-Tiered Audio Synthesis
+// ============================================================================
+
+export type AiAudioTier = 'near' | 'distant' | 'culled';
+
+export interface AiVehicleAudioMix {
+  tier: AiAudioTier;
+  isHighQuality: boolean;
+  useOptimizedLowCost: boolean;
+  crankType: CrankArchitecture;
+  primaryFreqHz: number;
+  secondaryFreqHz: number;
+  primaryGain: number;
+  secondaryGain: number;
+  filterCutoffHz: number;
+  filterQ: number;
+  pan: number;
+  dopplerRatio: number;
+  attenuation: number;
+}
+
+export interface EstimateAiEngineInput {
+  speedMs: number;
+  accelerating: boolean;
+  braking: boolean;
+  idleRpm: number;
+  redlineRpm: number;
+  maxRpm: number;
+  engineType: EngineSoundType;
+  car?: CarPreset;
+}
+
+export function estimateAiVehicleEngineState(input: EstimateAiEngineInput): {
+  rpm: number;
+  throttle: number;
+} {
+  const speedMs = Math.max(0, Number.isFinite(input.speedMs) ? input.speedMs : 0);
+  const speedKmh = speedMs * 3.6;
+
+  if (input.engineType === 'electric') {
+    const motorRpm = clampRange(speedMs * 245, 0, input.redlineRpm);
+    const throttle = input.braking
+      ? 0
+      : input.accelerating
+        ? 0.82
+        : speedMs > 1.0
+          ? 0.32
+          : 0.02;
+    return {rpm: motorRpm, throttle};
+  }
+
+  let rpm = input.idleRpm;
+  if (input.car) {
+    const car = input.car;
+    const wheelCirc = 2 * Math.PI * Math.max(0.25, car.wheelRadiusM);
+    const wheelRpm = (speedMs / wheelCirc) * 60;
+    let bestRpm = car.idleRpm;
+    for (const g of [1, 2, 3, 4, 5, 6, 7] as const) {
+      const ratio = car.gearRatios[g];
+      if (!ratio) continue;
+      const candidateRpm = wheelRpm * ratio * car.finalDriveRatio;
+      bestRpm = candidateRpm;
+      if (candidateRpm <= car.redlineRpm * 0.91) {
+        break;
+      }
+    }
+    const accelBoost = input.accelerating ? 260 : 0;
+    rpm = clampRange(Math.max(car.idleRpm, bestRpm + accelBoost), car.idleRpm, car.maxRpm);
+  } else {
+    // Realistic 6-speed shift curve for traffic fleet vehicles
+    const topGearSpeedKmh = input.engineType === 'diesel' ? 195 : 225;
+    const gearCutoffsKmh = [0, 34, 62, 95, 134, 178, topGearSpeedKmh];
+    let gearIndex = 1;
+    while (gearIndex < gearCutoffsKmh.length - 1 && speedKmh > gearCutoffsKmh[gearIndex]) {
+      gearIndex++;
+    }
+    const prevCutoff = gearCutoffsKmh[gearIndex - 1] * 0.55;
+    const span = Math.max(18, gearCutoffsKmh[gearIndex] - prevCutoff);
+    const gearFrac = clamp01((speedKmh - prevCutoff) / span);
+    const usableSpan = Math.max(1200, input.redlineRpm * 0.92 - input.idleRpm);
+    const rawRpm =
+      speedMs < 0.8
+        ? input.idleRpm + (input.accelerating ? 420 : 0)
+        : input.idleRpm * 1.35 + gearFrac * usableSpan * 0.72 + (input.accelerating ? 360 : 0);
+    rpm = clampRange(rawRpm, input.idleRpm, input.maxRpm);
+  }
+
+  const throttle = input.braking
+    ? 0
+    : input.accelerating
+      ? input.car
+        ? 0.9
+        : 0.72
+      : speedMs > 1.2
+        ? 0.3
+        : 0.05;
+
+  return {rpm, throttle};
+}
+
+export function resolveAiCrankArchitecture(
+  engineType: EngineSoundType,
+  cylinders: 4 | 6 | 8 | 10 | 12,
+  engineLabel = ''
+): CrankArchitecture {
+  const label = engineLabel.toLowerCase();
+  if (engineType === 'electric') return 'electric';
+  if (engineType === 'diesel') return 'diesel';
+  if (engineType === 'v6') return 'v6_tt_60';
+  if (engineType === 'v8') {
+    return label.includes('flat') ? 'flat_plane' : 'cross_plane';
+  }
+  if (engineType === 'other') {
+    if (cylinders === 12) return 'v12_na';
+    if (cylinders === 10) return 'even_v10';
+    return 'flat_6';
+  }
+  return cylinders >= 6 ? 'v6_tt_60' : 'inline_4';
+}
+
+export function computeAiVehicleAudioMix(
+  ai: AiAudioVehicleSnapshot,
+  options: {
+    playerCabinIsolation?: number;
+    nearDistanceM?: number;
+    maxAudibleDistanceM?: number;
+  } = {}
+): AiVehicleAudioMix {
+  const nearDistanceM = options.nearDistanceM ?? 34;
+  const maxAudibleDistanceM = options.maxAudibleDistanceM ?? 135;
+  const iso = clamp01(options.playerCabinIsolation ?? 0.2);
+  const crankType = resolveAiCrankArchitecture(
+    ai.engineType,
+    ai.cylinders,
+    ai.engineLabel
+  );
+
+  if (!ai.engineRunning || !Number.isFinite(ai.distanceM) || ai.distanceM > maxAudibleDistanceM) {
+    return {
+      tier: 'culled',
+      isHighQuality: false,
+      useOptimizedLowCost: true,
+      crankType,
+      primaryFreqHz: 0,
+      secondaryFreqHz: 0,
+      primaryGain: 0,
+      secondaryGain: 0,
+      filterCutoffHz: 240,
+      filterQ: 0.8,
+      pan: 0,
+      dopplerRatio: 1,
+      attenuation: 0,
+    };
+  }
+
+  const dist = Math.max(0.5, ai.distanceM);
+  const isNear = dist <= nearDistanceM;
+  const tier: AiAudioTier = isNear ? 'near' : 'distant';
+
+  // Physical Doppler shift (c = 343 m/s; positive radialSpeedMs = receding -> lower pitch)
+  const safeRadial = clampRange(ai.radialSpeedMs, -120, 120);
+  const dopplerRatio = clampRange(343 / Math.max(220, 343 + safeRadial * 0.65), 0.84, 1.2);
+
+  // Smooth inverse-distance attenuation + horizon rolloff to zero at maxAudibleDistanceM
+  const rangeFrac = clamp01(1 - Math.max(0, dist - 4) / Math.max(10, maxAudibleDistanceM - 4));
+  const attenuation = clamp01((7.5 / (dist + 7.5)) * Math.pow(rangeFrac, 0.72));
+
+  // Player cabin glass insulation gently subdues external traffic/opponent volume
+  const cabinScale = 1 - iso * 0.56;
+  const perfScale = clampRange(0.72 + (ai.powerHp - 200) / 1400, 0.68, 1.32);
+  const rpmNorm = clamp01(ai.rpm / Math.max(1000, ai.maxRpm));
+  const t = clamp01(ai.throttle);
+  const speedNorm = clamp01(Math.abs(ai.speedMs) / 75);
+
+  const pan = clampRange(
+    ai.relLateralM / Math.max(4.5, Math.abs(ai.relS) * 0.45 + 4.5),
+    -0.88,
+    0.88
+  );
+
+  const distFraction = clamp01(dist / maxAudibleDistanceM);
+
+  if (ai.engineType === 'electric') {
+    const moving = Math.abs(ai.speedMs) > 0.5 || t > 0.1;
+    const baseHz = (165 + speedNorm * 1450 + rpmNorm * 950) * dopplerRatio;
+    const evPresence = moving
+      ? (0.045 + 0.055 * Math.max(speedNorm, t * 0.85)) * attenuation * cabinScale * perfScale
+      : 0;
+    const cutoffBase = isNear
+      ? 2300 - iso * 650
+      : clampRange(1350 * (1 - distFraction * 0.62), 260, 1350);
+
+    return {
+      tier,
+      isHighQuality: isNear,
+      useOptimizedLowCost: !isNear,
+      crankType,
+      primaryFreqHz: clampRange(baseHz, 120, 4200),
+      secondaryFreqHz: isNear ? clampRange(baseHz * 2.0, 240, 6400) : 0,
+      primaryGain: evPresence,
+      secondaryGain: isNear ? evPresence * 0.28 : 0,
+      filterCutoffHz: cutoffBase,
+      filterQ: isNear ? 1.5 : 0.7,
+      pan,
+      dopplerRatio,
+      attenuation,
+    };
+  }
+
+  const firingHz = Math.max(24, (ai.rpm / 60) * (ai.cylinders / 2)) * dopplerRatio;
+  const loadFactor = 0.5 + 0.5 * t + rpmNorm * 0.35;
+  const primaryGain = clampRange(
+    0.155 * attenuation * cabinScale * perfScale * loadFactor,
+    0,
+    0.22
+  );
+
+  let baseCutoff = 2400;
+  let secondaryFreqHz = 0;
+  let secondaryGain = 0;
+
+  if (ai.engineType === 'diesel') {
+    // Turbodiesel: heavier low-end fundamental, darker exhaust cutoff, audible VGT whistle when near
+    baseCutoff = 880 + rpmNorm * 520 + t * 280;
+    if (isNear) {
+      secondaryFreqHz = ai.isTurbocharged
+        ? clampRange((1950 + rpmNorm * 1400 + t * 700) * dopplerRatio, 1200, 5200)
+        : clampRange(firingHz * 2.0, 60, 3200);
+      secondaryGain = primaryGain * (ai.isTurbocharged ? 0.22 + t * 0.18 : 0.26);
+    }
+  } else if (ai.engineType === 'turbo' || (ai.isTurbocharged && isNear && t > 0.35)) {
+    baseCutoff = 1650 + rpmNorm * 1500 + t * 650;
+    if (isNear) {
+      secondaryFreqHz = clampRange(
+        (2350 + rpmNorm * 1850 + t * 900) * dopplerRatio,
+        1400,
+        6200
+      );
+      secondaryGain = primaryGain * (0.20 + t * 0.24);
+    }
+  } else {
+    const highRevRichness = ai.engineType === 'other' || ai.engineType === 'v8' ? 1.18 : 1.0;
+    baseCutoff = (1450 + rpmNorm * 2150 + t * 750) * highRevRichness;
+    if (isNear) {
+      const ratio = ai.engineType === 'other' || ai.engineType === 'v8' ? 2.0 : 1.5;
+      secondaryFreqHz = clampRange(firingHz * ratio, 55, 6800);
+      secondaryGain = primaryGain * (0.30 + t * 0.22);
+    }
+  }
+
+  const filterCutoffHz = isNear
+    ? clampRange(baseCutoff * (1 - iso * 0.42), 260, 4400)
+    : clampRange(baseCutoff * (1 - distFraction * 0.7) * (1 - iso * 0.32), 210, 1450);
+
+  return {
+    tier,
+    isHighQuality: isNear,
+    useOptimizedLowCost: !isNear,
+    crankType,
+    primaryFreqHz: clampRange(firingHz, 22, 4200),
+    secondaryFreqHz,
+    primaryGain,
+    secondaryGain,
+    filterCutoffHz,
+    filterQ: isNear ? 1.8 : 0.7,
+    pan,
+    dopplerRatio,
+    attenuation,
+  };
+}
+
+export function selectActiveAiAudioTargets(
+  candidates: readonly AiAudioVehicleSnapshot[],
+  maxVoices: number,
+  maxDistanceM = 135
+): AiAudioVehicleSnapshot[] {
+  const cap = Math.max(0, Math.floor(maxVoices));
+  if (cap === 0 || candidates.length === 0) return [];
+
+  const eligible: Array<{item: AiAudioVehicleSnapshot; score: number}> = [];
+  for (const item of candidates) {
+    if (!item.engineRunning || !Number.isFinite(item.distanceM) || item.distanceM > maxDistanceM) {
+      continue;
+    }
+    if (item.engineType === 'electric' && Math.abs(item.speedMs) < 0.4 && item.throttle < 0.08) {
+      continue;
+    }
+    const distScore = 100 / (Math.max(1, item.distanceM) + 4);
+    const powerScore = clampRange(item.powerHp / 1200, 0, 1.5) * 0.8;
+    const activeScore = item.throttle * 0.6;
+    eligible.push({item, score: distScore + powerScore + activeScore});
+  }
+
+  eligible.sort((a, b) => b.score - a.score);
+  const out: AiAudioVehicleSnapshot[] = [];
+  const count = Math.min(cap, eligible.length);
+  for (let i = 0; i < count; i++) {
+    out.push(eligible[i].item);
+  }
+  return out;
+}
+
 

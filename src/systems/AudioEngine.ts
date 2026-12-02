@@ -1,18 +1,27 @@
-import type {CarPreset, DrivetrainState, Gear, WeatherId} from '../types';
+import type {
+  AiAudioVehicleSnapshot,
+  CarPreset,
+  DrivetrainState,
+  Gear,
+  WeatherId,
+} from '../types';
 import {DEFAULT_CAR} from '../constants';
 import {
+  type AiVehicleAudioMix,
   AudioDeviceProfile,
   AudioVoiceBudget,
   computeBandLimitedHarmonics,
   computeEngineAcoustics,
   computeMasterDynamicsConfig,
+  computeAiVehicleAudioMix,
   CrankArchitecture,
   createMasterLimiterCurve,
   createSeamlessNoiseSamples,
   detectAudioDeviceProfile,
   EngineWaveRole,
-  getCarAcousticSpec,
+  getAcousticSpecForCar,
   NoiseTextureMode,
+  selectActiveAiAudioTargets,
   smoothSlewRpm,
 } from '../sim/engineAcoustics';
 
@@ -61,6 +70,9 @@ export function computeOutsideNoiseIsolation(
 }
 
 const ALL_CRANK_ARCHITECTURES: CrankArchitecture[] = [
+  'inline_4',
+  'diesel',
+  'electric',
   'flat_plane',
   'cross_plane',
   'odd_fire',
@@ -78,6 +90,19 @@ interface CachedWaveSet {
   main: PeriodicWave;
   harmonic: PeriodicWave;
   upper: PeriodicWave;
+}
+
+interface AiCarVoice {
+  slotIndex: number;
+  primaryOsc: OscillatorNode;
+  secondaryOsc: OscillatorNode;
+  secondaryMix: GainNode;
+  filter: BiquadFilterNode;
+  gain: GainNode;
+  panner: StereoPannerNode | null;
+  assignedId: string | null;
+  crankType: CrankArchitecture | null;
+  lowCostActive: boolean;
 }
 
 /**
@@ -157,6 +182,7 @@ export class AudioEngine {
   private biteGain: GainNode | null = null;
 
   private waveCache = new Map<CrankArchitecture, CachedWaveSet>();
+  private aiVoices: AiCarVoice[] = [];
   private currentCrankType: CrankArchitecture | null = null;
   private deviceProfile: AudioDeviceProfile;
   private voiceBudget: AudioVoiceBudget;
@@ -378,7 +404,7 @@ export class AudioEngine {
       this.subMix = subMix;
 
       // Apply default car harmonic waves before starting oscillators
-      this.applyCarWaves(getCarAcousticSpec(DEFAULT_CAR.id).crankType);
+      this.applyCarWaves(getAcousticSpecForCar(DEFAULT_CAR).crankType);
 
       oscBankA.start();
       oscBankB.start();
@@ -527,6 +553,55 @@ export class AudioEngine {
       this.biteSrc = biteSrc;
       this.biteGain = biteGain;
 
+      // Pooled spatialized AI traffic & race opponent voices (near = dual-osc PeriodicWave, distant = low-cost single osc)
+      const maxAiVoices = this.deviceProfile.isMobileOrTablet ? 2 : 4;
+      for (let i = 0; i < maxAiVoices; i++) {
+        const primaryOsc = ctx.createOscillator();
+        primaryOsc.type = 'triangle';
+        primaryOsc.frequency.value = 90;
+        const secondaryOsc = ctx.createOscillator();
+        secondaryOsc.type = 'sine';
+        secondaryOsc.frequency.value = 180;
+        const secondaryMix = ctx.createGain();
+        secondaryMix.gain.value = 0;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 900;
+        filter.Q.value = 1.2;
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+
+        primaryOsc.connect(filter);
+        secondaryOsc.connect(secondaryMix);
+        secondaryMix.connect(filter);
+        filter.connect(gain);
+
+        let panner: StereoPannerNode | null = null;
+        if (typeof ctx.createStereoPanner === 'function') {
+          panner = ctx.createStereoPanner();
+          panner.pan.value = 0;
+          gain.connect(panner);
+          panner.connect(envBus);
+        } else {
+          gain.connect(envBus);
+        }
+
+        primaryOsc.start();
+        secondaryOsc.start();
+        this.aiVoices.push({
+          slotIndex: i,
+          primaryOsc,
+          secondaryOsc,
+          secondaryMix,
+          filter,
+          gain,
+          panner,
+          assignedId: null,
+          crankType: null,
+          lowCostActive: false,
+        });
+      }
+
       this.unlocked = true;
       this.resumeIfSuspended();
     } catch {
@@ -536,7 +611,7 @@ export class AudioEngine {
 
   preloadCar(car: CarPreset): void {
     if (!this.unlocked) return;
-    const spec = getCarAcousticSpec(car.id);
+    const spec = getAcousticSpecForCar(car);
     this.applyCarWaves(spec.crankType);
   }
 
@@ -671,7 +746,7 @@ export class AudioEngine {
       this.overrunBurbleCooldown = Math.max(0, this.overrunBurbleCooldown - dt);
     }
 
-    const spec = getCarAcousticSpec(car.id);
+    const spec = getAcousticSpecForCar(car);
     this.applyCarWaves(spec.crankType);
 
     const nyquist = this.ctx.sampleRate * 0.5;
@@ -686,7 +761,7 @@ export class AudioEngine {
 
     let currentLoadForDuck = 0;
 
-    if (state.engineRunning && state.rpm > 100) {
+    if (state.engineRunning && (state.rpm > 100 || spec.crankType === 'electric')) {
       // Slew-limited smooth RPM prevents abrupt pitch jumps on instant clutch drop or wheelspin spike
       this.smoothedRpm = smoothSlewRpm(this.smoothedRpm, state.rpm, dt, 15000);
 
@@ -840,7 +915,15 @@ export class AudioEngine {
         0,
         9
       );
-      this.setParam('engineGain', this.engineGain.gain, p.masterEngineGain, now, 0.022, 0.03, 0.85);
+      this.setParam(
+        'engineGain',
+        this.engineGain.gain,
+        p.masterEngineGain,
+        now,
+        0.022,
+        p.crankType === 'electric' ? 0 : 0.03,
+        0.85
+      );
 
       // Intake induction roar
       this.setParam(
@@ -1121,7 +1204,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('bov', 6, now, 0.22, 0.25, 2)) return;
 
-    const spec = getCarAcousticSpec(car.id);
+    const spec = getAcousticSpecForCar(car);
     const baseHz = Math.max(1800, spec.bovPitchHz);
     const intensity = Math.max(0.1, spec.bovIntensity);
     const chirpCount = this.deviceProfile.isMobileOrTablet ? 2 : 3;
@@ -1149,7 +1232,7 @@ export class AudioEngine {
   private playExhaustOverrunPops(car: CarPreset = DEFAULT_CAR, intensityScale = 1.0): void {
     if (!this.ctx || !this.sfxBus || !this.warmNoiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
-    const spec = getCarAcousticSpec(car.id);
+    const spec = getAcousticSpecForCar(car);
     if (spec.overrunPopCount <= 0 || spec.overrunPopIntensity <= 0) return;
     if (!this.voiceBudget.acquire('overrun_pop', 5, now, 0.28, 0.22, 2)) return;
 
@@ -1188,7 +1271,28 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('starter', 10, now, 0.55, 0.15, 1)) return;
 
-    const spec = getCarAcousticSpec(car.id);
+    const spec = getAcousticSpecForCar(car);
+    if (spec.crankType === 'electric') {
+      // Clean electric drive-ready harmonic chime
+      for (const [freq, offset, dur] of [
+        [440, 0, 0.14],
+        [659.25, 0.08, 0.24],
+      ] as const) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + offset);
+        g.gain.setValueAtTime(0.0008, now + offset);
+        g.gain.linearRampToValueAtTime(0.075, now + offset + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + offset + dur);
+        osc.connect(g);
+        g.connect(this.sfxBus);
+        osc.start(now + offset);
+        osc.stop(now + offset + dur + 0.015);
+      }
+      return;
+    }
+
     const stepMs = 0.068;
     const barkPresence = 1 - spec.cabinIsolation * 0.45;
     const waveSet = this.waveCache.get(spec.crankType);
@@ -1241,7 +1345,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('engine_stop', 9, now, 0.28, 0.12, 1)) return;
 
-    const spec = getCarAcousticSpec(car.id);
+    const spec = getAcousticSpecForCar(car);
     const isolation = 1 - spec.cabinIsolation * 0.45;
 
     const click = this.ctx.createOscillator();
@@ -1255,6 +1359,8 @@ export class AudioEngine {
     clickG.connect(this.sfxBus);
     click.start(now);
     click.stop(now + 0.026);
+
+    if (spec.crankType === 'electric') return;
 
     const shut = this.ctx.createOscillator();
     const shutFilter = this.ctx.createBiquadFilter();
@@ -1281,7 +1387,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('gear_change', 9, now, 0.16, 0.04, 2)) return;
 
-    const spec = getCarAcousticSpec(car.id);
+    const spec = getAcousticSpecForCar(car);
     const isGatedMetal = spec.gatedShifter;
     const rpmNorm = Math.max(
       0,
@@ -1417,7 +1523,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('lockup_thump', 7, now, 0.11, 0.08, 2)) return;
 
-    const isolation = 1 - getCarAcousticSpec(car.id).cabinIsolation * 0.45;
+    const isolation = 1 - getAcousticSpecForCar(car).cabinIsolation * 0.45;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'triangle';
@@ -1649,6 +1755,188 @@ export class AudioEngine {
     }
   }
 
+  updateAiVehicles(
+    _rawDt: number,
+    candidates: readonly AiAudioVehicleSnapshot[],
+    playerCar: CarPreset = DEFAULT_CAR,
+    active = true
+  ): void {
+    if (!this.ctx || this.aiVoices.length === 0) return;
+    const now = this.ctx.currentTime;
+
+    if (!active || this.muted || candidates.length === 0) {
+      for (const voice of this.aiVoices) {
+        if (voice.assignedId !== null) {
+          voice.assignedId = null;
+          this.setParam(
+            `aiGain_${voice.slotIndex}`,
+            voice.gain.gain,
+            0,
+            now,
+            0.05,
+            0,
+            0.4
+          );
+          this.setParam(
+            `aiSecGain_${voice.slotIndex}`,
+            voice.secondaryMix.gain,
+            0,
+            now,
+            0.05,
+            0,
+            0.4
+          );
+        }
+      }
+      return;
+    }
+
+    const playerIso = getAcousticSpecForCar(playerCar).cabinIsolation;
+    const targets = selectActiveAiAudioTargets(
+      candidates,
+      this.aiVoices.length,
+      135
+    );
+    const assignedMap = new Map<string, AiCarVoice>();
+    const activeIds = new Set<string>();
+    for (const t of targets) activeIds.add(t.id);
+
+    // Release voices whose vehicles moved out of range or priority pool
+    for (const voice of this.aiVoices) {
+      if (voice.assignedId && !activeIds.has(voice.assignedId)) {
+        voice.assignedId = null;
+      }
+      if (voice.assignedId) {
+        assignedMap.set(voice.assignedId, voice);
+      }
+    }
+
+    // Bind new targets to free voice slots (sticky mapping avoids popping)
+    for (const target of targets) {
+      if (assignedMap.has(target.id)) continue;
+      const freeSlot = this.aiVoices.find((v) => v.assignedId === null);
+      if (!freeSlot) break;
+      freeSlot.assignedId = target.id;
+      assignedMap.set(target.id, freeSlot);
+    }
+
+    const nyquist = this.ctx.sampleRate * 0.5;
+    const maxOscHz = Math.min(8200, nyquist * 0.42);
+    const maxFilterHz = Math.min(9500, nyquist * 0.45);
+
+    const targetById = new Map<string, AiAudioVehicleSnapshot>();
+    for (const t of targets) targetById.set(t.id, t);
+
+    for (const voice of this.aiVoices) {
+      const idx = voice.slotIndex;
+      const ai = voice.assignedId ? targetById.get(voice.assignedId) : undefined;
+      if (!ai) {
+        this.setParam(`aiGain_${idx}`, voice.gain.gain, 0, now, 0.05, 0, 0.4);
+        this.setParam(`aiSecGain_${idx}`, voice.secondaryMix.gain, 0, now, 0.05, 0, 0.4);
+        continue;
+      }
+
+      const mix: AiVehicleAudioMix = computeAiVehicleAudioMix(ai, {
+        playerCabinIsolation: playerIso,
+      });
+
+      if (mix.tier === 'culled' || mix.primaryGain <= 0.0005) {
+        this.setParam(`aiGain_${idx}`, voice.gain.gain, 0, now, 0.05, 0, 0.4);
+        this.setParam(`aiSecGain_${idx}`, voice.secondaryMix.gain, 0, now, 0.05, 0, 0.4);
+        continue;
+      }
+
+      if (mix.useOptimizedLowCost) {
+        // Distant AI car: single low-cost triangle oscillator + coarse smoothed lowpass
+        if (!voice.lowCostActive) {
+          voice.primaryOsc.type = mix.crankType === 'electric' ? 'sine' : 'triangle';
+          voice.lowCostActive = true;
+          voice.crankType = null;
+        }
+        this.setParam(
+          `aiPriFreq_${idx}`,
+          voice.primaryOsc.frequency,
+          mix.primaryFreqHz,
+          now,
+          0.065,
+          20,
+          maxOscHz
+        );
+        this.setParam(`aiSecGain_${idx}`, voice.secondaryMix.gain, 0, now, 0.06, 0, 0.4);
+        this.setParam(
+          `aiFilter_${idx}`,
+          voice.filter.frequency,
+          mix.filterCutoffHz,
+          now,
+          0.065,
+          160,
+          maxFilterHz
+        );
+        this.setParam(`aiQ_${idx}`, voice.filter.Q, mix.filterQ, now, 0.07, 0.5, 4);
+        if (voice.panner) {
+          this.setParam(`aiPan_${idx}`, voice.panner.pan, mix.pan, now, 0.07, -0.9, 0.9);
+        }
+        this.setParam(`aiGain_${idx}`, voice.gain.gain, mix.primaryGain, now, 0.065, 0, 0.35);
+      } else {
+        // Near AI car: full character PeriodicWave + secondary harmonic/turbo/EV layer + crisp spatial filter
+        if (voice.lowCostActive || voice.crankType !== mix.crankType) {
+          const waveSet = this.waveCache.get(mix.crankType);
+          if (waveSet) {
+            voice.primaryOsc.setPeriodicWave(waveSet.main);
+            if (mix.crankType === 'diesel' || ai.isTurbocharged || mix.crankType === 'electric') {
+              voice.secondaryOsc.type = 'sine';
+            } else {
+              voice.secondaryOsc.setPeriodicWave(waveSet.harmonic);
+            }
+          }
+          voice.crankType = mix.crankType;
+          voice.lowCostActive = false;
+        }
+        this.setParam(
+          `aiPriFreq_${idx}`,
+          voice.primaryOsc.frequency,
+          mix.primaryFreqHz,
+          now,
+          0.028,
+          20,
+          maxOscHz
+        );
+        this.setParam(
+          `aiSecFreq_${idx}`,
+          voice.secondaryOsc.frequency,
+          mix.secondaryFreqHz,
+          now,
+          0.032,
+          25,
+          maxOscHz
+        );
+        this.setParam(
+          `aiSecGain_${idx}`,
+          voice.secondaryMix.gain,
+          mix.secondaryGain,
+          now,
+          0.035,
+          0,
+          0.35
+        );
+        this.setParam(
+          `aiFilter_${idx}`,
+          voice.filter.frequency,
+          mix.filterCutoffHz,
+          now,
+          0.032,
+          180,
+          maxFilterHz
+        );
+        this.setParam(`aiQ_${idx}`, voice.filter.Q, mix.filterQ, now, 0.04, 0.5, 4);
+        if (voice.panner) {
+          this.setParam(`aiPan_${idx}`, voice.panner.pan, mix.pan, now, 0.035, -0.9, 0.9);
+        }
+        this.setParam(`aiGain_${idx}`, voice.gain.gain, mix.primaryGain, now, 0.03, 0, 0.35);
+      }
+    }
+  }
+
   dispose(): void {
     try {
       this.oscBankA?.stop();
@@ -1666,6 +1954,11 @@ export class AudioEngine {
       this.roadSrc?.stop();
       this.skidSrc?.stop();
       this.biteSrc?.stop();
+      for (const v of this.aiVoices) {
+        v.primaryOsc.stop();
+        v.secondaryOsc.stop();
+      }
+      this.aiVoices.length = 0;
       this.waveCache.clear();
       this.paramCache.clear();
       this.voiceBudget.clear();

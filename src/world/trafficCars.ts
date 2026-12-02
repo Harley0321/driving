@@ -22,7 +22,7 @@ import {
   type WingStyle,
 } from './carSculpting';
 import {getBrandForCar, getBrandIdentity} from './brandIdentity';
-import type {BrandId, CarId} from '../types';
+import type {BrandId, CarId, EngineSoundType} from '../types';
 
 export type {WheelStyle, WingStyle};
 
@@ -93,6 +93,14 @@ export interface TrafficCarSpec {
   groundClearanceM: number;
   hasWing: boolean;
   quadExhaust: boolean;
+  engineType: EngineSoundType;
+  engineLabel: string;
+  cylinders: 4 | 6 | 8 | 10 | 12;
+  isTurbocharged: boolean;
+  powerHp: number;
+  peakTorqueNm: number;
+  idleRpm: number;
+  redlineRpm: number;
 }
 
 export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
@@ -116,6 +124,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.16,
     hasWing: false,
     quadExhaust: false,
+    engineType: 'turbo',
+    engineLabel: '2.0L Turbo Petrol I4',
+    cylinders: 4,
+    isTurbocharged: true,
+    powerHp: 280,
+    peakTorqueNm: 400,
+    idleRpm: 720,
+    redlineRpm: 6800,
   },
   {
     id: 'luxury_suv_obsidian',
@@ -137,6 +153,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.22,
     hasWing: false,
     quadExhaust: true,
+    engineType: 'diesel',
+    engineLabel: '3.5L V6 Turbodiesel',
+    cylinders: 6,
+    isTurbocharged: true,
+    powerHp: 340,
+    peakTorqueNm: 750,
+    idleRpm: 640,
+    redlineRpm: 4600,
   },
   {
     id: 'exotic_supercar_rosso',
@@ -159,6 +183,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.11,
     hasWing: true,
     quadExhaust: true,
+    engineType: 'other',
+    engineLabel: '6.3L NA V12',
+    cylinders: 12,
+    isTurbocharged: false,
+    powerHp: 825,
+    peakTorqueNm: 710,
+    idleRpm: 880,
+    redlineRpm: 9250,
   },
   {
     id: 'gt_coupe_sapphire',
@@ -181,6 +213,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.14,
     hasWing: false,
     quadExhaust: true,
+    engineType: 'v8',
+    engineLabel: '4.4L Twin-Turbo V8',
+    cylinders: 8,
+    isTurbocharged: true,
+    powerHp: 625,
+    peakTorqueNm: 760,
+    idleRpm: 720,
+    redlineRpm: 7200,
   },
   {
     id: 'suv_pearl',
@@ -202,6 +242,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.21,
     hasWing: false,
     quadExhaust: false,
+    engineType: 'electric',
+    engineLabel: 'Dual-Motor AWD Electric',
+    cylinders: 4,
+    isTurbocharged: false,
+    powerHp: 480,
+    peakTorqueNm: 780,
+    idleRpm: 0,
+    redlineRpm: 14000,
   },
   {
     id: 'sedan_emerald',
@@ -223,6 +271,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.16,
     hasWing: false,
     quadExhaust: false,
+    engineType: 'petrol',
+    engineLabel: '2.4L NA Petrol I4',
+    cylinders: 4,
+    isTurbocharged: false,
+    powerHp: 215,
+    peakTorqueNm: 260,
+    idleRpm: 700,
+    redlineRpm: 6600,
   },
   {
     id: 'supercar_amber',
@@ -245,6 +301,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.11,
     hasWing: true,
     quadExhaust: true,
+    engineType: 'other',
+    engineLabel: '5.3L NA V10',
+    cylinders: 10,
+    isTurbocharged: false,
+    powerHp: 645,
+    peakTorqueNm: 575,
+    idleRpm: 860,
+    redlineRpm: 8500,
   },
   {
     id: 'coupe_graphite',
@@ -267,6 +331,14 @@ export const TRAFFIC_CAR_FLEET: TrafficCarSpec[] = [
     groundClearanceM: 0.13,
     hasWing: false,
     quadExhaust: true,
+    engineType: 'v6',
+    engineLabel: '3.4L Twin-Turbo V6',
+    cylinders: 6,
+    isTurbocharged: true,
+    powerHp: 510,
+    peakTorqueNm: 650,
+    idleRpm: 760,
+    redlineRpm: 7400,
   },
 ];
 

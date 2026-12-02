@@ -7,9 +7,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const options = new xb.Options();
 
   options.enableVR();
+  options.enableSimulator = false;
   options.antialias = !isSoftwareGl;
   options.reticles.enabled = true;
   options.xrButton.enabled = false;
+  options.xrButton.alwaysAutostartSimulator = false;
   options.simulator.instructions.enabled = false;
   options.simulator.instructions.showAutomatically = false;
   options.simulator.simulatorSettingsPanel.enabled = false;

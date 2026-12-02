@@ -18,6 +18,7 @@ import {
   type TrafficCarSpec,
 } from './trafficCars';
 import type {CarId, CarPreset} from '../types';
+import {getAcousticSpecForCar, resolveCarEngineSoundType} from '../sim/engineAcoustics';
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
 
 const WINGED_CAR_IDS = new Set<CarId>([
@@ -182,6 +183,7 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   const frontAxleZ = Number((-halfL + frontOverhang).toFixed(4));
   const rearAxleZ = Number((frontAxleZ + car.wheelbaseM).toFixed(4));
 
+  const acousticSpec = getAcousticSpecForCar(car);
   return {
     id: `showroom_${car.id}`,
     carId: car.id,
@@ -217,7 +219,52 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     groundClearanceM: car.id === 'bellerive_lumiere' ? 0.105 : car.groundClearanceM,
     hasWing: WINGED_CAR_IDS.has(car.id),
     quadExhaust: (!isSaloon && !isSuv) || car.powerHp >= 600,
+    engineType: resolveCarEngineSoundType(car),
+    engineLabel: car.engineLabel,
+    cylinders: acousticSpec.cylinders,
+    isTurbocharged: acousticSpec.isTurbocharged,
+    powerHp: car.powerHp,
+    peakTorqueNm: car.peakTorqueNm,
+    idleRpm: car.idleRpm,
+    redlineRpm: car.redlineRpm,
   };
+}
+
+/**
+ * Deterministic visual signature of a car's exterior 3D specification.
+ * Any change to paint, wheels, wing, dimensions, ride height, chrome, or
+ * archetype produces a new signature and automatically invalidates cached
+ * garage thumbnails and showroom meshes.
+ */
+export function computeCarDesignSignature(
+  car: CarPreset,
+  spec: TrafficCarSpec = getShowroomSpecForCar(car)
+): string {
+  return [
+    car.id,
+    car.paintHex.toString(16),
+    car.accentHex,
+    spec.style,
+    spec.archetype ?? '',
+    spec.wheelStyle ?? '',
+    spec.wingStyle ?? '',
+    spec.cabinPhilosophy ?? '',
+    spec.cabinShiftZ ?? 0,
+    spec.darkChrome ? '1' : '0',
+    spec.hasWing ? '1' : '0',
+    spec.quadExhaust ? '1' : '0',
+    spec.caliperHex.toString(16),
+    spec.lengthM.toFixed(3),
+    spec.widthM.toFixed(3),
+    spec.heightM.toFixed(3),
+    spec.frontAxleZ.toFixed(3),
+    spec.rearAxleZ.toFixed(3),
+    (spec.frontWheelRadiusM ?? spec.wheelRadiusM).toFixed(3),
+    (spec.rearWheelRadiusM ?? spec.wheelRadiusM).toFixed(3),
+    (spec.frontTrackM ?? spec.widthM).toFixed(3),
+    (spec.rearTrackM ?? spec.widthM).toFixed(3),
+    spec.groundClearanceM.toFixed(3),
+  ].join('|');
 }
 
 export interface ShowroomLightingProfile {
@@ -429,11 +476,13 @@ export class ShowroomCarStage extends THREE.Group {
   private currentShadowScaleZ = 5.8;
 
   private activeCarId: CarId | null = null;
+  private activeDesignSig: string | null = null;
   private turntableAngle = Math.PI - 0.60; // Low-angle front-3/4 hero presentation
   private targetTurntableAngle: number | null = null;
   private autoRotateEnabled = true;
   private autoRotateSpeed = 0.075;
   private manualPauseTimer = 3.2;
+  private dragVelocityRadS = 0;
   private beamAnimTime = 0;
 
   // High-beam toggle & shared procedural car PBR textures
@@ -454,6 +503,7 @@ export class ShowroomCarStage extends THREE.Group {
   private cachedGeos = new Map<
     CarId,
     {
+      signature: string;
       geoSet: TrafficBodyGeometrySet;
       forgedCarbonGeo: THREE.BufferGeometry | null;
       brushedAluminumGeo: THREE.BufferGeometry | null;
@@ -867,13 +917,27 @@ export class ShowroomCarStage extends THREE.Group {
     this.currentShadowScaleX = lightProfile.shadowScaleX;
     this.currentShadowScaleZ = lightProfile.shadowScaleZ;
 
-    if (this.activeCarId === car.id && this.carMount.children.length > 0) {
+    const designSig = computeCarDesignSignature(car, spec);
+    if (
+      this.activeCarId === car.id &&
+      this.activeDesignSig === designSig &&
+      this.carMount.children.length > 0
+    ) {
       return;
     }
     this.activeCarId = car.id;
+    this.activeDesignSig = designSig;
     this.clearActiveCarMeshes();
 
     let cached = this.cachedGeos.get(car.id);
+    if (cached && cached.signature !== designSig) {
+      Object.values(cached.geoSet).forEach((g) => g.dispose());
+      cached.forgedCarbonGeo?.dispose();
+      cached.brushedAluminumGeo?.dispose();
+      Object.values(cached.frontWheelGeos).forEach((g) => g.dispose());
+      Object.values(cached.rearWheelGeos).forEach((g) => g.dispose());
+      cached = undefined;
+    }
     if (!cached) {
       const showroomGeos = buildShowroomCarGeometries(spec);
       const frontDim = getAxleWheelDimensions(spec, 'front');
@@ -881,6 +945,7 @@ export class ShowroomCarStage extends THREE.Group {
       const frontWheelGeos = buildWheelArchetype(frontDim.radiusM, frontDim.widthM, spec.wheelStyle);
       const rearWheelGeos = buildWheelArchetype(rearDim.radiusM, rearDim.widthM, spec.wheelStyle);
       cached = {
+        signature: designSig,
         geoSet: showroomGeos.geoSet,
         forgedCarbonGeo: showroomGeos.forgedCarbonGeo,
         brushedAluminumGeo: showroomGeos.brushedAluminumGeo,
@@ -1168,6 +1233,7 @@ export class ShowroomCarStage extends THREE.Group {
     const wasTargeted = this.targetTurntableAngle !== null;
     this.targetTurntableAngle = angleRad;
     this.autoRotateEnabled = autoRotate;
+    this.dragVelocityRadS = 0;
     if (autoRotate && angleRad === null && !wasTargeted) {
       this.manualPauseTimer = Math.max(this.manualPauseTimer, 3.0);
     } else if (autoRotate) {
@@ -1175,10 +1241,13 @@ export class ShowroomCarStage extends THREE.Group {
     }
   }
 
-  rotateBy(deltaRad: number): void {
+  rotateBy(deltaRad: number, inertiaVelRadS = 0): void {
     this.targetTurntableAngle = null;
     this.turntableAngle += deltaRad;
     this.turntable.rotation.y = this.turntableAngle;
+    this.dragVelocityRadS = Number.isFinite(inertiaVelRadS)
+      ? Math.max(-6.5, Math.min(6.5, inertiaVelRadS))
+      : 0;
     this.manualPauseTimer = 1.8;
   }
 
@@ -1204,6 +1273,16 @@ export class ShowroomCarStage extends THREE.Group {
       if (Math.abs(diff) < 0.004) {
         this.turntableAngle = this.targetTurntableAngle;
         this.turntable.rotation.y = this.turntableAngle;
+      }
+      return;
+    }
+
+    if (Math.abs(this.dragVelocityRadS) > 0.008) {
+      this.turntableAngle += this.dragVelocityRadS * dt;
+      this.turntable.rotation.y = this.turntableAngle;
+      this.dragVelocityRadS *= Math.exp(-5.2 * dt);
+      if (Math.abs(this.dragVelocityRadS) <= 0.008) {
+        this.dragVelocityRadS = 0;
       }
       return;
     }

@@ -38,7 +38,16 @@ import {
 import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from '../sim/vehicleTech';
 import {HANDLING_PRESETS} from '../sim/vehicleDynamics';
 import {formatScaleXRatio} from '../sim/touchLayout';
+import type {DisplayViewportSnapshot} from '../systems/DisplayManager';
 import type {ConnectedGamepadInfo} from '../systems/InputManager';
+import {
+  CarThumbnailRenderer,
+  buildSpecSyncedCarSvg,
+} from '../world/CarThumbnailRenderer';
+import {
+  computeCarDesignSignature,
+  getShowroomSpecForCar,
+} from '../world/ShowroomCarStage';
 import type {
   BackgroundId,
   CarId,
@@ -104,7 +113,8 @@ export interface OverlayActions {
   onResetAutoSky: () => void;
   onTrafficDensityChange: (count: number) => void;
   onHapticsIntensityChange: (pct: number) => void;
-  onRotateShowroom: (deltaRad: number) => void;
+  onRotateShowroom: (deltaRad: number, inertiaVelRadS?: number) => void;
+  onStepCar?: (delta: -1 | 1) => void;
   onSelectShowroomView: (preset: ShowroomCameraPreset) => void;
   onToggleShowroomSpin: () => boolean;
   onToggleShowroomBeams: () => boolean;
@@ -139,6 +149,9 @@ export interface OverlayActions {
   onCycleHandlingPreset: () => void;
   onToggleCabinGlance: () => void;
   onDrivingSettingsChange: (settings: DrivingSettings) => void;
+  onRequestImmersiveLandscape?: () => void;
+  onToggleFullscreen?: () => void;
+  onDismissPortraitPrompt?: () => void;
 }
 
 export class OverlayUI {
@@ -147,6 +160,13 @@ export class OverlayUI {
 
   // Title showroom refs
   private titleCarButtons = new Map<CarId, HTMLButtonElement>();
+  private titleCarPreviews = new Map<CarId, HTMLElement>();
+  private titleCarRenderedSigs = new Map<CarId, string>();
+  private spotPreviewRenderedSig = '';
+  private thumbnailRenderer: CarThumbnailRenderer | null = null;
+  private thumbnailQueue: CarId[] = [];
+  private thumbnailRafId: number | null = null;
+  private thumbnailObserver: IntersectionObserver | null = null;
   private titleScenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
   private titleRaceTrackButtons = new Map<RaceTrackId, HTMLButtonElement>();
   private titleRaceClassButtons = new Map<RaceOpponentClass, HTMLButtonElement>();
@@ -167,6 +187,10 @@ export class OverlayUI {
   private showroomSpinBtn!: HTMLButtonElement;
   private showroomBeamsBtn!: HTMLButtonElement;
   private stageHintEl!: HTMLElement;
+  private stageHintLabelEl!: HTMLElement;
+  private stagePrevBtn!: HTMLButtonElement;
+  private stageNextBtn!: HTMLButtonElement;
+  private currentCarId: CarId = DEFAULT_CAR.id;
   private titleScreenEl!: HTMLElement;
   private mobileShowroomTabsEl!: HTMLElement;
   private mobileShowroomTabButtons = new Map<
@@ -179,6 +203,11 @@ export class OverlayUI {
   private hudFocusBtn!: HTMLButtonElement;
   private hudFocusLabelEl!: HTMLElement;
   private hudCabinGlanceBtn!: HTMLButtonElement;
+  private hudFullscreenBtn!: HTMLButtonElement;
+  private hudFullscreenLabelEl!: HTMLElement;
+  private hudDrawerFullscreenBtn!: HTMLButtonElement;
+  private pauseFullscreenBtn!: HTMLButtonElement;
+  private rotateGuardEl!: HTMLElement;
   private pauseFocusBtn!: HTMLButtonElement;
   private pauseTouchBtn!: HTMLButtonElement;
   private pauseClutchBtn!: HTMLButtonElement;
@@ -187,17 +216,21 @@ export class OverlayUI {
   private pauseSteerBtn!: HTMLButtonElement;
   private hudMinimalFocus = false;
   private cabinGlanceActive = false;
+  private touchModeUserOverride: boolean | null = null;
+  private mapVisibleUserOverride: boolean | null = null;
 
   // Selected vehicle spotlight refs
   private spotAccentEl!: HTMLElement;
   private spotPreviewEl!: HTMLElement;
   private spotCategoryEl!: HTMLElement;
+  private spotIndexEl!: HTMLElement;
   private spotNameEl!: HTMLElement;
   private spotSummaryEl!: HTMLElement;
   private spotPowerEl!: HTMLElement;
   private spotTorqueEl!: HTMLElement;
   private spotZeroToHundredEl!: HTMLElement;
   private spotTopSpeedEl!: HTMLElement;
+  private spotSelectBtn!: HTMLButtonElement;
   private spotTechRowEl!: HTMLElement;
 
   // HUD quick-switch & settings drawer refs
@@ -716,8 +749,23 @@ export class OverlayUI {
     const carGrid = document.createElement('div');
     carGrid.className = 'cc-garage-grid';
     carGrid.setAttribute('data-testid', 'garage-grid');
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.thumbnailObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const targetId = (entry.target as HTMLElement).dataset.car as CarId | undefined;
+            if (targetId) {
+              this.enqueueCarThumbnail(targetId, true);
+            }
+          }
+        },
+        {root: null, rootMargin: '120px'}
+      );
+    }
     CAR_ORDER.forEach((id) => {
       const car = CAR_PRESETS[id];
+      const spec = getShowroomSpecForCar(car);
       const paintCss = `#${car.paintHex.toString(16).padStart(6, '0')}`;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -729,7 +777,7 @@ export class OverlayUI {
           <span class="cc-car-meta">${escapeHtml(car.category)} · ${car.powerHp} hp</span>
           <span class="cc-car-swatch" style="background:${paintCss}"></span>
         </div>
-        <div class="cc-car-preview" aria-hidden="true">${buildCarProfileSvg(car)}</div>
+        <div class="cc-car-preview" aria-hidden="true">${buildSpecSyncedCarSvg(car, spec)}</div>
         <div class="cc-car-name">${escapeHtml(car.shortName)}</div>
         <div class="cc-car-engine">${escapeHtml(car.engineLabel)}</div>
         <div class="cc-car-specs">${car.topSpeedKmh} km/h · 0–100 in ${car.zeroToHundredSec}s</div>
@@ -737,8 +785,14 @@ export class OverlayUI {
       btn.addEventListener('click', () => this.actions.onSelectCar(id));
       carGrid.appendChild(btn);
       this.titleCarButtons.set(id, btn);
+      const previewEl = btn.querySelector('.cc-car-preview') as HTMLElement | null;
+      if (previewEl) {
+        this.titleCarPreviews.set(id, previewEl);
+      }
+      this.thumbnailObserver?.observe(btn);
     });
     garageCol.appendChild(carGrid);
+    this.syncAllGarageThumbnails(false);
 
     this.garageEmptyEl = document.createElement('div');
     this.garageEmptyEl.className = 'cc-garage-empty';
@@ -752,19 +806,70 @@ export class OverlayUI {
       .addEventListener('click', resetGarageFilters);
     garageCol.appendChild(this.garageEmptyEl);
 
-    // CENTER STAGE: TRANSPARENT 3D SHOWROOM VIEWPORT + BOTTOM SPOTLIGHT BAR
+    // CENTER STAGE: [ Car name / stats / Select ] + 3D CAR + Swipe hint + [ Prev / Next ]
     const stageCol = document.createElement('div');
     stageCol.className = 'cc-showroom-stage';
     stageCol.setAttribute('data-testid', 'showroom-stage');
+
+    // Top Car Info Header (Car name / stats / Select button)
+    const spotlight = document.createElement('div');
+    spotlight.className = 'cc-car-spotlight';
+    spotlight.setAttribute('data-testid', 'stage-car-header');
+    spotlight.innerHTML = `
+      <div class="cc-spot-top">
+        <div class="cc-spot-head">
+          <div class="cc-spot-preview" data-ref="spotPreview" aria-hidden="true"></div>
+          <div class="cc-spot-titles">
+            <div class="cc-spot-cat-row">
+              <span class="cc-spot-swatch" data-ref="spotAccent"></span>
+              <span class="cc-spot-cat" data-ref="spotCategory">Luxury · 6.3L NA V12</span>
+              <span class="cc-spot-sep" aria-hidden="true">·</span>
+              <span class="cc-spot-index" data-ref="spotIndex">1 / ${CAR_ORDER.length}</span>
+            </div>
+            <h2 class="cc-spot-name" data-ref="spotName">Bellerive Lumiere V12</h2>
+          </div>
+        </div>
+        <div class="cc-spot-metrics" data-testid="stage-car-stats">
+          <div class="cc-spot-stat"><span>Power</span><strong data-ref="spotPower">815 hp</strong></div>
+          <div class="cc-spot-stat"><span>Torque</span><strong data-ref="spotTorque">760 Nm</strong></div>
+          <div class="cc-spot-stat"><span>0–100</span><strong data-ref="spotZero">2.9 s</strong></div>
+          <div class="cc-spot-stat"><span>Top Speed</span><strong data-ref="spotTop">342 km/h</strong></div>
+        </div>
+        <button
+          type="button"
+          class="cc-btn cc-btn-primary cc-spot-select-btn"
+          data-ref="spotSelectBtn"
+          data-testid="stage-select-btn"
+          aria-label="Select car and start driving"
+        >
+          <svg class="cc-btn-ico" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span>Select</span>
+        </button>
+      </div>
+      <p class="cc-spot-summary" data-ref="spotSummary"></p>
+      <div class="cc-spot-tech-row" data-ref="spotTechRow" data-testid="spot-tech-row"></div>
+    `;
+    this.spotPreviewEl = spotlight.querySelector('[data-ref="spotPreview"]')!;
+    this.spotAccentEl = spotlight.querySelector('[data-ref="spotAccent"]')!;
+    this.spotCategoryEl = spotlight.querySelector('[data-ref="spotCategory"]')!;
+    this.spotIndexEl = spotlight.querySelector('[data-ref="spotIndex"]')!;
+    this.spotNameEl = spotlight.querySelector('[data-ref="spotName"]')!;
+    this.spotSummaryEl = spotlight.querySelector('[data-ref="spotSummary"]')!;
+    this.spotPowerEl = spotlight.querySelector('[data-ref="spotPower"]')!;
+    this.spotTorqueEl = spotlight.querySelector('[data-ref="spotTorque"]')!;
+    this.spotZeroToHundredEl = spotlight.querySelector('[data-ref="spotZero"]')!;
+    this.spotTopSpeedEl = spotlight.querySelector('[data-ref="spotTop"]')!;
+    this.spotSelectBtn = spotlight.querySelector('[data-ref="spotSelectBtn"]')!;
+    this.spotTechRowEl = spotlight.querySelector('[data-ref="spotTechRow"]')!;
+    this.spotSelectBtn.addEventListener('click', () => {
+      this.actions.onSelectCar(this.currentCarId);
+      this.actions.onStartDriving();
+    });
 
     const stageViewport = document.createElement('div');
     stageViewport.className = 'cc-stage-viewport';
     stageViewport.setAttribute('role', 'region');
     stageViewport.setAttribute('aria-label', 'Interactive 3D vehicle preview');
-
-    this.stageHintEl = document.createElement('span');
-    this.stageHintEl.className = 'cc-stage-hint';
-    this.stageHintEl.textContent = 'Drag to rotate 360°';
 
     const stageToolbar = document.createElement('div');
     stageToolbar.className = 'cc-stage-toolbar';
@@ -831,22 +936,77 @@ export class OverlayUI {
     });
     stageToolbar.appendChild(this.showroomBeamsBtn);
 
-    stageViewport.append(this.stageHintEl, stageToolbar);
+    // Bottom Carousel Row: [ Previous car ]   Swipe to rotate car   [ Next car ]
+    const stageNavRow = document.createElement('div');
+    stageNavRow.className = 'cc-stage-nav-row';
+    stageNavRow.setAttribute('data-testid', 'stage-carousel-bar');
+    stageNavRow.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    this.stagePrevBtn = document.createElement('button');
+    this.stagePrevBtn.type = 'button';
+    this.stagePrevBtn.className = 'cc-stage-nav-btn cc-stage-prev-btn';
+    this.stagePrevBtn.dataset.testid = 'stage-prev-car';
+    this.stagePrevBtn.setAttribute('aria-label', 'Previous car');
+    this.stagePrevBtn.innerHTML = `
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>Previous car</span>
+    `;
+    this.stagePrevBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.stagePrevBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.stepCar(-1);
+    });
+
+    this.stageHintEl = document.createElement('div');
+    this.stageHintEl.className = 'cc-stage-hint';
+    this.stageHintEl.setAttribute('data-testid', 'stage-swipe-hint');
+    this.stageHintEl.innerHTML = `
+      <svg class="cc-swipe-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/></svg>
+      <span data-ref="stageHintLabel">Swipe to rotate car</span>
+    `;
+    this.stageHintLabelEl = this.stageHintEl.querySelector('[data-ref="stageHintLabel"]')!;
+
+    this.stageNextBtn = document.createElement('button');
+    this.stageNextBtn.type = 'button';
+    this.stageNextBtn.className = 'cc-stage-nav-btn cc-stage-next-btn';
+    this.stageNextBtn.dataset.testid = 'stage-next-car';
+    this.stageNextBtn.setAttribute('aria-label', 'Next car');
+    this.stageNextBtn.innerHTML = `
+      <span>Next car</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+    `;
+    this.stageNextBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.stageNextBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.stepCar(1);
+    });
+
+    stageNavRow.append(this.stagePrevBtn, this.stageHintEl, this.stageNextBtn);
+    stageViewport.append(stageToolbar, stageNavRow);
 
     let draggingStage = false;
     let lastStageX = 0;
+    let lastStageTime = 0;
+    let dragVelocityRadS = 0;
     stageViewport.addEventListener('pointerdown', (ev) => {
       draggingStage = true;
       lastStageX = ev.clientX;
+      lastStageTime = performance.now();
+      dragVelocityRadS = 0;
       stageViewport.classList.add('is-dragging');
       stageViewport.setPointerCapture?.(ev.pointerId);
     });
     stageViewport.addEventListener('pointermove', (ev) => {
       if (!draggingStage) return;
+      const now = performance.now();
+      const dtSec = Math.max(0.004, (now - lastStageTime) / 1000);
       const dx = ev.clientX - lastStageX;
       lastStageX = ev.clientX;
+      lastStageTime = now;
       if (Math.abs(dx) > 0) {
-        this.actions.onRotateShowroom(dx * 0.01);
+        const deltaRad = dx * 0.011;
+        dragVelocityRadS = dragVelocityRadS * 0.45 + (deltaRad / dtSec) * 0.55;
+        this.actions.onRotateShowroom(deltaRad, 0);
       }
     });
     const endStageDrag = (ev: PointerEvent) => {
@@ -854,62 +1014,17 @@ export class OverlayUI {
       draggingStage = false;
       stageViewport.classList.remove('is-dragging');
       stageViewport.releasePointerCapture?.(ev.pointerId);
+      const staleMs = performance.now() - lastStageTime;
+      const inertia = staleMs < 85 ? dragVelocityRadS : 0;
+      if (Math.abs(inertia) > 0.14) {
+        this.actions.onRotateShowroom(0, inertia);
+      }
+      dragVelocityRadS = 0;
     };
     stageViewport.addEventListener('pointerup', endStageDrag);
     stageViewport.addEventListener('pointercancel', endStageDrag);
 
-    // Selected Car Spotlight Card (anchored cleanly at bottom of center stage)
-    const spotlight = document.createElement('div');
-    spotlight.className = 'cc-car-spotlight';
-    spotlight.innerHTML = `
-      <div class="cc-spot-head">
-        <div class="cc-spot-preview" data-ref="spotPreview" aria-hidden="true"></div>
-        <div class="cc-spot-titles">
-          <div class="cc-spot-cat-row">
-            <span class="cc-spot-swatch" data-ref="spotAccent"></span>
-            <span class="cc-spot-cat" data-ref="spotCategory">Luxury · 6.3L NA V12</span>
-          </div>
-          <h2 class="cc-spot-name" data-ref="spotName">Bellerive Lumiere V12</h2>
-        </div>
-      </div>
-      <p class="cc-spot-summary" data-ref="spotSummary"></p>
-      <div class="cc-spot-metrics">
-        <div class="cc-spot-stat"><span>Power</span><strong data-ref="spotPower">815 hp</strong></div>
-        <div class="cc-spot-stat"><span>Torque</span><strong data-ref="spotTorque">760 Nm</strong></div>
-        <div class="cc-spot-stat"><span>0–100</span><strong data-ref="spotZero">2.9 s</strong></div>
-        <div class="cc-spot-stat"><span>Top Speed</span><strong data-ref="spotTop">342 km/h</strong></div>
-      </div>
-      <div class="cc-spot-tech-row" data-ref="spotTechRow" data-testid="spot-tech-row"></div>
-      <div class="cc-spot-mobile-jump">
-        <button type="button" class="cc-mini-btn" data-mobile-jump="garage">Change Car (${CAR_ORDER.length})</button>
-        <button type="button" class="cc-mini-btn" data-mobile-jump="world">Track &amp; Sky</button>
-        <button type="button" class="cc-mini-btn" data-mobile-jump="setup">Touch Setup</button>
-      </div>
-    `;
-    this.spotPreviewEl = spotlight.querySelector('[data-ref="spotPreview"]')!;
-    this.spotAccentEl = spotlight.querySelector('[data-ref="spotAccent"]')!;
-    this.spotCategoryEl = spotlight.querySelector('[data-ref="spotCategory"]')!;
-    this.spotNameEl = spotlight.querySelector('[data-ref="spotName"]')!;
-    this.spotSummaryEl = spotlight.querySelector('[data-ref="spotSummary"]')!;
-    this.spotPowerEl = spotlight.querySelector('[data-ref="spotPower"]')!;
-    this.spotTorqueEl = spotlight.querySelector('[data-ref="spotTorque"]')!;
-    this.spotZeroToHundredEl = spotlight.querySelector('[data-ref="spotZero"]')!;
-    this.spotTopSpeedEl = spotlight.querySelector('[data-ref="spotTop"]')!;
-    this.spotTechRowEl = spotlight.querySelector('[data-ref="spotTechRow"]')!;
-    spotlight
-      .querySelectorAll<HTMLButtonElement>('[data-mobile-jump]')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const target = btn.dataset.mobileJump as
-            | 'stage'
-            | 'garage'
-            | 'world'
-            | 'setup'
-            | undefined;
-          if (target) this.setMobileShowroomTab(target);
-        });
-      });
-    stageCol.append(stageViewport, spotlight);
+    stageCol.append(spotlight, stageViewport);
 
     // RIGHT COLUMN: SCENARIO + ATMOSPHERE + WEATHER + ACTIONS
     const configCol = document.createElement('div');
@@ -1720,7 +1835,7 @@ export class OverlayUI {
     this.hudTouchToggleBtn.title = 'Toggle mobile/tablet split-thumb driver cockpit & H-gate shifter';
     this.hudTouchToggleBtn.setAttribute('aria-pressed', this.touchCockpitMode ? 'true' : 'false');
     this.hudTouchToggleBtn.addEventListener('click', () => {
-      this.setTouchCockpitMode(!this.touchCockpitMode);
+      this.setTouchCockpitMode(!this.touchCockpitMode, true);
       this.hudTouchToggleBtn.blur();
     });
 
@@ -1733,8 +1848,21 @@ export class OverlayUI {
     this.hudMapToggleBtn.setAttribute('aria-pressed', this.mapVisible ? 'true' : 'false');
     this.hudMapToggleBtn.classList.toggle('is-active', this.mapVisible);
     this.hudMapToggleBtn.addEventListener('click', () => {
-      this.setMapVisible(!this.mapVisible);
+      this.setMapVisible(!this.mapVisible, true);
       this.hudMapToggleBtn.blur();
+    });
+
+    this.hudFullscreenBtn = document.createElement('button');
+    this.hudFullscreenBtn.type = 'button';
+    this.hudFullscreenBtn.className = 'cc-util-btn cc-util-secondary cc-util-fullscreen';
+    this.hudFullscreenBtn.dataset.testid = 'hud-fullscreen-btn';
+    this.hudFullscreenBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg><span data-ref="lbl">Full</span>`;
+    this.hudFullscreenLabelEl = this.hudFullscreenBtn.querySelector('[data-ref="lbl"]')!;
+    this.hudFullscreenBtn.title = 'Toggle immersive fullscreen landscape mode';
+    this.hudFullscreenBtn.setAttribute('aria-pressed', 'false');
+    this.hudFullscreenBtn.addEventListener('click', () => {
+      this.actions.onToggleFullscreen?.();
+      this.hudFullscreenBtn.blur();
     });
 
     this.hudCabinGlanceBtn = document.createElement('button');
@@ -1757,6 +1885,7 @@ export class OverlayUI {
       this.hudFocusBtn,
       this.hudTouchToggleBtn,
       this.hudMapToggleBtn,
+      this.hudFullscreenBtn,
       this.hudControlsToggleBtn,
       this.hudWorldToggleBtn,
       pauseBtn,
@@ -2122,7 +2251,7 @@ export class OverlayUI {
     this.hudSteerButtonsBtn = hudTouchBlock.querySelector('[data-ref="hudSteerButtons"]')!;
 
     this.hudDrawerTouchBtn.addEventListener('click', () => {
-      this.setTouchCockpitMode(!this.touchCockpitMode);
+      this.setTouchCockpitMode(!this.touchCockpitMode, true);
       this.hudDrawerTouchBtn.blur();
     });
     this.hudClutchManualBtn.addEventListener('click', () => {
@@ -2204,6 +2333,7 @@ export class OverlayUI {
         <span class="cc-traffic-label">Display &amp; Session</span>
       </div>
       <div class="cc-drawer-actions-grid">
+        <button type="button" class="cc-mini-btn" data-ref="drawerFullscreen" data-testid="drawer-fullscreen-btn" aria-pressed="false">Fullscreen: OFF</button>
         <button type="button" class="cc-mini-btn" data-ref="drawerCleanHud" aria-pressed="false">Clean HUD</button>
         <button type="button" class="cc-mini-btn" data-ref="drawerCabinGlance" aria-pressed="false">Rear Cabin</button>
         <button type="button" class="cc-mini-btn" data-ref="drawerControlsDock" aria-pressed="false">Shifter Dock</button>
@@ -2228,6 +2358,7 @@ export class OverlayUI {
       hudGfxGroup.appendChild(btn);
       this.hudGfxButtons.set(q, btn);
     });
+    this.hudDrawerFullscreenBtn = systemBlock.querySelector('[data-ref="drawerFullscreen"]')!;
     this.hudDrawerCleanHudBtn = systemBlock.querySelector('[data-ref="drawerCleanHud"]')!;
     this.hudDrawerCabinGlanceBtn = systemBlock.querySelector('[data-ref="drawerCabinGlance"]')!;
     const drawerControlsDockBtn = systemBlock.querySelector<HTMLButtonElement>('[data-ref="drawerControlsDock"]')!;
@@ -2235,6 +2366,10 @@ export class OverlayUI {
     const drawerWheelBtn = systemBlock.querySelector<HTMLButtonElement>('[data-ref="drawerWheelCal"]')!;
     const drawerEndBtn = systemBlock.querySelector<HTMLButtonElement>('[data-ref="drawerEndSession"]')!;
 
+    this.hudDrawerFullscreenBtn.addEventListener('click', () => {
+      this.actions.onToggleFullscreen?.();
+      this.hudDrawerFullscreenBtn.blur();
+    });
     this.hudDrawerCleanHudBtn.addEventListener('click', () => {
       this.setMinimalHud(!this.hudMinimalFocus);
       this.hudDrawerCleanHudBtn.blur();
@@ -2513,6 +2648,39 @@ export class OverlayUI {
     });
     hud.appendChild(this.touchDriverCockpit.element);
 
+    // Portrait Rotate-to-Landscape Guard Overlay for touch phones & tablets during driving
+    this.rotateGuardEl = document.createElement('div');
+    this.rotateGuardEl.className = 'cc-rotate-guard';
+    this.rotateGuardEl.dataset.testid = 'rotate-landscape-guard';
+    this.rotateGuardEl.setAttribute('role', 'dialog');
+    this.rotateGuardEl.setAttribute('aria-label', 'Rotate device to landscape');
+    this.rotateGuardEl.innerHTML = `
+      <div class="cc-rotate-card">
+        <div class="cc-rotate-icon" aria-hidden="true">
+          <svg width="56" height="40" viewBox="0 0 56 40" fill="none">
+            <rect x="4" y="4" width="22" height="32" rx="4" stroke="#64748b" stroke-width="2" stroke-dasharray="3 2"/>
+            <path d="M29 12c6 0 11 4.5 12 10.5" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M38 19.5l3 3.5 3.5-3" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="20" y="14" width="32" height="22" rx="4" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+            <circle cx="48" cy="25" r="1.6" fill="#38bdf8"/>
+          </svg>
+        </div>
+        <h3>Rotate to Landscape</h3>
+        <p>Full-screen landscape gives full steering wheel, pedal, and H-gate shifter clearance.</p>
+        <div class="cc-rotate-actions">
+          <button type="button" class="cc-btn cc-btn-primary" data-ref="rotateLockBtn">Fullscreen Landscape</button>
+          <button type="button" class="cc-btn cc-btn-ghost" data-ref="rotateDismissBtn">Continue in Portrait</button>
+        </div>
+      </div>
+    `;
+    this.rotateGuardEl
+      .querySelector('[data-ref="rotateLockBtn"]')!
+      .addEventListener('click', () => this.actions.onRequestImmersiveLandscape?.());
+    this.rotateGuardEl
+      .querySelector('[data-ref="rotateDismissBtn"]')!
+      .addEventListener('click', () => this.actions.onDismissPortraitPrompt?.());
+    hud.appendChild(this.rotateGuardEl);
+
     this.root.appendChild(hud);
 
     // Wire HUD element references
@@ -2656,6 +2824,7 @@ export class OverlayUI {
         <p class="cc-modal-sub">Adjust HUD layout, touch controls, or hardware mapping, or review your current run.</p>
         <div class="cc-modal-actions">
           <button type="button" class="cc-btn cc-btn-primary" data-action="resume">Resume Driving</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="fullscreen" data-testid="pause-fullscreen-btn" aria-pressed="false">Fullscreen Landscape: Off</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="focus" data-testid="pause-focus-btn" aria-pressed="false">HUD Layout: Full (Switch to Clean HUD)</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="touch" data-testid="pause-touch-btn" aria-pressed="false">Touch Cockpit: Off</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="clutch" data-testid="pause-clutch-assist-btn" aria-pressed="false">Clutch Mode: Manual (Full Pedal)</button>
@@ -2669,6 +2838,7 @@ export class OverlayUI {
         </div>
       </div>
     `;
+    this.pauseFullscreenBtn = this.pauseEl.querySelector('[data-action="fullscreen"]')!;
     this.pauseFocusBtn = this.pauseEl.querySelector('[data-action="focus"]')!;
     this.pauseTouchBtn = this.pauseEl.querySelector('[data-action="touch"]')!;
     this.pauseClutchBtn = this.pauseEl.querySelector('[data-action="clutch"]')!;
@@ -2678,11 +2848,14 @@ export class OverlayUI {
     this.pauseEl
       .querySelector('[data-action="resume"]')!
       .addEventListener('click', () => this.actions.onResume());
+    this.pauseFullscreenBtn.addEventListener('click', () => {
+      this.actions.onToggleFullscreen?.();
+    });
     this.pauseFocusBtn.addEventListener('click', () => {
       this.setMinimalHud(!this.hudMinimalFocus);
     });
     this.pauseTouchBtn.addEventListener('click', () => {
-      this.setTouchCockpitMode(!this.touchCockpitMode);
+      this.setTouchCockpitMode(!this.touchCockpitMode, true);
     });
     this.pauseClutchBtn.addEventListener('click', () => {
       this.emitDrivingSettings({
@@ -2743,6 +2916,9 @@ export class OverlayUI {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+    if (tab === 'garage') {
+      this.syncAllGarageThumbnails(true);
+    }
   }
 
   setSettingsTab(tab: 'world' | 'drive' | 'touch' | 'system'): void {
@@ -2794,7 +2970,19 @@ export class OverlayUI {
     }
   }
 
+  private stepCar(delta: -1 | 1): void {
+    if (this.actions.onStepCar) {
+      this.actions.onStepCar(delta);
+      return;
+    }
+    const idx = CAR_ORDER.indexOf(this.currentCarId);
+    const baseIdx = idx >= 0 ? idx : 0;
+    const nextIdx = (baseIdx + delta + CAR_ORDER.length) % CAR_ORDER.length;
+    this.actions.onSelectCar(CAR_ORDER[nextIdx]);
+  }
+
   setSelectedCar(id: CarId): void {
+    this.currentCarId = id;
     for (const [k, btn] of this.titleCarButtons.entries()) {
       const active = k === id;
       btn.classList.toggle('is-active', active);
@@ -2808,22 +2996,30 @@ export class OverlayUI {
       this.hudCarSelectEl.value = id;
     }
     const car = CAR_PRESETS[id] ?? DEFAULT_CAR;
+    const carIndex = CAR_ORDER.indexOf(id);
     if (this.mobileStartCarEl) {
       this.mobileStartCarEl.textContent = `${car.shortName} · ${car.powerHp} hp`;
     }
     if (this.spotNameEl) {
       this.spotAccentEl.style.background = `#${car.paintHex.toString(16).padStart(6, '0')}`;
       this.spotAccentEl.style.boxShadow = `0 0 14px ${car.accentHex}55`;
-      if (this.spotPreviewEl) {
-        this.spotPreviewEl.innerHTML = buildCarProfileSvg(car);
-      }
+      this.syncCarDesign(id, true);
       this.spotCategoryEl.textContent = `${car.category} · ${car.engineLabel}`;
+      if (this.spotIndexEl) {
+        this.spotIndexEl.textContent = `${(carIndex >= 0 ? carIndex : 0) + 1} / ${CAR_ORDER.length}`;
+      }
       this.spotNameEl.textContent = car.name;
       this.spotSummaryEl.textContent = car.summary;
       this.spotPowerEl.textContent = `${car.powerHp} hp`;
       this.spotTorqueEl.textContent = `${car.peakTorqueNm} Nm`;
       this.spotZeroToHundredEl.textContent = `${car.zeroToHundredSec} s`;
       this.spotTopSpeedEl.textContent = `${car.topSpeedKmh} km/h`;
+      if (this.spotSelectBtn) {
+        this.spotSelectBtn.setAttribute(
+          'aria-label',
+          `Select ${car.shortName} and start driving`
+        );
+      }
       if (this.spotTechRowEl) {
         const tech = getVehicleTechProfile(car.id);
         const interiorSpec = getCarInteriorSpec(car);
@@ -3025,10 +3221,10 @@ export class OverlayUI {
     if (!this.showroomSpinBtn) return;
     this.showroomSpinBtn.classList.toggle('is-active', enabled);
     this.showroomSpinBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    if (this.stageHintEl) {
-      this.stageHintEl.textContent = enabled
-        ? '360° Camera Orbit Active'
-        : 'Drag to rotate 360°';
+    if (this.stageHintLabelEl) {
+      this.stageHintLabelEl.textContent = enabled
+        ? '360° Orbit · Swipe to steer'
+        : 'Swipe to rotate car';
     }
   }
 
@@ -3079,7 +3275,10 @@ export class OverlayUI {
     }
   }
 
-  setMapVisible(visible: boolean): void {
+  setMapVisible(visible: boolean, fromUser = false): void {
+    if (fromUser) {
+      this.mapVisibleUserOverride = visible;
+    }
     this.mapVisible = visible;
     if (this.hudEl) {
       this.hudEl.dataset.mapOpen = visible ? '1' : '0';
@@ -3117,7 +3316,10 @@ export class OverlayUI {
     }
   }
 
-  setTouchCockpitMode(enabled: boolean): void {
+  setTouchCockpitMode(enabled: boolean, fromUser = false): void {
+    if (fromUser) {
+      this.touchModeUserOverride = enabled;
+    }
     this.touchCockpitMode = enabled;
     if (enabled && this.controlsDockOpen) {
       this.controlsDockOpen = false;
@@ -3150,6 +3352,63 @@ export class OverlayUI {
         : 'Touch Cockpit: Off';
     }
     this.touchDriverCockpit?.setVisible(enabled);
+    if (enabled) {
+      this.touchDriverCockpit?.refreshLayout();
+    }
+  }
+
+  updateViewportLayout(snapshot: DisplayViewportSnapshot): void {
+    const canToggleFullscreen = snapshot.fullscreenSupported || snapshot.isTouchDevice;
+    if (this.hudFullscreenBtn) {
+      this.hudFullscreenBtn.hidden = !canToggleFullscreen;
+      this.hudFullscreenBtn.classList.toggle('is-active', snapshot.isFullscreen);
+      this.hudFullscreenBtn.setAttribute('aria-pressed', snapshot.isFullscreen ? 'true' : 'false');
+    }
+    if (this.hudFullscreenLabelEl) {
+      this.hudFullscreenLabelEl.textContent = snapshot.isFullscreen ? 'Exit' : 'Full';
+    }
+    if (this.hudDrawerFullscreenBtn) {
+      this.hudDrawerFullscreenBtn.hidden = !canToggleFullscreen;
+      this.hudDrawerFullscreenBtn.classList.toggle('is-active', snapshot.isFullscreen);
+      this.hudDrawerFullscreenBtn.setAttribute(
+        'aria-pressed',
+        snapshot.isFullscreen ? 'true' : 'false'
+      );
+      this.hudDrawerFullscreenBtn.textContent = snapshot.isFullscreen
+        ? 'Fullscreen: ON'
+        : 'Fullscreen: OFF';
+    }
+    if (this.pauseFullscreenBtn) {
+      this.pauseFullscreenBtn.hidden = !canToggleFullscreen;
+      this.pauseFullscreenBtn.classList.toggle('is-active', snapshot.isFullscreen);
+      this.pauseFullscreenBtn.setAttribute(
+        'aria-pressed',
+        snapshot.isFullscreen ? 'true' : 'false'
+      );
+      this.pauseFullscreenBtn.textContent = snapshot.isFullscreen
+        ? 'Fullscreen Landscape: On (Exit)'
+        : 'Fullscreen Landscape: Off';
+    }
+
+    if (this.touchModeUserOverride === null) {
+      const autoTouch = snapshot.isTouchDevice;
+      if (autoTouch !== this.touchCockpitMode) {
+        this.setTouchCockpitMode(autoTouch, false);
+      }
+    }
+
+    if (this.mapVisibleUserOverride === null) {
+      const autoMap =
+        snapshot.layout === 'desktop' ||
+        snapshot.layout === 'tablet-landscape' ||
+        (snapshot.layout === 'phone-landscape' && snapshot.width >= 760);
+      if (autoMap !== this.mapVisible) {
+        this.setMapVisible(autoMap, false);
+      }
+    }
+
+    this.touchDriverCockpit?.refreshLayout();
+    this.dockHGateShifter?.refreshLayout();
   }
 
   resetHudControls(): void {
@@ -4580,237 +4839,156 @@ export class OverlayUI {
     }
   }
 
+  private getThumbnailRenderer(): CarThumbnailRenderer {
+    if (!this.thumbnailRenderer) {
+      this.thumbnailRenderer = new CarThumbnailRenderer();
+    }
+    return this.thumbnailRenderer;
+  }
+
+  private renderThumbnailIntoEl(el: HTMLElement, car: CarPreset, dataUrl: string | null): void {
+    if (dataUrl) {
+      const existing = el.querySelector('img.cc-car-img') as HTMLImageElement | null;
+      if (existing) {
+        if (existing.src !== dataUrl) existing.src = dataUrl;
+      } else {
+        const img = document.createElement('img');
+        img.className = 'cc-car-img';
+        img.src = dataUrl;
+        img.alt = '';
+        img.draggable = false;
+        el.replaceChildren(img);
+      }
+      return;
+    }
+    el.innerHTML = buildSpecSyncedCarSvg(car);
+  }
+
+  private enqueueCarThumbnail(id: CarId, prioritize = false): void {
+    const car = CAR_PRESETS[id];
+    if (!car) return;
+    const sig = computeCarDesignSignature(car);
+    if (this.titleCarRenderedSigs.get(id) === sig) return;
+
+    const existingIdx = this.thumbnailQueue.indexOf(id);
+    if (existingIdx !== -1) {
+      if (!prioritize || existingIdx === 0) return;
+      this.thumbnailQueue.splice(existingIdx, 1);
+    }
+    if (prioritize) {
+      this.thumbnailQueue.unshift(id);
+    } else {
+      this.thumbnailQueue.push(id);
+    }
+    this.scheduleThumbnailFlush();
+  }
+
+  private scheduleThumbnailFlush(): void {
+    if (this.thumbnailRafId !== null || this.thumbnailQueue.length === 0) return;
+    if (typeof requestAnimationFrame === 'undefined') return;
+    this.thumbnailRafId = requestAnimationFrame(() => {
+      this.thumbnailRafId = null;
+      const nextId = this.thumbnailQueue.shift();
+      if (nextId) {
+        this.syncCarDesign(nextId, true);
+      }
+      if (this.thumbnailQueue.length > 0) {
+        this.scheduleThumbnailFlush();
+      }
+    });
+  }
+
+  /**
+   * Synchronizes a vehicle's garage card (picture, paint swatch, specs) and stage
+   * spotlight preview with its latest 3D design specification.
+   */
+  syncCarDesign(id: CarId, renderImmediately = true): void {
+    const car = CAR_PRESETS[id];
+    if (!car) return;
+    const spec = getShowroomSpecForCar(car);
+    const sig = computeCarDesignSignature(car, spec);
+    const paintCss = `#${car.paintHex.toString(16).padStart(6, '0')}`;
+
+    const btn = this.titleCarButtons.get(id);
+    if (btn) {
+      btn.style.setProperty('--car-accent', car.accentHex);
+      const swatchEl = btn.querySelector('.cc-car-swatch') as HTMLElement | null;
+      if (swatchEl) swatchEl.style.background = paintCss;
+      const metaEl = btn.querySelector('.cc-car-meta');
+      if (metaEl) metaEl.textContent = `${car.category} · ${car.powerHp} hp`;
+      const nameEl = btn.querySelector('.cc-car-name');
+      if (nameEl) nameEl.textContent = car.shortName;
+      const engEl = btn.querySelector('.cc-car-engine');
+      if (engEl) engEl.textContent = car.engineLabel;
+      const specsEl = btn.querySelector('.cc-car-specs');
+      if (specsEl) specsEl.textContent = `${car.topSpeedKmh} km/h · 0–100 in ${car.zeroToHundredSec}s`;
+    }
+
+    const renderer = this.getThumbnailRenderer();
+    const cardPreviewEl = this.titleCarPreviews.get(id);
+    const cachedUrl = renderer.getCachedIfValid(car);
+    if (this.titleCarRenderedSigs.get(id) !== sig) {
+      renderer.invalidate(id);
+      const dataUrl = renderImmediately ? renderer.renderCar(car) : cachedUrl;
+      if (cardPreviewEl) {
+        this.renderThumbnailIntoEl(cardPreviewEl, car, dataUrl);
+      }
+      if (dataUrl) {
+        this.titleCarRenderedSigs.set(id, sig);
+      } else if (renderImmediately) {
+        // Fallback SVG was rendered because WebGL thumbnailing is unavailable
+        this.titleCarRenderedSigs.set(id, sig);
+      } else {
+        this.enqueueCarThumbnail(id, id === this.currentCarId);
+      }
+    }
+
+    if (id === this.currentCarId && this.spotPreviewEl && this.spotPreviewRenderedSig !== sig) {
+      const spotUrl = renderer.getCachedIfValid(car) ?? (renderImmediately ? renderer.renderCar(car) : null);
+      this.renderThumbnailIntoEl(this.spotPreviewEl, car, spotUrl);
+      this.spotPreviewRenderedSig = sig;
+    }
+  }
+
+  /**
+   * Re-checks all 34 garage cards against their latest 3D design signatures and
+   * updates any card whose modified design has not yet been rendered.
+   */
+  syncAllGarageThumbnails(prioritizeVisible = false): void {
+    const activeCar = this.currentCarId;
+    this.syncCarDesign(activeCar, true);
+    for (const id of CAR_ORDER) {
+      if (id === activeCar) continue;
+      const car = CAR_PRESETS[id];
+      const sig = computeCarDesignSignature(car);
+      if (this.titleCarRenderedSigs.get(id) !== sig) {
+        const previewEl = this.titleCarPreviews.get(id);
+        const cached = this.thumbnailRenderer?.getCachedIfValid(car) ?? null;
+        if (previewEl) {
+          this.renderThumbnailIntoEl(previewEl, car, cached);
+        }
+        if (cached) {
+          this.titleCarRenderedSigs.set(id, sig);
+        } else {
+          this.enqueueCarThumbnail(id, prioritizeVisible);
+        }
+      }
+    }
+  }
+
   dispose(): void {
     this.stopCalPolling();
+    if (this.thumbnailRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(this.thumbnailRafId);
+      this.thumbnailRafId = null;
+    }
+    this.thumbnailObserver?.disconnect();
+    this.thumbnailObserver = null;
+    this.thumbnailRenderer?.dispose();
+    this.thumbnailRenderer = null;
     this.dockHGateShifter?.dispose();
     this.touchDriverCockpit?.dispose();
   }
-}
-
-const SVG_WINGED_IDS = new Set<CarId>([
-  'nordmark_skagen',
-  'morven_stratum',
-  'tauern_karst6',
-  'valcaro_saetta',
-  'eisenhart_sturm',
-  'caldera_redrock',
-  'caldera_mojave',
-  'morven_cairn',
-  'morven_severn',
-  'caldera_riptide',
-]);
-
-const SVG_SALOON_IDS = new Set<CarId>([
-  'margrave_palladian',
-  'margrave_nocturne',
-  'eisenhart_archon',
-  'margrave_belgravia',
-]);
-
-const SVG_FASTBACK_IDS = new Set<CarId>(['tauern_brenner']);
-
-const SVG_COUPE_IDS = new Set<CarId>([
-  'margrave_henley',
-  'morven_cambria',
-  'veltari_lario',
-  'eisenhart_greif',
-  'kurogane_akira',
-  'eisenhart_sturm',
-  'bellerive_lumiere',
-]);
-
-const SVG_TAPERED_IDS = new Set<CarId>(['tauern_karst6', 'tauern_grat9', 'tauern_kamm']);
-
-const SVG_WEDGE_IDS = new Set<CarId>(['valcaro_breva', 'valcaro_saetta']);
-
-const SVG_SUV_IDS = new Set<CarId>(['margrave_bastion', 'eisenhart_colossus', 'margrave_savile']);
-
-const SVG_MONOBLOCK_IDS = new Set<CarId>([
-  'margrave_palladian',
-  'margrave_nocturne',
-  'eisenhart_archon',
-  'eisenhart_colossus',
-]);
-
-function buildCarProfileSvg(car: CarPreset): string {
-  const paint = `#${car.paintHex.toString(16).padStart(6, '0')}`;
-  const accent = car.accentHex;
-  const gradId = `ccPaint_${car.id}`;
-  const isSuv = SVG_SUV_IDS.has(car.id);
-  const isSaloon = SVG_SALOON_IDS.has(car.id);
-  const isFastback = SVG_FASTBACK_IDS.has(car.id);
-  const isCoupe = SVG_COUPE_IDS.has(car.id);
-  const isTapered = SVG_TAPERED_IDS.has(car.id);
-  const isWedge = SVG_WEDGE_IDS.has(car.id);
-  const isStratum = car.id === 'morven_stratum';
-  const isCouronne = car.id === 'bellerive_couronne';
-  const hasWing = SVG_WINGED_IDS.has(car.id);
-
-  // Silhouette coordinates inside 180 x 62 viewBox (car faces right)
-  let bodyPath = '';
-  let glassPath = '';
-  let detailPath = '';
-  let wingPath = '';
-  let fx = 138;
-  let rx = 42;
-  let wy = 47;
-  let wr = 11.2;
-
-  if (isSuv) {
-    // Tall coachbuilt two-box ultra-luxury SUV (Margrave Bastion / Savile / Eisenhart Colossus)
-    fx = 141;
-    rx = 39;
-    wy = 46;
-    wr = 12.2;
-    bodyPath =
-      'M16,44 L15,24 C15,19 20,10 29,8 L108,8 C117,8 126,14 134,20 L163,21 C166,22 167,27 167,34 L167,43 L154,44 C154,32 128,32 128,44 L52,44 C52,32 26,32 26,44 Z';
-    glassPath =
-      'M26,20 L31,10 L107,10 L127,20 Z';
-    detailPath =
-      '<path d="M56,10 L56,20 M88,10 L88,20 M165,23 L165,36" stroke="rgba(226,232,240,0.48)" stroke-width="1.1"/><path d="M27,26 L149,26" stroke="rgba(255,255,255,0.22)" stroke-width="0.95"/>';
-  } else if (isSaloon) {
-    // Long-wheelbase formal luxury saloon with upright grille & notchback trunk
-    fx = 142;
-    rx = 38;
-    wy = 46;
-    wr = 11.4;
-    bodyPath =
-      'M14,44 L13,30 C13,26 19,24 31,23 L50,13 C64,10 105,10 119,14 L141,23 C158,23 167,25 167,35 L167,44 L154,45 C154,34 129,34 129,45 L51,45 C51,34 25,34 25,45 Z';
-    glassPath =
-      'M48,23 L57,14 L114,14 L134,23 Z';
-    detailPath =
-      '<path d="M84,14 L84,23 M165,26 L165,37" stroke="rgba(226,232,240,0.48)" stroke-width="1.1"/><path d="M28,28 L148,29" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>';
-  } else if (isFastback) {
-    // Tauern Brenner 4-door luxury fastback
-    fx = 140;
-    rx = 40;
-    wy = 46.5;
-    wr = 11.2;
-    bodyPath =
-      'M15,44 L15,34 C16,27 23,24 34,23 L56,13 C72,11 102,12 117,19 L142,24 C158,26 166,30 166,38 L166,44 L153,45 C153,34 127,34 127,45 L53,45 C53,34 27,34 27,45 Z';
-    glassPath =
-      'M49,23 L60,14 L111,15 L133,24 Z';
-    detailPath =
-      '<path d="M85,14 L85,23 M112,33 L130,33" stroke="rgba(255,255,255,0.24)" stroke-width="0.95"/>';
-  } else if (isCoupe) {
-    // Sculpted long-hood front-mid GT coupe (Lumiere / Henley / Cambria / Lario / Akira / Greif / Sturm)
-    fx = 139;
-    rx = 41;
-    wy = 46.5;
-    wr = 11.2;
-    bodyPath =
-      'M16,44 L15,35 C16,28 24,25 36,24 L54,15 C68,12 96,13 111,21 L142,25 C158,26 166,30 167,38 L166,44 L152,45 C152,34 126,34 126,45 L54,45 C54,34 28,34 28,45 Z';
-    glassPath =
-      'M49,24 L59,16 L104,16 L124,24 Z';
-    detailPath =
-      '<path d="M35,34 L145,35 M114,29 L126,29" stroke="rgba(255,255,255,0.24)" stroke-width="0.95" stroke-linecap="round"/>';
-    if (hasWing) {
-      wingPath =
-        '<path d="M18,24 L25,24 L24,16 L13,15 L14,18 L21,19 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
-    }
-  } else if (isStratum) {
-    // Morven Stratum Venturi aero hypercar with undercut underfloor tunnels
-    fx = 139;
-    rx = 41;
-    wy = 47;
-    wr = 11.3;
-    bodyPath =
-      'M15,43 L16,35 C18,28 28,26 42,25 L66,14 C79,11 104,13 116,21 L142,26 C158,27 167,32 167,40 L165,44 L150,45 C150,33 124,33 124,43 L92,38 L55,43 C55,33 29,33 29,44 Z';
-    glassPath =
-      'M62,24 L71,15 L108,16 L124,24 Z';
-    detailPath =
-      '<path d="M56,39 L94,35 L123,39" stroke="rgba(56,189,248,0.45)" stroke-width="1" fill="none"/>';
-    wingPath =
-      '<path d="M18,25 L26,25 L24,15 L11,14 L12,17 L21,18 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
-  } else if (isWedge) {
-    // Sharp Valcaro angular wedge + optional Saetta roof scoop/wing
-    fx = 138;
-    rx = 42;
-    wy = 47;
-    wr = 11.3;
-    bodyPath =
-      'M14,44 L15,34 L26,25 L62,14 L106,15 L125,23 L166,34 L167,41 L151,45 C151,33 125,33 125,45 L55,45 C55,33 29,33 29,45 Z';
-    glassPath =
-      'M61,23 L70,15 L108,16 L127,24 Z';
-    detailPath =
-      '<path d="M46,35 L68,27 L118,32" stroke="rgba(255,255,255,0.28)" stroke-width="0.95" fill="none"/>';
-    if (hasWing) {
-      wingPath =
-        '<path d="M17,25 L26,25 L23,16 L11,15 L12,18 L20,19 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
-    }
-  } else if (isTapered) {
-    // Tauern Karst-6 / Grat-9 / Kamm tapered aero flyline
-    fx = 138;
-    rx = 42;
-    wy = 47;
-    wr = 11.2;
-    bodyPath =
-      'M16,44 L16,35 C18,28 24,25 36,24 L59,14 C75,11 102,13 116,22 L144,26 C158,28 166,32 166,39 L165,44 L150,45 C150,34 124,34 124,45 L55,45 C55,34 29,34 29,45 Z';
-    glassPath =
-      'M56,23 L67,15 L105,16 L124,24 Z';
-    detailPath =
-      '<path d="M44,34 L138,34" stroke="rgba(255,255,255,0.24)" stroke-width="0.9"/>';
-    if (hasWing) {
-      wingPath =
-        '<path d="M19,24 L26,24 L23,14 L12,13 L13,16 L21,17 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
-    }
-  } else {
-    // Mid-engine hypercar / supercar sculptural tear-drop cabin + side aero scoops
-    fx = 137;
-    rx = 42;
-    wy = 47;
-    wr = 11.2;
-    bodyPath =
-      'M15,44 L16,35 C18,29 24,26 37,25 L62,15 C76,12 103,13 117,21 L143,26 C158,28 166,32 167,39 L166,44 L150,45 C150,34 124,34 124,45 L55,45 C55,34 29,34 29,45 Z';
-    glassPath =
-      'M59,24 L69,16 L106,16 L124,24 Z';
-    detailPath = isCouronne
-      ? '<path d="M52,24 L82,22 M58,34 L94,29 L116,35" stroke="rgba(226,232,240,0.65)" stroke-width="1.2" stroke-linecap="round" fill="none"/>'
-      : '<path d="M35,34 L145,35 M56,29 C65,28 70,32 70,38" stroke="rgba(255,255,255,0.24)" stroke-width="0.95" stroke-linecap="round" fill="none"/>';
-    if (hasWing) {
-      wingPath =
-        '<path d="M16,25 L26,25 L24,17 L12,16 L13,19 L21,20 Z" fill="#0f172a" stroke="rgba(226,232,240,0.55)" stroke-width="0.9"/>';
-    }
-  }
-
-  const isMonoblock = SVG_MONOBLOCK_IDS.has(car.id);
-  const spokeGraphic = isMonoblock
-    ? `<circle r="${wr * 0.56}" fill="#cbd5e1" fill-opacity="0.28" stroke="#e2e8f0" stroke-width="0.9"/>
-       <circle r="${wr * 0.25}" fill="#0f172a" stroke="#e2e8f0" stroke-width="0.8"/>`
-    : `<path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.62).toFixed(1)},0 L${(wr * 0.62).toFixed(1)},0 M-${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} M-${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)}" stroke="#cbd5e1" stroke-width="0.85" stroke-opacity="0.72"/>`;
-
-  const drawWheel = (cx: number) => `
-    <g transform="translate(${cx}, ${wy})">
-      <circle r="${wr}" fill="#0b111c" stroke="#1e293b" stroke-width="1.2"/>
-      <circle r="${wr * 0.68}" fill="#cbd5e1" fill-opacity="0.14" stroke="#94a3b8" stroke-width="1.15"/>
-      ${spokeGraphic}
-      <path d="M-3,1 A4.5,4.5 0 0 1 1,-4" stroke="${accent}" stroke-width="2.1" stroke-linecap="round" fill="none"/>
-      <circle r="2.1" fill="#e2e8f0"/>
-    </g>
-  `;
-
-  return `
-    <svg class="cc-car-svg" viewBox="0 0 180 62" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="${gradId}" x1="0" y1="12" x2="170" y2="48" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="${paint}" stop-opacity="0.95"/>
-          <stop offset="48%" stop-color="#ffffff" stop-opacity="0.22"/>
-          <stop offset="50%" stop-color="${paint}" stop-opacity="1"/>
-          <stop offset="100%" stop-color="${paint}" stop-opacity="0.82"/>
-        </linearGradient>
-      </defs>
-      <ellipse cx="90" cy="56" rx="74" ry="3.5" fill="#020617" fill-opacity="0.72"/>
-      <ellipse cx="90" cy="55.5" rx="60" ry="1.8" fill="${accent}" fill-opacity="0.28"/>
-      ${wingPath}
-      <path d="${bodyPath}" fill="url(#${gradId})" stroke="rgba(255,255,255,0.28)" stroke-width="1.15" stroke-linejoin="round"/>
-      <path d="${glassPath}" fill="#091323" fill-opacity="0.88" stroke="rgba(148,163,184,0.4)" stroke-width="0.9"/>
-      ${detailPath}
-      <rect x="156" y="30.5" width="8.5" height="3" rx="1.4" fill="#f8fafc" fill-opacity="0.94"/>
-      <rect x="15" y="29" width="7" height="3" rx="1.3" fill="#ef4444" fill-opacity="0.94"/>
-      ${drawWheel(rx)}
-      ${drawWheel(fx)}
-    </svg>
-  `.trim();
 }
 
 function escapeHtml(str: string): string {

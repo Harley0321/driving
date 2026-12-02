@@ -116,6 +116,7 @@ export interface ShowroomFrameInput {
   aspect: number;
   carLengthM: number;
   preset?: ShowroomCameraPreset;
+  mobileLayout?: boolean;
 }
 
 export interface ShowroomFrameResult {
@@ -125,15 +126,17 @@ export interface ShowroomFrameResult {
 }
 
 /**
- * Adjusts showroom camera distance, FOV, and vertical framing for narrow/portrait
+ * Adjusts showroom camera distance, FOV, and vertical framing for mobile/portrait
  * viewports so the full vehicle profile stays inside horizontal bounds, safely within
- * the studio cyclorama radius, and centered inside the upper mobile stage window.
+ * the studio cyclorama radius, and vertically centered inside the open mobile stage
+ * window below the top car card and above the bottom carousel bar.
  */
 export function solveShowroomCameraFrame(
   input: ShowroomFrameInput
 ): ShowroomFrameResult {
   const safeAspect = input.aspect > 0 ? input.aspect : 1.6;
-  if (safeAspect >= 0.95) {
+  const isMobile = Boolean(input.mobileLayout);
+  if (safeAspect >= 0.95 && !isMobile) {
     return {
       position: [...input.position],
       lookAt: [...input.lookAt],
@@ -141,14 +144,33 @@ export function solveShowroomCameraFrame(
     };
   }
 
-  const portraitFactor = Math.min(1, (0.95 - safeAspect) / 0.5);
-  const framedFov = Math.min(60, input.fovDeg + portraitFactor * 21);
-  const halfFovRad = (framedFov * Math.PI) / 360;
-
   const dx = input.position[0] - input.lookAt[0];
   const dy = input.position[1] - input.lookAt[1];
   const dz = input.position[2] - input.lookAt[2];
   const baseDist = Math.max(0.5, Math.hypot(dx, dy, dz));
+
+  // Compact mobile landscape: top bar + tabs + car header occupy the top ~36% of height,
+  // so lift lookAt.y and camera.y together to lower the car into the open center window.
+  if (safeAspect >= 0.95) {
+    const halfFovRad = (input.fovDeg * Math.PI) / 360;
+    const halfVertSpan = baseDist * Math.tan(halfFovRad);
+    const shiftRatio = input.preset === 'cabin' ? 0.05 : 0.3;
+    const lookLiftY = halfVertSpan * shiftRatio;
+    return {
+      position: [
+        input.position[0],
+        input.position[1] + lookLiftY * 0.78,
+        input.position[2],
+      ],
+      lookAt: [input.lookAt[0], input.lookAt[1] + lookLiftY, input.lookAt[2]],
+      fovDeg: input.fovDeg,
+    };
+  }
+
+  const portraitFactor = Math.min(1, (0.95 - safeAspect) / 0.5);
+  const mobileLiftFactor = isMobile ? Math.max(0.65, portraitFactor) : portraitFactor;
+  const framedFov = Math.min(60, input.fovDeg + portraitFactor * 21);
+  const halfFovRad = (framedFov * Math.PI) / 360;
 
   const targetSpanM = Math.max(4.8, input.carLengthM) * 1.24;
   const requiredDist =
@@ -161,17 +183,17 @@ export function solveShowroomCameraFrame(
       : Math.min(Math.max(baseDist, requiredDist), SHOWROOM_CYCLORAMA_SAFE_RADIUS_M);
   const distScale = clampedDist / baseDist;
 
+  // Raising lookAt.y and camera.y shifts the car lower on screen while preserving a clean 3/4 studio angle.
+  const halfVertSpan = clampedDist * Math.tan(halfFovRad);
+  const verticalShiftRatio = input.preset === 'cabin' ? 0.06 : 0.21;
+  const lookLiftY = mobileLiftFactor * (halfVertSpan * verticalShiftRatio);
+  const framedLookY = input.lookAt[1] + lookLiftY;
+
   const scaledPos: [number, number, number] = [
     input.lookAt[0] + dx * distScale,
-    Math.max(0.92, input.lookAt[1] + dy * Math.min(1.28, distScale)),
+    Math.max(0.92, input.lookAt[1] + dy * Math.min(1.28, distScale) + lookLiftY * 0.78),
     input.lookAt[2] + dz * distScale,
   ];
-
-  // Anchor car + turntable inside the open upper mobile stage window (between Drag hint and view pill bar).
-  const halfVertSpan = clampedDist * Math.tan(halfFovRad);
-  const verticalShiftRatio = input.preset === 'cabin' ? 0.28 : 0.43;
-  const framedLookY =
-    input.lookAt[1] - portraitFactor * (halfVertSpan * verticalShiftRatio);
 
   return {
     position: scaledPos,

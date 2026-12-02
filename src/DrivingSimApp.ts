@@ -61,6 +61,10 @@ import {
 } from './sim/vehicleDynamics';
 import {getCarInteriorSpec} from './world/cockpitSpecs';
 import {AudioEngine} from './systems/AudioEngine';
+import {
+  DisplayManager,
+  type DisplayViewportSnapshot,
+} from './systems/DisplayManager';
 import {HapticsManager} from './systems/HapticsManager';
 import {InputManager} from './systems/InputManager';
 import type {
@@ -152,6 +156,7 @@ export class DrivingSimApp extends xb.Script {
   private showroomStage!: ShowroomCarStage;
   private world!: RoadWorld;
   private ui!: OverlayUI;
+  private displayManager!: DisplayManager;
 
   private envCache = new EnvironmentMapCache<THREE.Texture>(10);
   private perfTracker = new RollingPerfTracker(60);
@@ -344,7 +349,9 @@ export class DrivingSimApp extends xb.Script {
       onResetAutoSky: () => this.resetAutoSky(),
       onTrafficDensityChange: (count) => this.setTrafficDensity(count),
       onHapticsIntensityChange: (pct) => this.setHapticsIntensity(pct),
-      onRotateShowroom: (deltaRad) => this.showroomStage.rotateBy(deltaRad),
+      onRotateShowroom: (deltaRad, inertiaVelRadS = 0) =>
+        this.showroomStage.rotateBy(deltaRad, inertiaVelRadS),
+      onStepCar: (delta) => this.cycleCar(delta),
       onSelectShowroomView: (preset) => this.applyShowroomView(preset),
       onToggleShowroomSpin: () => this.toggleShowroomSpin(),
       onToggleShowroomBeams: () => {
@@ -395,6 +402,20 @@ export class DrivingSimApp extends xb.Script {
       onCycleHandlingPreset: () => this.cycleHandlingPreset(),
       onToggleCabinGlance: () => this.toggleRearCabinGlance(),
       onDrivingSettingsChange: (next) => this.setDrivingSettings(next, true),
+      onRequestImmersiveLandscape: () => {
+        void this.displayManager?.enterImmersiveLandscape();
+      },
+      onToggleFullscreen: () => {
+        void this.displayManager?.toggleFullscreen();
+      },
+      onDismissPortraitPrompt: () => {
+        this.displayManager?.dismissPortraitPrompt();
+      },
+    });
+
+    this.displayManager = new DisplayManager({
+      onViewportChange: (snapshot) => this.handleViewportChange(snapshot),
+      onVisibilityChange: (hidden) => this.handleVisibilityChange(hidden),
     });
 
     const params = new URLSearchParams(window.location.search);
@@ -469,9 +490,9 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setShowroomBeams(this.showroomStage.isHeadlightsHighBeam());
     const urlTouch = params.get('touch');
     if (urlTouch === '1') {
-      this.ui.setTouchCockpitMode(true);
+      this.ui.setTouchCockpitMode(true, true);
     } else if (urlTouch === '0') {
-      this.ui.setTouchCockpitMode(false);
+      this.ui.setTouchCockpitMode(false, true);
     }
     const urlHud = params.get('hud');
     if (params.get('cleanHud') === '1' || urlHud === 'clean' || urlHud === 'minimal') {
@@ -521,6 +542,7 @@ export class DrivingSimApp extends xb.Script {
     }
     this.drivingSettings = clampDrivingSettings(nextSettings);
     this.setDrivingSettings(this.drivingSettings, false);
+    this.handleViewportChange(this.displayManager.getSnapshot());
 
     if (!this.isSoftwareGl && renderer instanceof THREE.WebGLRenderer) {
       try {
@@ -581,8 +603,46 @@ export class DrivingSimApp extends xb.Script {
   private handleVisibilityAudioResume = (): void => {
     if (document.visibilityState === 'visible' && this.gameState === 'playing') {
       this.audio.unlock();
+      void this.displayManager?.ensureWakeLock();
     }
   };
+
+  private handleVisibilityChange(hidden: boolean): void {
+    if (hidden) {
+      this.lastPerfFrameMs = 0;
+    } else {
+      this.lastPerfFrameMs = performance.now();
+      if (this.gameState === 'playing') {
+        this.audio.unlock();
+      }
+    }
+  }
+
+  private handleViewportChange(snapshot: DisplayViewportSnapshot): void {
+    const renderer = xb.core?.renderer;
+    const camera = xb.core?.camera;
+    const isXr = Boolean(renderer?.xr?.isPresenting);
+
+    if (!isXr) {
+      if (renderer instanceof THREE.WebGLRenderer) {
+        const dprCap = this.activeGfxConfig?.dprCap ?? 1.5;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+        renderer.setSize(snapshot.width, snapshot.height, false);
+      }
+      if (camera instanceof THREE.PerspectiveCamera && snapshot.height > 0) {
+        const nextAspect = snapshot.width / snapshot.height;
+        if (Math.abs(camera.aspect - nextAspect) > 0.002) {
+          camera.aspect = nextAspect;
+          camera.updateProjectionMatrix();
+        }
+      }
+    }
+
+    this.ui?.updateViewportLayout(snapshot);
+    if (this.cameraInitialized) {
+      this.lockDriverCamera(0.016);
+    }
+  }
 
   private handleDriverLookStart = (ev: PointerEvent): void => {
     if (this.gameState !== 'playing' || xb.core?.renderer?.xr?.isPresenting) return;
@@ -740,15 +800,21 @@ export class DrivingSimApp extends xb.Script {
     }
 
     if (this.gameState !== 'title') return;
+    const target = event.target as HTMLElement | null;
+    const isInput =
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'SELECT' ||
+        target.tagName === 'TEXTAREA');
+    if ((event.code === 'ArrowLeft' || event.code === 'ArrowRight') && !isInput) {
+      event.preventDefault();
+      this.cycleCar(event.code === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
     if (event.code === 'Enter' || event.code === 'Space') {
-      const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'BUTTON' ||
-          target.tagName === 'A' ||
-          target.tagName === 'SELECT' ||
-          target.tagName === 'TEXTAREA')
+        (isInput || target.tagName === 'BUTTON' || target.tagName === 'A')
       ) {
         return;
       }
@@ -771,6 +837,7 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setSelectedCar(id);
     this.cockpit.applyCar(car);
     this.showroomStage.applyCar(car);
+    this.ui.syncCarDesign(id);
     this.audio.preloadCar(car);
     this.analytics.setContext(this.scenarioId, this.weatherId, id);
     if (this.gameState === 'title') {
@@ -816,9 +883,10 @@ export class DrivingSimApp extends xb.Script {
     }
   }
 
-  private cycleCar(): void {
+  private cycleCar(delta: -1 | 1 = 1): void {
     const idx = CAR_ORDER.indexOf(this.carId);
-    const next = CAR_ORDER[(idx + 1) % CAR_ORDER.length];
+    const baseIdx = idx >= 0 ? idx : 0;
+    const next = CAR_ORDER[(baseIdx + delta + CAR_ORDER.length) % CAR_ORDER.length];
     this.selectCar(next);
   }
 
@@ -1169,6 +1237,10 @@ export class DrivingSimApp extends xb.Script {
     this.resetSessionState();
     this.gameState = 'playing';
     this.ui.setGameState('playing');
+    this.displayManager?.setGameState('playing');
+    if (!fromAutostart && this.displayManager?.getSnapshot().isTouchDevice) {
+      void this.displayManager.enterImmersiveLandscape();
+    }
     this.cockpit.visible = true;
     this.showroomStage.visible = false;
     this.world.setShowroomMode(false);
@@ -1234,6 +1306,7 @@ export class DrivingSimApp extends xb.Script {
     if (this.gameState === 'playing') {
       this.gameState = 'paused';
       this.ui.setGameState('paused');
+      this.displayManager?.setGameState('paused');
       this.input.setActive(false);
     } else if (this.gameState === 'paused') {
       this.resumeSession();
@@ -1245,6 +1318,10 @@ export class DrivingSimApp extends xb.Script {
     this.audio.unlock();
     this.gameState = 'playing';
     this.ui.setGameState('playing');
+    this.displayManager?.setGameState('playing');
+    if (this.displayManager?.getSnapshot().isTouchDevice) {
+      void this.displayManager.enterImmersiveLandscape();
+    }
     this.input.setActive(true);
   }
 
@@ -1270,6 +1347,7 @@ export class DrivingSimApp extends xb.Script {
     this.ui.renderReport(report);
     this.gameState = 'gameover';
     this.ui.setGameState('gameover');
+    this.displayManager?.setGameState('gameover');
     this.input.setActive(false);
   }
 
@@ -1307,6 +1385,7 @@ export class DrivingSimApp extends xb.Script {
   private returnToTitle(): void {
     this.gameState = 'title';
     this.ui.setGameState('title');
+    this.displayManager?.setGameState('title');
     this.cockpit.visible = false;
     this.showroomStage.visible = true;
     this.world.setShowroomMode(true);
@@ -1317,6 +1396,7 @@ export class DrivingSimApp extends xb.Script {
     this.showroomSpinActive = false;
     this.ui?.setShowroomSpin(false);
     this.applyShowroomView('hero');
+    this.ui?.syncAllGarageThumbnails(true);
     this.lockDriverCamera();
   }
 
@@ -1430,6 +1510,14 @@ export class DrivingSimApp extends xb.Script {
         }
         const aspect =
           cam instanceof THREE.PerspectiveCamera && cam.aspect > 0 ? cam.aspect : 1.6;
+        const deviceLayout = this.displayManager?.getSnapshot().layout;
+        const isMobileStage =
+          aspect < 0.95 ||
+          deviceLayout === 'phone-portrait' ||
+          deviceLayout === 'phone-landscape' ||
+          deviceLayout === 'tablet-portrait' ||
+          (typeof window !== 'undefined' &&
+            (window.innerWidth <= 960 || window.innerHeight <= 540));
         const framed = solveShowroomCameraFrame({
           position: [
             this.showroomTargetPos.x,
@@ -1445,8 +1533,9 @@ export class DrivingSimApp extends xb.Script {
           aspect,
           carLengthM: this.getActiveCar().lengthM,
           preset: this.showroomSpinActive ? undefined : this.showroomPreset,
+          mobileLayout: isMobileStage,
         });
-        if (aspect < 0.95) {
+        if (isMobileStage) {
           cam.position.set(framed.position[0], framed.position[1], framed.position[2]);
         }
         this._tmpLookDir.set(framed.lookAt[0], framed.lookAt[1], framed.lookAt[2]);
@@ -1517,6 +1606,10 @@ export class DrivingSimApp extends xb.Script {
   }
 
   update(): void {
+    if (typeof document !== 'undefined' && document.hidden && !xb.core?.renderer?.xr?.isPresenting) {
+      this.lastPerfFrameMs = 0;
+      return;
+    }
     const frameNow = performance.now();
     if (this.lastPerfFrameMs > 0) {
       this.perfTracker.recordFrame(frameNow - this.lastPerfFrameMs);
@@ -1602,6 +1695,7 @@ export class DrivingSimApp extends xb.Script {
         );
       }
       this.audio.update(dt, this.drivetrain, 0, this.weatherId, 'none', false, car);
+      this.audio.updateAiVehicles(dt, [], car, false);
       return;
     }
 
@@ -1808,6 +1902,12 @@ export class DrivingSimApp extends xb.Script {
       true,
       car
     );
+    this.audio.updateAiVehicles(
+      totalDt,
+      this.world.getNearbyAiAudioSnapshots(),
+      car,
+      true
+    );
 
     const displayInputs =
       lastEffectiveClutch > inputs.clutchDepressed
@@ -1870,6 +1970,7 @@ export class DrivingSimApp extends xb.Script {
     window.removeEventListener('pointermove', this.handleDriverLookMove);
     window.removeEventListener('pointerup', this.handleDriverLookEnd);
     window.removeEventListener('pointercancel', this.handleDriverLookEnd);
+    this.displayManager?.dispose();
     this.input?.dispose();
     this.audio?.dispose();
     this.cockpit?.dispose();

@@ -56,6 +56,161 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Configure immersive landscape AndroidManifest & MainActivity
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = require("path");
+
+          // 1. AndroidManifest.xml: sensorLandscape + full configChanges
+          const manifestPath = "android/app/src/main/AndroidManifest.xml";
+          if (fs.existsSync(manifestPath)) {
+            let manifest = fs.readFileSync(manifestPath, "utf8");
+            if (!manifest.includes("android:screenOrientation=")) {
+              manifest = manifest.replace(
+                /<activity\b/,
+                "<activity\n            android:screenOrientation=\"sensorLandscape\""
+              );
+            } else {
+              manifest = manifest.replace(
+                /android:screenOrientation="[^"]*"/,
+                "android:screenOrientation=\"sensorLandscape\""
+              );
+            }
+            manifest = manifest.replace(
+              /android:configChanges="[^"]*"/,
+              "android:configChanges=\"orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation\""
+            );
+            fs.writeFileSync(manifestPath, manifest);
+          }
+
+          // 2. styles.xml: fullscreen + shortEdges cutout mode
+          const stylesPath = "android/app/src/main/res/values/styles.xml";
+          if (fs.existsSync(stylesPath)) {
+            let styles = fs.readFileSync(stylesPath, "utf8");
+            if (!styles.includes("windowLayoutInDisplayCutoutMode")) {
+              styles = styles.replace(
+                /(<style[^>]*name="AppTheme\.NoActionBarLaunch"[^>]*>)/,
+                "$1\n        <item name=\"android:windowFullscreen\">true</item>\n        <item name=\"android:windowLayoutInDisplayCutoutMode\">shortEdges</item>"
+              );
+              styles = styles.replace(
+                /(<style[^>]*name="AppTheme\.NoActionBar"[^>]*>)/,
+                "$1\n        <item name=\"android:windowFullscreen\">true</item>\n        <item name=\"android:windowLayoutInDisplayCutoutMode\">shortEdges</item>"
+              );
+              fs.writeFileSync(stylesPath, styles);
+            }
+          }
+
+          // 3. MainActivity (.java or .kt): immersive sticky bars + FLAG_KEEP_SCREEN_ON
+          function findMainActivity(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                const found = findMainActivity(full);
+                if (found) return found;
+              } else if (entry.name === "MainActivity.java" || entry.name === "MainActivity.kt") {
+                return full;
+              }
+            }
+            return null;
+          }
+
+          const activityPath = findMainActivity("android/app/src/main/java");
+          if (activityPath) {
+            let src = fs.readFileSync(activityPath, "utf8");
+            const pkgMatch = src.match(/package\s+([^;\n]+)/);
+            const pkg = pkgMatch ? pkgMatch[1].trim() : "com.clutchcraftxr.sim";
+            if (activityPath.endsWith(".java")) {
+              src = `package ${pkg};
+
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  applyImmersiveDisplay();
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      applyImmersiveDisplay();
+                  }
+              }
+
+              private void applyImmersiveDisplay() {
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                      WindowManager.LayoutParams lp = getWindow().getAttributes();
+                      lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                      getWindow().setAttributes(lp);
+                  }
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat controller =
+                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (controller != null) {
+                      controller.setSystemBarsBehavior(
+                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                      );
+                      controller.hide(WindowInsetsCompat.Type.systemBars());
+                  }
+              }
+          }
+          `;
+            } else {
+              src = `package ${pkg}
+
+          import android.os.Build
+          import android.os.Bundle
+          import android.view.WindowManager
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.core.view.WindowInsetsControllerCompat
+          import com.getcapacitor.BridgeActivity
+
+          class MainActivity : BridgeActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  applyImmersiveDisplay()
+              }
+
+              override fun onWindowFocusChanged(hasFocus: Boolean) {
+                  super.onWindowFocusChanged(hasFocus)
+                  if (hasFocus) {
+                      applyImmersiveDisplay()
+                  }
+              }
+
+              private fun applyImmersiveDisplay() {
+                  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                      val lp = window.attributes
+                      lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                      window.attributes = lp
+                  }
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
+                  val controller = WindowCompat.getInsetsController(window, window.decorView)
+                  if (controller != null) {
+                      controller.systemBarsBehavior =
+                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                      controller.hide(WindowInsetsCompat.Type.systemBars())
+                  }
+              }
+          }
+          `;
+            }
+            fs.writeFileSync(activityPath, src);
+          }
+          '
+
       - name: Build debug APK
         working-directory: android
         run: |
