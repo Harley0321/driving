@@ -32,10 +32,26 @@ export type RaceModeId =
 
 export type RaceDifficulty = 'rookie' | 'pro' | 'legend';
 
+export type RaceModeIconId =
+  | 'last_car_standing'
+  | 'speed_trap'
+  | 'checkpoint_rush'
+  | 'showdown_1v1'
+  | 'drift_king'
+  | 'pursuit_escape'
+  | 'time_attack'
+  | 'circuit'
+  | 'sprint'
+  | 'drag'
+  | 'elimination'
+  | 'tournament';
+
 export interface RaceModeSpec {
   id: RaceModeId;
+  iconId: RaceModeIconId;
   name: string;
   shortLabel: string;
+  shortDesc: string;
   formatTag: string;
   rules: string;
   lapsLabel: string;
@@ -157,6 +173,8 @@ export interface RaceTelemetrySnapshot {
   checkpointsCleared: number;
   totalCheckpoints: number;
   nextCheckpointDistM: number | null;
+  sector?: number;
+  totalSectors?: number;
   recentCallout: string | null;
   // Speed Trap
   latestTrapSpeedKmh: number | null;

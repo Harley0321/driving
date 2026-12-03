@@ -57,6 +57,7 @@ import type {
   GameState,
   Gear,
   RaceDifficulty,
+  RaceModeIconId,
   RaceModeId,
   RaceOpponentClass,
   RaceProgressionState,
@@ -1968,6 +1969,11 @@ export class OverlayUI {
     `;
     this.raceCareerBarEl = raceHead.querySelector('[data-ref="raceCareerBar"]')!;
 
+    const diffSubMap: Record<RaceDifficulty, string> = {
+      rookie: '1.0x Cr · Balanced AI',
+      pro: '1.35x Cr · Fast Pack',
+      legend: '1.8x Cr · Elite AI',
+    };
     const diffBar = document.createElement('div');
     diffBar.className = 'cc-segmented cc-race-diff-bar';
     diffBar.setAttribute('role', 'group');
@@ -1976,9 +1982,12 @@ export class OverlayUI {
       const spec = RACE_DIFFICULTY_SPECS[diff];
       const dbtn = document.createElement('button');
       dbtn.type = 'button';
-      dbtn.className = `cc-seg-btn${diff === DEFAULT_RACE_DIFFICULTY ? ' is-active' : ''}`;
+      dbtn.className = `cc-seg-btn cc-race-diff-btn${diff === DEFAULT_RACE_DIFFICULTY ? ' is-active' : ''}`;
       dbtn.dataset.raceDifficulty = diff;
-      dbtn.textContent = `${spec.label} (${spec.rewardMultiplier.toFixed(2).replace(/\.00$/, '')}x)`;
+      dbtn.innerHTML = `
+        <span class="cc-diff-title">${escapeHtml(spec.label)}</span>
+        <span class="cc-diff-sub">${escapeHtml(diffSubMap[diff])}</span>
+      `;
       dbtn.setAttribute('aria-pressed', diff === DEFAULT_RACE_DIFFICULTY ? 'true' : 'false');
       dbtn.addEventListener('click', () => this.actions.onSelectRaceDifficulty(diff));
       diffBar.appendChild(dbtn);
@@ -1988,6 +1997,7 @@ export class OverlayUI {
     const modeGrid = document.createElement('div');
     modeGrid.className = 'cc-race-mode-grid';
     modeGrid.setAttribute('data-testid', 'race-mode-grid');
+    const defaultMult = RACE_DIFFICULTY_SPECS[DEFAULT_RACE_DIFFICULTY].rewardMultiplier;
     RACE_MODE_ORDER.forEach((modeId) => {
       const m = RACE_MODE_SPECS[modeId];
       const mbtn = document.createElement('button');
@@ -1995,12 +2005,22 @@ export class OverlayUI {
       mbtn.className = `cc-mode-card${modeId === DEFAULT_RACE_MODE_ID ? ' is-active' : ''}`;
       mbtn.dataset.raceMode = modeId;
       mbtn.setAttribute('aria-pressed', modeId === DEFAULT_RACE_MODE_ID ? 'true' : 'false');
+      const winCr = Math.round(m.winRewardCredits * defaultMult);
       mbtn.innerHTML = `
-        <div class="cc-mode-card-top">
-          <span class="cc-mode-card-name">${escapeHtml(m.name)}</span>
-          <span class="cc-mode-card-wins" data-ref="modeWins"></span>
+        <div class="cc-mode-card-head">
+          <span class="cc-mode-card-icon" aria-hidden="true">${getRaceModeIconSvg(m.iconId)}</span>
+          <div class="cc-mode-card-titlewrap">
+            <div class="cc-mode-card-top">
+              <span class="cc-mode-card-name">${escapeHtml(m.name)}</span>
+              <span class="cc-mode-card-wins" data-ref="modeWins"></span>
+            </div>
+            <div class="cc-mode-card-desc">${escapeHtml(m.shortDesc)}</div>
+          </div>
         </div>
-        <div class="cc-mode-card-meta">${escapeHtml(m.formatTag)}</div>
+        <div class="cc-mode-card-foot">
+          <span class="cc-mode-card-meta">${escapeHtml(m.formatTag)}</span>
+          <span class="cc-mode-card-reward" data-ref="modeReward">+${winCr} Cr${m.championTrophy ? ' 🏆' : ''}</span>
+        </div>
       `;
       mbtn.title = `${m.name}: ${m.rules}`;
       mbtn.addEventListener('click', () => this.actions.onSelectRaceMode(modeId));
@@ -2639,11 +2659,13 @@ export class OverlayUI {
       </div>
       <div class="cc-race-metrics">
         <div class="cc-race-stat"><span data-ref="raceM0Lbl">POS</span><strong data-ref="raceM0Val">P9 / 9</strong></div>
-        <div class="cc-race-stat"><span data-ref="raceM1Lbl">LAP</span><strong data-ref="raceM1Val">1 / 3</strong></div>
-        <div class="cc-race-stat"><span data-ref="raceM2Lbl">TIME</span><strong data-ref="raceM2Val">0:00.0</strong></div>
-        <div class="cc-race-stat"><span data-ref="raceM3Lbl">BEST</span><strong data-ref="raceM3Val">--:--.-</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM1Lbl">LAP</span><strong data-ref="raceM1Val">1/3 · 0:00.0</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM2Lbl">SPEED</span><strong data-ref="raceM2Val">0 km/h</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM3Lbl">DRIVERS</span><strong data-ref="raceM3Val">9 / 9</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM4Lbl">DRIFT</span><strong data-ref="raceM4Val">0</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM5Lbl">CHECKPTS</span><strong data-ref="raceM5Val">S1/3</strong></div>
       </div>
-      <div class="cc-race-sector">
+      <div class="cc-race-sector" data-testid="race-messages">
         <strong data-ref="raceCorner">La Source</strong>
         <span data-ref="raceCornerAdv">Hairpin · Heavy Braking</span>
       </div>
@@ -2652,10 +2674,10 @@ export class OverlayUI {
     this.raceCountdownBadgeEl = this.raceBannerEl.querySelector('[data-ref="raceCountdown"]')!;
     this.raceTrackNameEl = this.raceBannerEl.querySelector('[data-ref="raceTrack"]')!;
     this.raceClassPillEl = this.raceBannerEl.querySelector('[data-ref="raceClassPill"]')!;
-    this.raceMetricLabelEls = [0, 1, 2, 3].map(
+    this.raceMetricLabelEls = [0, 1, 2, 3, 4, 5].map(
       (i) => this.raceBannerEl.querySelector(`[data-ref="raceM${i}Lbl"]`)!
     );
-    this.raceMetricValueEls = [0, 1, 2, 3].map(
+    this.raceMetricValueEls = [0, 1, 2, 3, 4, 5].map(
       (i) => this.raceBannerEl.querySelector(`[data-ref="raceM${i}Val"]`)!
     );
     this.raceCornerNameEl = this.raceBannerEl.querySelector('[data-ref="raceCorner"]')!;
@@ -4492,6 +4514,7 @@ export class OverlayUI {
     this.currentRaceDifficulty = difficulty;
     this.currentRaceProgression = progression;
 
+    const diffMult = (RACE_DIFFICULTY_SPECS[difficulty] ?? RACE_DIFFICULTY_SPECS.pro).rewardMultiplier;
     for (const [k, btn] of this.titleRaceModeButtons.entries()) {
       const active = k === modeId;
       btn.classList.toggle('is-active', active);
@@ -4500,6 +4523,12 @@ export class OverlayUI {
       const winEl = btn.querySelector<HTMLElement>('[data-ref="modeWins"]');
       if (winEl) {
         winEl.textContent = winCount > 0 ? `${winCount}W` : '';
+      }
+      const rewardEl = btn.querySelector<HTMLElement>('[data-ref="modeReward"]');
+      if (rewardEl) {
+        const spec = RACE_MODE_SPECS[k];
+        const winCr = Math.round(spec.winRewardCredits * diffMult);
+        rewardEl.textContent = `+${winCr} Cr${spec.championTrophy ? ' 🏆' : ''}`;
       }
     }
 
@@ -5725,7 +5754,7 @@ export class OverlayUI {
         const pin = raceTelemetry.pursuitCapturePct;
         this.setTextCached('raceCd', this.raceCountdownBadgeEl, pin >= 45 ? `PIN ${pin}%` : 'EVADE');
         this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', pin >= 45 ? 'red' : 'live');
-      } else if (raceTelemetry.modeId === 'drift_king' && raceTelemetry.driftActive) {
+      } else if (raceTelemetry.driftActive) {
         this.setTextCached('raceCd', this.raceCountdownBadgeEl, `DRIFT ${raceTelemetry.driftCombo.toFixed(1)}x`);
         this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'go');
       } else {
@@ -5735,106 +5764,94 @@ export class OverlayUI {
 
       this.setDatasetCached('raceFail', this.raceBannerEl, 'fail', raceTelemetry.raceFailed ? '1' : '0');
 
-      const m: Array<[string, string]> = [];
-      switch (raceTelemetry.modeId) {
-        case 'speed_trap':
-          m.push(
-            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
-            ['TRAP', `${raceTelemetry.checkpointsCleared}/${raceTelemetry.totalCheckpoints}`],
-            ['PEAK', raceTelemetry.peakTrapSpeedKmh ? `${Math.round(raceTelemetry.peakTrapSpeedKmh)} km/h` : '--'],
-            ['LEAD', raceTelemetry.leaderTrapSpeedKmh ? `${Math.round(raceTelemetry.leaderTrapSpeedKmh)} km/h` : '--']
-          );
-          break;
-        case 'checkpoint_rush':
-          m.push(
-            ['TIMER', `${(raceTelemetry.timeRemainingSec ?? 0).toFixed(1)}s`],
-            ['CP', `${raceTelemetry.checkpointsCleared}/${raceTelemetry.totalCheckpoints}`],
-            ['NEXT', raceTelemetry.nextCheckpointDistM !== null ? `${raceTelemetry.nextCheckpointDistM} m` : 'FIN'],
-            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`]
-          );
-          break;
-        case 'drift_king':
-          m.push(
-            ['TIMER', `${(raceTelemetry.timeRemainingSec ?? 0).toFixed(1)}s`],
-            ['SCORE', `${raceTelemetry.driftScore + raceTelemetry.driftLivePoints}`],
-            ['COMBO', `${raceTelemetry.driftCombo.toFixed(1)}x`],
-            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`]
-          );
-          break;
-        case 'pursuit_escape':
-          m.push(
-            ['ESCAPE', `${(raceTelemetry.timeRemainingSec ?? 0).toFixed(1)}s`],
-            ['CAPTURE', `${raceTelemetry.pursuitCapturePct}%`],
-            ['CLOSEST', raceTelemetry.nearestPursuerDistM !== null ? `${Math.round(raceTelemetry.nearestPursuerDistM)} m` : 'CLEAR'],
-            ['UNITS', `${raceTelemetry.pursuerCount} AI`]
-          );
-          break;
-        case 'drag':
-          m.push(
-            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
-            ['STRIP', `${Math.min(raceTelemetry.dragStripLengthM, Math.round(state.distanceM))}/${raceTelemetry.dragStripLengthM}m`],
-            ['LAUNCH RT', raceTelemetry.dragReactionSec !== null ? `${raceTelemetry.dragReactionSec.toFixed(2)}s` : '--'],
-            ['SHIFTS', `+${raceTelemetry.dragShiftBonusCount}`]
-          );
-          break;
-        case 'last_car_standing':
-        case 'elimination':
-          m.push(
-            ['POS', `P${raceTelemetry.position}/${raceTelemetry.activeRacers}`],
-            ['ALIVE', `${raceTelemetry.activeRacers}/${raceTelemetry.totalRacers}`],
-            [
-              raceTelemetry.modeId === 'last_car_standing' ? 'KO CP' : 'LAP',
-              raceTelemetry.modeId === 'last_car_standing'
-                ? `${raceTelemetry.checkpointsCleared}/${raceTelemetry.totalCheckpoints}`
-                : `${raceTelemetry.lap}/${raceTelemetry.totalLaps}`,
-            ],
-            ['TIME', formatLapTime(raceTelemetry.totalRaceTimeSec)]
-          );
-          break;
-        case 'showdown_1v1':
-        case 'tournament':
-          m.push(
-            ['ROUND', `${raceTelemetry.seriesRound}/${raceTelemetry.seriesTotalRounds}`],
-            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
-            ['LAP', `${raceTelemetry.lap}/${raceTelemetry.totalLaps}`],
-            [
-              raceTelemetry.modeId === 'tournament' ? 'PTS' : 'TIME',
-              raceTelemetry.modeId === 'tournament'
-                ? `${raceTelemetry.seriesPoints}`
-                : formatLapTime(raceTelemetry.lapTimeSec),
-            ]
-          );
-          break;
-        case 'time_attack':
-          m.push(
-            ['MODE', 'SOLO'],
-            ['LAP', `${raceTelemetry.lap}/${raceTelemetry.totalLaps}`],
-            ['TIME', formatLapTime(raceTelemetry.lapTimeSec)],
-            ['BEST', raceTelemetry.bestLapTimeSec !== null ? formatLapTime(raceTelemetry.bestLapTimeSec) : '--:--.-']
-          );
-          break;
-        case 'sprint':
-          m.push(
-            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
-            ['STAGE', `${raceTelemetry.checkpointsCleared}/1`],
-            ['TO FIN', raceTelemetry.nextCheckpointDistM !== null ? `${raceTelemetry.nextCheckpointDistM} m` : '0 m'],
-            ['TIME', formatLapTime(raceTelemetry.totalRaceTimeSec)]
-          );
-          break;
-        case 'circuit':
-        default:
-          m.push(
-            ['POS', `P${raceTelemetry.position} / ${raceTelemetry.totalRacers}`],
-            ['LAP', `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`],
-            ['TIME', formatLapTime(raceTelemetry.lapTimeSec)],
-            ['BEST', raceTelemetry.bestLapTimeSec !== null ? formatLapTime(raceTelemetry.bestLapTimeSec) : '--:--.-']
-          );
-          break;
+      const posStr =
+        raceTelemetry.modeId === 'time_attack'
+          ? 'SOLO'
+          : `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`;
+
+      let lapOrTimerLbl = 'LAP';
+      let lapOrTimerVal = `${raceTelemetry.lap}/${raceTelemetry.totalLaps} · ${formatLapTime(raceTelemetry.lapTimeSec)}`;
+      if (
+        raceTelemetry.modeId === 'checkpoint_rush' ||
+        raceTelemetry.modeId === 'drift_king' ||
+        raceTelemetry.modeId === 'pursuit_escape'
+      ) {
+        lapOrTimerLbl = raceTelemetry.modeId === 'pursuit_escape' ? 'ESCAPE' : 'TIMER';
+        lapOrTimerVal = `${(raceTelemetry.timeRemainingSec ?? 0).toFixed(1)}s`;
+      } else if (raceTelemetry.modeId === 'sprint' || raceTelemetry.modeId === 'drag') {
+        lapOrTimerLbl = 'TIME';
+        lapOrTimerVal = formatLapTime(raceTelemetry.totalRaceTimeSec);
       }
 
-      for (let i = 0; i < 4; i++) {
-        this.setTextCached(`raceM${i}L`, this.raceMetricLabelEls[i], m[i][0]);
-        this.setTextCached(`raceM${i}V`, this.raceMetricValueEls[i], m[i][1]);
+      const speedVal = `${Math.round(state.speedKmh)} km/h`;
+      const driversVal = `${raceTelemetry.activeRacers}/${raceTelemetry.totalRacers}`;
+      const totalDriftPts = raceTelemetry.driftScore + raceTelemetry.driftLivePoints;
+      const driftLbl = raceTelemetry.driftActive
+        ? `DRIFT ${raceTelemetry.driftCombo.toFixed(1)}x`
+        : 'DRIFT';
+      const driftVal = String(totalDriftPts);
+
+      const cpLbl =
+        raceTelemetry.modeId === 'speed_trap'
+          ? 'TRAPS'
+          : raceTelemetry.modeId === 'last_car_standing'
+            ? 'KO CP'
+            : 'CHECKPTS';
+      const cpVal =
+        raceTelemetry.totalCheckpoints > 0
+          ? `${raceTelemetry.checkpointsCleared}/${raceTelemetry.totalCheckpoints}`
+          : `S${raceTelemetry.sector ?? 1}/${raceTelemetry.totalSectors ?? 3}`;
+
+      this.setTextCached('raceM0L', this.raceMetricLabelEls[0], 'POS');
+      this.setTextCached('raceM0V', this.raceMetricValueEls[0], posStr);
+      this.setTextCached('raceM1L', this.raceMetricLabelEls[1], lapOrTimerLbl);
+      this.setTextCached('raceM1V', this.raceMetricValueEls[1], lapOrTimerVal);
+      this.setTextCached('raceM2L', this.raceMetricLabelEls[2], 'SPEED');
+      this.setTextCached('raceM2V', this.raceMetricValueEls[2], speedVal);
+      this.setTextCached('raceM3L', this.raceMetricLabelEls[3], 'DRIVERS');
+      this.setTextCached('raceM3V', this.raceMetricValueEls[3], driversVal);
+      this.setTextCached('raceM4L', this.raceMetricLabelEls[4], driftLbl);
+      this.setTextCached('raceM4V', this.raceMetricValueEls[4], driftVal);
+      this.setTextCached('raceM5L', this.raceMetricLabelEls[5], cpLbl);
+      this.setTextCached('raceM5V', this.raceMetricValueEls[5], cpVal);
+
+      let modeMessageDetail = raceTelemetry.nextCornerAdvisory;
+      if (raceTelemetry.modeId === 'pursuit_escape') {
+        const nearest =
+          raceTelemetry.nearestPursuerDistM !== null
+            ? `${Math.round(raceTelemetry.nearestPursuerDistM)}m`
+            : 'Clear';
+        modeMessageDetail = `Pin ${raceTelemetry.pursuitCapturePct}% · Nearest ${nearest}`;
+      } else if (raceTelemetry.modeId === 'speed_trap') {
+        const peak = raceTelemetry.peakTrapSpeedKmh
+          ? `${Math.round(raceTelemetry.peakTrapSpeedKmh)}`
+          : '--';
+        const lead = raceTelemetry.leaderTrapSpeedKmh
+          ? `${Math.round(raceTelemetry.leaderTrapSpeedKmh)}`
+          : '--';
+        modeMessageDetail = `Peak ${peak} km/h · Lead ${lead} km/h`;
+      } else if (raceTelemetry.modeId === 'drag') {
+        const distM = Math.min(raceTelemetry.dragStripLengthM, Math.round(state.distanceM));
+        const rt =
+          raceTelemetry.dragReactionSec !== null
+            ? `${raceTelemetry.dragReactionSec.toFixed(2)}s RT`
+            : 'Wait Green';
+        modeMessageDetail = `${distM}/${raceTelemetry.dragStripLengthM}m · ${rt} · +${raceTelemetry.dragShiftBonusCount} Shifts`;
+      } else if (raceTelemetry.modeId === 'checkpoint_rush') {
+        const nextStr =
+          raceTelemetry.nextCheckpointDistM !== null
+            ? `Next Gate ${raceTelemetry.nextCheckpointDistM}m`
+            : 'Final Arch';
+        modeMessageDetail = `${nextStr} · ${raceTelemetry.nextCornerAdvisory}`;
+      } else if (raceTelemetry.modeId === 'sprint' && raceTelemetry.nextCheckpointDistM !== null) {
+        modeMessageDetail = `Finish ${raceTelemetry.nextCheckpointDistM}m · ${raceTelemetry.nextCornerAdvisory}`;
+      } else if (raceTelemetry.modeId === 'tournament') {
+        modeMessageDetail = `Series ${raceTelemetry.seriesPoints} pts · ${raceTelemetry.nextCornerAdvisory}`;
+      } else if (
+        (raceTelemetry.modeId === 'time_attack' || raceTelemetry.modeId === 'circuit') &&
+        raceTelemetry.bestLapTimeSec !== null
+      ) {
+        modeMessageDetail = `Best ${formatLapTime(raceTelemetry.bestLapTimeSec)} · ${raceTelemetry.nextCornerAdvisory}`;
       }
 
       if (raceTelemetry.recentCallout) {
@@ -5843,12 +5860,12 @@ export class OverlayUI {
         this.setTextCached(
           'raceCornerA',
           this.raceCornerAdvEl,
-          raceTelemetry.seriesAdvancementRule ?? raceTelemetry.nextCornerName
+          raceTelemetry.seriesAdvancementRule ?? modeMessageDetail
         );
       } else {
         this.setDatasetCached('raceCallout', this.raceBannerEl, 'callout', '0');
         this.setTextCached('raceCornerN', this.raceCornerNameEl, raceTelemetry.nextCornerName);
-        this.setTextCached('raceCornerA', this.raceCornerAdvEl, raceTelemetry.nextCornerAdvisory);
+        this.setTextCached('raceCornerA', this.raceCornerAdvEl, modeMessageDetail);
       }
 
       if (raceTelemetry.raceFinished && !this.celebrationDismissed) {
@@ -6746,6 +6763,36 @@ export class OverlayUI {
     this.thumbnailRenderer = null;
     this.dockHGateShifter?.dispose();
     this.touchDriverCockpit?.dispose();
+  }
+}
+
+function getRaceModeIconSvg(iconId: RaceModeIconId): string {
+  switch (iconId) {
+    case 'last_car_standing':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>`;
+    case 'speed_trap':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 14l4.2-4.2"/><circle cx="12" cy="14" r="1.5"/></svg>`;
+    case 'checkpoint_rush':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.8"/><path d="M9.5 3h5"/></svg>`;
+    case 'showdown_1v1':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5-10 10H4.5v-5l10-10z"/><path d="M4.5 4.5l5 5"/><path d="M14.5 14.5l5 5"/></svg>`;
+    case 'drift_king':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17c4-6 10-8 16-8"/><path d="M4 20c4-4.5 9-6 14-6"/><path d="M16 5l4 4-4 4"/></svg>`;
+    case 'pursuit_escape':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V11a5 5 0 0 1 10 0v5"/><path d="M5 16h14v3H5z"/><path d="M12 2v2"/><path d="M4.8 6l1.4 1.4"/><path d="M19.2 6l-1.4 1.4"/></svg>`;
+    case 'time_attack':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>`;
+    case 'circuit':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20V5"/><path d="M6 6c3-1.5 5 1.5 8 0s4 1 4 1v7s-1-1.5-4 0-5-1.5-8 0"/></svg>`;
+    case 'sprint':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14"/><path d="M13 6l6 6-6 6"/><path d="M4 7h6"/><path d="M4 17h6"/></svg>`;
+    case 'drag':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 9-11h-6l0-7z"/></svg>`;
+    case 'elimination':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M9 9l6 6"/><path d="M15 9l-6 6"/></svg>`;
+    case 'tournament':
+    default:
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 14v4"/><path d="M8 20h8"/></svg>`;
   }
 }
 

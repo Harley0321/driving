@@ -36,7 +36,9 @@ test('all 12 required competition modes are registered with valid specs and rewa
     const spec = RACE_MODE_SPECS[id];
     assert.ok(spec);
     assert.equal(spec.id, id);
+    assert.equal(spec.iconId, id);
     assert.ok(spec.name.length > 0);
+    assert.ok(spec.shortDesc.length >= 10 && spec.shortDesc.length <= 60);
     assert.ok(spec.rules.length > 15);
     assert.ok(spec.winRewardCredits > spec.baseRewardCredits);
     assert.ok(spec.defaultLaps >= 1);

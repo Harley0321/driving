@@ -77,8 +77,10 @@ export const RACE_DIFFICULTY_SPECS: Record<RaceDifficulty, RaceDifficultySpec> =
 export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   last_car_standing: {
     id: 'last_car_standing',
+    iconId: 'last_car_standing',
     name: 'Last Car Standing',
     shortLabel: 'Last Standing',
+    shortDesc: 'Last car at each KO gate is out.',
     formatTag: '6 Cars · CP KO',
     rules:
       'Start in a 6-car pack. At every knockout checkpoint sector, the car in last place is eliminated until only 1 survivor remains.',
@@ -94,8 +96,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   speed_trap: {
     id: 'speed_trap',
+    iconId: 'speed_trap',
     name: 'Speed Trap',
     shortLabel: 'Speed Trap',
+    shortDesc: 'Clock top velocity at 4 radar gates.',
     formatTag: '4 Radar Traps',
     rules:
       'Radar traps clock your speed at 4 checkpoints along the course. Highest recorded speed through the final speed trap wins.',
@@ -111,8 +115,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   checkpoint_rush: {
     id: 'checkpoint_rush',
+    iconId: 'checkpoint_rush',
     name: 'Checkpoint Rush',
     shortLabel: 'CP Rush',
+    shortDesc: 'Beat the clock through 6 time gates.',
     formatTag: 'Timer · 6 CPs',
     rules:
       'Race against the clock through 6 sequential route checkpoints. Each gate adds bonus seconds—reach the finish before time runs out.',
@@ -128,8 +134,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   showdown_1v1: {
     id: 'showdown_1v1',
+    iconId: 'showdown_1v1',
     name: '1v1 Showdown',
     shortLabel: '1v1 Showdown',
+    shortDesc: '3-round knockout duel vs rival ace.',
     formatTag: '1v1 · 3 Rnds',
     rules:
       'Head-to-head duel against a rival champion. Win your round to advance through Quarterfinal, Semifinal, and Final.',
@@ -146,8 +154,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   drift_king: {
     id: 'drift_king',
+    iconId: 'drift_king',
     name: 'Drift King',
     shortLabel: 'Drift King',
+    shortDesc: 'Chain slides for combo drift points.',
     formatTag: '65s · Drift Pts',
     rules:
       'Slide through corners on a drift timer. Earn points from drift angle, speed, and multiplier combos—highest drift score wins.',
@@ -163,8 +173,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   pursuit_escape: {
     id: 'pursuit_escape',
+    iconId: 'pursuit_escape',
     name: 'Pursuit Escape',
     shortLabel: 'Pursuit',
+    shortDesc: 'Outrun interceptors until time expires.',
     formatTag: '48s · Evade',
     rules:
       'High-speed interceptor pursuers chase and try to box you in. Evade capture until the escape timer expires—getting pinned fails the run.',
@@ -179,8 +191,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   time_attack: {
     id: 'time_attack',
+    iconId: 'time_attack',
     name: 'Time Attack',
     shortLabel: 'Time Attack',
+    shortDesc: 'Solo hot-lap chase for track records.',
     formatTag: 'Solo · Best Lap',
     rules:
       'Pure solo hot-lapping with an open track. Set your fastest lap time—best times are saved automatically per circuit and car.',
@@ -195,8 +209,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   circuit: {
     id: 'circuit',
+    iconId: 'circuit',
     name: 'Circuit Race',
     shortLabel: 'Circuit',
+    shortDesc: '8-car multi-lap pack battle from grid.',
     formatTag: '8 Cars · Laps',
     rules:
       'Classic multi-lap closed-circuit battle from standing grid lights. Outbrake rivals into technical corners and lead across the final lap.',
@@ -211,8 +227,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   sprint: {
     id: 'sprint',
+    iconId: 'sprint',
     name: 'Sprint Race',
     shortLabel: 'Sprint',
+    shortDesc: 'One-shot point-to-point full-throttle dash.',
     formatTag: 'Point-to-Point',
     rules:
       'All-out single-stage dash from the start gantry to the distant finish arch with zero lap repeats. First across the line takes the win.',
@@ -228,8 +246,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   drag: {
     id: 'drag',
+    iconId: 'drag',
     name: 'Drag Race',
     shortLabel: 'Drag Strip',
+    shortDesc: '600m launch reaction & manual shift duel.',
     formatTag: '600m Straight',
     rules:
       'Dead-straight 600 m quarter-mile-plus strip duel. Nail launch reaction at lights-out, hit clean manual gear shifts, and cross first.',
@@ -246,8 +266,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   elimination: {
     id: 'elimination',
+    iconId: 'elimination',
     name: 'Elimination Race',
     shortLabel: 'Elimination',
+    shortDesc: 'Last driver each lap gets eliminated.',
     formatTag: '5 Cars · Lap KO',
     rules:
       'Multi-car endurance knockout. After every completed lap round, the trailing last-place driver is removed until the final champion stands.',
@@ -262,8 +284,10 @@ export const RACE_MODE_SPECS: Record<RaceModeId, RaceModeSpec> = {
   },
   tournament: {
     id: 'tournament',
+    iconId: 'tournament',
     name: 'Tournament Mode',
     shortLabel: 'Tournament',
+    shortDesc: '3-track championship series for trophy.',
     formatTag: '3-Race Series',
     rules:
       '3-round Championship Series across rotating circuits. Finish Top 3 in Round 1 and Top 2 in Round 2 to fight for the Champion Trophy.',

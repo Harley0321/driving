@@ -293,6 +293,11 @@ export class CockpitRig extends xb.Script {
   private shiftKickTime = 0;
   private gearGrindTimer = 0;
   private wiperPhase = 0;
+  private readonly windshieldWeatherUniforms = {
+    uWsRainAmount: {value: 0},
+    uWsRainTime: {value: 0},
+    uWsWiperSweep: {value: 0},
+  };
   private signalBlinkTime = 0;
   private callbacks: CockpitCallbacks;
   private disposableGeometries: THREE.BufferGeometry[] = [];
@@ -2327,13 +2332,86 @@ export class CockpitRig extends xb.Script {
       new THREE.MeshStandardMaterial({
         color: 0xdbeafe,
         transparent: true,
-        opacity: 0.055,
+        opacity: 0.06,
         roughness: 0.05,
-        metalness: 0.18,
+        metalness: 0.22,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
+    wsGlassMat.customProgramCacheKey = () => 'ccWsRainGlass_v1';
+    wsGlassMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWsRainAmount = this.windshieldWeatherUniforms.uWsRainAmount;
+      shader.uniforms.uWsRainTime = this.windshieldWeatherUniforms.uWsRainTime;
+      shader.uniforms.uWsWiperSweep = this.windshieldWeatherUniforms.uWsWiperSweep;
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `
+          #include <common>
+          varying vec2 vWsPos;
+          `
+        )
+        .replace(
+          '#include <begin_vertex>',
+          /* glsl */ `
+          #include <begin_vertex>
+          vWsPos = position.xy;
+          `
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `
+          #include <common>
+          uniform float uWsRainAmount;
+          uniform float uWsRainTime;
+          uniform float uWsWiperSweep;
+          varying vec2 vWsPos;
+
+          float ccWsHash(vec2 p) {
+            p = fract(p * vec2(127.1, 311.7));
+            p += dot(p, p + 19.19);
+            return fract(p.x * p.y);
+          }
+          `
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          /* glsl */ `
+          if (uWsRainAmount > 0.02) {
+            // Dual-scale windshield raindrop beads & wind-swept streaks cleared inside wiper arcs
+            vec2 wsUv = vWsPos * vec2(26.0, 20.0) - vec2(0.0, uWsRainTime * 0.55);
+            vec2 cell = floor(wsUv);
+            vec2 f = fract(wsUv) - 0.5;
+            float rnd = ccWsHash(cell);
+            vec2 dropCenter = (vec2(rnd, fract(rnd * 17.3)) - 0.5) * 0.42;
+            vec2 d = f - dropCenter;
+            d.y *= 0.62;
+            float drop = smoothstep(0.16, 0.04, length(d)) * step(0.45, rnd);
+
+            // Compute distance to dual wiper pivot sweep angles (left -0.5, right +0.02 in windshield XY)
+            vec2 pL = vWsPos - vec2(-0.50, -0.34);
+            vec2 pR = vWsPos - vec2(0.02, -0.34);
+            float rL = length(pL);
+            float rR = length(pR);
+            float aL = atan(pL.y, pL.x);
+            float aR = atan(pR.y, pR.x);
+            float sweepAng = clamp(uWsWiperSweep, 0.0, 1.15);
+            float inArcL = step(0.08, rL) * step(rL, 0.68) * smoothstep(0.02, 0.14, aL) * smoothstep(sweepAng + 0.12, sweepAng - 0.04, aL);
+            float inArcR = step(0.08, rR) * step(rR, 0.68) * smoothstep(0.02, 0.14, aR) * smoothstep(sweepAng + 0.12, sweepAng - 0.04, aR);
+            float cleared = clamp(max(inArcL, inArcR), 0.0, 0.86);
+
+            float beadIntensity = drop * uWsRainAmount * (1.0 - cleared);
+            gl_FragColor.rgb += vec3(0.76, 0.88, 1.0) * beadIntensity * 0.55;
+            gl_FragColor.a = clamp(gl_FragColor.a + beadIntensity * 0.34, 0.0, 0.55);
+          }
+          #include <dithering_fragment>
+          `
+        );
+    };
     const windshield = new THREE.Mesh(
       this.trackGeo(new THREE.ShapeGeometry(wsShape)),
       wsGlassMat
@@ -5262,13 +5340,18 @@ export class CockpitRig extends xb.Script {
       ? 0.45 + state.biteHapticStrength * 1.4
       : 0;
 
-    // 5. Windshield wipers during rain or snow
+    // 5. Windshield wipers & dynamic raindrop sweep during rain or snow
     if (weatherId === 'rain' || weatherId === 'snow') {
       const speed = weatherId === 'rain' ? 4.4 : 2.1;
       this.wiperPhase += dt * speed;
       const sweep = (Math.sin(this.wiperPhase) * 0.5 + 0.5) * 1.05;
       this.wiperLeftPivot.rotation.z = sweep;
       this.wiperRightPivot.rotation.z = sweep;
+      this.windshieldWeatherUniforms.uWsRainAmount.value =
+        weatherId === 'rain' ? 0.92 : 0.44;
+      this.windshieldWeatherUniforms.uWsRainTime.value +=
+        dt * (1.0 + Math.abs(state.speedKmh) * 0.015);
+      this.windshieldWeatherUniforms.uWsWiperSweep.value = sweep;
     } else {
       this.wiperLeftPivot.rotation.z = THREE.MathUtils.damp(
         this.wiperLeftPivot.rotation.z,
@@ -5282,6 +5365,7 @@ export class CockpitRig extends xb.Script {
         8,
         dt
       );
+      this.windshieldWeatherUniforms.uWsRainAmount.value = 0;
     }
 
     // 6. Headlights intensity by background biome + weather
@@ -5475,6 +5559,13 @@ export class CockpitRig extends xb.Script {
     ctx.fillStyle = isTourbillon ? '#050914' : isHorology ? '#080b12' : '#060910';
     ctx.fillRect(0, 0, W, H);
 
+    // Subtle upper anti-reflective curved display sheen
+    const displaySheen = ctx.createLinearGradient(0, 0, 0, H * 0.42);
+    displaySheen.addColorStop(0, 'rgba(148, 197, 255, 0.07)');
+    displaySheen.addColorStop(1, 'rgba(15, 23, 42, 0.0)');
+    ctx.fillStyle = displaySheen;
+    ctx.fillRect(0, 0, W, H * 0.42);
+
     // Subtle perimeter bezel frame
     ctx.strokeStyle = isTourbillon
       ? '#475569'
@@ -5653,10 +5744,19 @@ export class CockpitRig extends xb.Script {
       }
 
       const needleAngle = startAngle + (rpmClamped / maxRpm) * sweep;
+      const nxEnd = cx + Math.cos(needleAngle) * (r - 16);
+      const nyEnd = cy + Math.sin(needleAngle) * (r - 16);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(needleAngle) * (r - 16), cy + Math.sin(needleAngle) * (r - 16));
-      ctx.strokeStyle = spec.dialAccentHex;
+      ctx.lineTo(nxEnd, nyEnd);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(nxEnd, nyEnd);
+      ctx.strokeStyle = state.rpm > car.redlineRpm - 300 ? '#ef4444' : spec.dialAccentHex;
       ctx.lineWidth = 5;
       ctx.stroke();
 
@@ -6073,22 +6173,31 @@ export class CockpitRig extends xb.Script {
       ctx.fillText(String(k), cx + Math.cos(a) * (r - 38), cy + Math.sin(a) * (r - 38));
     }
 
-    // Watch / Tachometer Needle (with machined counterweight tail for horology & luxury)
+    // Watch / Tachometer Needle (with glowing optical halo + machined counterweight tail)
     const needleAngle = startAngle + (rpmClamped / maxRpm) * sweep;
-    ctx.beginPath();
-    if (isHorology || isLuxury) {
-      ctx.moveTo(cx - Math.cos(needleAngle) * 24, cy - Math.sin(needleAngle) * 24);
-    } else {
-      ctx.moveTo(cx, cy);
-    }
-    ctx.lineTo(cx + Math.cos(needleAngle) * (r - 16), cy + Math.sin(needleAngle) * (r - 16));
-    ctx.strokeStyle = isVermilion
+    const needleColor = isVermilion
       ? '#dc2626'
       : state.rpm > car.redlineRpm - 300
         ? '#ef4444'
         : isHorology
           ? '#f8fafc'
           : spec.dialAccentHex;
+    const nStartX = isHorology || isLuxury ? cx - Math.cos(needleAngle) * 24 : cx;
+    const nStartY = isHorology || isLuxury ? cy - Math.sin(needleAngle) * 24 : cy;
+    const nEndX = cx + Math.cos(needleAngle) * (r - 16);
+    const nEndY = cy + Math.sin(needleAngle) * (r - 16);
+
+    ctx.beginPath();
+    ctx.moveTo(nStartX, nStartY);
+    ctx.lineTo(nEndX, nEndY);
+    ctx.strokeStyle = isVermilion ? 'rgba(220,38,38,0.22)' : 'rgba(255,255,255,0.20)';
+    ctx.lineWidth = isHorology ? 9 : 11;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(nStartX, nStartY);
+    ctx.lineTo(nEndX, nEndY);
+    ctx.strokeStyle = needleColor;
     ctx.lineWidth = isHorology ? 4 : 5;
     ctx.stroke();
 

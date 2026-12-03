@@ -819,21 +819,22 @@ function updateLivePosition(race: RaceState): void {
 }
 
 function triggerLastPlaceElimination(race: RaceState, gateLabel: string): void {
-  const activeRivals = race.opponents.filter((ai) => !ai.eliminated);
-  if (activeRivals.length === 0) return;
-
-  // Find lowest totalProgressM among active participants (player + active AIs)
+  let activeCount = 0;
   let lowestIsPlayer = true;
   let lowestProgress = race.playerProgressM;
   let lowestAi: RaceOpponentAgent | null = null;
 
-  for (const ai of activeRivals) {
+  for (let i = 0; i < race.opponents.length; i++) {
+    const ai = race.opponents[i];
+    if (ai.eliminated) continue;
+    activeCount += 1;
     if (ai.totalProgressM < lowestProgress) {
       lowestProgress = ai.totalProgressM;
       lowestIsPlayer = false;
       lowestAi = ai;
     }
   }
+  if (activeCount === 0) return;
 
   race.eliminationCount += 1;
   if (lowestIsPlayer) {
@@ -845,14 +846,15 @@ function triggerLastPlaceElimination(race: RaceState, gateLabel: string): void {
     return;
   }
 
+  let remainingAfter = activeCount;
   if (lowestAi) {
     lowestAi.eliminated = true;
     lowestAi.eliminatedOrder = race.eliminationCount;
     lowestAi.currentSpeedMs = 0;
+    remainingAfter -= 1;
     setCallout(race, `${lowestAi.racerName} ELIMINATED (${gateLabel})`, 2.8);
   }
 
-  const remainingAfter = race.opponents.filter((ai) => !ai.eliminated).length;
   if (remainingAfter === 0) {
     race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
     race.raceFinished = true;
@@ -952,8 +954,8 @@ export function stepRaceFlow(
     }
   }
 
-  // Drift King live scoring from real physics drift angle + speed
-  if (race.modeId === 'drift_king' && race.raceStarted && !race.raceFinished) {
+  // Live drift scoring from real physics drift angle + speed across all active race modes
+  if (race.raceStarted && !race.raceFinished) {
     const absAngle = Math.abs(player.driftAngleDeg ?? 0);
     const speedKmh = Math.abs(player.speedMs) * 3.6;
     const activelyDrifting =
@@ -1186,8 +1188,9 @@ export function stepRaceFlow(
       }
 
       if (minGapAhead < 22 && ai.overtakeCooldownSec <= 0) {
-        const candidateLanes = RACE_LANES_X.filter((lx) => Math.abs(lx - ai.laneX) > 1.5);
-        for (const candidate of candidateLanes) {
+        for (let li = 0; li < RACE_LANES_X.length; li++) {
+          const candidate = RACE_LANES_X[li];
+          if (Math.abs(candidate - ai.laneX) <= 1.5) continue;
           let clear = true;
           for (let j = 0; j < race.opponents.length; j++) {
             if (i === j) continue;
@@ -1324,10 +1327,12 @@ export function stepRaceFlow(
       // Eliminate last-place active car when (active - 1) cars clear knockout gate k
       while (!race.raceFinished && race.nextEliminationIdx < race.gates.length) {
         const gate = race.gates[race.nextEliminationIdx];
-        const activeAis = race.opponents.filter((ai) => !ai.eliminated);
-        const totalActive = activeAis.length + 1;
+        let totalActive = 1;
         let clearedCount = race.playerProgressM >= gate.distanceM ? 1 : 0;
-        for (const ai of activeAis) {
+        for (let oi = 0; oi < race.opponents.length; oi++) {
+          const ai = race.opponents[oi];
+          if (ai.eliminated) continue;
+          totalActive += 1;
           if (ai.totalProgressM >= gate.distanceM) clearedCount += 1;
         }
         if (clearedCount >= Math.max(1, totalActive - 1)) {
@@ -1342,10 +1347,12 @@ export function stepRaceFlow(
     } else if (race.modeId === 'elimination') {
       while (!race.raceFinished && race.nextEliminationIdx < race.totalLaps) {
         const lapDist = (race.nextEliminationIdx + 1) * L;
-        const activeAis = race.opponents.filter((ai) => !ai.eliminated);
-        const totalActive = activeAis.length + 1;
+        let totalActive = 1;
         let clearedCount = race.playerProgressM >= lapDist ? 1 : 0;
-        for (const ai of activeAis) {
+        for (let oi = 0; oi < race.opponents.length; oi++) {
+          const ai = race.opponents[oi];
+          if (ai.eliminated) continue;
+          totalActive += 1;
           if (ai.totalProgressM >= lapDist) clearedCount += 1;
         }
         if (clearedCount >= Math.max(1, totalActive - 1)) {
@@ -1382,11 +1389,19 @@ export function buildRaceTelemetrySnapshot(
         }
       : getRaceTrackSectorInfo(playerS, race.trackId);
 
-  const activeOpponents = race.opponents.filter((ai) => !ai.eliminated).length;
+  let activeOpponents = 0;
+  for (let i = 0; i < race.opponents.length; i++) {
+    if (!race.opponents[i].eliminated) activeOpponents += 1;
+  }
   const nextGate = race.gates[race.nextGateIndex];
   const nextCheckpointDistM = nextGate
     ? Math.max(0, Math.round(nextGate.distanceM - race.playerProgressM))
     : null;
+  const wrappedS = wrapLoopS(playerS, race.loopLengthM);
+  const trackSectorNum = Math.min(
+    3,
+    Math.max(1, Math.floor((wrappedS / Math.max(1, race.loopLengthM)) * 3) + 1)
+  );
 
   let leaderTrapSpeedKmh = race.finalTrapSpeedKmh ?? race.peakTrapSpeedKmh;
   let leaderDriftScore = Math.round(race.driftScore + race.driftLivePoints);
@@ -1450,6 +1465,8 @@ export function buildRaceTelemetrySnapshot(
     checkpointsCleared: race.checkpointsCleared,
     totalCheckpoints: race.gates.length,
     nextCheckpointDistM,
+    sector: trackSectorNum,
+    totalSectors: 3,
     recentCallout: race.calloutText,
     latestTrapSpeedKmh: race.latestTrapSpeedKmh,
     finalTrapSpeedKmh: race.finalTrapSpeedKmh,

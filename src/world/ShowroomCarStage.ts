@@ -7,7 +7,9 @@ import {
   createCarWeatherUniforms,
   createCarbonWeaveTexture,
   createForgedCarbonTexture,
+  createHeadlightPoolTexture,
   createTireSidewallTexture,
+  createTurntableDeckTexture,
   resolveCarWeatherSurfaceState,
   updateCarWeatherUniforms,
   type CarWeatherSurfaceUniforms,
@@ -622,6 +624,8 @@ export class ShowroomCarStage extends THREE.Group {
   private carContactShadowTex: THREE.CanvasTexture | null = null;
   private plinthFloorShadowTex: THREE.CanvasTexture | null = null;
   private floorLightPoolTex: THREE.CanvasTexture | null = null;
+  private headlightPoolTex: THREE.CanvasTexture | null = null;
+  private turntableDeckTex: THREE.DataTexture | null = null;
   private carShadowPlaneGeo!: THREE.PlaneGeometry;
   private beamConeGeo!: THREE.PlaneGeometry;
   private carShadowMat!: THREE.MeshBasicMaterial;
@@ -812,13 +816,18 @@ export class ShowroomCarStage extends THREE.Group {
     baseMesh.receiveShadow = true;
     this.turntable.add(baseMesh);
 
+    this.turntableDeckTex = createTurntableDeckTexture(4);
     const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.96, 2.96, 0.02, 72));
     this.plinthDeckMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x162033,
-        roughness: 0.36,
-        metalness: 0.46,
-        envMapIntensity: 0.82,
+        map: this.turntableDeckTex,
+        roughnessMap: this.turntableDeckTex,
+        bumpMap: this.turntableDeckTex,
+        bumpScale: 0.004,
+        roughness: 0.34,
+        metalness: 0.56,
+        envMapIntensity: 0.98,
       })
     );
     const deckMesh = new THREE.Mesh(deckGeo, this.plinthDeckMat);
@@ -866,9 +875,12 @@ export class ShowroomCarStage extends THREE.Group {
 
     // 2. Shared soft elliptical car contact shadow material & plane (mounted inside carGroup)
     this.carContactShadowTex = createCarContactShadowTexture();
+    if (typeof document !== 'undefined') {
+      this.headlightPoolTex = createHeadlightPoolTexture();
+    }
     this.carShadowPlaneGeo = this.trackStaticGeo(new THREE.PlaneGeometry(1, 1));
     this.carShadowPlaneGeo.rotateX(-Math.PI / 2);
-    this.beamConeGeo = this.trackStaticGeo(new THREE.PlaneGeometry(2.6, 3.2));
+    this.beamConeGeo = this.trackStaticGeo(new THREE.PlaneGeometry(3.2, 4.4));
     this.beamConeGeo.rotateX(-Math.PI / 2);
     this.carShadowMat = this.trackStaticMat(
       new THREE.MeshBasicMaterial({
@@ -1041,7 +1053,7 @@ export class ShowroomCarStage extends THREE.Group {
             float edgeFade = pow(abs(dot(normalize(vNormalWorld), viewDir)), 2.05);
 
             float topFade = smoothstep(1.0, 0.84, vUv.y);
-            float verticalFalloff = pow(vUv.y, 1.15) * 0.72 + 0.12;
+            float verticalFalloff = pow(vUv.y, 1.15) * 0.74 + 0.12;
             float bottomFeather = smoothstep(0.0, 0.18, vUv.y);
 
             vec2 dirXZ = normalize(vLocalPos.xz + vec2(1e-5, 0.0));
@@ -1049,12 +1061,13 @@ export class ShowroomCarStage extends THREE.Group {
             float s = dirXZ.y;
             float shaftA = 0.5 + 0.5 * sin(c * 4.2 + s * 3.1 + uTime * 0.45);
             float shaftB = 0.5 + 0.5 * cos(s * 6.5 - c * 5.2 - uTime * 0.72 + vUv.y * 2.5);
-            float shimmer = 0.82 + 0.18 * (shaftA * 0.6 + shaftB * 0.4);
+            float dustMote = 0.5 + 0.5 * sin(vWorldPos.y * 6.4 - uTime * 0.85 + c * 9.0);
+            float shimmer = 0.80 + 0.20 * (shaftA * 0.52 + shaftB * 0.34 + dustMote * 0.14);
 
             vec3 beamCol = mix(uAccentColor, uColor, smoothstep(0.08, 0.88, vUv.y));
-            float alpha = edgeFade * topFade * verticalFalloff * bottomFeather * shimmer * uOpacity * 0.32;
+            float alpha = edgeFade * topFade * verticalFalloff * bottomFeather * shimmer * uOpacity * 0.34;
 
-            gl_FragColor = vec4(beamCol * alpha * 1.15, alpha);
+            gl_FragColor = vec4(beamCol * alpha * 1.18, alpha);
           }
         `,
         transparent: true,
@@ -1328,23 +1341,25 @@ export class ShowroomCarStage extends THREE.Group {
         });
     this.activeRimMat = rimMat;
     const rotorMat = new THREE.MeshStandardMaterial({
-      color: 0xb6c0cc,
+      color: 0xc2ccd8,
       map: this.rotorTex,
       roughnessMap: this.rotorTex,
-      roughness: 0.32,
-      metalness: 0.88,
+      roughness: 0.28,
+      metalness: 0.90,
+      envMapIntensity: 1.4,
     });
     const caliperMat = new THREE.MeshStandardMaterial({
       color: spec.caliperHex,
-      roughness: 0.24,
-      metalness: 0.48,
+      roughness: 0.18,
+      metalness: 0.62,
+      envMapIntensity: 1.35,
     });
 
     const beamConeMat = new THREE.MeshBasicMaterial({
-      map: this.floorLightPoolTex,
-      color: 0xe0f2fe,
+      map: this.headlightPoolTex ?? this.floorLightPoolTex,
+      color: 0xe6f4ff,
       transparent: true,
-      opacity: this.highBeamsEnabled ? 0.34 : 0.0,
+      opacity: this.highBeamsEnabled ? 0.42 : 0.0,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -1368,7 +1383,7 @@ export class ShowroomCarStage extends THREE.Group {
     carGroup.position.y = 0.109;
 
     const frontBeamPool = new THREE.Mesh(this.beamConeGeo, beamConeMat);
-    frontBeamPool.position.set(0, 0.003, -spec.lengthM * 0.5 - 1.35);
+    frontBeamPool.position.set(0, 0.003, -spec.lengthM * 0.5 - 2.05);
     frontBeamPool.renderOrder = 3;
     carGroup.add(frontBeamPool);
 
@@ -1602,7 +1617,7 @@ export class ShowroomCarStage extends THREE.Group {
       this.activeHeadMat.emissiveIntensity = enabled ? 4.4 : 1.85;
     }
     if (this.headBeamConeMat) {
-      this.headBeamConeMat.opacity = enabled ? 0.34 : 0.0;
+      this.headBeamConeMat.opacity = enabled ? 0.42 : 0.0;
     }
   }
 
@@ -1937,6 +1952,8 @@ export class ShowroomCarStage extends THREE.Group {
     this.carContactShadowTex?.dispose();
     this.plinthFloorShadowTex?.dispose();
     this.floorLightPoolTex?.dispose();
+    this.headlightPoolTex?.dispose();
+    this.turntableDeckTex?.dispose();
     this.rotorTex?.dispose();
     this.tireTex?.dispose();
     this.carbonTex?.dispose();

@@ -2320,7 +2320,6 @@ export class DrivingSimApp extends xb.Script {
     const weather = WEATHER_PRESETS[this.weatherId];
     let inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
     let lastEffectiveClutch = inputs.clutchDepressed;
-    let raceSnap = this.world.getRaceSnapshot();
 
     for (let step = 0; step < subSteps; step++) {
       if (step > 0) {
@@ -2329,8 +2328,7 @@ export class DrivingSimApp extends xb.Script {
 
       // 2. Step realistic manual drivetrain physics (hold launch brake on race grid until lights out)
       const surfaceMods = this.world.getSurfaceModifiers();
-      const isRaceCountdown =
-        this.scenarioId === 'race' && Boolean(raceSnap?.countdownActive);
+      const isRaceCountdown = this.world.isRaceCountdownActive();
       const stepInputs = isRaceCountdown
         ? this.copyInputs(this._stepInputsScratch, inputs)
         : inputs;
@@ -2476,10 +2474,8 @@ export class DrivingSimApp extends xb.Script {
         }
       }
 
-      // 5. Update analytics & world progression (reuse cached raceSnap to avoid duplicate allocations)
-      const activeLap = raceSnap
-        ? Math.max(1, Math.min(raceSnap.totalLaps, raceSnap.lap))
-        : 1;
+      // 5. Update analytics & world progression using scalar race lap getter
+      const activeLap = this.world.getRaceLapNumber();
       this.analytics.update(dt, this.drivetrain, inputs, activeLap);
 
       if (this.userHonkTimer > 0) {
@@ -2499,49 +2495,44 @@ export class DrivingSimApp extends xb.Script {
         this.handlingPreset
       );
 
-      raceSnap = this.world.getRaceSnapshot();
-      if (raceSnap?.raceFinished && !this.prevRaceFinished) {
-        this.prevRaceFinished = true;
-        this.lastRaceReward = recordRaceOutcome(
-          this.raceProgression,
-          raceSnap,
-          this.carId
-        );
-        this.ui.setRaceCompetitionState(
-          this.raceModeId,
-          this.raceDifficulty,
-          this.raceProgression
-        );
-        this.audio.unlock();
-        this.audio.playRaceCelebrationFanfare(
-          !raceSnap.raceFailed && raceSnap.winnerIsPlayer
-        );
-        this.haptics.triggerImpulse('shift');
-        const rw = this.lastRaceReward;
-        const msg = raceSnap.raceFailed
-          ? `${raceSnap.modeName}: ${raceSnap.failReason ?? 'Race failed'} (+${rw.creditsEarned} Cr)`
-          : raceSnap.seriesChampion
-            ? `SERIES CHAMPION! +${rw.creditsEarned} Cr & Trophy!`
-            : raceSnap.seriesCanAdvance
-              ? `ROUND ${raceSnap.seriesRound} CLEARED! Advance to Round ${raceSnap.seriesRound + 1} (+${rw.creditsEarned} Cr)`
-              : raceSnap.winnerIsPlayer
-                ? `VICTORY! ${raceSnap.modeName} Winner (+${rw.creditsEarned} Cr)`
-                : `FINISH P${raceSnap.position}! Winner: ${raceSnap.winnerName ?? 'Rival'} (+${rw.creditsEarned} Cr)`;
-        this.showToast(
-          msg,
-          raceSnap.raceFailed ? 'warn' : raceSnap.winnerIsPlayer || raceSnap.seriesCanAdvance ? 'good' : 'info'
-        );
-      }
-      if (raceSnap && this.lastRaceReward) {
-        raceSnap = {
-          ...raceSnap,
-          rewardCredits: this.lastRaceReward.creditsEarned,
-          trophyEarned: this.lastRaceReward.trophyEarned,
-          isNewRecord:
-            this.lastRaceReward.isNewBestTime ||
-            this.lastRaceReward.isNewBestDrift ||
-            this.lastRaceReward.isNewBestSpeed,
-        };
+      if (this.world.isRaceFinished() && !this.prevRaceFinished) {
+        const finishSnap = this.world.getRaceSnapshot();
+        if (finishSnap) {
+          this.prevRaceFinished = true;
+          this.lastRaceReward = recordRaceOutcome(
+            this.raceProgression,
+            finishSnap,
+            this.carId
+          );
+          this.ui.setRaceCompetitionState(
+            this.raceModeId,
+            this.raceDifficulty,
+            this.raceProgression
+          );
+          this.audio.unlock();
+          this.audio.playRaceCelebrationFanfare(
+            !finishSnap.raceFailed && finishSnap.winnerIsPlayer
+          );
+          this.haptics.triggerImpulse('shift');
+          const rw = this.lastRaceReward;
+          const msg = finishSnap.raceFailed
+            ? `${finishSnap.modeName}: ${finishSnap.failReason ?? 'Race failed'} (+${rw.creditsEarned} Cr)`
+            : finishSnap.seriesChampion
+              ? `SERIES CHAMPION! +${rw.creditsEarned} Cr & Trophy!`
+              : finishSnap.seriesCanAdvance
+                ? `ROUND ${finishSnap.seriesRound} CLEARED! Advance to Round ${finishSnap.seriesRound + 1} (+${rw.creditsEarned} Cr)`
+                : finishSnap.winnerIsPlayer
+                  ? `VICTORY! ${finishSnap.modeName} Winner (+${rw.creditsEarned} Cr)`
+                  : `FINISH P${finishSnap.position}! Winner: ${finishSnap.winnerName ?? 'Rival'} (+${rw.creditsEarned} Cr)`;
+          this.showToast(
+            msg,
+            finishSnap.raceFailed
+              ? 'warn'
+              : finishSnap.winnerIsPlayer || finishSnap.seriesCanAdvance
+                ? 'good'
+                : 'info'
+          );
+        }
       }
     }
 
@@ -2592,6 +2583,16 @@ export class DrivingSimApp extends xb.Script {
         ? getTutorialStepProgressInfo(this.tutorialProgress, this.drivetrain)
         : undefined;
     const trackMapSnap = hudDue ? this.world.getTrackMapSnapshot() : undefined;
+    let raceSnap =
+      hudDue && this.scenarioId === 'race' ? this.world.getRaceSnapshot() : null;
+    if (raceSnap && this.lastRaceReward) {
+      raceSnap.rewardCredits = this.lastRaceReward.creditsEarned;
+      raceSnap.trophyEarned = this.lastRaceReward.trophyEarned;
+      raceSnap.isNewRecord =
+        this.lastRaceReward.isNewBestTime ||
+        this.lastRaceReward.isNewBestDrift ||
+        this.lastRaceReward.isNewBestSpeed;
+    }
     this.ui.updateHud(
       this.drivetrain,
       displayInputs,

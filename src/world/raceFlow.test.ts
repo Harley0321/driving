@@ -427,3 +427,29 @@ test('1v1 Showdown and Tournament Mode track multi-round advancement and champio
   assert.equal(tourFail.raceFailed, true);
 });
 
+test('Circuit telemetry reports live drift points, track sectors, and active driver counts', () => {
+  const circuit = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  circuit.raceStarted = true;
+  circuit.countdownSec = 0;
+
+  // Drift mid-race inside Sector 2
+  const sector2S = Math.round(circuit.loopLengthM * 0.45);
+  for (let k = 0; k < 5; k++) {
+    stepRaceFlow(
+      circuit,
+      {s: sector2S + k * 6, lateral: 0, speedMs: 36, driftAngleDeg: 22, isDrifting: true},
+      0.1
+    );
+  }
+  const snap = buildRaceTelemetrySnapshot(circuit, sector2S + 24);
+  assert.equal(snap.sector, 2);
+  assert.equal(snap.totalSectors, 3);
+  assert.equal(snap.activeRacers, 9);
+  assert.equal(snap.totalRacers, 9);
+  assert.equal(snap.driftActive, true);
+  assert.ok(snap.driftLivePoints + snap.driftScore > 0);
+});
+

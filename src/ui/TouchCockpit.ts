@@ -1525,13 +1525,32 @@ export class TouchSteeringWheel {
     this.wheelRotor.setAttribute('class', 'cc-twheel-svg');
     this.wheelRotor.setAttribute('aria-label', 'Touch steering wheel — drag left or right');
     this.wheelRotor.innerHTML = `
-      <circle cx="60" cy="60" r="54" fill="#070b13" stroke="#1e293b" stroke-width="2"/>
-      <circle cx="60" cy="60" r="48" fill="#0b111c" stroke="#334155" stroke-width="11"/>
-      <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(226,232,240,0.24)" stroke-width="11" stroke-dasharray="46 300" stroke-dashoffset="-4"/>
-      <rect x="56" y="6.5" width="8" height="11" rx="2" fill="#38bdf8"/>
-      <path d="M16 60 H45 M75 60 H104 M60 75 V105" stroke="#475569" stroke-width="9" stroke-linecap="round"/>
-      <circle cx="60" cy="60" r="15" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
-      <circle cx="60" cy="60" r="5" fill="#38bdf8"/>
+      <defs>
+        <linearGradient id="cc-wheel-metal" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#64748b"/>
+          <stop offset="50%" stop-color="#334155"/>
+          <stop offset="100%" stop-color="#1e293b"/>
+        </linearGradient>
+        <linearGradient id="cc-wheel-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#1e293b"/>
+          <stop offset="50%" stop-color="#0b111c"/>
+          <stop offset="100%" stop-color="#070b13"/>
+        </linearGradient>
+      </defs>
+      <path d="M16 42 L27 40 L29 79 L16 77 Z" fill="#334155" stroke="#64748b" stroke-width="1"/>
+      <path d="M104 42 L93 40 L91 79 L104 77 Z" fill="#334155" stroke="#64748b" stroke-width="1"/>
+      <circle cx="60" cy="60" r="54" fill="rgba(4,7,14,0.72)" stroke="#1e293b" stroke-width="1.5"/>
+      <circle cx="60" cy="60" r="47.5" fill="none" stroke="url(#cc-wheel-rim)" stroke-width="11.5"/>
+      <circle cx="60" cy="60" r="47.5" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="11.5" stroke-dasharray="38 300" stroke-dashoffset="-11"/>
+      <circle cx="60" cy="60" r="42.5" fill="none" stroke="rgba(56,189,248,0.18)" stroke-width="1"/>
+      <path d="M14 48 C10 56 10 64 14 72" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+      <path d="M106 48 C110 56 110 64 106 72" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+      <rect x="56.5" y="6.5" width="7" height="11.5" rx="2" fill="#38bdf8"/>
+      <path d="M17 59 H44 M76 59 H103 M60 76 V103" stroke="#1e293b" stroke-width="12" stroke-linecap="round"/>
+      <path d="M18 59 H44 M76 59 H102 M60 76 V102" stroke="url(#cc-wheel-metal)" stroke-width="7.5" stroke-linecap="round"/>
+      <circle cx="60" cy="60" r="16.5" fill="#090f1b" stroke="#64748b" stroke-width="2"/>
+      <circle cx="60" cy="60" r="12" fill="none" stroke="rgba(56,189,248,0.35)" stroke-width="1"/>
+      <circle cx="60" cy="60" r="5.5" fill="#38bdf8"/>
     `;
     this.wheelHitEl.appendChild(this.wheelRotor);
 
@@ -1674,8 +1693,10 @@ export class TouchSteeringWheel {
     this.activePointerId = ev.pointerId;
     this.startX = ev.clientX;
     this.startSteer = this.currentSteer;
-    const w = this.wheelRotor.getBoundingClientRect().width;
-    if (w > 0) this.cachedWheelDiameter = w;
+    if (this.cachedWheelDiameter <= 0) {
+      const w = this.wheelRotor.getBoundingClientRect().width;
+      if (w > 0) this.cachedWheelDiameter = w;
+    }
     try {
       this.wheelHitEl.setPointerCapture(ev.pointerId);
     } catch {
