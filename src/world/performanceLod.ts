@@ -372,10 +372,11 @@ export class AdaptiveGraphicsController {
   private readonly stepDownCooldownMs = 1800;
   private readonly stepUpCooldownMs = 5500;
   private readonly bounceWindowMs = 12000;
-  private readonly lagAvgMs = 18.6; // ~53.8 FPS
+  private readonly lagAvgMs = 17.3; // < 57.8 FPS triggers adaptation toward 60 FPS
   private readonly severeAvgMs = 27.5; // ~36.4 FPS
   private readonly spikeP95Ms = 26.5;
   private readonly recoverAvgMs = 16.0; // >= 62.5 FPS
+  private readonly recoverLevel0AvgMs = 14.8; // >= 67.5 FPS headroom before restoring Level 0
   private readonly recoverP95Ms = 21.5;
 
   constructor(baseConfig: ResolvedGraphicsConfig, enabled = true) {
@@ -440,8 +441,12 @@ export class AdaptiveGraphicsController {
 
     const effectiveStepUpCooldownMs =
       this.stepUpCooldownMs * Math.pow(3, this.bounceCount);
+    const levelTargetRecoverMs =
+      this.level === 1 ? this.recoverLevel0AvgMs : this.recoverAvgMs;
     const effectiveRecoverAvgMs =
-      this.bounceCount > 0 ? Math.min(this.recoverAvgMs, 14.5) : this.recoverAvgMs;
+      this.bounceCount > 0
+        ? Math.min(levelTargetRecoverMs, 14.5)
+        : levelTargetRecoverMs;
 
     const hasHeadroom =
       snap.avgFrameMs > 0 &&

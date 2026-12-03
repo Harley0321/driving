@@ -13,6 +13,15 @@ import {
   computeWheelMountHalfTrack,
   getAxleWheelDimensions,
 } from './trafficCars';
+import {buildUnderbodyMechanicalParts} from './carSculpting';
+import {
+  applyCarSurfaceWeatheringShader,
+  createCarPaintOrangePeelNormalMap,
+  createCarWeatherUniforms,
+  resolveCarWeatherSurfaceState,
+  updateCarWeatherUniforms,
+} from './materials';
+import * as THREE from 'three';
 
 test('all 44 showroom vehicles map to valid, 1:1 real-world 3D exterior specs and geometries', () => {
   assert.equal(CAR_ORDER.length, 44);
@@ -309,3 +318,115 @@ test('ShowroomCarStage builds overhead volumetric spotlight, soft floor shadows,
 
   stage.dispose();
 });
+
+test('ShowroomCarStage enforces bounded LRU geometry cache when browsing many cars', () => {
+  const stage = new ShowroomCarStage(false);
+  const internal = stage as unknown as {
+    cachedGeos: Map<string, unknown>;
+  };
+
+  const sampleIds = CAR_ORDER.slice(0, 10);
+  for (const id of sampleIds) {
+    stage.applyCar(CAR_PRESETS[id]);
+  }
+
+  assert.ok(
+    internal.cachedGeos.size <= 6,
+    `Expected bounded LRU geometry cache <= 6 entries, got ${internal.cachedGeos.size}`
+  );
+  // First 4 cars should have been evicted while the most recent 6 remain cached
+  for (const evictedId of sampleIds.slice(0, 4)) {
+    assert.equal(internal.cachedGeos.has(evictedId), false, `${evictedId} should be evicted`);
+  }
+  for (const keptId of sampleIds.slice(4)) {
+    assert.equal(internal.cachedGeos.has(keptId), true, `${keptId} should remain cached`);
+  }
+
+  stage.dispose();
+  assert.equal(internal.cachedGeos.size, 0);
+});
+
+test('cars include recessed mechanical underbody assemblies and wing-mirror side turn indicators', () => {
+  for (const id of ['veltari_solen', 'bellerive_lumiere', 'margrave_palladian', 'tatsumi_suisei_r'] as const) {
+    const spec = getShowroomSpecForCar(CAR_PRESETS[id]);
+    const under = buildUnderbodyMechanicalParts({
+      halfW: spec.widthM * 0.5,
+      frontAxleZ: spec.frontAxleZ,
+      rearAxleZ: spec.rearAxleZ,
+      rearZ: spec.lengthM * 0.5,
+      groundClearanceM: spec.groundClearanceM,
+      quadExhaust: spec.quadExhaust,
+      isMidEngine: spec.style === 'supercar',
+      isSuv: spec.style === 'suv',
+    });
+    assert.ok(under.trimParts.length >= 10, `${id} must build undertray, A-arms, and diff`);
+    assert.ok(under.chromeParts.length >= 5, `${id} must build half-shafts and stainless exhaust routing`);
+    for (const g of [...under.trimParts, ...under.chromeParts]) {
+      g.computeBoundingBox();
+      assert.ok((g.boundingBox?.min.y ?? -1) >= spec.groundClearanceM, `${id} underbody must respect ground clearance`);
+      assert.ok((g.boundingBox?.min.z ?? -99) >= spec.frontAxleZ - 0.16, `${id} underbody must stay behind nose`);
+      assert.ok((g.boundingBox?.max.z ?? 99) < spec.lengthM * 0.5, `${id} underbody must stay tucked ahead of rear bumper`);
+      g.dispose();
+    }
+
+    const geoSet = buildTrafficCarGeometries(spec);
+    const leftPos = geoSet.leftSignalGeo.getAttribute('position');
+    const rightPos = geoSet.rightSignalGeo.getAttribute('position');
+    let hasLeftMirrorRepeater = false;
+    let hasRightMirrorRepeater = false;
+    for (let i = 0; i < leftPos.count; i++) {
+      if (leftPos.getX(i) < -spec.widthM * 0.45 && Math.abs(leftPos.getZ(i)) < spec.lengthM * 0.35) {
+        hasLeftMirrorRepeater = true;
+        break;
+      }
+    }
+    for (let i = 0; i < rightPos.count; i++) {
+      if (rightPos.getX(i) > spec.widthM * 0.45 && Math.abs(rightPos.getZ(i)) < spec.lengthM * 0.35) {
+        hasRightMirrorRepeater = true;
+        break;
+      }
+    }
+    assert.ok(hasLeftMirrorRepeater && hasRightMirrorRepeater, `${id} must include left and right wing-mirror repeater signals`);
+    Object.values(geoSet).forEach((g) => g.dispose());
+  }
+});
+
+test('car orange-peel normal map and procedural weathering/dirt/scratch shaders configure cleanly', () => {
+  const normalTex = createCarPaintOrangePeelNormalMap(4);
+  assert.equal(normalTex.image.width, 256);
+  assert.equal(normalTex.image.height, 256);
+  normalTex.dispose();
+
+  const showroom = resolveCarWeatherSurfaceState('clear', 'coastal_highway', true);
+  const rain = resolveCarWeatherSurfaceState('rain', 'coastal_highway', false);
+  const snow = resolveCarWeatherSurfaceState('snow', 'alpine_snow', false);
+  const desert = resolveCarWeatherSurfaceState('clear', 'desert_canyon', false);
+
+  assert.ok(rain.wetness > 0.7 && rain.dirtLevel > showroom.dirtLevel);
+  assert.ok(snow.snowFrost > 0.6 && snow.dirtLevel > showroom.dirtLevel);
+  assert.ok(desert.dirtLevel > showroom.dirtLevel && desert.dustLevel > 0.5);
+  assert.ok(showroom.dirtLevel < 0.1 && showroom.wetness === 0);
+
+  const uniforms = createCarWeatherUniforms();
+  updateCarWeatherUniforms(uniforms, rain);
+  assert.equal(uniforms.uCarWetness.value, rain.wetness);
+  assert.equal(uniforms.uCarDirtLevel.value, rain.dirtLevel);
+  assert.equal(uniforms.uCarScratchLevel.value, rain.scratchLevel);
+
+  const bodyMat = applyCarSurfaceWeatheringShader(
+    new THREE.MeshPhysicalMaterial({color: 0xffffff, clearcoat: 1}),
+    'body',
+    uniforms
+  );
+  const trimMat = applyCarSurfaceWeatheringShader(
+    new THREE.MeshStandardMaterial({color: 0x111827}),
+    'trim',
+    uniforms
+  );
+  assert.ok(bodyMat.customProgramCacheKey().endsWith('_ccCarWear_body'));
+  assert.ok(trimMat.customProgramCacheKey().endsWith('_ccCarWear_trim'));
+  bodyMat.dispose();
+  trimMat.dispose();
+});
+
+

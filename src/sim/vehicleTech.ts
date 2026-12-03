@@ -1061,36 +1061,35 @@ function clamp01(v: number): number {
  * Designed so sustained full throttle quickly reaches rated boost (= 1.0x rated torque)
  * while producing realistic off-boost spool delay & live bar pressure.
  */
-export function stepTurboBoost(params: {
-  currentBoostBar: number;
-  profile: VehicleTechProfile;
-  car: CarPreset;
-  rpm: number;
-  throttle: number;
-  engineRunning: boolean;
-  dt: number;
-}): {
+export interface TurboBoostResult {
   boostBar: number;
   boostFrac: number;
   torqueMultiplier: number;
-} {
-  const {currentBoostBar, profile, car, rpm, throttle, engineRunning, dt} = params;
+}
+
+export function stepTurboBoostInto(
+  out: TurboBoostResult,
+  currentBoostBar: number,
+  profile: VehicleTechProfile,
+  car: CarPreset,
+  rpm: number,
+  throttle: number,
+  engineRunning: boolean,
+  dt: number
+): TurboBoostResult {
   if (profile.maxBoostBar <= 0 || !engineRunning) {
-    return {
-      boostBar: 0,
-      boostFrac: 0,
-      torqueMultiplier: 1,
-    };
+    out.boostBar = 0;
+    out.boostFrac = 0;
+    out.torqueMultiplier = 1;
+    return out;
   }
 
   const rpmNorm = clamp01((rpm - car.idleRpm) / Math.max(1000, car.redlineRpm - car.idleRpm));
   const t = clamp01(throttle);
-  // Target boost rises rapidly once RPM climbs past spool threshold under load
   const spoolBand = clamp01((rpmNorm - 0.08) / 0.34);
   const targetFrac = clamp01(spoolBand * (0.14 + 0.86 * t));
   const targetBar = targetFrac * profile.maxBoostBar;
 
-  // Spool rate: anti-lag hybrids fill almost instantaneously (~0.14s), pure twin-turbos (~0.38s), blow-off drops quickly
   const rate =
     targetBar >= currentBoostBar
       ? profile.hasAntiLagFill
@@ -1105,15 +1104,97 @@ export function stepTurboBoost(params: {
   );
   const boostFrac = clamp01(nextBoostBar / profile.maxBoostBar);
 
-  // Torque floor when boost isn't built yet (~86% NA/low-pressure base, 95% with hybrid anti-lag), scaling smoothly to 1.00 at target boost
   const offBoostFloor = profile.hasAntiLagFill ? 0.95 : 0.86;
   const torqueMultiplier = offBoostFloor + (1 - offBoostFloor) * Math.min(1, boostFrac * 1.15);
 
-  return {
-    boostBar: nextBoostBar,
-    boostFrac,
-    torqueMultiplier,
-  };
+  out.boostBar = nextBoostBar;
+  out.boostFrac = boostFrac;
+  out.torqueMultiplier = torqueMultiplier;
+  return out;
+}
+
+export function stepTurboBoost(params: {
+  currentBoostBar: number;
+  profile: VehicleTechProfile;
+  car: CarPreset;
+  rpm: number;
+  throttle: number;
+  engineRunning: boolean;
+  dt: number;
+}): TurboBoostResult {
+  return stepTurboBoostInto(
+    {boostBar: 0, boostFrac: 0, torqueMultiplier: 1},
+    params.currentBoostBar,
+    params.profile,
+    params.car,
+    params.rpm,
+    params.throttle,
+    params.engineRunning,
+    params.dt
+  );
+}
+
+export interface HybridSystemResult {
+  batterySocPct: number;
+  hybridPowerKw: number;
+  eMotorTorqueNm: number;
+  regenBrakeForceN: number;
+}
+
+export function stepHybridSystemInto(
+  out: HybridSystemResult,
+  currentSocPct: number,
+  profile: VehicleTechProfile,
+  car: CarPreset,
+  rpm: number,
+  speedMs: number,
+  throttle: number,
+  brake: number,
+  engineRunning: boolean,
+  driveMode: DriveModeId,
+  dt: number
+): HybridSystemResult {
+  if (profile.hybridPeakKw <= 0) {
+    out.batterySocPct = 0;
+    out.hybridPowerKw = 0;
+    out.eMotorTorqueNm = 0;
+    out.regenBrakeForceN = 0;
+    return out;
+  }
+
+  const cal = DRIVE_MODE_PRESETS[driveMode];
+  const soc = clamp(currentSocPct, 8, 98);
+  const absSpeed = Math.abs(speedMs);
+  const rpmRatio = clamp01(rpm / Math.max(1000, car.redlineRpm));
+  const t = clamp01(throttle);
+  const b = clamp01(brake);
+
+  let hybridPowerKw = 0;
+  let eMotorTorqueNm = 0;
+  let regenBrakeForceN = 0;
+
+  if (b > 0.04 && absSpeed > 1.8 && soc < 98) {
+    const regenFrac = clamp01(b * 1.15) * clamp01(absSpeed / 18) * cal.regenGain;
+    const regenKw = Math.min(profile.hybridPeakKw * 0.72, profile.hybridPeakKw * 0.65 * regenFrac);
+    hybridPowerKw = -regenKw;
+    regenBrakeForceN = (regenKw * 1000) / Math.max(4.5, absSpeed);
+  } else if (engineRunning && t > 0.12 && soc > 10) {
+    const deployAllow = clamp01((soc - 10) / 14);
+    const lowRpmFill = clamp01(1 - Math.max(0, rpmRatio - 0.62) / 0.34);
+    const deployFrac = t * cal.hybridDeployGain * deployAllow * (0.25 + 0.75 * lowRpmFill);
+    hybridPowerKw = profile.hybridPeakKw * deployFrac;
+    eMotorTorqueNm = profile.hybridPeakTorqueNm * deployFrac;
+  } else if (engineRunning && absSpeed > 8 && t < 0.05 && soc < 88) {
+    hybridPowerKw = -Math.min(18, profile.hybridPeakKw * 0.08 * cal.regenGain);
+    regenBrakeForceN = Math.abs(hybridPowerKw * 1000) / Math.max(8, absSpeed);
+  }
+
+  const deltaSoc = (-hybridPowerKw / Math.max(80, profile.hybridPeakKw)) * 0.42 * dt;
+  out.batterySocPct = clamp(soc + deltaSoc, 8, 98);
+  out.hybridPowerKw = hybridPowerKw;
+  out.eMotorTorqueNm = eMotorTorqueNm;
+  out.regenBrakeForceN = regenBrakeForceN;
+  return out;
 }
 
 /**
@@ -1131,74 +1212,20 @@ export function stepHybridSystem(params: {
   engineRunning: boolean;
   driveMode: DriveModeId;
   dt: number;
-}): {
-  batterySocPct: number;
-  hybridPowerKw: number;
-  eMotorTorqueNm: number;
-  regenBrakeForceN: number;
-} {
-  const {
-    currentSocPct,
-    profile,
-    car,
-    rpm,
-    speedMs,
-    throttle,
-    brake,
-    engineRunning,
-    driveMode,
-    dt,
-  } = params;
-
-  if (profile.hybridPeakKw <= 0) {
-    return {
-      batterySocPct: 0,
-      hybridPowerKw: 0,
-      eMotorTorqueNm: 0,
-      regenBrakeForceN: 0,
-    };
-  }
-
-  const cal = DRIVE_MODE_PRESETS[driveMode];
-  const soc = clamp(currentSocPct, 8, 98);
-  const absSpeed = Math.abs(speedMs);
-  const rpmRatio = clamp01(rpm / Math.max(1000, car.redlineRpm));
-  const t = clamp01(throttle);
-  const b = clamp01(brake);
-
-  let hybridPowerKw = 0;
-  let eMotorTorqueNm = 0;
-  let regenBrakeForceN = 0;
-
-  if (b > 0.04 && absSpeed > 1.8 && soc < 98) {
-    // Regenerative braking harvests kinetic energy into the battery
-    const regenFrac = clamp01(b * 1.15) * clamp01(absSpeed / 18) * cal.regenGain;
-    const regenKw = Math.min(profile.hybridPeakKw * 0.72, profile.hybridPeakKw * 0.65 * regenFrac);
-    hybridPowerKw = -regenKw;
-    regenBrakeForceN = (regenKw * 1000) / Math.max(4.5, absSpeed);
-  } else if (engineRunning && t > 0.12 && soc > 10) {
-    // Instant low-RPM electric torque-fill that tapers gently above 75% RPM
-    const deployAllow = clamp01((soc - 10) / 14);
-    const lowRpmFill = clamp01(1 - Math.max(0, rpmRatio - 0.62) / 0.34);
-    const deployFrac = t * cal.hybridDeployGain * deployAllow * (0.25 + 0.75 * lowRpmFill);
-    hybridPowerKw = profile.hybridPeakKw * deployFrac;
-    eMotorTorqueNm = profile.hybridPeakTorqueNm * deployFrac;
-  } else if (engineRunning && absSpeed > 8 && t < 0.05 && soc < 88) {
-    // Gentle overrun coasting harvest
-    hybridPowerKw = -Math.min(18, profile.hybridPeakKw * 0.08 * cal.regenGain);
-    regenBrakeForceN = Math.abs(hybridPowerKw * 1000) / Math.max(8, absSpeed);
-  }
-
-  // Integrate SoC% (scaled briskly enough to observe deploy/regen within a driving session)
-  const deltaSoc = (-hybridPowerKw / Math.max(80, profile.hybridPeakKw)) * 0.42 * dt;
-  const nextSocPct = clamp(soc + deltaSoc, 8, 98);
-
-  return {
-    batterySocPct: nextSocPct,
-    hybridPowerKw,
-    eMotorTorqueNm,
-    regenBrakeForceN,
-  };
+}): HybridSystemResult {
+  return stepHybridSystemInto(
+    {batterySocPct: 0, hybridPowerKw: 0, eMotorTorqueNm: 0, regenBrakeForceN: 0},
+    params.currentSocPct,
+    params.profile,
+    params.car,
+    params.rpm,
+    params.speedMs,
+    params.throttle,
+    params.brake,
+    params.engineRunning,
+    params.driveMode,
+    params.dt
+  );
 }
 
 /**
@@ -1337,6 +1364,54 @@ export function stepBrakeThermal(params: {
   };
 }
 
+export interface TractionAndTcsResult {
+  driveForceN: number;
+  tractionSlip: boolean;
+  tcsIntervening: boolean;
+}
+
+export function evaluateTractionAndTcsInto(
+  out: TractionAndTcsResult,
+  rawDriveForceN: number,
+  maxTireForceN: number,
+  engagement: number,
+  profile: VehicleTechProfile,
+  driveMode: DriveModeId,
+  tcsEnabled: boolean,
+  weatherGripMultiplier: number,
+  speedMs: number
+): TractionAndTcsResult {
+  const isLowSpeed = Math.abs(speedMs) < 28;
+  const awdLaunchBonus =
+    profile.layout === 'AWD'
+      ? 1.12 + (1 - clamp01(weatherGripMultiplier)) * 0.45 + (isLowSpeed ? 0.08 : 0)
+      : 1.0;
+
+  const effectiveGripLimit = maxTireForceN * awdLaunchBonus;
+  const absRaw = Math.abs(rawDriveForceN);
+
+  if (absRaw <= effectiveGripLimit) {
+    out.driveForceN = rawDriveForceN;
+    out.tractionSlip = false;
+    out.tcsIntervening = false;
+    return out;
+  }
+
+  const cal = DRIVE_MODE_PRESETS[driveMode];
+  if (tcsEnabled && engagement > 0.35) {
+    const tcsCap = effectiveGripLimit * Math.min(1.04, 0.96 * cal.tcsSlipTolerance);
+    out.driveForceN = Math.sign(rawDriveForceN) * Math.min(absRaw, tcsCap);
+    out.tractionSlip = cal.tcsSlipTolerance > 1.08 && absRaw > effectiveGripLimit * 1.12;
+    out.tcsIntervening = true;
+    return out;
+  }
+
+  out.driveForceN = Math.sign(rawDriveForceN) * effectiveGripLimit;
+  out.tractionSlip = absRaw > effectiveGripLimit * 1.05 && engagement > 0.4;
+  out.tcsIntervening = false;
+  return out;
+}
+
 /**
  * Computes AWD vs RWD wet/launch traction scaling and Drive-Mode-calibrated TCS torque modulation.
  */
@@ -1349,53 +1424,16 @@ export function evaluateTractionAndTcs(params: {
   tcsEnabled: boolean;
   weatherGripMultiplier: number;
   speedMs: number;
-}): {
-  driveForceN: number;
-  tractionSlip: boolean;
-  tcsIntervening: boolean;
-} {
-  const {
-    rawDriveForceN,
-    maxTireForceN,
-    engagement,
-    profile,
-    driveMode,
-    tcsEnabled,
-    weatherGripMultiplier,
-    speedMs,
-  } = params;
-
-  const isLowSpeed = Math.abs(speedMs) < 28;
-  const awdLaunchBonus =
-    profile.layout === 'AWD'
-      ? 1.12 + (1 - clamp01(weatherGripMultiplier)) * 0.45 + (isLowSpeed ? 0.08 : 0)
-      : 1.0;
-
-  const effectiveGripLimit = maxTireForceN * awdLaunchBonus;
-  const absRaw = Math.abs(rawDriveForceN);
-
-  if (absRaw <= effectiveGripLimit) {
-    return {
-      driveForceN: rawDriveForceN,
-      tractionSlip: false,
-      tcsIntervening: false,
-    };
-  }
-
-  const cal = DRIVE_MODE_PRESETS[driveMode];
-  if (tcsEnabled && engagement > 0.35) {
-    // TCS allows mode-calibrated slight slip (track = 14%, sport = 6%, comfort = 0%) before cutting excess torque cleanly
-    const tcsCap = effectiveGripLimit * Math.min(1.04, 0.96 * cal.tcsSlipTolerance);
-    return {
-      driveForceN: Math.sign(rawDriveForceN) * Math.min(absRaw, tcsCap),
-      tractionSlip: cal.tcsSlipTolerance > 1.08 && absRaw > effectiveGripLimit * 1.12,
-      tcsIntervening: true,
-    };
-  }
-
-  return {
-    driveForceN: Math.sign(rawDriveForceN) * effectiveGripLimit,
-    tractionSlip: absRaw > effectiveGripLimit * 1.05 && engagement > 0.4,
-    tcsIntervening: false,
-  };
+}): TractionAndTcsResult {
+  return evaluateTractionAndTcsInto(
+    {driveForceN: 0, tractionSlip: false, tcsIntervening: false},
+    params.rawDriveForceN,
+    params.maxTireForceN,
+    params.engagement,
+    params.profile,
+    params.driveMode,
+    params.tcsEnabled,
+    params.weatherGripMultiplier,
+    params.speedMs
+  );
 }

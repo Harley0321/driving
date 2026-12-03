@@ -8,6 +8,15 @@ import {
   type TrafficCarSpec,
 } from './trafficCars';
 import {computeCarDesignSignature, getShowroomSpecForCar} from './ShowroomCarStage';
+import {detectMobileOrTabletDevice} from '../sim/drivingSettings';
+import {
+  createBrakeRotorTexture,
+  createBrushedAluminumTexture,
+  createCarPaintOrangePeelNormalMap,
+  createCarbonWeaveTexture,
+  createForgedCarbonTexture,
+  createTireSidewallTexture,
+} from './materials';
 export {computeCarDesignSignature};
 
 /**
@@ -176,8 +185,9 @@ interface CachedThumbnail {
  * car design modification.
  */
 export class CarThumbnailRenderer {
-  private readonly width = 360;
-  private readonly height = 136;
+  private readonly isMobile = detectMobileOrTabletDevice();
+  private readonly width = this.isMobile ? 288 : 360;
+  private readonly height = this.isMobile ? 108 : 136;
 
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -186,7 +196,24 @@ export class CarThumbnailRenderer {
   private shadowGeo: THREE.PlaneGeometry | null = null;
   private shadowTex: THREE.CanvasTexture | null = null;
   private shadowMat: THREE.MeshBasicMaterial | null = null;
+  private rotorTex: THREE.CanvasTexture | null = null;
+  private tireTex: THREE.CanvasTexture | null = null;
+  private carbonTex: THREE.CanvasTexture | null = null;
+  private forgedCarbonTex: THREE.CanvasTexture | null = null;
+  private brushedAlumTex: THREE.DataTexture | null = null;
+  private orangePeelNormalTex: THREE.DataTexture | null = null;
   private unavailable = false;
+
+  private readonly _box = new THREE.Box3();
+  private readonly _center = new THREE.Vector3();
+  private readonly _size = new THREE.Vector3();
+  private readonly _viewDir = new THREE.Vector3(5.2, 0.98, -2.55).normalize();
+  private readonly _negViewDir = new THREE.Vector3();
+  private readonly _upAxis = new THREE.Vector3(0, 1, 0);
+  private readonly _camRight = new THREE.Vector3();
+  private readonly _camUp = new THREE.Vector3();
+  private readonly _lookAt = new THREE.Vector3();
+  private readonly _corner = new THREE.Vector3();
 
   private cache = new Map<CarId, CachedThumbnail>();
 
@@ -237,22 +264,28 @@ export class CarThumbnailRenderer {
       roughness: isLumiere ? 0.17 : 0.16,
       metalness: isLumiere ? 0.58 : 0.5,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 1.45,
+      clearcoatRoughness: 0.045,
+      clearcoatNormalMap: this.orangePeelNormalTex,
+      clearcoatNormalScale: new THREE.Vector2(0.06, 0.06),
+      envMapIntensity: 1.5,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x091323,
-      roughness: 0.04,
-      metalness: 0.25,
+      roughness: 0.035,
+      metalness: 0.18,
+      ior: 1.52,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      envMapIntensity: 1.85,
+      clearcoatRoughness: 0.025,
+      envMapIntensity: 2.05,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.58,
+      depthWrite: false,
     });
+    const useForgedTrim = car.category === 'Hypercar';
     const trimMat = new THREE.MeshStandardMaterial({
-      color: car.category === 'Hypercar' ? 0x20252f : 0x141a24,
-      roughness: 0.38,
+      color: useForgedTrim ? 0x242934 : 0x161b26,
+      map: useForgedTrim ? this.forgedCarbonTex : this.carbonTex,
+      roughness: useForgedTrim ? 0.36 : 0.42,
       metalness: 0.34,
       envMapIntensity: 1.05,
     });
@@ -275,7 +308,11 @@ export class CarThumbnailRenderer {
       roughness: 0.15,
     });
     const tireMat = new THREE.MeshStandardMaterial({
-      color: 0x161920,
+      color: 0x181b22,
+      map: this.tireTex,
+      roughnessMap: this.tireTex,
+      bumpMap: this.tireTex,
+      bumpScale: 0.008,
       roughness: 0.84,
       metalness: 0.05,
     });
@@ -287,6 +324,8 @@ export class CarThumbnailRenderer {
     });
     const rotorMat = new THREE.MeshStandardMaterial({
       color: 0xb6c0cc,
+      map: this.rotorTex,
+      roughnessMap: this.rotorTex,
       roughness: 0.3,
       metalness: 0.88,
     });
@@ -325,10 +364,12 @@ export class CarThumbnailRenderer {
       caliperMat,
     ];
 
+    const glassMesh = new THREE.Mesh(geoSet.glassGeo, glassMat);
+    glassMesh.renderOrder = 1;
     const carGroup = new THREE.Group();
     carGroup.add(
       new THREE.Mesh(geoSet.bodyGeo, bodyMat),
-      new THREE.Mesh(geoSet.glassGeo, glassMat),
+      glassMesh,
       new THREE.Mesh(geoSet.trimGeo, trimMat),
       new THREE.Mesh(geoSet.chromeGeo, chromeMat),
       new THREE.Mesh(geoSet.headlightGeo, headMat),
@@ -337,11 +378,15 @@ export class CarThumbnailRenderer {
 
     if (forgedCarbonGeo) {
       disposables.push(forgedCarbonGeo);
-      const forgedMat = new THREE.MeshStandardMaterial({
-        color: 0x353c47,
-        roughness: 0.3,
-        metalness: 0.3,
-        envMapIntensity: 1.2,
+      const forgedMat = new THREE.MeshPhysicalMaterial({
+        color: 0x383f4a,
+        map: this.forgedCarbonTex,
+        roughnessMap: this.forgedCarbonTex,
+        roughness: 0.28,
+        metalness: 0.28,
+        clearcoat: 0.88,
+        clearcoatRoughness: 0.11,
+        envMapIntensity: 1.24,
       });
       disposables.push(forgedMat);
       carGroup.add(new THREE.Mesh(forgedCarbonGeo, forgedMat));
@@ -351,6 +396,10 @@ export class CarThumbnailRenderer {
       disposables.push(brushedAluminumGeo);
       const alumMat = new THREE.MeshStandardMaterial({
         color: 0xcbd5e1,
+        map: this.brushedAlumTex,
+        roughnessMap: this.brushedAlumTex,
+        bumpMap: this.brushedAlumTex,
+        bumpScale: 0.004,
         roughness: 0.24,
         metalness: 0.92,
         envMapIntensity: 1.55,
@@ -380,11 +429,9 @@ export class CarThumbnailRenderer {
     }
 
     // Measure actual sculpted 3D bounds so any body style/wing fits cleanly in the card
-    const box = new THREE.Box3().setFromObject(carGroup);
-    const center = new THREE.Vector3();
-    const size = new THREE.Vector3();
-    box.getCenter(center);
-    box.getSize(size);
+    const box = this._box.setFromObject(carGroup);
+    const center = box.getCenter(this._center);
+    const size = box.getSize(this._size);
 
     let shadowMesh: THREE.Mesh | null = null;
     if (this.shadowGeo && this.shadowMat) {
@@ -395,31 +442,24 @@ export class CarThumbnailRenderer {
     }
 
     // Right-facing crisp studio front-3/4 camera (+X right side, -Z front nose -> right side of frame)
-    const viewDir = new THREE.Vector3(5.2, 0.98, -2.55).normalize();
-    const camRight = new THREE.Vector3().crossVectors(
-      viewDir.clone().negate(),
-      new THREE.Vector3(0, 1, 0)
-    ).normalize();
-    const camUp = new THREE.Vector3()
-      .crossVectors(camRight, viewDir.clone().negate())
-      .normalize();
+    const viewDir = this._viewDir;
+    const negViewDir = this._negViewDir.copy(viewDir).negate();
+    const camRight = this._camRight.crossVectors(negViewDir, this._upAxis).normalize();
+    const camUp = this._camUp.crossVectors(camRight, negViewDir).normalize();
 
-    const corners = [
-      new THREE.Vector3(box.min.x, box.min.y, box.min.z),
-      new THREE.Vector3(box.min.x, box.min.y, box.max.z),
-      new THREE.Vector3(box.min.x, box.max.y, box.min.z),
-      new THREE.Vector3(box.min.x, box.max.y, box.max.z),
-      new THREE.Vector3(box.max.x, box.min.y, box.min.z),
-      new THREE.Vector3(box.max.x, box.min.y, box.max.z),
-      new THREE.Vector3(box.max.x, box.max.y, box.min.z),
-      new THREE.Vector3(box.max.x, box.max.y, box.max.z),
-    ];
     let maxRight = 0;
     let maxUp = 0;
-    for (const c of corners) {
-      const rel = c.sub(center);
-      maxRight = Math.max(maxRight, Math.abs(rel.dot(camRight)));
-      maxUp = Math.max(maxUp, Math.abs(rel.dot(camUp)));
+    const min = box.min;
+    const max = box.max;
+    for (let mask = 0; mask < 8; mask++) {
+      this._corner.set(
+        mask & 1 ? max.x : min.x,
+        mask & 2 ? max.y : min.y,
+        mask & 4 ? max.z : min.z
+      );
+      this._corner.sub(center);
+      maxRight = Math.max(maxRight, Math.abs(this._corner.dot(camRight)));
+      maxUp = Math.max(maxUp, Math.abs(this._corner.dot(camUp)));
     }
 
     const halfFovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
@@ -430,7 +470,7 @@ export class CarThumbnailRenderer {
         maxUp / Math.tan(halfFovRad)
       ) * 1.16;
 
-    const lookAtTarget = new THREE.Vector3(center.x, center.y - 0.04, center.z);
+    const lookAtTarget = this._lookAt.set(center.x, center.y - 0.04, center.z);
     this.camera.position.copy(lookAtTarget).addScaledVector(viewDir, dist);
     this.camera.lookAt(lookAtTarget);
 
@@ -469,7 +509,7 @@ export class CarThumbnailRenderer {
       const renderer = new THREE.WebGLRenderer({
         canvas,
         alpha: true,
-        antialias: true,
+        antialias: !this.isMobile,
         preserveDrawingBuffer: true,
         powerPreference: 'low-power',
       });
@@ -544,6 +584,13 @@ export class CarThumbnailRenderer {
         depthWrite: false,
       });
 
+      this.rotorTex = createBrakeRotorTexture();
+      this.tireTex = createTireSidewallTexture();
+      this.carbonTex = createCarbonWeaveTexture(6);
+      this.forgedCarbonTex = createForgedCarbonTexture();
+      this.brushedAlumTex = createBrushedAluminumTexture();
+      this.orangePeelNormalTex = createCarPaintOrangePeelNormalMap(4);
+
       this.renderer = renderer;
       this.scene = scene;
       this.camera = camera;
@@ -558,19 +605,39 @@ export class CarThumbnailRenderer {
     }
   }
 
-  dispose(): void {
-    this.cache.clear();
+  /**
+   * Disposes the offscreen WebGL context, environment cubemap, and helper meshes while
+   * keeping all already-captured thumbnail data URLs cached in memory.
+   */
+  releaseRenderer(): void {
     this.envTarget?.dispose();
     this.shadowGeo?.dispose();
     this.shadowTex?.dispose();
     this.shadowMat?.dispose();
+    this.rotorTex?.dispose();
+    this.tireTex?.dispose();
+    this.carbonTex?.dispose();
+    this.forgedCarbonTex?.dispose();
+    this.brushedAlumTex?.dispose();
+    this.orangePeelNormalTex?.dispose();
     this.renderer?.dispose();
     this.envTarget = null;
     this.shadowGeo = null;
     this.shadowTex = null;
     this.shadowMat = null;
+    this.rotorTex = null;
+    this.tireTex = null;
+    this.carbonTex = null;
+    this.forgedCarbonTex = null;
+    this.brushedAlumTex = null;
+    this.orangePeelNormalTex = null;
     this.renderer = null;
     this.scene = null;
     this.camera = null;
+  }
+
+  dispose(): void {
+    this.cache.clear();
+    this.releaseRenderer();
   }
 }

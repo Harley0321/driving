@@ -45,9 +45,12 @@ import {
 } from './cockpitSpecs';
 import {CABIN_SHELL} from './cabinEnclosure';
 import {
+  applyCarSurfaceWeatheringShader,
   createAlcantaraPBRMaps,
   createBrushedMetalTexture,
   createBurlWalnutTexture,
+  createCarPaintOrangePeelNormalMap,
+  createCarWeatherUniforms,
   createCarbonWeaveTexture,
   createCarpetPBRMaps,
   createCrystalGalleryTexture,
@@ -63,6 +66,9 @@ import {
   createShiftGatePlateTexture,
   createShiftKnobCapTexture,
   createSpeakerMeshTexture,
+  resolveCarWeatherSurfaceState,
+  updateCarWeatherUniforms,
+  type CarWeatherSurfaceUniforms,
   type SeatPBRTextureSet,
 } from './materials';
 import {
@@ -159,6 +165,8 @@ export class CockpitRig extends xb.Script {
 
   // Dynamic per-car PBR materials & textures
   private bodyPaintMat!: THREE.MeshPhysicalMaterial;
+  private carWeatherUniforms: CarWeatherSurfaceUniforms = createCarWeatherUniforms();
+  private lastBodyWeatherId: WeatherId | null = null;
   private upholsteryMat!: THREE.MeshStandardMaterial;
   private secondaryLeatherMat!: THREE.MeshStandardMaterial;
   private seatBolsterMat!: THREE.MeshStandardMaterial;
@@ -252,12 +260,13 @@ export class CockpitRig extends xb.Script {
   private phudAccentHexStr = '#38bdf8';
 
   private lastDashDrawMs = 0;
-  private lastDashForceDrawMs = 0;
   private lastChronoDrawMs = 0;
-  private lastDashDrawKey = '';
-  private pendingSecondaryFlush = 0;
+  private lastClusterDrawKey = '';
+  private lastPhudDrawKey = '';
+  private lastInfoDrawKey = '';
+  private lastPassengerDrawKey = '';
+  private lastChronoDrawKey = '';
   private dashRedrawIntervalMs = 42;
-  private dashRedrawStep = 0;
   private lightBudgetMode: 'balanced' | 'full' = 'full';
   private detailShadowsEnabled = true;
   private activeCar: CarPreset = DEFAULT_CAR;
@@ -286,11 +295,20 @@ export class CockpitRig extends xb.Script {
   private disposableTextures: THREE.Texture[] = [];
   private detailShadowMeshes: THREE.Mesh[] = [];
 
+  private resetDashScreenDirtyKeys(): void {
+    this.lastClusterDrawKey = '';
+    this.lastPhudDrawKey = '';
+    this.lastInfoDrawKey = '';
+    this.lastPassengerDrawKey = '';
+    this.lastChronoDrawKey = '';
+    this.lastShifterBadgeKey = '';
+  }
+
   public setRedrawIntervalMs(ms: number): void {
     const clamped = Math.max(33, Math.min(120, Math.round(ms)));
     if (this.dashRedrawIntervalMs === clamped) return;
     this.dashRedrawIntervalMs = clamped;
-    this.lastDashDrawKey = '';
+    this.resetDashScreenDirtyKeys();
   }
 
   public setMaxAnisotropy(cap: number): void {
@@ -345,7 +363,7 @@ export class CockpitRig extends xb.Script {
       for (const mesh of this.detailShadowMeshes) {
         mesh.castShadow = detailShadows;
       }
-      this.lastDashDrawKey = '';
+      this.resetDashScreenDirtyKeys();
     }
   }
 
@@ -744,14 +762,22 @@ export class CockpitRig extends xb.Script {
       {strength: 0.48, directWeight: 0.16, variantKey: 'crystal'}
     );
 
-    this.bodyPaintMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: DEFAULT_CAR.paintHex,
-        roughness: 0.2,
-        metalness: 0.48,
-        clearcoat: 0.95,
-        clearcoatRoughness: 0.1,
-      })
+    const bodyNormalTex = this.trackTex(createCarPaintOrangePeelNormalMap(4));
+    this.bodyPaintMat = applyCarSurfaceWeatheringShader(
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: DEFAULT_CAR.paintHex,
+          roughness: 0.19,
+          metalness: 0.50,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.05,
+          clearcoatNormalMap: bodyNormalTex,
+          clearcoatNormalScale: new THREE.Vector2(0.06, 0.06),
+          envMapIntensity: 1.45,
+        })
+      ),
+      'body',
+      this.carWeatherUniforms
     );
 
     this.ambientLedMat = this.trackMat(
@@ -3473,7 +3499,8 @@ export class CockpitRig extends xb.Script {
 
     const tex = this.trackTex(new THREE.CanvasTexture(canvas));
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = 8;
     this.dashTexture = tex;
@@ -3542,7 +3569,8 @@ export class CockpitRig extends xb.Script {
 
     const tex = this.trackTex(new THREE.CanvasTexture(canvas));
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = 8;
     this.phudTexture = tex;
@@ -3595,7 +3623,8 @@ export class CockpitRig extends xb.Script {
 
     const infoTex = this.trackTex(new THREE.CanvasTexture(infoCanvas));
     infoTex.colorSpace = THREE.SRGBColorSpace;
-    infoTex.minFilter = THREE.LinearMipmapLinearFilter;
+    infoTex.generateMipmaps = false;
+    infoTex.minFilter = THREE.LinearFilter;
     infoTex.magFilter = THREE.LinearFilter;
     infoTex.anisotropy = 8;
     this.infoTexture = infoTex;
@@ -3764,7 +3793,8 @@ export class CockpitRig extends xb.Script {
 
     const chronoTex = this.trackTex(new THREE.CanvasTexture(chronoCanvas));
     chronoTex.colorSpace = THREE.SRGBColorSpace;
-    chronoTex.minFilter = THREE.LinearMipmapLinearFilter;
+    chronoTex.generateMipmaps = false;
+    chronoTex.minFilter = THREE.LinearFilter;
     chronoTex.magFilter = THREE.LinearFilter;
     chronoTex.anisotropy = 4;
     this.chronoTexture = chronoTex;
@@ -3835,7 +3865,8 @@ export class CockpitRig extends xb.Script {
 
     const pTex = this.trackTex(new THREE.CanvasTexture(pCanvas));
     pTex.colorSpace = THREE.SRGBColorSpace;
-    pTex.minFilter = THREE.LinearMipmapLinearFilter;
+    pTex.generateMipmaps = false;
+    pTex.minFilter = THREE.LinearFilter;
     pTex.magFilter = THREE.LinearFilter;
     pTex.anisotropy = 8;
     this.passengerTexture = pTex;
@@ -4172,7 +4203,8 @@ export class CockpitRig extends xb.Script {
       new THREE.CanvasTexture(this.shifterBadgeCanvas)
     );
     this.shifterBadgeTex.colorSpace = THREE.SRGBColorSpace;
-    this.shifterBadgeTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.shifterBadgeTex.generateMipmaps = false;
+    this.shifterBadgeTex.minFilter = THREE.LinearFilter;
     this.shifterBadgeTex.magFilter = THREE.LinearFilter;
     this.shifterBadgeTex.anisotropy = 8;
 
@@ -4841,9 +4873,8 @@ export class CockpitRig extends xb.Script {
     this.rearPrivacyGlassMat.needsUpdate = true;
 
     this.lastDashDrawMs = 0;
-    this.lastDashForceDrawMs = 0;
-    this.lastDashDrawKey = '';
-    this.pendingSecondaryFlush = 0;
+    this.lastChronoDrawMs = 0;
+    this.resetDashScreenDirtyKeys();
     if (this.cabinAmbientFillLight) {
       this.cabinAmbientFillLight.visible = this.lightBudgetMode === 'full';
     }
@@ -4878,6 +4909,17 @@ export class CockpitRig extends xb.Script {
   ): void {
     this.signalBlinkTime += dt;
     updateInteriorAOUniforms(this.aoSharedUniforms, this);
+    if (this.lastBodyWeatherId !== weatherId) {
+      this.lastBodyWeatherId = weatherId;
+      updateCarWeatherUniforms(
+        this.carWeatherUniforms,
+        resolveCarWeatherSurfaceState(weatherId, 'alpine_day', false)
+      );
+      this.bodyPaintMat.envMapIntensity = weatherId === 'rain' ? 1.62 : 1.45;
+    }
+    if (weatherId === 'rain') {
+      this.carWeatherUniforms.uCarWeatherTime.value += dt;
+    }
 
     // 1. Rotate steering wheel & animate shift LEDs on hypercar wheel rim
     const targetWheelZ = -inputs.steer * Math.PI * 1.25;
@@ -5264,43 +5306,70 @@ export class CockpitRig extends xb.Script {
     }
 
     // 7. Redraw recessed curved P-OLED cluster, PHUD, infotainment screen, co-pilot OLED & chronometer
+    //    using independent per-screen dirty keys so steering wiggle or unrelated state never triggers full redraws.
     const now = performance.now();
     if (now - this.lastDashDrawMs >= this.dashRedrawIntervalMs) {
       this.lastDashDrawMs = now;
       const staggerSecondary = this.dashRedrawIntervalMs >= 50;
-      const dashKey = `${car.id}|${state.gear}|${Math.round(state.speedKmh)}|${Math.round(state.rpm / 25)}|${Math.round(inputs.throttle * 20)}|${Math.round(inputs.brake * 20)}|${Math.round(inputs.clutchDepressed * 20)}|${Math.round(inputs.steer * 20)}|${inputs.turnSignal}|${turnBlinkOn ? 1 : 0}|${inputs.handbrake ? 1 : 0}|${state.engineRunning ? 1 : 0}|${state.stalled ? 1 : 0}|${this.gearGrindTimer > 0 ? 1 : 0}|${weatherId}|${scenarioId}|${tutorialStep?.stepNumber ?? 0}|${this.phudAccentHexStr}|${this.pendingGrindVisual ? 1 : 0}`;
-      const stateChanged = dashKey !== this.lastDashDrawKey;
-      const periodicIntervalMs =
-        !state.engineRunning && state.speedKmh < 0.2 ? 850 : 360;
-      const forcePeriodic = now - this.lastDashForceDrawMs >= periodicIntervalMs;
-      if (stateChanged) {
-        this.lastDashDrawKey = dashKey;
-        this.pendingSecondaryFlush = staggerSecondary ? 3 : 0;
-      } else if (this.pendingSecondaryFlush > 0) {
-        this.pendingSecondaryFlush--;
+      const speedRound = Math.round(state.speedKmh);
+      const rpmBucket = Math.round(state.rpm / 25);
+      const clutchBucket = Math.round(inputs.clutchDepressed * 20);
+      const sigBlinkBit = inputs.turnSignal !== 'none' && turnBlinkOn ? 1 : 0;
+      const gradeBucket = Math.round(Math.tan(state.roadGradeRad) * 1000);
+      const boostBucket = Math.round(state.boostBar * 10);
+      const socBucket = Math.round(state.batterySocPct);
+      const odoBucket = Math.round(state.distanceM / 100);
+      const grindBit = state.lastShiftQuality === 'grind' ? 1 : 0;
+      const engBit = state.engineRunning ? 1 : 0;
+      const stallBit = state.stalled ? 1 : 0;
+      const isHorology =
+        this.activeSpec.clusterTheme === 'horology' ||
+        (this.activeSpec.horologyDetailLevel === 'tourbillon' &&
+          this.activeSpec.clusterTheme === 'hyper');
+      const horologyTick = isHorology && engBit ? Math.floor(this.signalBlinkTime * 6) : 0;
+
+      const clusterKey = `${car.id}|${state.gear}|${speedRound}|${rpmBucket}|${Math.round(Math.abs(state.wheelTorqueNm) / 30)}|${inputs.handbrake ? 1 : 0}|${engBit}|${stallBit}|${state.absActive ? 1 : 0}|${state.tcsEnabled ? 1 : 0}|${state.tcsIntervening ? 1 : 0}|${state.tractionSlip ? 1 : 0}|${state.revMatchBlipActive ? 1 : 0}|${state.brakeTempC > 650 ? 'H' : Math.round(state.brakeTempC / 25)}|${state.isLugging ? 1 : 0}|${state.driveMode}|${grindBit}|${state.shiftSuggestion}|${state.recommendedGear}|${inputs.turnSignal}|${sigBlinkBit}|${clutchBucket}|${boostBucket}|${socBucket}|${Math.round(state.hybridPowerKw / 5)}|${state.activeAeroMode}|${Math.round(state.downforceKg / 10)}|${odoBucket}|${gradeBucket}|${state.fuelRateL100Km.toFixed(1)}|${horologyTick}`;
+      if (clusterKey !== this.lastClusterDrawKey) {
+        this.lastClusterDrawKey = clusterKey;
+        this.drawInstrumentCluster(state, inputs, car);
       }
 
-      if (stateChanged || this.pendingSecondaryFlush > 0 || forcePeriodic) {
-        this.lastDashForceDrawMs = now;
-        this.dashRedrawStep++;
-        this.drawInstrumentCluster(state, inputs, car);
-        if (!staggerSecondary || this.dashRedrawStep % 2 === 1 || forcePeriodic) {
-          this.drawPanoramicHud(state, inputs, car);
-        }
-        if (!staggerSecondary || this.dashRedrawStep % 2 === 0) {
-          this.drawInfotainmentScreen(state, inputs, weatherId, car);
-        }
-        if (
-          this.activeSpec.hasPassengerDisplay &&
-          (!staggerSecondary || this.dashRedrawStep % 3 === 0)
-        ) {
+      const phudKey = `${car.id}|${state.gear}|${speedRound}|${rpmBucket}|${clutchBucket}|${state.inBiteZone ? 1 : 0}|${inputs.turnSignal}|${sigBlinkBit}|${engBit}|${stallBit}|${grindBit}|${state.shiftSuggestion}|${state.recommendedGear}|${gradeBucket}|${this.phudAccentHexStr}|${this.gearGrindTimer > 0 ? 1 : 0}|${this.pendingGrindVisual ? 1 : 0}`;
+      if (phudKey !== this.lastPhudDrawKey) {
+        this.lastPhudDrawKey = phudKey;
+        this.drawPanoramicHud(state, inputs, car);
+      }
+
+      const infoKey = `${car.id}|${state.driveMode}|${weatherId}|${odoBucket}|${clutchBucket}|${state.inBiteZone ? 1 : 0}|${Math.round(inputs.throttle * 20)}|${Math.round(inputs.brake * 20)}|${state.brakeTempC > 650 ? 1 : 0}|${boostBucket}|${socBucket}|${state.activeAeroMode}|${state.tcsEnabled ? 1 : 0}|${state.autoRevMatchEnabled ? 1 : 0}`;
+      if (infoKey !== this.lastInfoDrawKey) {
+        this.lastInfoDrawKey = infoKey;
+        this.drawInfotainmentScreen(state, inputs, weatherId, car);
+      }
+
+      if (this.activeSpec.hasPassengerDisplay) {
+        const passengerKey = `${car.id}|${state.gear}|${speedRound}|${state.driveMode}|${Math.round(inputs.throttle * 20)}|${Math.round(state.rpm / 40)}`;
+        if (passengerKey !== this.lastPassengerDrawKey) {
+          this.lastPassengerDrawKey = passengerKey;
           this.drawPassengerDisplay(state, inputs, car);
         }
-        const chronoMinGapMs = staggerSecondary ? 150 : 90;
-        if (now - this.lastChronoDrawMs >= chronoMinGapMs) {
-          this.lastChronoDrawMs = now;
-          this.drawChronometer(state);
-        }
+      }
+
+      const chronoTourbillon = this.activeSpec.horologyDetailLevel === 'tourbillon';
+      const chronoMinGapMs = chronoTourbillon
+        ? staggerSecondary
+          ? 160
+          : 100
+        : staggerSecondary
+          ? 500
+          : 250;
+      const chronoKey = `${car.id}|${this.activeSpec.horologyDetailLevel}|${this.activeSpec.dialAccentHex}|${engBit}|${chronoTourbillon ? Math.floor(this.signalBlinkTime * 8) : Math.floor(this.signalBlinkTime * 2)}`;
+      if (
+        chronoKey !== this.lastChronoDrawKey &&
+        now - this.lastChronoDrawMs >= chronoMinGapMs
+      ) {
+        this.lastChronoDrawMs = now;
+        this.lastChronoDrawKey = chronoKey;
+        this.drawChronometer(state);
       }
     }
   }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
 import {
+  CarThumbnailRenderer,
   buildSpecSyncedCarSvg,
   computeCarDesignSignature,
 } from './CarThumbnailRenderer';
@@ -48,3 +49,22 @@ test('modifying car paint, wing, wheel style, or dimensions updates signature an
   const modifiedAeroSvg = buildSpecSyncedCarSvg(baseCar, modifiedAeroSpec);
   assert.notEqual(modifiedAeroSvg, baseSvg);
 });
+
+test('CarThumbnailRenderer.releaseRenderer drops renderer resources while keeping cached thumbnails', () => {
+  const thumbRenderer = new CarThumbnailRenderer();
+  const internal = thumbRenderer as unknown as {
+    cache: Map<string, string>;
+    renderer: unknown;
+    scene: unknown;
+    camera: unknown;
+  };
+  internal.cache.set('demo_car', 'data:image/png;base64,demo');
+  thumbRenderer.releaseRenderer();
+  assert.equal(internal.renderer, null);
+  assert.equal(internal.scene, null);
+  assert.equal(internal.camera, null);
+  assert.equal(internal.cache.get('demo_car'), 'data:image/png;base64,demo');
+  thumbRenderer.dispose();
+  assert.equal(internal.cache.size, 0);
+});
+

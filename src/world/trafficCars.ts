@@ -9,6 +9,7 @@ import {
   buildSweptCurveBeam,
   buildTeardropMirrorCap,
   buildTriBarClawGeo,
+  buildUnderbodyMechanicalParts,
   buildWheelArchetypeWithStyle,
   buildWingAirfoilGeo,
   extrudePlanProfile,
@@ -1841,6 +1842,42 @@ function buildGreenhouseAssembly(
   );
   trimFrameParts.push(...interiorParts);
 
+  // 7. Ceramic Glass Frit Header/Footer, Cowl Louver Plenum, Flat Wiper Blades & Shark-Fin Antenna
+  const wsFritTop = new THREE.BoxGeometry(roofW * 1.76, 0.018, 0.032);
+  wsFritTop.translate(0, roofY - 0.022, wsTopZ - 0.012);
+  trimFrameParts.push(wsFritTop);
+
+  const cowlPlenum = new THREE.BoxGeometry(beltW * 1.66, 0.020, 0.068);
+  cowlPlenum.translate(0, baseY - 0.014, wsBotZ - 0.028);
+  trimFrameParts.push(cowlPlenum);
+
+  // Twin aerodynamic flat windshield wiper blades
+  const wiperW = beltW * 0.62;
+  for (const wx of [-beltW * 0.34, beltW * 0.24]) {
+    const wiper = new THREE.BoxGeometry(wiperW, 0.011, 0.016);
+    wiper.rotateY(0.14);
+    wiper.translate(wx, baseY + 0.004, wsBotZ - 0.016);
+    trimFrameParts.push(wiper);
+  }
+
+  // Rear window ceramic frit bar
+  const rearFrit = new THREE.BoxGeometry(beltW * 1.50, 0.016, 0.028);
+  rearFrit.translate(0, baseY + 0.010, rearBotZ - 0.014);
+  trimFrameParts.push(rearFrit);
+
+  // Roof shark-fin aero antenna on enclosed road cars (sedans, SUVs, hatchbacks, GT coupes)
+  if (!isTarga && !isMid && arch !== 'hyper_solen') {
+    const finShape = new THREE.Shape();
+    finShape.moveTo(-0.075, 0);
+    finShape.lineTo(0.065, 0);
+    finShape.lineTo(0.060, 0.044);
+    finShape.quadraticCurveTo(0.010, 0.038, -0.075, 0);
+    finShape.closePath();
+    const sharkFin = extrudeSideProfile(finShape, 0.016, 0.003, 4);
+    sharkFin.translate(0, roofY + 0.014, roofRearZ - 0.16);
+    trimFrameParts.push(sharkFin);
+  }
+
   return {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts};
 }
 
@@ -1942,12 +1979,25 @@ function buildCarGeometriesDetailed(
     cap.translate(side * mirrorX, mirrorY + 0.008, mirrorZ);
     bodyParts.push(cap);
 
+    // Dark inner mirror bezel housing collar
+    const bezel = new THREE.BoxGeometry(0.128, 0.056, 0.020);
+    bezel.rotateY(side * -0.16);
+    bezel.translate(side * mirrorX, mirrorY + 0.008, mirrorZ + 0.044);
+    trimParts.push(bezel);
+
     const lens = new THREE.CylinderGeometry(0.032, 0.032, 0.01, 12);
     lens.rotateX(Math.PI / 2);
     lens.scale(1.6, 0.85, 1.0);
     lens.rotateY(side * -0.16);
-    lens.translate(side * mirrorX, mirrorY + 0.008, mirrorZ + 0.052);
+    lens.translate(side * mirrorX, mirrorY + 0.008, mirrorZ + 0.054);
     chromeParts.push(lens);
+
+    // Amber LED side-repeater turn indicator blade integrated along mirror housing flank
+    const repeater = new THREE.BoxGeometry(0.016, 0.011, 0.072);
+    repeater.rotateY(side * -0.16);
+    repeater.translate(side * (mirrorX + 0.058), mirrorY + 0.006, mirrorZ - 0.004);
+    if (side < 0) leftSigParts.push(repeater);
+    else rightSigParts.push(repeater);
   }
 
   // 4. Flush Pop-Out / Seamless Aero Door Handles, Fender Vents & Side Strakes
@@ -2177,7 +2227,63 @@ function buildCarGeometriesDetailed(
         trimParts.push(flap);
       }
     }
+
+    // Recessed precision door panel shutlines (A-pillar hinge line + latch cutline)
+    const doorFrontZ = Math.min(-0.22, spec.frontAxleZ + (spec.frontWheelRadiusM ?? spec.wheelRadiusM) + 0.18);
+    const doorRearZ = isSuv || spec.style === 'sedan'
+      ? Math.min(spec.rearAxleZ - (spec.rearWheelRadiusM ?? spec.wheelRadiusM) - 0.14, 0.92)
+      : Math.max(0.22, spec.rearAxleZ - (spec.rearWheelRadiusM ?? spec.wheelRadiusM) - 0.22);
+    for (const seamZ of [doorFrontZ, doorRearZ]) {
+      const sSt = sampleBodyStation(seamZ);
+      const seamH = Math.max(0.26, sSt.beltY - (spec.groundClearanceM + 0.08));
+      const seam = new THREE.BoxGeometry(0.008, seamH, 0.006);
+      seam.translate(
+        side * (sSt.halfW * 0.992),
+        spec.groundClearanceM + 0.08 + seamH * 0.5,
+        seamZ
+      );
+      trimParts.push(seam);
+    }
+
+    // Inner wheel-arch molded composite lip trim (skipped on widebody cars that already have bolt-on flares)
+    if (!isWidebody) {
+      for (const [axleZ, wRadius] of [
+        [spec.frontAxleZ, spec.frontWheelRadiusM ?? spec.wheelRadiusM],
+        [spec.rearAxleZ, spec.rearWheelRadiusM ?? spec.wheelRadiusM],
+      ] as const) {
+        const fSt = sampleBodyStation(axleZ);
+        const archLip = new THREE.TorusGeometry(wRadius + 0.022, 0.011, 6, 16, Math.PI * 0.88);
+        archLip.rotateY(Math.PI * 0.5);
+        archLip.rotateX(Math.PI * 0.06);
+        archLip.translate(side * (fSt.halfW * 0.955), wRadius, axleZ);
+        trimParts.push(archLip);
+      }
+    }
   }
+
+  // Flush rear-quarter fuel-filler / charging port seam on passenger rear flank (+X)
+  {
+    const fuelZ = Math.max(0.32, spec.rearAxleZ - 0.34);
+    const fuelSt = sampleBodyStation(fuelZ);
+    const fuelCap = new THREE.CylinderGeometry(0.052, 0.052, 0.008, 14);
+    fuelCap.rotateZ(Math.PI / 2);
+    fuelCap.translate(fuelSt.halfW * 0.985, fuelSt.beltY - 0.095, fuelZ);
+    trimParts.push(fuelCap);
+  }
+
+  // Detailed mechanical underbody: aero floorpan, suspension A-arms, axle half-shafts, differential & exhaust routing
+  const underbody = buildUnderbodyMechanicalParts({
+    halfW: midSt.halfW,
+    frontAxleZ: spec.frontAxleZ,
+    rearAxleZ: spec.rearAxleZ,
+    rearZ,
+    groundClearanceM: spec.groundClearanceM,
+    quadExhaust: spec.quadExhaust,
+    isMidEngine: isMid,
+    isSuv,
+  });
+  trimParts.push(...underbody.trimParts);
+  chromeParts.push(...underbody.chromeParts);
 
   // 6 & 7. Per-Car Unique Front Splitter, Hood, Intakes, Bumper, Grille, Emblem & Multi-Layer Headlights
   const frontLipSt = sampleBodyStation(frontZ + 0.08);
@@ -2681,13 +2787,21 @@ function buildCarGeometriesDetailed(
     tailParts.push(lightBar);
   }
 
-  // Original 3D Brand Badge on Rear Fascia Deck
+  // Original 3D Brand Badge & Recessed License-Plate Plinth on Rear Fascia
   const rearBadge = buildBrandBadgeGeo(
     resolvedBrand.emblemKind,
     isMargrave || isSuv ? 0.054 : 0.046
   );
   rearBadge.translate(0, tlY + (isMid ? 0.068 : 0.078), rearZ - 0.022);
   chromeParts.push(rearBadge);
+
+  const plateY = Math.max(spec.groundClearanceM + 0.24, tlY - 0.105);
+  const plateBack = new THREE.BoxGeometry(0.42, 0.102, 0.014);
+  plateBack.translate(0, plateY, rearZ - 0.022);
+  trimParts.push(plateBack);
+  const plateFrame = new THREE.BoxGeometry(0.436, 0.114, 0.008);
+  plateFrame.translate(0, plateY, rearZ - 0.026);
+  chromeParts.push(plateFrame);
 
   // 11. Authentic Cambered Rear Wings, Swan-Neck Pylons, Subtle Active Aero, or Contoured Ducktail
   const wingDeckSt = sampleBodyStation(rearZ - 0.22);

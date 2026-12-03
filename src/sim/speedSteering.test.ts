@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {
   computeRoadSteerKinematics,
   computeSpeedSteeringProfile,
+  createSteeringProfileScratch,
   shapeAnalogSteering,
+  shapeAnalogSteeringInto,
   stepKeyboardSteering,
+  stepKeyboardSteeringInto,
 } from './speedSteering';
 
 test('steering sensitivity scales response rate and authority within safe bounds', () => {
@@ -101,3 +104,70 @@ test('computeRoadSteerKinematics scales steering yaw rate cleanly with sensitivi
   assert.ok(Math.abs(sharp.yawRateRadSec) > Math.abs(base.yawRateRadSec));
   assert.ok(sharp.maxSteerAngleRad > base.maxSteerAngleRad);
 });
+
+test('touch steering keeps linear center curve and zero-alloc scratch helpers match outputs', () => {
+  const touchLowSpeed = computeSpeedSteeringProfile(25, 340, 'touch', true, 1.0, 1.0);
+  const touchHighSpeed = computeSpeedSteeringProfile(220, 340, 'touch', true, 1.0, 1.0);
+  assert.equal(touchLowSpeed.centerExpo, 1.0);
+  assert.equal(touchHighSpeed.centerExpo, 1.0);
+
+  const analogOut = {
+    steer: 0,
+    targetSteer: 0,
+    profile: createSteeringProfileScratch(),
+  };
+  const analogAlloc = shapeAnalogSteering({
+    rawAxis: 0.72,
+    deadzone: 0.004,
+    previousSteer: 0.05,
+    dt: 0.016,
+    speedKmh: 65,
+    topSpeedKmh: 340,
+    source: 'touch',
+    enabled: true,
+    sensitivity: 1.1,
+  });
+  const analogZero = shapeAnalogSteeringInto(
+    analogOut,
+    0.72,
+    0.004,
+    0.05,
+    0.016,
+    65,
+    340,
+    'touch',
+    true,
+    1.0,
+    1.1
+  );
+  assert.equal(analogZero.steer, analogAlloc.steer);
+  assert.equal(analogZero.profile.maxSteerScale, analogAlloc.profile.maxSteerScale);
+
+  const kbOut = {
+    steer: 0,
+    profile: createSteeringProfileScratch(),
+  };
+  const kbAlloc = stepKeyboardSteering({
+    currentSteer: 0.1,
+    rawSteerDir: 1,
+    dt: 0.016,
+    speedKmh: 80,
+    topSpeedKmh: 340,
+    enabled: true,
+    sensitivity: 1.2,
+  });
+  const kbZero = stepKeyboardSteeringInto(
+    kbOut,
+    0.1,
+    1,
+    0.016,
+    80,
+    340,
+    true,
+    1.0,
+    1.2
+  );
+  assert.equal(kbZero.steer, kbAlloc.steer);
+  assert.equal(kbZero.profile.maxSteerScale, kbAlloc.profile.maxSteerScale);
+});
+

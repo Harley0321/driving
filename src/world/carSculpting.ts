@@ -529,8 +529,9 @@ export function buildArchedGrilleFrame(
 }
 
 /**
- * Builds sculpted interior cabin elements (twin bolstered sport seats, steering wheel, dashboard cowl)
- * so looking through tinted glass reveals an authentic cockpit silhouette.
+ * Builds sculpted interior cabin elements (twin bolstered sport seats, steering wheel + spokes + paddles,
+ * hooded instrument cowl, infotainment screen, console shifter, door cards, rearview mirror)
+ * so looking through glazed glass reveals a detailed automotive cockpit.
  */
 export function buildCabinInteriorParts(
   beltW: number,
@@ -543,6 +544,7 @@ export function buildCabinInteriorParts(
 ): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
   const seatH = Math.max(0.24, (roofY - baseY) * 0.82);
+  const cabinSpanZ = Math.max(0.45, roofRearZ - wsTopZ);
 
   // Sculpted seat side silhouette (cushion + reclined backrest + integrated headrest)
   const seatShape = new THREE.Shape();
@@ -555,34 +557,109 @@ export function buildCabinInteriorParts(
   seatShape.lineTo(-0.20, seatH * 0.20);
   seatShape.closePath();
 
-  const seatCenterZ = wsTopZ + (roofRearZ - wsTopZ) * (isMid ? 0.45 : 0.36);
+  const seatCenterZ = wsTopZ + cabinSpanZ * (isMid ? 0.45 : 0.36);
+  const driverX = -beltW * 0.36;
   for (const side of [-1, 1]) {
-    const seat = extrudeSideProfile(seatShape, 0.34, 0.012, 8);
-    seat.translate(side * (beltW * 0.36), baseY - 0.06, seatCenterZ);
+    const sx = side * (beltW * 0.36);
+    const seat = extrudeSideProfile(seatShape, 0.33, 0.010, 6);
+    seat.translate(sx, baseY - 0.06, seatCenterZ);
     parts.push(seat);
+
+    // Upper shoulder/headrest wings & lateral torso bolsters
+    const bolsterGeo = new THREE.BoxGeometry(0.042, seatH * 0.36, 0.095);
+    bolsterGeo.rotateX(-0.18);
+    for (const bs of [-1, 1]) {
+      const b = bolsterGeo.clone();
+      b.translate(sx + bs * 0.145, baseY + seatH * 0.36, seatCenterZ + 0.085);
+      parts.push(b);
+    }
+
+    const headrestPad = new THREE.BoxGeometry(0.17, 0.085, 0.055);
+    headrestPad.rotateX(-0.12);
+    headrestPad.translate(sx, baseY + seatH * 0.82, seatCenterZ + 0.105);
+    parts.push(headrestPad);
+
+    // Interior sculpted door armrests
+    const doorCard = new THREE.BoxGeometry(0.055, 0.085, cabinSpanZ * 0.62);
+    doorCard.translate(side * (beltW * 0.83), baseY - 0.05, seatCenterZ - 0.06);
+    parts.push(doorCard);
   }
 
-  // Dashboard binnacle & center console spine
+  // Dashboard binnacle, hooded gauge visor & center console spine
   const dash = new THREE.CylinderGeometry(0.11, 0.13, beltW * 1.32, 12);
   dash.rotateZ(Math.PI / 2);
   dash.scale(1, 0.75, 1.35);
   dash.translate(0, baseY + 0.01, wsTopZ - 0.12);
   parts.push(dash);
 
-  const consoleSpine = new THREE.BoxGeometry(0.14, 0.14, (roofRearZ - wsTopZ) * 0.72);
+  const binnacleHood = new THREE.CylinderGeometry(0.125, 0.135, 0.24, 10, 1, false, 0, Math.PI);
+  binnacleHood.rotateZ(Math.PI / 2);
+  binnacleHood.rotateY(Math.PI / 2);
+  binnacleHood.scale(1.15, 0.52, 0.85);
+  binnacleHood.translate(driverX, baseY + 0.055, wsTopZ - 0.09);
+  parts.push(binnacleHood);
+
+  // Floating angled center infotainment display
+  const infoScreen = new THREE.BoxGeometry(0.19, 0.095, 0.014);
+  infoScreen.rotateX(-0.14);
+  infoScreen.rotateY(-0.12);
+  infoScreen.translate(0.01, baseY + 0.072, wsTopZ - 0.035);
+  parts.push(infoScreen);
+
+  const consoleSpine = new THREE.BoxGeometry(0.14, 0.14, cabinSpanZ * 0.72);
   consoleSpine.translate(0, baseY - 0.02, (wsTopZ + roofRearZ) * 0.48);
   parts.push(consoleSpine);
 
-  // Driver steering wheel (left-hand drive: -X)
-  const wheelRim = new THREE.TorusGeometry(0.135, 0.016, 8, 20);
+  // Center manual shifter boot & machined shift knob
+  const shiftBoot = new THREE.CylinderGeometry(0.018, 0.034, 0.068, 8);
+  shiftBoot.translate(0, baseY + 0.072, wsTopZ + cabinSpanZ * 0.14);
+  parts.push(shiftBoot);
+  const shiftKnob = new THREE.SphereGeometry(0.022, 8, 6);
+  shiftKnob.translate(0, baseY + 0.112, wsTopZ + cabinSpanZ * 0.14);
+  parts.push(shiftKnob);
+
+  // Interior top-windshield rearview mirror & ADAS sensor pod
+  const rearViewMirror = new THREE.BoxGeometry(0.12, 0.032, 0.028);
+  rearViewMirror.translate(0, roofY - 0.072, wsTopZ - 0.045);
+  parts.push(rearViewMirror);
+
+  // Driver steering wheel (left-hand drive: -X) with 3 spokes, column shroud & paddle shifters
+  const wheelY = baseY + 0.08;
+  const wheelZ = wsTopZ + 0.02;
+  const wheelRim = new THREE.TorusGeometry(0.132, 0.015, 8, 20);
   wheelRim.rotateX(0.32);
-  wheelRim.translate(-beltW * 0.36, baseY + 0.08, wsTopZ + 0.02);
+  wheelRim.translate(driverX, wheelY, wheelZ);
   parts.push(wheelRim);
 
-  const wheelHub = new THREE.CylinderGeometry(0.038, 0.042, 0.045, 10);
+  const wheelHub = new THREE.CylinderGeometry(0.036, 0.040, 0.042, 10);
   wheelHub.rotateX(Math.PI / 2 + 0.32);
-  wheelHub.translate(-beltW * 0.36, baseY + 0.08, wsTopZ + 0.02);
+  wheelHub.translate(driverX, wheelY, wheelZ);
   parts.push(wheelHub);
+
+  const steeringColumn = new THREE.CylinderGeometry(0.025, 0.030, 0.14, 8);
+  steeringColumn.rotateX(Math.PI / 2 + 0.28);
+  steeringColumn.translate(driverX, wheelY - 0.015, wheelZ - 0.075);
+  parts.push(steeringColumn);
+
+  const horizSpoke = new THREE.BoxGeometry(0.24, 0.020, 0.014);
+  horizSpoke.rotateX(0.32);
+  horizSpoke.translate(driverX, wheelY, wheelZ);
+  parts.push(horizSpoke);
+
+  const bottomSpoke = new THREE.BoxGeometry(0.024, 0.115, 0.014);
+  bottomSpoke.rotateX(0.32);
+  bottomSpoke.translate(driverX, wheelY - 0.062, wheelZ + 0.018);
+  parts.push(bottomSpoke);
+
+  if (philosophy !== 'luxury') {
+    for (const side of [-1, 1]) {
+      const paddle = new THREE.BoxGeometry(0.026, 0.078, 0.008);
+      paddle.rotateX(0.32);
+      paddle.rotateZ(side * -0.14);
+      paddle.translate(driverX + side * 0.085, wheelY + 0.01, wheelZ - 0.022);
+      parts.push(paddle);
+    }
+  }
 
   // Philosophy-specific greenhouse interior cues
   if (philosophy === 'hypercar') {
@@ -619,7 +696,7 @@ export function buildCabinInteriorParts(
     // Rear executive lounge twin seats + center rear armrest divider console
     const rearSeatZ = seatCenterZ + (roofRearZ - seatCenterZ) * 0.56;
     for (const side of [-1, 1]) {
-      const rearSeat = extrudeSideProfile(seatShape, 0.36, 0.012, 8);
+      const rearSeat = extrudeSideProfile(seatShape, 0.35, 0.010, 6);
       rearSeat.scale(0.95, 0.92, 0.9);
       rearSeat.translate(side * (beltW * 0.34), baseY - 0.05, rearSeatZ);
       parts.push(rearSeat);
@@ -630,6 +707,135 @@ export function buildCabinInteriorParts(
   }
 
   return parts;
+}
+
+/**
+ * Builds detailed underbody aero floorpan, front/rear forged lower wishbone A-arms,
+ * metallic drive half-shafts, rear differential, and stainless steel exhaust routing.
+ * Strictly recessed inside wheel-to-wheel chassis bounds so exterior nose/width never protrude.
+ */
+export function buildUnderbodyMechanicalParts(params: {
+  halfW: number;
+  frontAxleZ: number;
+  rearAxleZ: number;
+  rearZ: number;
+  groundClearanceM: number;
+  quadExhaust?: boolean;
+  isMidEngine?: boolean;
+  isSuv?: boolean;
+}): {
+  trimParts: THREE.BufferGeometry[];
+  chromeParts: THREE.BufferGeometry[];
+} {
+  const {
+    halfW,
+    frontAxleZ,
+    rearAxleZ,
+    rearZ,
+    groundClearanceM,
+    quadExhaust = false,
+    isMidEngine = false,
+    isSuv = false,
+  } = params;
+  const trimParts: THREE.BufferGeometry[] = [];
+  const chromeParts: THREE.BufferGeometry[] = [];
+
+  const wheelbase = Math.max(1.6, rearAxleZ - frontAxleZ);
+  const trayLen = wheelbase * 0.86;
+  const trayCenterZ = (frontAxleZ + rearAxleZ) * 0.5;
+  const floorY = groundClearanceM + 0.022;
+
+  // 1. Composite aerodynamic undertray floorpan + center spine tunnel + longitudinal strakes
+  const undertray = new THREE.BoxGeometry(halfW * 1.18, 0.020, trayLen);
+  undertray.translate(0, floorY, trayCenterZ);
+  trimParts.push(undertray);
+
+  const centerTunnel = new THREE.BoxGeometry(0.22, 0.048, trayLen * 0.90);
+  centerTunnel.translate(0, floorY + 0.028, trayCenterZ);
+  trimParts.push(centerTunnel);
+
+  for (const side of [-1, 1]) {
+    const strake = new THREE.BoxGeometry(0.018, 0.022, trayLen * 0.74);
+    strake.translate(side * (halfW * 0.44), floorY - 0.008, trayCenterZ);
+    trimParts.push(strake);
+  }
+
+  // 2. Front & rear lower forged suspension wishbone A-arms + metallic drive half-shafts + rear diff
+  const suspY = groundClearanceM + (isSuv ? 0.088 : 0.056);
+  const armSpanX = Math.max(0.28, halfW * 0.66);
+  for (const axleZ of [frontAxleZ, rearAxleZ]) {
+    for (const side of [-1, 1]) {
+      const fwdArm = buildSweptCurveBeam(
+        [
+          new THREE.Vector3(side * 0.14, suspY + 0.012, axleZ - 0.11),
+          new THREE.Vector3(side * armSpanX, suspY - 0.008, axleZ),
+        ],
+        0.016,
+        1.0,
+        1.0,
+        2,
+        6
+      );
+      const aftArm = buildSweptCurveBeam(
+        [
+          new THREE.Vector3(side * 0.14, suspY + 0.012, axleZ + 0.11),
+          new THREE.Vector3(side * armSpanX, suspY - 0.008, axleZ),
+        ],
+        0.016,
+        1.0,
+        1.0,
+        2,
+        6
+      );
+      trimParts.push(fwdArm, aftArm);
+    }
+
+    // Metallic half-shaft / tie-rod axle beam tucked safely inside wheel hubs
+    const halfShaft = new THREE.CylinderGeometry(0.018, 0.018, armSpanX * 1.92, 8);
+    halfShaft.rotateZ(Math.PI / 2);
+    halfShaft.translate(0, suspY + 0.018, axleZ);
+    chromeParts.push(halfShaft);
+  }
+
+  const diffCase = new THREE.CylinderGeometry(0.068, 0.072, 0.15, 8);
+  diffCase.rotateX(Math.PI / 2);
+  diffCase.translate(0, suspY + 0.022, rearAxleZ);
+  trimParts.push(diffCase);
+
+  // 3. Brushed stainless steel exhaust routing (mid-pipe + Y-split + twin muffler canisters)
+  const pipeStartZ = isMidEngine ? trayCenterZ + wheelbase * 0.14 : frontAxleZ + 0.34;
+  const pipeEndZ = Math.min(rearZ - 0.16, rearAxleZ + 0.24);
+  const pipeLen = Math.max(0.32, pipeEndZ - pipeStartZ);
+  const exhaustY = floorY + 0.024;
+
+  const mainMidPipe = new THREE.CylinderGeometry(0.024, 0.024, pipeLen, 8);
+  mainMidPipe.rotateX(Math.PI / 2);
+  mainMidPipe.translate(0, exhaustY, (pipeStartZ + pipeEndZ) * 0.5);
+  chromeParts.push(mainMidPipe);
+
+  const mufflerX = quadExhaust ? 0.34 : 0.28;
+  const mufflerZ = Math.min(rearZ - 0.20, rearAxleZ + 0.16);
+  for (const side of [-1, 1]) {
+    const can = new THREE.CylinderGeometry(0.044, 0.044, 0.24, 10);
+    can.rotateX(Math.PI / 2);
+    can.translate(side * mufflerX, exhaustY + 0.012, mufflerZ);
+    chromeParts.push(can);
+
+    const branchPipe = buildSweptCurveBeam(
+      [
+        new THREE.Vector3(0, exhaustY, pipeEndZ - 0.20),
+        new THREE.Vector3(side * mufflerX, exhaustY + 0.012, mufflerZ - 0.06),
+      ],
+      0.018,
+      1.0,
+      1.0,
+      2,
+      6
+    );
+    chromeParts.push(branchPipe);
+  }
+
+  return {trimParts, chromeParts};
 }
 
 /**
@@ -652,17 +858,26 @@ export function buildWheelArchetypeWithStyle(
   const rimR = radius * (isConcaveRim ? 0.755 : isForgedSports ? 0.735 : 0.715);
   const hw = width * 0.5;
 
-  // 1. Profiled Performance Rubber Tire (rim protector lip + sculpted shoulder)
+  // 1. Profiled Performance Rubber Tire (rim protector lip + sculpted shoulder + circumferential rain channels)
+  const grooveR = radius * 0.990;
   const tireProfile = [
     new THREE.Vector2(rimR * 0.96, -hw * 0.87),
-    new THREE.Vector2(rimR * 1.015, -hw * 0.96),
-    new THREE.Vector2(rimR + (radius - rimR) * 0.48, -hw * 1.03),
+    new THREE.Vector2(rimR * 1.018, -hw * 0.965),
+    new THREE.Vector2(rimR + (radius - rimR) * 0.48, -hw * 1.032),
     new THREE.Vector2(radius * 0.986, -hw * 0.93),
     new THREE.Vector2(radius, -hw * 0.72),
+    new THREE.Vector2(radius, -hw * 0.34),
+    new THREE.Vector2(grooveR, -hw * 0.31),
+    new THREE.Vector2(grooveR, -hw * 0.25),
+    new THREE.Vector2(radius, -hw * 0.22),
+    new THREE.Vector2(radius, hw * 0.22),
+    new THREE.Vector2(grooveR, hw * 0.25),
+    new THREE.Vector2(grooveR, hw * 0.31),
+    new THREE.Vector2(radius, hw * 0.34),
     new THREE.Vector2(radius, hw * 0.72),
     new THREE.Vector2(radius * 0.986, hw * 0.93),
-    new THREE.Vector2(rimR + (radius - rimR) * 0.48, hw * 1.03),
-    new THREE.Vector2(rimR * 1.015, hw * 0.96),
+    new THREE.Vector2(rimR + (radius - rimR) * 0.48, hw * 1.032),
+    new THREE.Vector2(rimR * 1.018, hw * 0.965),
     new THREE.Vector2(rimR * 0.96, hw * 0.87),
     new THREE.Vector2(rimR * 0.92, hw * 0.78),
     new THREE.Vector2(rimR * 0.92, -hw * 0.78),
@@ -724,6 +939,11 @@ export function buildWheelArchetypeWithStyle(
     centerLock.rotateZ(Math.PI / 2);
     centerLock.translate(width * (isConcave ? 0.17 : 0.27), 0, 0);
     faceParts.push(centerLock);
+
+    const hubBevelRing = new THREE.TorusGeometry(radius * 0.112, 0.0055, 6, 18);
+    hubBevelRing.rotateY(Math.PI / 2);
+    hubBevelRing.translate(width * (isConcave ? 0.24 : 0.34), 0, 0);
+    faceParts.push(hubBevelRing);
 
     // Subtle TPMS valve stem near inner barrel edge
     const valve = new THREE.CylinderGeometry(0.0045, 0.0055, 0.024, 6);
@@ -980,7 +1200,7 @@ export function buildWheelArchetypeWithStyle(
   }
   const brakeGeo = mergeCarParts(rotorParts);
 
-  // 4. Curved Multi-Piston Fixed Brake Caliper (arc wrapping rotor rim + bridge ribs)
+  // 4. Curved Multi-Piston Fixed Brake Caliper (arc wrapping rotor rim + bridge ribs + piston bosses)
   const calRIn = radius * 0.42;
   const calROut = radius * 0.61;
   const calStart = Math.PI * 0.62;
@@ -1008,7 +1228,15 @@ export function buildWheelArchetypeWithStyle(
     Math.sin(midCalA) * (calROut * 0.92),
     Math.cos(midCalA) * (calROut * 0.92)
   );
-  const caliperGeo = mergeCarParts([caliperMain, caliperBridge]);
+  const calParts: THREE.BufferGeometry[] = [caliperMain, caliperBridge];
+  for (const frac of [0.22, 0.50, 0.78]) {
+    const pa = calStart + frac * (calEnd - calStart);
+    const pistonBoss = new THREE.CylinderGeometry(radius * 0.042, radius * 0.045, width * 0.295, 8);
+    pistonBoss.rotateZ(Math.PI / 2);
+    pistonBoss.translate(0, Math.sin(pa) * (calRIn + (calROut - calRIn) * 0.52), Math.cos(pa) * (calRIn + (calROut - calRIn) * 0.52));
+    calParts.push(pistonBoss);
+  }
+  const caliperGeo = mergeCarParts(calParts);
   caliperGeo.computeVertexNormals();
 
   return {

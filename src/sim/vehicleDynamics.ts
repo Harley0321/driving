@@ -155,77 +155,88 @@ export interface SurfacePhysicsProperties {
   rumbleStrength: number;
 }
 
+export function resolveTrackSurfaceInto(
+  out: SurfacePhysicsProperties,
+  weatherId: WeatherId,
+  carLateral: number,
+  roadHalfWidth: number,
+  isRace: boolean
+): SurfacePhysicsProperties {
+  const distFromCenter = Math.abs(carLateral);
+  const edgeMargin = roadHalfWidth - distFromCenter;
+
+  if (edgeMargin < 0.72) {
+    out.surfaceType = 'shoulder';
+    out.gripMultiplier = weatherId === 'snow' ? 0.48 : weatherId === 'rain' ? 0.58 : 0.64;
+    out.rollingResistanceMultiplier = 2.35;
+    out.smokeIntensity = 0.85;
+    out.rumbleStrength = 0.72;
+    return out;
+  }
+
+  if (isRace && edgeMargin < 1.38) {
+    out.surfaceType = 'kerb';
+    out.gripMultiplier = weatherId === 'rain' ? 0.72 : weatherId === 'snow' ? 0.52 : 0.88;
+    out.rollingResistanceMultiplier = 1.18;
+    out.smokeIntensity = 0.35;
+    out.rumbleStrength = 0.55;
+    return out;
+  }
+
+  if (weatherId === 'snow') {
+    out.surfaceType = 'snow';
+    out.gripMultiplier = 0.52;
+    out.rollingResistanceMultiplier = 1.48;
+    out.smokeIntensity = 0.65;
+    out.rumbleStrength = 0.14;
+    return out;
+  }
+
+  if (weatherId === 'rain') {
+    out.surfaceType = 'wet';
+    out.gripMultiplier = 0.78;
+    out.rollingResistanceMultiplier = 1.16;
+    out.smokeIntensity = 0.42;
+    out.rumbleStrength = 0.08;
+    return out;
+  }
+
+  if (weatherId === 'fog') {
+    out.surfaceType = 'fog_damp';
+    out.gripMultiplier = 0.91;
+    out.rollingResistanceMultiplier = 1.05;
+    out.smokeIntensity = 0.55;
+    out.rumbleStrength = 0.03;
+    return out;
+  }
+
+  out.surfaceType = 'asphalt';
+  out.gripMultiplier = 1.0;
+  out.rollingResistanceMultiplier = 1.0;
+  out.smokeIntensity = 1.0;
+  out.rumbleStrength = 0.0;
+  return out;
+}
+
 export function resolveTrackSurface(params: {
   weatherId: WeatherId;
   carLateral: number;
   roadHalfWidth: number;
   isRace: boolean;
 }): SurfacePhysicsProperties {
-  const {weatherId, carLateral, roadHalfWidth, isRace} = params;
-  const distFromCenter = Math.abs(carLateral);
-  const edgeMargin = roadHalfWidth - distFromCenter;
-
-  // Off-asphalt gravel/grass shoulder
-  if (edgeMargin < 0.72) {
-    const offRoadMul = weatherId === 'snow' ? 0.48 : weatherId === 'rain' ? 0.58 : 0.64;
-    return {
-      surfaceType: 'shoulder',
-      gripMultiplier: offRoadMul,
-      rollingResistanceMultiplier: 2.35,
-      smokeIntensity: 0.85,
-      rumbleStrength: 0.72,
-    };
-  }
-
-  // FIA painted circuit kerb strip along track borders
-  if (isRace && edgeMargin < 1.38) {
-    const kerbBase = weatherId === 'rain' ? 0.72 : weatherId === 'snow' ? 0.52 : 0.88;
-    return {
-      surfaceType: 'kerb',
-      gripMultiplier: kerbBase,
-      rollingResistanceMultiplier: 1.18,
-      smokeIntensity: 0.35,
-      rumbleStrength: 0.55,
-    };
-  }
-
-  if (weatherId === 'snow') {
-    return {
-      surfaceType: 'snow',
-      gripMultiplier: 0.52,
-      rollingResistanceMultiplier: 1.48,
-      smokeIntensity: 0.65,
-      rumbleStrength: 0.14,
-    };
-  }
-
-  if (weatherId === 'rain') {
-    return {
-      surfaceType: 'wet',
-      gripMultiplier: 0.78,
-      rollingResistanceMultiplier: 1.16,
-      smokeIntensity: 0.42,
-      rumbleStrength: 0.08,
-    };
-  }
-
-  if (weatherId === 'fog') {
-    return {
-      surfaceType: 'fog_damp',
-      gripMultiplier: 0.91,
-      rollingResistanceMultiplier: 1.05,
-      smokeIntensity: 0.55,
-      rumbleStrength: 0.03,
-    };
-  }
-
-  return {
-    surfaceType: 'asphalt',
-    gripMultiplier: 1.0,
-    rollingResistanceMultiplier: 1.0,
-    smokeIntensity: 1.0,
-    rumbleStrength: 0.0,
-  };
+  return resolveTrackSurfaceInto(
+    {
+      surfaceType: 'asphalt',
+      gripMultiplier: 1.0,
+      rollingResistanceMultiplier: 1.0,
+      smokeIntensity: 1.0,
+      rumbleStrength: 0.0,
+    },
+    params.weatherId,
+    params.carLateral,
+    params.roadHalfWidth,
+    params.isRace
+  );
 }
 
 export interface ChassisDynamicsSpec {
@@ -238,7 +249,12 @@ export interface ChassisDynamicsSpec {
   peakSlipAngleRad: number;
 }
 
+const chassisSpecCache = new WeakMap<CarPreset, ChassisDynamicsSpec>();
+
 export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDynamicsSpec {
+  const cached = chassisSpecCache.get(car);
+  if (cached) return cached;
+
   const isSuv =
     car.id === 'margrave_bastion' ||
     car.id === 'eisenhart_colossus' ||
@@ -274,7 +290,7 @@ export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDyn
         ? 0.142
         : 0.136;
 
-  return {
+  const spec: ChassisDynamicsSpec = {
     wheelbaseM,
     trackWidthM,
     cgHeightM,
@@ -283,6 +299,8 @@ export function getChassisDynamicsSpec(car: CarPreset = DEFAULT_CAR): ChassisDyn
     maxSteerRad,
     peakSlipAngleRad,
   };
+  chassisSpecCache.set(car, spec);
+  return spec;
 }
 
 export interface VehicleDynamicsState {
@@ -367,50 +385,24 @@ function clamp01(v: number): number {
   return clamp(v, 0, 1);
 }
 
-/**
- * Progressive non-linear tire lateral curve (Pacejka-inspired saturation & gentle breakaway):
- * peaks near |alpha| == peakSlipRad, then drops smoothly according to breakawayDrop.
- */
-function evaluateTireLateralForce(params: {
-  slipAngleRad: number;
-  normalLoadN: number;
-  mu: number;
-  longitudinalRatio: number;
-  corneringStiffnessScale: number;
-  peakSlipRad: number;
-  breakawayDrop: number;
-}): {forceN: number; slipRatio: number} {
-  const {
-    slipAngleRad,
-    normalLoadN,
-    mu,
-    longitudinalRatio,
-    corneringStiffnessScale,
-    peakSlipRad,
-    breakawayDrop,
-  } = params;
+const _surfaceScratch: SurfacePhysicsProperties = {
+  surfaceType: 'asphalt',
+  gripMultiplier: 1.0,
+  rollingResistanceMultiplier: 1.0,
+  smokeIntensity: 1.0,
+  rumbleStrength: 0.0,
+};
 
+function computeAxleLateralCapacity(
+  normalLoadN: number,
+  mu: number,
+  longitudinalRatio: number
+): number {
   const safeLoad = Math.max(250, normalLoadN);
-  // Load sensitivity: gentle diminishing friction with load without inverting front/rear static margin
   const loadSensitivity = Math.pow(safeLoad / 6800, -0.035);
   const peakLateralForce = safeLoad * mu * clamp(loadSensitivity, 0.92, 1.05);
-
-  // Friction ellipse / combined slip reserve after longitudinal accel or braking demand
   const longUsed = clamp(Math.abs(longitudinalRatio), 0, 0.96);
-  const lateralCapacity = peakLateralForce * Math.sqrt(Math.max(0.08, 1 - longUsed * longUsed));
-
-  const absAlpha = Math.abs(slipAngleRad);
-  const u = absAlpha / Math.max(0.05, peakSlipRad);
-  const stiffnessFactor = Math.tanh(u * 1.52 * corneringStiffnessScale);
-  const dropAfterPeak =
-    u > 1.0 ? 1 - breakawayDrop * clamp01((u - 1.0) / 2.6) : 1.0;
-
-  // Lateral force opposes positive slip angle (in rightward +r coordinates)
-  const magnitude = lateralCapacity * stiffnessFactor * dropAfterPeak;
-  const forceN = -Math.sign(slipAngleRad) * magnitude;
-  const slipRatio = clamp01(absAlpha / (peakSlipRad * 1.35));
-
-  return {forceN, slipRatio};
+  return peakLateralForce * Math.sqrt(Math.max(0.08, 1 - longUsed * longUsed));
 }
 
 export interface StepVehicleDynamicsParams {
@@ -484,12 +476,13 @@ export function stepVehicleDynamics(
   const tech = getVehicleTechProfile(carId);
   const modeCal = DRIVE_MODE_PRESETS[driveMode] ?? DRIVE_MODE_PRESETS.sport;
   const chassis = getChassisDynamicsSpec(car);
-  const surface = resolveTrackSurface({
+  const surface = resolveTrackSurfaceInto(
+    _surfaceScratch,
     weatherId,
     carLateral,
     roadHalfWidth,
-    isRace,
-  });
+    isRace
+  );
 
   const userGripScale = clamp(tireGripScale, 0.65, 1.35);
   const userDriftScale = clamp(driftStrength, 0.4, 1.6);
@@ -694,60 +687,84 @@ export function stepVehicleDynamics(
   const innerSteps = 4;
   const h = safeDt / innerSteps;
   const forwardRef = Math.max(3.6, absSpeed) * Math.sign(speedMs || 1);
+  const absForwardRef = Math.abs(forwardRef);
+  const forwardSign = Math.sign(forwardRef);
   const highSpeedYawStability =
     absSpeed > 45 && !dyn.isDrifting && hbFactor < 0.15
       ? clamp01((absSpeed - 45) / 55) * 0.55
       : 0;
 
+  // Hoist substep-invariant lateral tire capacity and stiffness scalars
+  const frontLatCap = computeAxleLateralCapacity(
+    frontLoad,
+    totalMu * frontMuScale,
+    frontLongRatio
+  );
+  const rearLatCap = computeAxleLateralCapacity(
+    rearLoad,
+    totalMu * rearMuScale,
+    rearLongRatio
+  );
+  const frontStiffFactor =
+    1.52 * preset.corneringStiffnessScale * (isDriverCountersteering ? 1.08 : 1.0);
+  const frontPeakSlip = Math.max(0.05, chassis.peakSlipAngleRad);
+  const invFrontPeakSlip135 = 1 / (frontPeakSlip * 1.35);
+
+  const rearStiffMult =
+    (1 - hbFactor * 0.62) *
+    Math.max(0.72, 1.08 - clutchKickBoost * 0.32 - ongoingSlideCarry * 0.30);
+  const rearStiffFactor = 1.52 * preset.corneringStiffnessScale * rearStiffMult;
+  const rearPeakSlip = Math.max(
+    0.05,
+    chassis.peakSlipAngleRad * (preset.id === 'drift' ? 1.08 : 1.12)
+  );
+  const invRearPeakSlip135 = 1 / (rearPeakSlip * 1.35);
+  const driftDampScale = clamp(1.16 - userDriftScale * 0.16, 0.82, 1.18);
+  const lowSpeedLatCap = absSpeed < 5.0 ? 0.28 + 0.34 * clamp01((absSpeed - 1.2) / 3.8) : 0.64;
+  const latVelCap = absSpeed * lowSpeedLatCap;
+  const invMass = 1 / car.massKg;
+  const invYawInertia = 1 / Math.max(600, chassis.yawInertiaKgM2);
+  const hbYawDampRelease = 1 - hbFactor * 0.64;
+  const steerRightSign = Math.sign(steerRightRad);
+  const radToDeg = 180 / Math.PI;
+  const speedDenomBeta = Math.max(3.6, absSpeed);
+  const frontSteerAligned = effectiveFrontSteerRightRad * forwardSign;
+  const rearSteerAligned = rearSteerRightRad * forwardSign;
+
   for (let s = 0; s < innerSteps; s++) {
-    // Front & rear lateral speeds in rightward (+r) frame:
-    // Turning left (+yawRateRadSec) swings front left (-r) and rear right (+r)
     const vyFront = dyn.latVelMs - a * dyn.yawRateRadSec;
     const vyRear = dyn.latVelMs + b * dyn.yawRateRadSec;
 
-    const frontVelAngle = Math.atan2(vyFront, Math.abs(forwardRef));
-    const rearVelAngle = Math.atan2(vyRear, Math.abs(forwardRef));
+    const frontVelAngle = Math.atan2(vyFront, absForwardRef);
+    const rearVelAngle = Math.atan2(vyRear, absForwardRef);
 
-    const alphaFront = frontVelAngle - effectiveFrontSteerRightRad * Math.sign(forwardRef);
-    const alphaRear = rearVelAngle - rearSteerRightRad * Math.sign(forwardRef);
+    const alphaFront = frontVelAngle - frontSteerAligned;
+    const alphaRear = rearVelAngle - rearSteerAligned;
 
-    const fLat = evaluateTireLateralForce({
-      slipAngleRad: alphaFront,
-      normalLoadN: frontLoad,
-      mu: totalMu * frontMuScale,
-      longitudinalRatio: frontLongRatio,
-      corneringStiffnessScale: preset.corneringStiffnessScale * (isDriverCountersteering ? 1.08 : 1.0),
-      peakSlipRad: chassis.peakSlipAngleRad,
-      breakawayDrop: 0.11,
-    });
+    const absAlphaF = Math.abs(alphaFront);
+    const uF = absAlphaF / frontPeakSlip;
+    const dropF = uF > 1.0 ? 1 - 0.11 * clamp01((uF - 1.0) / 2.6) : 1.0;
+    const fForceN = -Math.sign(alphaFront) * (frontLatCap * Math.tanh(uF * frontStiffFactor) * dropF);
+    const fSlipRatio = clamp01(absAlphaF * invFrontPeakSlip135);
 
-    const rearStiffMult =
-      (1 - hbFactor * 0.62) *
-      Math.max(0.72, 1.08 - clutchKickBoost * 0.32 - ongoingSlideCarry * 0.30);
-    const rLat = evaluateTireLateralForce({
-      slipAngleRad: alphaRear,
-      normalLoadN: rearLoad,
-      mu: totalMu * rearMuScale,
-      longitudinalRatio: rearLongRatio,
-      corneringStiffnessScale: preset.corneringStiffnessScale * rearStiffMult,
-      peakSlipRad: chassis.peakSlipAngleRad * (preset.id === 'drift' ? 1.08 : 1.12),
-      breakawayDrop: effectiveRearBreakaway,
-    });
+    const absAlphaR = Math.abs(alphaRear);
+    const uR = absAlphaR / rearPeakSlip;
+    const dropR = uR > 1.0 ? 1 - effectiveRearBreakaway * clamp01((uR - 1.0) / 2.6) : 1.0;
+    const rForceN = -Math.sign(alphaRear) * (rearLatCap * Math.tanh(uR * rearStiffFactor) * dropR);
+    const rSlipRatio = clamp01(absAlphaR * invRearPeakSlip135);
 
     dyn.frontSlipAngleRad = alphaFront;
     dyn.rearSlipAngleRad = alphaRear;
-    dyn.frontTireSlipRatio = fLat.slipRatio;
-    dyn.rearTireSlipRatio = Math.max(rLat.slipRatio, hbFactor * 0.94);
-    dyn.frontLateralForceN = fLat.forceN;
-    dyn.rearLateralForceN = rLat.forceN;
+    dyn.frontTireSlipRatio = fSlipRatio;
+    dyn.rearTireSlipRatio = Math.max(rSlipRatio, hbFactor * 0.94);
+    dyn.frontLateralForceN = fForceN;
+    dyn.rearLateralForceN = rForceN;
 
-    // Lateral force sum & progressive yaw damping (prevents runaway spinout while preserving fluid drift hold)
-    const totalFy = fLat.forceN + rLat.forceN;
+    const totalFy = fForceN + rForceN;
     const isCountersteering =
-      Math.sign(steerRightRad) === Math.sign(dyn.latVelMs) && Math.abs(dyn.latVelMs) > 0.45;
-    const absBetaDeg = (Math.abs(Math.atan2(dyn.latVelMs, Math.max(3.6, absSpeed))) * 180) / Math.PI;
+      steerRightSign === Math.sign(dyn.latVelMs) && Math.abs(dyn.latVelMs) > 0.45;
+    const absBetaDeg = Math.abs(Math.atan2(dyn.latVelMs, speedDenomBeta)) * radToDeg;
     const highSlipStabilizer = clamp01((absBetaDeg - 17) / 10);
-    const driftDampScale = clamp(1.16 - userDriftScale * 0.16, 0.82, 1.18);
     const lsdStabilizingTorque =
       -dyn.yawRateRadSec *
       chassis.yawInertiaKgM2 *
@@ -758,19 +775,13 @@ export function stepVehicleDynamics(
         (isCountersteering ? preset.countersteerAssist * 0.68 : 0)) *
       preset.yawDampingScale *
       driftDampScale *
-      (1 - hbFactor * 0.64);
-    const yawTorque = -a * fLat.forceN + b * rLat.forceN + lsdStabilizingTorque;
+      hbYawDampRelease;
+    const yawTorque = -a * fForceN + b * rForceN + lsdStabilizingTorque;
 
-    // Newton-Euler planar motion (+yawRate turns left, shifting car-frame lateral velocity rightward)
-    const latAccel = totalFy / car.massKg + forwardRef * dyn.yawRateRadSec;
-    const yawAccel = yawTorque / Math.max(600, chassis.yawInertiaKgM2);
+    const latAccel = totalFy * invMass + forwardRef * dyn.yawRateRadSec;
+    const yawAccel = yawTorque * invYawInertia;
 
-    const lowSpeedLatCap = absSpeed < 5.0 ? 0.28 + 0.34 * clamp01((absSpeed - 1.2) / 3.8) : 0.64;
-    dyn.latVelMs = clamp(
-      dyn.latVelMs + latAccel * h,
-      -absSpeed * lowSpeedLatCap,
-      absSpeed * lowSpeedLatCap
-    );
+    dyn.latVelMs = clamp(dyn.latVelMs + latAccel * h, -latVelCap, latVelCap);
     dyn.yawRateRadSec = clamp(dyn.yawRateRadSec + yawAccel * h, -2.1, 2.1);
   }
 

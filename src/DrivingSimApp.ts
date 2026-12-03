@@ -27,6 +27,7 @@ import {
 } from './sim/clutchAssist';
 import {getMaxForwardGear} from './sim/shifterLayouts';
 import {
+  type DrivetrainStepExtraOptions,
   attemptIgnition,
   createInitialDrivetrainState,
   stepDrivetrain,
@@ -197,6 +198,17 @@ export class DrivingSimApp extends xb.Script {
     handbrake: false,
     turnSignal: 'none',
   };
+  private readonly _drivetrainOptsScratch: DrivetrainStepExtraOptions = {
+    driveMode: 'sport',
+    handlingPreset: 'baseline',
+    tcsEnabled: true,
+    autoRevMatchEnabled: false,
+    driftSpeedScrubForceN: 0,
+    surfaceGripMultiplier: 1,
+    tireGripMultiplier: 1,
+    rollingResistanceMultiplier: 1,
+  };
+  private cachedHudOverallScore = 100;
   private isSoftwareGl = false;
   private alertTimerSec = 0;
   private prevStalled = false;
@@ -1341,6 +1353,8 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private resetSessionState(): void {
+    this.perfTracker.reset();
+    this.lastPerfFrameMs = 0;
     const engineStartsRunning = false;
     const car = this.getActiveCar();
     this.driveMode = getVehicleTechProfile(car.id).defaultDriveMode;
@@ -1711,6 +1725,7 @@ export class DrivingSimApp extends xb.Script {
         frameNow
       );
       if (decision.changed) {
+        this.perfTracker.reset();
         this.applyResolvedGraphicsConfig(decision.config, true);
       }
     }
@@ -1846,6 +1861,15 @@ export class DrivingSimApp extends xb.Script {
         physicsInputs.clutchDepressed = effectiveClutch;
       }
       const stepGradeRad = isRaceCountdown ? 0 : this.world.currentGradeRad;
+      const opts = this._drivetrainOptsScratch;
+      opts.driveMode = this.driveMode;
+      opts.handlingPreset = this.handlingPreset;
+      opts.tcsEnabled = this.tcsEnabled;
+      opts.autoRevMatchEnabled = this.autoRevMatchEnabled;
+      opts.driftSpeedScrubForceN = surfaceMods.driftSpeedScrubForceN;
+      opts.surfaceGripMultiplier = surfaceMods.surfaceGripMultiplier;
+      opts.tireGripMultiplier = this.drivingSettings.tireGripMultiplier;
+      opts.rollingResistanceMultiplier = surfaceMods.rollingResistanceMultiplier;
       stepDrivetrain(
         this.drivetrain,
         physicsInputs,
@@ -1853,16 +1877,7 @@ export class DrivingSimApp extends xb.Script {
         stepGradeRad,
         dt,
         car,
-        {
-          driveMode: this.driveMode,
-          handlingPreset: this.handlingPreset,
-          tcsEnabled: this.tcsEnabled,
-          autoRevMatchEnabled: this.autoRevMatchEnabled,
-          driftSpeedScrubForceN: surfaceMods.driftSpeedScrubForceN,
-          surfaceGripMultiplier: surfaceMods.surfaceGripMultiplier,
-          tireGripMultiplier: this.drivingSettings.tireGripMultiplier,
-          rollingResistanceMultiplier: surfaceMods.rollingResistanceMultiplier,
-        }
+        opts
       );
       if (isRaceCountdown) {
         this.drivetrain.speedMs = 0;
@@ -2034,21 +2049,25 @@ export class DrivingSimApp extends xb.Script {
       activeAtm
     );
 
-    const liveScores = this.analytics.getLiveScores();
+    const hudDue = this.ui.isHudUpdateDue(frameNow);
+    if (hudDue) {
+      this.cachedHudOverallScore = this.analytics.getLiveScores().overallScore;
+    }
     const tutorialStepInfo =
-      this.scenarioId === 'tutorial'
+      hudDue && this.scenarioId === 'tutorial'
         ? getTutorialStepProgressInfo(this.tutorialProgress, this.drivetrain)
         : undefined;
+    const trackMapSnap = hudDue ? this.world.getTrackMapSnapshot() : undefined;
     this.ui.updateHud(
       this.drivetrain,
       displayInputs,
       this.scenarioId,
       activeStep,
       this.tutorialProgress.completed,
-      liveScores.overallScore,
+      this.cachedHudOverallScore,
       this.haptics.activeCue,
       car,
-      this.world.getTrackMapSnapshot(),
+      trackMapSnap,
       tutorialStepInfo,
       raceSnap
     );

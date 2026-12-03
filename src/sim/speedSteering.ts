@@ -151,7 +151,8 @@ export function computeSpeedSteeringProfile(
       };
     }
     case 'touch': {
-      // Touch wheel drags directly under user's thumb, so keep slew high & responsive for countersteering & chicanes
+      // Touch wheel & buttons track directly under the user's fingers: keep center linear and slew instant
+      // while preserving speed-sensitive maxSteerScale stability at high speeds.
       const minScale = clamp(0.36 / Math.pow(strength, 0.4), 0.22, 0.52);
       const maxSteerScale = clamp(
         (1.0 - curveMix * (1.0 - minScale) * clamp(0.65 + strength * 0.28, 0.70, 1.08)) *
@@ -159,12 +160,12 @@ export function computeSpeedSteeringProfile(
         minScale,
         1.0
       );
-      const centerExpo = clamp(1.04 + curveMix * 0.34 * strength, 1.0, 1.52);
-      const analogSlewLimitPerSec = clamp((13.5 - curveMix * 4.2) * rateScale, 6.2, 24.0);
+      const centerExpo = 1.0;
+      const analogSlewLimitPerSec = clamp((42.0 - curveMix * 6.0) * rateScale, 24.0, 60.0);
       return {
         maxSteerScale,
         turnInRatePerSec: analogSlewLimitPerSec,
-        returnRatePerSec: 6.8 + absSpeed * 0.04,
+        returnRatePerSec: 12.0 + absSpeed * 0.05,
         centerExpo,
         analogSlewLimitPerSec,
         speedFactor,
@@ -190,32 +191,141 @@ export function computeSpeedSteeringProfile(
   }
 }
 
-/**
- * Advances keyboard steering smoothly with speed-sensitive authority, gentle highway turn-in rate,
- * quick counter-steering recovery, and caster self-centering.
- */
-export function stepKeyboardSteering(params: {
-  currentSteer: number;
-  rawSteerDir: -1 | 0 | 1;
-  dt: number;
-  speedKmh: number;
-  topSpeedKmh: number;
-  enabled?: boolean;
-  assistStrength?: number;
-  sensitivity?: number;
-}): {steer: number; profile: SpeedSteeringProfile} {
-  const {
-    currentSteer,
-    rawSteerDir,
-    dt,
-    speedKmh,
-    topSpeedKmh,
-    enabled = true,
-    assistStrength = 1.0,
-    sensitivity = 1.0,
-  } = params;
+function computeSpeedSteeringProfileInto(
+  out: SpeedSteeringProfile,
+  speedKmh: number,
+  topSpeedKmh: number,
+  source: SteeringInputSource,
+  enabled = true,
+  assistStrength = 1.0,
+  sensitivity = 1.0
+): SpeedSteeringProfile {
+  const absSpeed = Math.max(0, speedKmh);
+  const strength = clamp(assistStrength, 0.25, 1.5);
+  const sens = clamp(sensitivity, 0.5, 2.0);
+  const rateScale = 0.62 + sens * 0.38;
+  const refTop = Math.max(260, Math.min(500, topSpeedKmh || 380));
+
+  const lowThreshold = 24;
+  const normalized =
+    absSpeed <= lowThreshold
+      ? 0
+      : clamp01((absSpeed - lowThreshold) / Math.max(160, refTop * 0.78 - lowThreshold));
+  const speedFactor = smoothstep01(normalized);
+  out.speedFactor = speedFactor;
+
+  if (!enabled) {
+    out.maxSteerScale = 1.0;
+    out.turnInRatePerSec = clamp(2.85 * rateScale, 1.5, 6.5);
+    out.returnRatePerSec = 3.4;
+    out.centerExpo = source === 'controller' ? 1.12 : 1.0;
+    out.analogSlewLimitPerSec = clamp(18.0 * rateScale, 10.0, 30.0);
+    return out;
+  }
+
+  const highSpeedRatio = clamp01(absSpeed / Math.max(300, refTop));
+  const curveMix = clamp01(speedFactor * 0.65 + Math.pow(highSpeedRatio, 0.85) * 0.35);
+
+  switch (source) {
+    case 'keyboard': {
+      const minScale = clamp(0.24 / Math.pow(strength, 0.55), 0.12, 0.42);
+      const maxSteerScale = clamp(
+        (1.0 - curveMix * (1.0 - minScale) * clamp(0.72 + strength * 0.28, 0.75, 1.15)) *
+          clamp(0.85 + sens * 0.15, 0.85, 1.12),
+        minScale,
+        1.0
+      );
+      const turnInRatePerSec = clamp(
+        (2.85 - curveMix * (1.68 * clamp(strength, 0.5, 1.35))) * rateScale,
+        0.68,
+        4.6
+      );
+      const returnRatePerSec = clamp((3.0 + absSpeed * 0.044) * Math.max(0.85, rateScale), 2.85, 14.0);
+      out.maxSteerScale = maxSteerScale;
+      out.turnInRatePerSec = turnInRatePerSec;
+      out.returnRatePerSec = returnRatePerSec;
+      out.centerExpo = 1.0;
+      out.analogSlewLimitPerSec = turnInRatePerSec;
+      return out;
+    }
+    case 'controller': {
+      const minScale = clamp(0.32 / Math.pow(strength, 0.45), 0.18, 0.48);
+      const maxSteerScale = clamp(
+        1.0 - curveMix * (1.0 - minScale) * clamp(0.7 + strength * 0.3, 0.75, 1.15),
+        minScale,
+        1.0
+      );
+      const centerExpo = clamp(1.18 + curveMix * (0.92 * strength), 1.05, 2.45);
+      const analogSlewLimitPerSec = clamp(
+        (8.2 - curveMix * (4.5 * clamp(strength, 0.5, 1.35))) * rateScale,
+        2.2,
+        14.0
+      );
+      out.maxSteerScale = maxSteerScale;
+      out.turnInRatePerSec = analogSlewLimitPerSec;
+      out.returnRatePerSec = 4.8 + absSpeed * 0.032;
+      out.centerExpo = centerExpo;
+      out.analogSlewLimitPerSec = analogSlewLimitPerSec;
+      return out;
+    }
+    case 'touch': {
+      const minScale = clamp(0.36 / Math.pow(strength, 0.4), 0.22, 0.52);
+      const maxSteerScale = clamp(
+        (1.0 - curveMix * (1.0 - minScale) * clamp(0.65 + strength * 0.28, 0.70, 1.08)) *
+          clamp(0.88 + sens * 0.12, 0.85, 1.12),
+        minScale,
+        1.0
+      );
+      const analogSlewLimitPerSec = clamp((42.0 - curveMix * 6.0) * rateScale, 24.0, 60.0);
+      out.maxSteerScale = maxSteerScale;
+      out.turnInRatePerSec = analogSlewLimitPerSec;
+      out.returnRatePerSec = 12.0 + absSpeed * 0.05;
+      out.centerExpo = 1.0;
+      out.analogSlewLimitPerSec = analogSlewLimitPerSec;
+      return out;
+    }
+    case 'wheel':
+    case 'xr': {
+      out.maxSteerScale = clamp(1.0 - curveMix * (0.26 * strength), 0.60, 1.0);
+      out.turnInRatePerSec = clamp(14.0 * rateScale, 8.0, 24.0);
+      out.returnRatePerSec = 8.5;
+      out.centerExpo = 1.0 + curveMix * 0.16 * strength;
+      out.analogSlewLimitPerSec = clamp(18.0 * rateScale, 10.0, 28.0);
+      return out;
+    }
+  }
+}
+
+export interface KeyboardSteeringOut {
+  steer: number;
+  profile: SpeedSteeringProfile;
+}
+
+export function createSteeringProfileScratch(): SpeedSteeringProfile {
+  return {
+    maxSteerScale: 1,
+    turnInRatePerSec: 3,
+    returnRatePerSec: 3,
+    centerExpo: 1,
+    analogSlewLimitPerSec: 18,
+    speedFactor: 0,
+  };
+}
+
+export function stepKeyboardSteeringInto(
+  out: KeyboardSteeringOut,
+  currentSteer: number,
+  rawSteerDir: -1 | 0 | 1,
+  dt: number,
+  speedKmh: number,
+  topSpeedKmh: number,
+  enabled = true,
+  assistStrength = 1.0,
+  sensitivity = 1.0
+): KeyboardSteeringOut {
   const safeDt = clamp(dt, 0.0001, 0.05);
-  const profile = computeSpeedSteeringProfile(
+  const profile = computeSpeedSteeringProfileInto(
+    out.profile,
     speedKmh,
     topSpeedKmh,
     'keyboard',
@@ -226,7 +336,6 @@ export function stepKeyboardSteering(params: {
 
   let next = currentSteer;
   if (rawSteerDir !== 0) {
-    // Counter-steering back toward center or opposite lock responds faster than turning deeper
     const isCounterSteering =
       Math.abs(currentSteer) > 0.04 && Math.sign(currentSteer) !== rawSteerDir;
     const rate = isCounterSteering
@@ -249,7 +358,106 @@ export function stepKeyboardSteering(params: {
     }
   }
 
-  return {steer: clamp(next, -1, 1), profile};
+  out.steer = clamp(next, -1, 1);
+  return out;
+}
+
+/**
+ * Advances keyboard steering smoothly with speed-sensitive authority, gentle highway turn-in rate,
+ * quick counter-steering recovery, and caster self-centering.
+ */
+export function stepKeyboardSteering(params: {
+  currentSteer: number;
+  rawSteerDir: -1 | 0 | 1;
+  dt: number;
+  speedKmh: number;
+  topSpeedKmh: number;
+  enabled?: boolean;
+  assistStrength?: number;
+  sensitivity?: number;
+}): {steer: number; profile: SpeedSteeringProfile} {
+  return stepKeyboardSteeringInto(
+    {steer: 0, profile: createSteeringProfileScratch()},
+    params.currentSteer,
+    params.rawSteerDir,
+    params.dt,
+    params.speedKmh,
+    params.topSpeedKmh,
+    params.enabled ?? true,
+    params.assistStrength ?? 1.0,
+    params.sensitivity ?? 1.0
+  );
+}
+
+export interface AnalogSteeringOut {
+  steer: number;
+  targetSteer: number;
+  profile: SpeedSteeringProfile;
+}
+
+export function shapeAnalogSteeringInto(
+  out: AnalogSteeringOut,
+  rawAxis: number,
+  deadzone: number,
+  previousSteer: number,
+  dt: number,
+  speedKmh: number,
+  topSpeedKmh: number,
+  source: 'controller' | 'wheel' | 'touch' | 'xr',
+  enabled = true,
+  assistStrength = 1.0,
+  sensitivity = 1.0
+): AnalogSteeringOut {
+  const safeDt = clamp(dt, 0.0001, 0.05);
+  const sens = clamp(sensitivity, 0.5, 2.0);
+  const profile = computeSpeedSteeringProfileInto(
+    out.profile,
+    speedKmh,
+    topSpeedKmh,
+    source,
+    enabled,
+    assistStrength,
+    sens
+  );
+
+  const dz = clamp(deadzone, 0, 0.45);
+  const clampedRaw = clamp(rawAxis, -1, 1);
+  const absRaw = Math.abs(clampedRaw);
+
+  let normalizedAxis = 0;
+  if (absRaw > dz) {
+    const rescaled = (absRaw - dz) / Math.max(0.05, 1 - dz);
+    const curved =
+      profile.centerExpo === 1.0
+        ? clamp01(rescaled)
+        : Math.pow(clamp01(rescaled), profile.centerExpo);
+    const analogGain = source === 'touch' ? 1.0 : clamp(0.65 + sens * 0.35, 0.7, 1.35);
+    normalizedAxis = clamp(Math.sign(clampedRaw) * curved * analogGain, -1, 1);
+  }
+
+  const targetSteer = clamp(
+    normalizedAxis * profile.maxSteerScale,
+    -profile.maxSteerScale,
+    profile.maxSteerScale
+  );
+
+  // Touch drag stays crisp and responsive; controller thumbsticks smooth rapid flicks at speed
+  const movingTowardCenter =
+    Math.abs(targetSteer) < Math.abs(previousSteer) ||
+    (targetSteer !== 0 && previousSteer !== 0 && Math.sign(targetSteer) !== Math.sign(previousSteer));
+  const slewRate = movingTowardCenter
+    ? Math.max(profile.analogSlewLimitPerSec * 2.0, 14.0)
+    : profile.analogSlewLimitPerSec;
+  const maxStep = slewRate * safeDt;
+  const delta = targetSteer - previousSteer;
+  const next =
+    Math.abs(delta) <= maxStep
+      ? targetSteer
+      : previousSteer + Math.sign(delta) * maxStep;
+
+  out.steer = clamp(next, -1, 1);
+  out.targetSteer = targetSteer;
+  return out;
 }
 
 /**
@@ -268,68 +476,19 @@ export function shapeAnalogSteering(params: {
   assistStrength?: number;
   sensitivity?: number;
 }): {steer: number; targetSteer: number; profile: SpeedSteeringProfile} {
-  const {
-    rawAxis,
-    deadzone,
-    previousSteer,
-    dt,
-    speedKmh,
-    topSpeedKmh,
-    source,
-    enabled = true,
-    assistStrength = 1.0,
-    sensitivity = 1.0,
-  } = params;
-
-  const safeDt = clamp(dt, 0.0001, 0.05);
-  const sens = clamp(sensitivity, 0.5, 2.0);
-  const profile = computeSpeedSteeringProfile(
-    speedKmh,
-    topSpeedKmh,
-    source,
-    enabled,
-    assistStrength,
-    sens
+  return shapeAnalogSteeringInto(
+    {steer: 0, targetSteer: 0, profile: createSteeringProfileScratch()},
+    params.rawAxis,
+    params.deadzone,
+    params.previousSteer,
+    params.dt,
+    params.speedKmh,
+    params.topSpeedKmh,
+    params.source,
+    params.enabled ?? true,
+    params.assistStrength ?? 1.0,
+    params.sensitivity ?? 1.0
   );
-
-  const dz = clamp(deadzone, 0, 0.45);
-  const clampedRaw = clamp(rawAxis, -1, 1);
-  const absRaw = Math.abs(clampedRaw);
-
-  let normalizedAxis = 0;
-  if (absRaw > dz) {
-    const rescaled = (absRaw - dz) / Math.max(0.05, 1 - dz);
-    const curved = Math.pow(clamp01(rescaled), profile.centerExpo);
-    // Touch wheel already scales pixel drag throw by sensitivity, so apply mild non-double gain for touch
-    const analogGain = source === 'touch' ? 1.0 : clamp(0.65 + sens * 0.35, 0.7, 1.35);
-    normalizedAxis = clamp(Math.sign(clampedRaw) * curved * analogGain, -1, 1);
-  }
-
-  const targetSteer = clamp(
-    normalizedAxis * profile.maxSteerScale,
-    -profile.maxSteerScale,
-    profile.maxSteerScale
-  );
-
-  // Smooth rapid stick flicks at speed while allowing instant counter-steering back toward center
-  const movingTowardCenter =
-    Math.abs(targetSteer) < Math.abs(previousSteer) ||
-    (targetSteer !== 0 && previousSteer !== 0 && Math.sign(targetSteer) !== Math.sign(previousSteer));
-  const slewRate = movingTowardCenter
-    ? Math.max(profile.analogSlewLimitPerSec * 2.0, 14.0)
-    : profile.analogSlewLimitPerSec;
-  const maxStep = slewRate * safeDt;
-  const delta = targetSteer - previousSteer;
-  const next =
-    Math.abs(delta) <= maxStep
-      ? targetSteer
-      : previousSteer + Math.sign(delta) * maxStep;
-
-  return {
-    steer: clamp(next, -1, 1),
-    targetSteer,
-    profile,
-  };
 }
 
 /**

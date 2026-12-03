@@ -24,14 +24,30 @@ import {
 } from './tireWear';
 import {
   DRIVE_MODE_PRESETS,
+  type HybridSystemResult,
+  type TractionAndTcsResult,
+  type TurboBoostResult,
   type VehicleTechOptions,
-  evaluateTractionAndTcs,
+  evaluateTractionAndTcsInto,
   getVehicleTechProfile,
   stepActiveAero,
   stepBrakeThermal,
-  stepHybridSystem,
-  stepTurboBoost,
+  stepHybridSystemInto,
+  stepTurboBoostInto,
 } from './vehicleTech';
+
+const _turboScratch: TurboBoostResult = {boostBar: 0, boostFrac: 0, torqueMultiplier: 1};
+const _hybridScratch: HybridSystemResult = {
+  batterySocPct: 0,
+  hybridPowerKw: 0,
+  eMotorTorqueNm: 0,
+  regenBrakeForceN: 0,
+};
+const _tractionScratch: TractionAndTcsResult = {
+  driveForceN: 0,
+  tractionSlip: false,
+  tcsIntervening: false,
+};
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -369,39 +385,74 @@ export function stepDrivetrain(
   const tireCondition = classifyTireCondition(state.tireConditionPct);
   const tireTemp = classifyTireTemperature(state.tireTempC);
 
+  // Hoist substep-invariant inputs, grip envelope, and road forces out of the 4-substep loop
+  const surfaceGrip = techOptions?.surfaceGripMultiplier ?? 1.0;
+  const userTireGrip = clamp(techOptions?.tireGripMultiplier ?? 1.0, 0.65, 1.35);
+  const effectiveWeatherGrip = weather.gripMultiplier * surfaceGrip;
+  const aeroDownforceN = aeroStep.downforceKg * 9.81 * effectiveWeatherGrip;
+  const maxTireForce =
+    (car.massKg * 9.81 + aeroDownforceN) *
+    car.tireGripCoeff *
+    userTireGrip *
+    effectiveWeatherGrip *
+    tireCondition.gripFactor *
+    tireTemp.gripFactor;
+  const maxBrakeGrip = maxTireForce * 0.985;
+  const rollingResMul = techOptions?.rollingResistanceMultiplier ?? 1.0;
+  const driftScrubMag = techOptions?.driftSpeedScrubForceN ?? 0;
+  const gradeForce = -car.massKg * 9.81 * Math.sin(roadGradeRad);
+  const dragConst = -car.aeroDragCoeff * aeroStep.dragMultiplier * weather.dragMultiplier;
+  const rawBrakeAmount = clamp01(inputs.brake);
+  const brakeAmount = rawBrakeAmount > 0 ? Math.pow(rawBrakeAmount, 1.06) : 0;
+  const handbrakeForce = inputs.handbrake ? Math.min(4800, car.massKg * 3.1) : 0;
+  const baseBrakeMag =
+    brakeAmount * car.brakeForceN * brakeThermal.brakeEfficiency + handbrakeForce;
+  const wheelSyncFactor = ratio === 0 ? 0 : (60 / (2 * Math.PI * car.wheelRadiusM)) * totalRatio;
+
+  const rawThrottleConst = clamp01(inputs.throttle);
+  const throttleShapedConst =
+    rawThrottleConst > 0 ? Math.pow(rawThrottleConst, driveCal.throttleExponent) : 0;
+  const clampCurve = engagement * engagement * 0.82 + engagement * 0.18;
+  const maxClutchCapacity = clampCurve * car.maxClutchCapacityNm;
+  const transferCoeff = 0.18 * engagement + 0.72 * engagement * engagement * engagement;
+  const radToRpmOverInertia = (60 / (2 * Math.PI * car.engineInertia)) * subDt;
+  const wheelForcePerClutchTorque = (totalRatio * 0.94) / car.wheelRadiusM;
+  const invMass = 1 / car.massKg;
+
   let lastWheelTorque = 0;
   let absTriggered = false;
   let tractionTriggered = false;
   let tcsActive = false;
 
   for (let s = 0; s < subSteps; s++) {
-    const rawThrottle = state.engineRunning ? clamp01(inputs.throttle) : 0;
-    const throttle =
-      rawThrottle > 0 ? Math.pow(rawThrottle, driveCal.throttleExponent) : 0;
+    const rawThrottle = state.engineRunning ? rawThrottleConst : 0;
+    const throttle = state.engineRunning ? throttleShapedConst : 0;
 
-    const turbo = stepTurboBoost({
-      currentBoostBar: state.boostBar,
+    const turbo = stepTurboBoostInto(
+      _turboScratch,
+      state.boostBar,
       profile,
       car,
-      rpm: state.rpm,
+      state.rpm,
       throttle,
-      engineRunning: state.engineRunning,
-      dt: subDt,
-    });
+      state.engineRunning,
+      subDt
+    );
     state.boostBar = turbo.boostBar;
 
-    const hybrid = stepHybridSystem({
-      currentSocPct: state.batterySocPct,
+    const hybrid = stepHybridSystemInto(
+      _hybridScratch,
+      state.batterySocPct,
       profile,
       car,
-      rpm: state.rpm,
-      speedMs: state.speedMs,
+      state.rpm,
+      state.speedMs,
       throttle,
-      brake: inputs.brake,
-      engineRunning: state.engineRunning,
-      driveMode: state.driveMode,
-      dt: subDt,
-    });
+      inputs.brake,
+      state.engineRunning,
+      state.driveMode,
+      subDt
+    );
     state.batterySocPct = hybrid.batterySocPct;
     state.hybridPowerKw = hybrid.hybridPowerKw;
 
@@ -409,7 +460,6 @@ export function stepDrivetrain(
     let engineTorque = 0;
     if (state.engineRunning) {
       const peakTorque = lookupMaxEngineTorque(state.rpm, car) * turbo.torqueMultiplier;
-      // Soft rev limiter near max RPM + optional factory electronic speed governor
       const limiterScale =
         state.rpm > car.redlineRpm
           ? clamp01(1 - (state.rpm - car.redlineRpm) / (car.maxRpm - car.redlineRpm))
@@ -424,30 +474,23 @@ export function stepDrivetrain(
         limiterScale *
         speedGovernorScale;
 
-      // ECU idle air control (adds modest torque to keep idle steady and allow gentle bite creep)
       if (state.rpm < car.idleRpm + 70) {
         const idleDeficit = (car.idleRpm + 70 - state.rpm) / car.idleRpm;
         engineTorque += clamp(idleDeficit * 165, 0, 125);
       }
     }
 
-    // Internal pumping & friction drag (produces engine braking when off-throttle)
     const engineFrictionTorque =
       state.engineRunning
         ? 14 + (state.rpm / car.maxRpm) * 52
         : 36 + (state.rpm / car.maxRpm) * 58;
 
-    // Compute sync RPM from wheel speed
-    const syncRpm = computeWheelSyncRpm(state.speedMs, state.gear, car);
+    const syncRpm = wheelSyncFactor === 0 ? 0 : state.speedMs * wheelSyncFactor;
     state.targetSyncRpm = syncRpm;
 
-    let clutchTorque = 0; // torque pulled from engine toward transmission
+    let clutchTorque = 0;
     if (state.gear !== 0 && engagement > 0.005) {
-      // Progressive carbon clutch clamping curve (gentle in bite zone, locks hard near 1.0)
-      const clampCurve = engagement * engagement * 0.82 + engagement * 0.18;
-      const maxClutchCapacity = clampCurve * car.maxClutchCapacityNm;
       const rpmSlip = state.rpm - syncRpm;
-      const transferCoeff = 0.18 * engagement + 0.72 * Math.pow(engagement, 3);
       const rawTransfer = rpmSlip * transferCoeff;
       clutchTorque = clamp(rawTransfer, -maxClutchCapacity, maxClutchCapacity);
       state.clutchSlipRpm = rpmSlip;
@@ -455,13 +498,9 @@ export function stepDrivetrain(
       state.clutchSlipRpm = 0;
     }
 
-    // Update engine angular speed
     const netEngineTorque = engineTorque - engineFrictionTorque - clutchTorque;
-    const radPerSecDelta = (netEngineTorque / car.engineInertia) * subDt;
-    const rpmDelta = (radPerSecDelta * 60) / (2 * Math.PI);
-    state.rpm = clamp(state.rpm + rpmDelta, 0, car.maxRpm);
+    state.rpm = clamp(state.rpm + netEngineTorque * radToRpmOverInertia, 0, car.maxRpm);
 
-    // Check stall condition (engine running, clutch engaged under load below stall RPM)
     if (
       state.engineRunning &&
       state.gear !== 0 &&
@@ -474,65 +513,35 @@ export function stepDrivetrain(
       state.rpm = 0;
     }
 
-    // Wheel torque & hypercar traction physics (with active aero downforce & AWD / TCS)
     const rawWheelTorque = clutchTorque * totalRatio * 0.94;
     lastWheelTorque = rawWheelTorque;
-    const rawDriveForce = rawWheelTorque / car.wheelRadiusM;
+    const rawDriveForce = clutchTorque * wheelForcePerClutchTorque;
 
-    const surfaceGrip = techOptions?.surfaceGripMultiplier ?? 1.0;
-    const userTireGrip = clamp(techOptions?.tireGripMultiplier ?? 1.0, 0.65, 1.35);
-    const effectiveWeatherGrip = weather.gripMultiplier * surfaceGrip;
-    const aeroDownforceN = aeroStep.downforceKg * 9.81 * effectiveWeatherGrip;
-    const maxTireForce =
-      (car.massKg * 9.81 + aeroDownforceN) *
-      car.tireGripCoeff *
-      userTireGrip *
-      effectiveWeatherGrip *
-      tireCondition.gripFactor *
-      tireTemp.gripFactor;
-
-    const tractionRes = evaluateTractionAndTcs({
-      rawDriveForceN: rawDriveForce,
-      maxTireForceN: maxTireForce,
+    const tractionRes = evaluateTractionAndTcsInto(
+      _tractionScratch,
+      rawDriveForce,
+      maxTireForce,
       engagement,
       profile,
-      driveMode: state.driveMode,
-      tcsEnabled: state.tcsEnabled,
-      weatherGripMultiplier: effectiveWeatherGrip,
-      speedMs: state.speedMs,
-    });
+      state.driveMode,
+      state.tcsEnabled,
+      effectiveWeatherGrip,
+      state.speedMs
+    );
     const driveForce = tractionRes.driveForceN;
     if (tractionRes.tractionSlip) tractionTriggered = true;
     if (tractionRes.tcsIntervening) tcsActive = true;
 
-    // Resistances: active hypercar aero drag + rolling resistance + drift scrub + road grade
-    const aeroDrag =
-      -car.aeroDragCoeff *
-      aeroStep.dragMultiplier *
-      state.speedMs *
-      Math.abs(state.speedMs) *
-      weather.dragMultiplier;
-    const rollingResistance =
-      Math.abs(state.speedMs) > 0.05
-        ? -Math.sign(state.speedMs) * 210 * (techOptions?.rollingResistanceMultiplier ?? 1.0)
-        : 0;
+    const speed = state.speedMs;
+    const absSpd = Math.abs(speed);
+    const aeroDrag = dragConst * speed * absSpd;
+    const rollingResistance = absSpd > 0.05 ? -Math.sign(speed) * 210 * rollingResMul : 0;
     const driftScrub =
-      Math.abs(state.speedMs) > 0.25 && (techOptions?.driftSpeedScrubForceN ?? 0) > 0
-        ? -Math.sign(state.speedMs) * (techOptions?.driftSpeedScrubForceN ?? 0)
-        : 0;
-    const gradeForce = -car.massKg * 9.81 * Math.sin(roadGradeRad);
+      absSpd > 0.25 && driftScrubMag > 0 ? -Math.sign(speed) * driftScrubMag : 0;
 
-    // Carbon-ceramic / steel braking with progressive light-pedal modulation (foot brake + handbrake + hybrid regen)
-    const rawBrakeAmount = clamp01(inputs.brake);
-    const brakeAmount = rawBrakeAmount > 0 ? Math.pow(rawBrakeAmount, 1.06) : 0;
-    const handbrakeForce = inputs.handbrake ? Math.min(4800, car.massKg * 3.1) : 0;
-    const requestedBrakeMag =
-      brakeAmount * car.brakeForceN * brakeThermal.brakeEfficiency +
-      handbrakeForce +
-      hybrid.regenBrakeForceN;
-    const maxBrakeGrip = maxTireForce * 0.985;
+    const requestedBrakeMag = baseBrakeMag + hybrid.regenBrakeForceN;
     let effectiveBrakeMag = requestedBrakeMag;
-    if (requestedBrakeMag > maxBrakeGrip && Math.abs(state.speedMs) > 1.8) {
+    if (requestedBrakeMag > maxBrakeGrip && absSpd > 1.8) {
       effectiveBrakeMag = maxBrakeGrip;
       absTriggered = true;
     }
@@ -540,23 +549,14 @@ export function stepDrivetrain(
     const netNonBrakeForce =
       driveForce + aeroDrag + rollingResistance + driftScrub + gradeForce;
 
-    // Static hold when stopped with brake/handbrake or gentle idle
-    if (
-      Math.abs(state.speedMs) < 0.08 &&
-      effectiveBrakeMag > Math.abs(netNonBrakeForce)
-    ) {
+    if (absSpd < 0.08 && effectiveBrakeMag > Math.abs(netNonBrakeForce)) {
       state.speedMs = 0;
     } else {
-      const brakeForce =
-        Math.abs(state.speedMs) > 0.02
-          ? -Math.sign(state.speedMs) * effectiveBrakeMag
-          : 0;
+      const brakeForce = absSpd > 0.02 ? -Math.sign(speed) * effectiveBrakeMag : 0;
       const totalForce = netNonBrakeForce + brakeForce;
-      const accel = totalForce / car.massKg;
-      const prevSign = Math.sign(state.speedMs);
-      state.speedMs += accel * subDt;
+      const prevSign = Math.sign(speed);
+      state.speedMs += totalForce * invMass * subDt;
 
-      // Prevent brake oscillation across zero
       if (
         prevSign !== 0 &&
         Math.sign(state.speedMs) !== prevSign &&

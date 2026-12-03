@@ -332,6 +332,14 @@ export class OverlayUI {
     car: DEFAULT_CAR,
     nowMs: 0,
   };
+  private shifterContextOut: HGateContext = {
+    clutchDepressed: 0,
+    engineRunning: false,
+    rpm: 0,
+    speedMs: 0,
+    car: DEFAULT_CAR,
+    nowMs: 0,
+  };
   private instantClutchDepressed: number | null = null;
   private vrButtonTitle!: HTMLButtonElement;
   private vrButtonHud!: HTMLButtonElement;
@@ -502,11 +510,14 @@ export class OverlayUI {
     const clutch = this.currentDrivingSettings.clutchAssist
       ? Math.max(rawClutch, 1.0)
       : rawClutch;
-    return {
-      ...base,
-      clutchDepressed: clutch,
-      nowMs: performance.now(),
-    };
+    const out = this.shifterContextOut;
+    out.clutchDepressed = clutch;
+    out.engineRunning = base.engineRunning;
+    out.rpm = base.rpm;
+    out.speedMs = base.speedMs;
+    out.car = base.car;
+    out.nowMs = performance.now();
+    return out;
   };
 
   isShifterDragging(): boolean {
@@ -2999,6 +3010,18 @@ export class OverlayUI {
 
   setGameState(state: GameState): void {
     document.body.dataset.state = state;
+    if (state === 'playing') {
+      if (this.thumbnailRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+        cancelAnimationFrame(this.thumbnailRafId);
+        this.thumbnailRafId = null;
+      }
+      // Free the secondary offscreen WebGL context while actively racing (keeps rendered image cache intact)
+      this.thumbnailRenderer?.releaseRenderer();
+    }
+  }
+
+  isHudUpdateDue(nowMs = performance.now()): boolean {
+    return nowMs - this.lastHudUpdateMs >= 40;
   }
 
   setVrSupported(supported: boolean): void {
@@ -3955,6 +3978,22 @@ export class OverlayUI {
     raceTelemetry?: RaceTelemetrySnapshot | null
   ): void {
     const now = performance.now();
+    // Always keep shifter context fresh and resolve clutch-triggered pending shifts immediately (zero 40ms wait)
+    const ctx = this.latestShifterContext;
+    ctx.clutchDepressed = inputs.clutchDepressed;
+    ctx.engineRunning = state.engineRunning;
+    ctx.rpm = state.rpm;
+    ctx.speedMs = state.speedMs;
+    ctx.car = car;
+    ctx.nowMs = now;
+
+    const shifterClutchReady =
+      inputs.clutchDepressed >= 0.58 || this.currentDrivingSettings.clutchAssist;
+    if (this.controlsDockOpen) {
+      this.dockHGateShifter.retryPendingShiftInstant(state.gear, shifterClutchReady);
+    }
+    this.touchDriverCockpit.syncInstant(state, inputs);
+
     const gearAlert = evaluateGearIndicatorAlert(
       state,
       car,
@@ -4079,15 +4118,6 @@ export class OverlayUI {
     const inGear = state.gear !== 0;
     const releasing = inGear && inputs.clutchDepressed > 0.05 && inputs.clutchDepressed < 0.65;
 
-    this.latestShifterContext = {
-      clutchDepressed: inputs.clutchDepressed,
-      engineRunning: state.engineRunning,
-      rpm: state.rpm,
-      speedMs: state.speedMs,
-      car,
-      nowMs: now,
-    };
-
     const suggestedGear =
       state.engineRunning && state.gear === 0 && state.speedKmh < 3
         ? 1
@@ -4095,8 +4125,6 @@ export class OverlayUI {
           ? state.recommendedGear
           : null;
 
-    const shifterClutchReady =
-      inputs.clutchDepressed >= 0.58 || this.currentDrivingSettings.clutchAssist;
     if (this.controlsDockOpen) {
       this.setClassCached('step1Done', this.hudStep1El, 'is-done', clutchReady);
       this.setClassCached(

@@ -568,6 +568,17 @@ export class HGateShifterWidget {
     return {x: slot.x, y: slot.y};
   }
 
+  retryPendingShiftInstant(drivetrainGear: Gear, clutchReady: boolean): void {
+    this.cachedDrivetrainGear = drivetrainGear;
+    this.cachedClutchReady = clutchReady;
+    if (this.state.dragging && this.state.synchroBlockedReason !== 'none') {
+      const retry = tryCompletePendingHGateShift(this.state, this.callbacks.getContext());
+      if (retry.gearChange !== null) {
+        this.applyMoveResult(retry);
+      }
+    }
+  }
+
   syncState(
     dt: number,
     drivetrainGear: Gear,
@@ -720,6 +731,8 @@ export class SwipeShifterWidget {
   private knobHintEl: HTMLElement;
   private upHintEl: HTMLElement;
   private downHintEl: HTMLElement;
+  private upGearTextEl: HTMLElement | null = null;
+  private downGearTextEl: HTMLElement | null = null;
   private statusBadge: HTMLElement;
   private neutralBtn: HTMLButtonElement;
   private reverseBtn: HTMLButtonElement;
@@ -734,6 +747,8 @@ export class SwipeShifterWidget {
   private lastRenderKey = '';
   private cachedPadH = 0;
   private cachedKnobH = 0;
+  private cachedSwipeConfigPadH = -1;
+  private cachedSwipeConfig: SwipeShifterConfig = {...DEFAULT_SWIPE_SHIFTER_CONFIG};
   private resizeObserver: ResizeObserver | null = null;
 
   constructor(callbacks: SwipeShifterWidgetCallbacks) {
@@ -790,6 +805,7 @@ export class SwipeShifterWidget {
     this.upHintEl = document.createElement('div');
     this.upHintEl.className = 'cc-sshift-dir cc-sshift-dir-up';
     this.upHintEl.innerHTML = '<span>▲</span><strong data-ref="upGear">1</strong>';
+    this.upGearTextEl = this.upHintEl.querySelector('[data-ref="upGear"]');
 
     this.knobEl = document.createElement('div');
     this.knobEl.className = 'cc-sshift-knob';
@@ -803,6 +819,7 @@ export class SwipeShifterWidget {
     this.downHintEl = document.createElement('div');
     this.downHintEl.className = 'cc-sshift-dir cc-sshift-dir-down';
     this.downHintEl.innerHTML = '<strong data-ref="downGear">R</strong><span>▼</span>';
+    this.downGearTextEl = this.downHintEl.querySelector('[data-ref="downGear"]');
 
     this.padEl.append(railEl, this.upHintEl, this.knobEl, this.downHintEl);
 
@@ -853,13 +870,14 @@ export class SwipeShifterWidget {
   private getEffectiveSwipeConfig(): SwipeShifterConfig {
     const padH = this.cachedPadH;
     if (padH <= 0) return DEFAULT_SWIPE_SHIFTER_CONFIG;
-    const minDistancePx = Math.max(16, Math.min(22, Math.round(padH * 0.2)));
-    const flickMinDistancePx = Math.max(11, Math.min(14, Math.round(minDistancePx * 0.65)));
-    return {
-      ...DEFAULT_SWIPE_SHIFTER_CONFIG,
-      minDistancePx,
-      flickMinDistancePx,
-    };
+    if (this.cachedSwipeConfigPadH !== padH) {
+      this.cachedSwipeConfigPadH = padH;
+      const minDistancePx = Math.max(16, Math.min(22, Math.round(padH * 0.2)));
+      const flickMinDistancePx = Math.max(11, Math.min(14, Math.round(minDistancePx * 0.65)));
+      this.cachedSwipeConfig.minDistancePx = minDistancePx;
+      this.cachedSwipeConfig.flickMinDistancePx = flickMinDistancePx;
+    }
+    return this.cachedSwipeConfig;
   }
 
   private applySwipeOutcome(outcome: SwipeStepOutcome): void {
@@ -1121,10 +1139,8 @@ export class SwipeShifterWidget {
     this.padEl.setAttribute('aria-valuenow', String(gear));
     this.padEl.setAttribute('aria-valuetext', `Gear ${gearStr}`);
 
-    const upText = this.upHintEl.querySelector('[data-ref="upGear"]');
-    const downText = this.downHintEl.querySelector('[data-ref="downGear"]');
-    if (upText) upText.textContent = labels.upLabel ?? 'MAX';
-    if (downText) downText.textContent = labels.downLabel ?? 'MIN';
+    if (this.upGearTextEl) this.upGearTextEl.textContent = labels.upLabel ?? 'MAX';
+    if (this.downGearTextEl) this.downGearTextEl.textContent = labels.downLabel ?? 'MIN';
     this.upHintEl.classList.toggle('is-disabled', labels.upGear === null);
     this.upHintEl.classList.toggle('is-suggested', suggestUp);
     this.upHintEl.classList.toggle('is-pulled', pullDir === 'up' && labels.upGear !== null);
@@ -1812,6 +1828,7 @@ export class TouchDriverCockpit {
   private lastCenterClutch = -1;
   private lastRpmPctStr = '';
   private lastPhilosophy = '';
+  private lastPhilosophyCarId: string | null = null;
   private lastShiftKey = '';
 
   constructor(callbacks: TouchDriverCockpitCallbacks, initialCar: CarPreset = DEFAULT_CAR) {
@@ -2053,6 +2070,14 @@ export class TouchDriverCockpit {
     this.wheel.setSensitivity(sensitivity);
   }
 
+  syncInstant(state: DrivetrainState, inputs: ControlInputs): void {
+    if (this.element.hidden) return;
+    this.wheel.updateVisual(inputs.steer);
+    const clutchReady =
+      inputs.clutchDepressed >= 0.58 || this.element.dataset.clutchAssist === '1';
+    this.shifter.retryPendingShiftInstant(state.gear, clutchReady);
+  }
+
   update(
     dt: number,
     state: DrivetrainState,
@@ -2113,16 +2138,19 @@ export class TouchDriverCockpit {
       this.centerRpmBarEl.style.transform = rpmScaleStr;
     }
 
-    const interior = getCarInteriorSpec(car);
-    if (interior.cabinPhilosophy !== this.lastPhilosophy) {
-      this.lastPhilosophy = interior.cabinPhilosophy;
-      this.element.dataset.philosophy = interior.cabinPhilosophy;
-      this.centerBadgeEl.textContent =
-        interior.cabinPhilosophy === 'hypercar'
-          ? 'MONOCOQUE · HOROLOGY'
-          : interior.cabinPhilosophy === 'luxury'
-            ? `REAR LOUNGE · -${interior.acousticIsolationDb}DB ISOL`
-            : 'DRIVER LINE-OF-SIGHT';
+    if (car.id !== this.lastPhilosophyCarId) {
+      this.lastPhilosophyCarId = car.id;
+      const interior = getCarInteriorSpec(car);
+      if (interior.cabinPhilosophy !== this.lastPhilosophy) {
+        this.lastPhilosophy = interior.cabinPhilosophy;
+        this.element.dataset.philosophy = interior.cabinPhilosophy;
+        this.centerBadgeEl.textContent =
+          interior.cabinPhilosophy === 'hypercar'
+            ? 'MONOCOQUE · HOROLOGY'
+            : interior.cabinPhilosophy === 'luxury'
+              ? `REAR LOUNGE · -${interior.acousticIsolationDb}DB ISOL`
+              : 'DRIVER LINE-OF-SIGHT';
+      }
     }
 
     const shiftPrompt = evaluateShiftPromptLight(state, car);

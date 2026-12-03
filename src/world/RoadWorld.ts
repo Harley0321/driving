@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {CAR_PRESETS, DEFAULT_CAR_ID, SCENARIO_PRESETS, WEATHER_PRESETS} from '../constants';
-import type {ResolvedGraphicsConfig} from '../sim/drivingSettings';
+import {
+  detectMobileOrTabletDevice,
+  type ResolvedGraphicsConfig,
+} from '../sim/drivingSettings';
 import {clamp} from '../sim/drivetrain';
 import {computeRoadSteerKinematics} from '../sim/speedSteering';
 import {getVehicleTechProfile} from '../sim/vehicleTech';
@@ -42,10 +45,15 @@ import {
   type EffectiveAtmosphere,
 } from './backgrounds';
 import {
+  applyCarSurfaceWeatheringShader,
   createArchitecturalFacadeTexture,
   createBarkBumpTexture,
   createBarkTexture,
+  createBrakeRotorTexture,
   createBuildingFacadeTexture,
+  createCarPaintOrangePeelNormalMap,
+  createCarWeatherUniforms,
+  createCarbonWeaveTexture,
   createCheckeredLineTexture,
   createContactShadowTexture,
   createFoliageTexture,
@@ -69,7 +77,11 @@ import {
   createStorefrontTexture,
   createTerrainBumpTexture,
   createTerrainTexture,
+  createTireSidewallTexture,
+  resolveCarWeatherSurfaceState,
+  updateCarWeatherUniforms,
   type ArchitecturalFacadePalette,
+  type CarWeatherSurfaceUniforms,
 } from './materials';
 import {
   BIOME_PROP_BOUNDS,
@@ -328,24 +340,24 @@ export class RoadWorld extends THREE.Group {
   private startGantryTex!: THREE.CanvasTexture;
   private checkeredTex!: THREE.CanvasTexture;
   private grassTex!: THREE.CanvasTexture;
-  private mountainTex!: THREE.CanvasTexture;
-  private beachSandTex!: THREE.CanvasTexture;
-  private snowTex!: THREE.CanvasTexture;
-  private desertTex!: THREE.CanvasTexture;
-  private coastalTex!: THREE.CanvasTexture;
-  private urbanTex!: THREE.CanvasTexture;
+  private mountainTex?: THREE.CanvasTexture;
+  private beachSandTex?: THREE.CanvasTexture;
+  private snowTex?: THREE.CanvasTexture;
+  private desertTex?: THREE.CanvasTexture;
+  private coastalTex?: THREE.CanvasTexture;
+  private urbanTex?: THREE.CanvasTexture;
   private rockTex!: THREE.CanvasTexture;
   private rockBumpTex!: THREE.CanvasTexture;
   private terrainBumpTex!: THREE.CanvasTexture;
   private gravelShoulderTex!: THREE.CanvasTexture;
   private sidewalkTex!: THREE.CanvasTexture;
   private roofGravelTex!: THREE.CanvasTexture;
-  private facadeDayTex!: THREE.CanvasTexture;
-  private facadeNightTex!: THREE.CanvasTexture;
-  private facadeDayTextures!: Record<BuildingFacadeKind, THREE.CanvasTexture>;
-  private facadeNightTextures!: Record<BuildingFacadeKind, THREE.CanvasTexture>;
-  private storefrontDayTex!: THREE.CanvasTexture;
-  private storefrontNightTex!: THREE.CanvasTexture;
+  private facadeDayTex?: THREE.CanvasTexture;
+  private facadeNightTex?: THREE.CanvasTexture;
+  private facadeDayTextures: Partial<Record<BuildingFacadeKind, THREE.CanvasTexture>> = {};
+  private facadeNightTextures: Partial<Record<BuildingFacadeKind, THREE.CanvasTexture>> = {};
+  private storefrontDayTex?: THREE.CanvasTexture;
+  private storefrontNightTex?: THREE.CanvasTexture;
   private oceanTex!: THREE.CanvasTexture;
   private gantryTex!: THREE.CanvasTexture;
   private contactShadowTex!: THREE.CanvasTexture;
@@ -353,6 +365,11 @@ export class RoadWorld extends THREE.Group {
   private headlightPoolTex!: THREE.CanvasTexture;
   private stopSignTex!: THREE.CanvasTexture;
   private roadStopTextTex!: THREE.CanvasTexture;
+  private carTireTex?: THREE.CanvasTexture;
+  private carRotorTex?: THREE.CanvasTexture;
+  private carCarbonTex?: THREE.CanvasTexture;
+  private carPaintNormalTex?: THREE.DataTexture;
+  private carWeatherUniforms: CarWeatherSurfaceUniforms = createCarWeatherUniforms();
 
   private shoulderMat!: THREE.MeshStandardMaterial;
   private beachSandMat!: THREE.MeshStandardMaterial;
@@ -376,10 +393,10 @@ export class RoadWorld extends THREE.Group {
   private trafficHeadlightBase = 0.6;
   private trafficIdleBrakeEmissive = 0.28;
   private trafficActiveBrakeEmissive = 2.8;
-  private barkTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
-  private barkBumpTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
-  private foliageTextures!: Record<TreeSpecies, THREE.CanvasTexture>;
-  private sakuraTex!: THREE.CanvasTexture;
+  private barkTextures: Partial<Record<TreeSpecies, THREE.CanvasTexture>> = {};
+  private barkBumpTextures: Partial<Record<TreeSpecies, THREE.CanvasTexture>> = {};
+  private foliageTextures: Partial<Record<TreeSpecies, THREE.CanvasTexture>> = {};
+  private sakuraTex?: THREE.CanvasTexture;
   private bushTex!: THREE.CanvasTexture;
   private barkMaterials!: Record<TreeSpecies, THREE.MeshStandardMaterial>;
   private foliageMaterials!: Record<TreeSpecies, THREE.MeshStandardMaterial>;
@@ -520,6 +537,8 @@ export class RoadWorld extends THREE.Group {
   private plotYScratch = new Float64Array(0);
   private plotZScratch = new Float64Array(0);
   private plotYawScratch = new Float64Array(0);
+  private plotCosScratch = new Float64Array(0);
+  private plotSinScratch = new Float64Array(0);
   private bushPoolCounts = [0, 0];
   private highwayGantries: THREE.Group[] = [];
   private tutorialMarkersGroup = new THREE.Group();
@@ -628,8 +647,12 @@ export class RoadWorld extends THREE.Group {
   private trafficHonkAudioCooldown = 0;
   private showroomMode = false;
 
+  private isMobileDevice = detectMobileOrTabletDevice();
   private softwareGl = false;
   private shadowsEnabled = true;
+  private activeEnableBumpMaps = true;
+  private lastBuildingLitState: boolean | null = null;
+  private lastSkylineLitState: boolean | null = null;
   private shadowMapResolution = 0;
   private shadowMapSizeOverride: number | undefined = undefined;
   private activeGraphicsTier: ResolvedGraphicsConfig['tier'] = 'high';
@@ -1024,6 +1047,113 @@ export class RoadWorld extends THREE.Group {
     return m;
   }
 
+  private getActiveAnisotropy(): number {
+    return this.lastAnisotropyCap > 0 ? this.lastAnisotropyCap : this.raceKerbAnisotropy;
+  }
+
+  private ensureTerrainTexture(
+    kind: 'grass' | 'mountain' | 'beach_sand' | 'snow' | 'desert' | 'coastal' | 'urban'
+  ): THREE.CanvasTexture {
+    const aniso = this.getActiveAnisotropy();
+    switch (kind) {
+      case 'mountain':
+        return (this.mountainTex ??= createTerrainTexture('mountain', aniso));
+      case 'beach_sand':
+        return (this.beachSandTex ??= createTerrainTexture('beach_sand', aniso));
+      case 'snow':
+        return (this.snowTex ??= createTerrainTexture('snow', aniso));
+      case 'desert':
+        return (this.desertTex ??= createTerrainTexture('desert', aniso));
+      case 'coastal':
+        return (this.coastalTex ??= createTerrainTexture('coastal', aniso));
+      case 'urban':
+        return (this.urbanTex ??= createTerrainTexture('urban', aniso));
+      case 'grass':
+      default:
+        return this.grassTex;
+    }
+  }
+
+  private ensureSkylineFacadeTextures(litNight: boolean): THREE.CanvasTexture {
+    const aniso = this.getActiveAnisotropy();
+    if (litNight) {
+      return (this.facadeNightTex ??= createBuildingFacadeTexture(true, aniso));
+    }
+    return (this.facadeDayTex ??= createBuildingFacadeTexture(false, aniso));
+  }
+
+  private ensureUrbanFacadeTextures(litNight: boolean): void {
+    const aniso = this.getActiveAnisotropy();
+    const palettes: BuildingFacadeKind[] = [
+      'curtain_wall',
+      'warm_brick',
+      'limestone',
+      'charcoal_modern',
+    ];
+    for (const pal of palettes) {
+      const dayTex = (this.facadeDayTextures[pal] ??= createArchitecturalFacadeTexture(
+        pal as ArchitecturalFacadePalette,
+        false,
+        aniso
+      ));
+      const nightTex = (this.facadeNightTextures[pal] ??= createArchitecturalFacadeTexture(
+        pal as ArchitecturalFacadePalette,
+        true,
+        aniso
+      ));
+      const mat = this.bldgFacadeMats[pal];
+      const nextMap = litNight ? nightTex : dayTex;
+      if (mat.map !== nextMap || mat.emissiveMap !== nightTex) {
+        mat.map = nextMap;
+        mat.emissiveMap = nightTex;
+        mat.needsUpdate = true;
+      }
+    }
+    const sfDay = (this.storefrontDayTex ??= createStorefrontTexture(false, aniso));
+    const sfNight = (this.storefrontNightTex ??= createStorefrontTexture(true, aniso));
+    const nextSfMap = litNight ? sfNight : sfDay;
+    if (this.bldgStorefrontMat.map !== nextSfMap || this.bldgStorefrontMat.emissiveMap !== sfNight) {
+      this.bldgStorefrontMat.map = nextSfMap;
+      this.bldgStorefrontMat.emissiveMap = sfNight;
+      this.bldgStorefrontMat.needsUpdate = true;
+    }
+  }
+
+  private ensureTreeSpeciesTextures(sp: TreeSpecies, needSakura = false): void {
+    const aniso = this.getActiveAnisotropy();
+    let barkMatChanged = false;
+    const barkTex = (this.barkTextures[sp] ??= createBarkTexture(sp, aniso));
+    const barkMat = this.barkMaterials[sp];
+    if (barkMat && barkMat.map !== barkTex) {
+      barkMat.map = barkTex;
+      barkMatChanged = true;
+    }
+    if (this.activeEnableBumpMaps) {
+      const bumpTex = (this.barkBumpTextures[sp] ??= createBarkBumpTexture(sp, aniso));
+      if (barkMat && barkMat.bumpMap !== bumpTex) {
+        barkMat.bumpMap = bumpTex;
+        barkMat.bumpScale = 0.08;
+        barkMatChanged = true;
+      }
+    }
+    if (barkMatChanged && barkMat) {
+      barkMat.needsUpdate = true;
+    }
+
+    const foliageTex = (this.foliageTextures[sp] ??= createFoliageTexture(sp, aniso));
+    const foliageMat = this.foliageMaterials[sp];
+    if (sp === 'broadleaf' && needSakura) {
+      const sakTex = (this.sakuraTex ??= createFoliageTexture('sakura', aniso));
+      if (foliageMat && foliageMat.map !== sakTex) {
+        foliageMat.map = sakTex;
+        foliageMat.needsUpdate = true;
+      }
+    } else if (foliageMat && foliageMat.map !== foliageTex) {
+      foliageMat.map = foliageTex;
+      foliageMat.needsUpdate = true;
+    }
+  }
+
   private initTexturesAndMaterials(maxAnisotropy: number): void {
     this.raceKerbAnisotropy = maxAnisotropy;
     this.roadTex2Lane = createRoadTexture(2, maxAnisotropy);
@@ -1032,23 +1162,14 @@ export class RoadWorld extends THREE.Group {
     this.raceKerbTextures.set('#dc2626:#f8fafc', this.roadTexRace);
     this.startGantryTex = createStartGantryTexture(maxAnisotropy);
     this.checkeredTex = createCheckeredLineTexture();
+    // Eagerly initialize base grass texture; all other biome/urban/species canvases load lazily on demand.
     this.grassTex = createTerrainTexture('grass', maxAnisotropy);
-    this.mountainTex = createTerrainTexture('mountain', maxAnisotropy);
-    this.beachSandTex = createTerrainTexture('beach_sand', maxAnisotropy);
-    this.snowTex = createTerrainTexture('snow', maxAnisotropy);
-    this.desertTex = createTerrainTexture('desert', maxAnisotropy);
-    this.coastalTex = createTerrainTexture('coastal', maxAnisotropy);
-    this.urbanTex = createTerrainTexture('urban', maxAnisotropy);
     this.rockTex = createRockTexture(maxAnisotropy);
     this.rockBumpTex = createRockBumpTexture(maxAnisotropy);
     this.terrainBumpTex = createTerrainBumpTexture(maxAnisotropy);
     this.gravelShoulderTex = createGravelShoulderTexture(maxAnisotropy);
     this.sidewalkTex = createSidewalkTexture(maxAnisotropy);
     this.roofGravelTex = createRoofGravelTexture(maxAnisotropy);
-    this.facadeDayTex = createBuildingFacadeTexture(false, maxAnisotropy);
-    this.facadeNightTex = createBuildingFacadeTexture(true, maxAnisotropy);
-    this.storefrontDayTex = createStorefrontTexture(false, maxAnisotropy);
-    this.storefrontNightTex = createStorefrontTexture(true, maxAnisotropy);
 
     const facadePalettes: BuildingFacadeKind[] = [
       'curtain_wall',
@@ -1056,26 +1177,14 @@ export class RoadWorld extends THREE.Group {
       'limestone',
       'charcoal_modern',
     ];
-    this.facadeDayTextures = {} as Record<BuildingFacadeKind, THREE.CanvasTexture>;
-    this.facadeNightTextures = {} as Record<BuildingFacadeKind, THREE.CanvasTexture>;
     this.bldgFacadeMats = {} as Record<BuildingFacadeKind, THREE.MeshStandardMaterial>;
     for (const pal of facadePalettes) {
-      this.facadeDayTextures[pal] = createArchitecturalFacadeTexture(
-        pal as ArchitecturalFacadePalette,
-        false,
-        maxAnisotropy
-      );
-      this.facadeNightTextures[pal] = createArchitecturalFacadeTexture(
-        pal as ArchitecturalFacadePalette,
-        true,
-        maxAnisotropy
-      );
       this.bldgFacadeMats[pal] = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          map: this.facadeDayTextures[pal],
+          map: null,
           emissive: new THREE.Color(pal === 'curtain_wall' ? 0xcbd5e1 : 0xffd28a),
-          emissiveMap: this.facadeNightTextures[pal],
+          emissiveMap: null,
           emissiveIntensity: 0.0,
           roughness: pal === 'curtain_wall' ? 0.24 : 0.72,
           metalness: pal === 'curtain_wall' ? 0.62 : 0.08,
@@ -1090,6 +1199,10 @@ export class RoadWorld extends THREE.Group {
     this.headlightPoolTex = createHeadlightPoolTexture();
     this.stopSignTex = createStopSignTexture();
     this.roadStopTextTex = createRoadStopTextTexture();
+    this.carTireTex = createTireSidewallTexture();
+    this.carRotorTex = createBrakeRotorTexture();
+    this.carCarbonTex = createCarbonWeaveTexture(6);
+    this.carPaintNormalTex = createCarPaintOrangePeelNormalMap(4);
 
     this.roadMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -1120,7 +1233,7 @@ export class RoadWorld extends THREE.Group {
     this.beachSandMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: this.beachSandTex,
+        map: this.grassTex,
         bumpMap: this.terrainBumpTex,
         bumpScale: 0.09,
         roughness: 0.95,
@@ -1145,9 +1258,9 @@ export class RoadWorld extends THREE.Group {
     this.bldgStorefrontMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: this.storefrontDayTex,
+        map: null,
         emissive: new THREE.Color(0xfde68a),
-        emissiveMap: this.storefrontNightTex,
+        emissiveMap: null,
         emissiveIntensity: 0.0,
         roughness: 0.28,
         metalness: 0.45,
@@ -1222,7 +1335,7 @@ export class RoadWorld extends THREE.Group {
     this.moundMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: this.desertTex,
+        map: this.grassTex,
         bumpMap: this.terrainBumpTex,
         bumpScale: 0.14,
         vertexColors: true,
@@ -1259,22 +1372,15 @@ export class RoadWorld extends THREE.Group {
     );
 
     const speciesList: TreeSpecies[] = ALL_TREE_SPECIES;
-    this.barkTextures = {} as Record<TreeSpecies, THREE.CanvasTexture>;
-    this.barkBumpTextures = {} as Record<TreeSpecies, THREE.CanvasTexture>;
-    this.foliageTextures = {} as Record<TreeSpecies, THREE.CanvasTexture>;
     this.barkMaterials = {} as Record<TreeSpecies, THREE.MeshStandardMaterial>;
     this.foliageMaterials = {} as Record<TreeSpecies, THREE.MeshStandardMaterial>;
 
     for (const sp of speciesList) {
-      this.barkTextures[sp] = createBarkTexture(sp, maxAnisotropy);
-      this.barkBumpTextures[sp] = createBarkBumpTexture(sp, maxAnisotropy);
-      this.foliageTextures[sp] = createFoliageTexture(sp, maxAnisotropy);
-
       this.barkMaterials[sp] = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          map: this.barkTextures[sp],
-          bumpMap: this.barkBumpTextures[sp],
+          map: null,
+          bumpMap: null,
           bumpScale: 0.08,
           vertexColors: true,
           roughness: 0.92,
@@ -1284,7 +1390,7 @@ export class RoadWorld extends THREE.Group {
       this.foliageMaterials[sp] = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          map: this.foliageTextures[sp],
+          map: null,
           alphaTest: 0.28,
           side: THREE.DoubleSide,
           vertexColors: true,
@@ -1294,7 +1400,6 @@ export class RoadWorld extends THREE.Group {
       );
     }
 
-    this.sakuraTex = createFoliageTexture('sakura', maxAnisotropy);
     this.bushTex = createFoliageTexture('bush', maxAnisotropy);
     this.bushMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -1425,9 +1530,10 @@ export class RoadWorld extends THREE.Group {
 
   private buildSkyAndHorizonBackdrops(): void {
     // 1. Physically inspired GLSL sky dome (Rayleigh gradient, Mie sun, clouds, stars)
+    const reduceBgMesh = this.softwareGl || this.isMobileDevice;
     this.skyShaderMat = this.trackMat(createSkyDomeShaderMaterial());
     const skyDome = new THREE.Mesh(
-      this.trackGeo(new THREE.SphereGeometry(285, 44, 24)),
+      this.trackGeo(new THREE.SphereGeometry(285, reduceBgMesh ? 28 : 44, reduceBgMesh ? 16 : 24)),
       this.skyShaderMat
     );
     skyDome.xb = {pointerEvents: 'none'};
@@ -1462,9 +1568,9 @@ export class RoadWorld extends THREE.Group {
     const skylineCoolMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: this.facadeDayTex,
+        map: null,
         emissive: new THREE.Color(0x93c5fd),
-        emissiveMap: this.facadeNightTex,
+        emissiveMap: null,
         emissiveIntensity: 0.0,
         roughness: 0.35,
         metalness: 0.48,
@@ -1473,9 +1579,9 @@ export class RoadWorld extends THREE.Group {
     const skylineWarmMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: this.facadeDayTex,
+        map: null,
         emissive: new THREE.Color(0xfbbf24),
-        emissiveMap: this.facadeNightTex,
+        emissiveMap: null,
         emissiveIntensity: 0.0,
         roughness: 0.35,
         metalness: 0.48,
@@ -1549,8 +1655,8 @@ export class RoadWorld extends THREE.Group {
       new THREE.PlaneGeometry(
         260,
         480,
-        this.softwareGl ? 20 : 48,
-        this.softwareGl ? 28 : 64
+        this.softwareGl || this.isMobileDevice ? 20 : 48,
+        this.softwareGl || this.isMobileDevice ? 28 : 64
       )
     );
     oceanGeo.rotateX(-Math.PI / 2);
@@ -2332,53 +2438,85 @@ export class RoadWorld extends THREE.Group {
   }
 
   private initRaceSharedResources(): void {
+    const glassMat = this.trackMat(
+      this.softwareGl
+        ? new THREE.MeshStandardMaterial({
+            color: 0x0a1322,
+            roughness: 0.08,
+            metalness: 0.45,
+            transparent: true,
+            opacity: 0.60,
+            depthWrite: false,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color: 0x0a1322,
+            roughness: 0.04,
+            metalness: 0.18,
+            ior: 1.52,
+            clearcoat: this.trafficUseClearcoat ? 1.0 : 0,
+            clearcoatRoughness: 0.03,
+            envMapIntensity: 1.95,
+            transparent: true,
+            opacity: 0.58,
+            depthWrite: false,
+          })
+    );
+    const trimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x161b22,
+        map: this.carCarbonTex ?? null,
+        roughness: 0.44,
+        metalness: 0.30,
+        envMapIntensity: 1.0,
+      })
+    );
+    const chromeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.94,
+        roughness: 0.13,
+        envMapIntensity: 1.55,
+      })
+    );
+    const tireMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x181b22,
+        map: this.carTireTex ?? null,
+        roughnessMap: this.carTireTex ?? null,
+        bumpMap: this.carTireTex ?? null,
+        bumpScale: 0.008,
+        roughness: 0.85,
+        metalness: 0.05,
+      })
+    );
+    const rimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        metalness: 0.90,
+        roughness: 0.18,
+        envMapIntensity: 1.45,
+      })
+    );
+    const rotorMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xb6c0cc,
+        map: this.carRotorTex ?? null,
+        roughnessMap: this.carRotorTex ?? null,
+        metalness: 0.88,
+        roughness: 0.32,
+      })
+    );
+    if (!this.softwareGl) {
+      applyCarSurfaceWeatheringShader(trimMat, 'trim', this.carWeatherUniforms);
+      applyCarSurfaceWeatheringShader(tireMat, 'tire', this.carWeatherUniforms);
+    }
     this.raceSharedMats = {
-      glassMat: this.trackMat(
-        this.softwareGl
-          ? new THREE.MeshStandardMaterial({
-              color: 0x0a1322,
-              roughness: 0.08,
-              metalness: 0.55,
-            })
-          : new THREE.MeshPhysicalMaterial({
-              color: 0x0a1322,
-              roughness: 0.06,
-              metalness: 0.25,
-              clearcoat: 1.0,
-              clearcoatRoughness: 0.05,
-            })
-      ),
-      trimMat: this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x161b22,
-          roughness: 0.72,
-          metalness: 0.22,
-        })
-      ),
-      chromeMat: this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xe2e8f0,
-          metalness: 0.9,
-          roughness: 0.16,
-        })
-      ),
-      tireMat: this.trackMat(
-        new THREE.MeshStandardMaterial({color: 0x14171c, roughness: 0.88})
-      ),
-      rimMat: this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xcbd5e1,
-          metalness: 0.86,
-          roughness: 0.2,
-        })
-      ),
-      rotorMat: this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x64748b,
-          metalness: 0.78,
-          roughness: 0.38,
-        })
-      ),
+      glassMat,
+      trimMat,
+      chromeMat,
+      tireMat,
+      rimMat,
+      rotorMat,
       plateMat: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.licensePlateTex,
@@ -2504,17 +2642,23 @@ export class RoadWorld extends THREE.Group {
             })
           : new THREE.MeshPhysicalMaterial({
               color: car.paintHex,
-              roughness: 0.2,
-              metalness: 0.48,
-              clearcoat: this.trafficUseClearcoat ? 0.95 : 0,
-              clearcoatRoughness: 0.08,
+              roughness: 0.19,
+              metalness: 0.50,
+              clearcoat: this.trafficUseClearcoat ? 0.96 : 0,
+              clearcoatRoughness: 0.05,
+              clearcoatNormalMap: this.carPaintNormalTex ?? null,
+              clearcoatNormalScale: new THREE.Vector2(0.06, 0.06),
+              envMapIntensity: 1.38,
             })
       );
+      if (!this.softwareGl) {
+        applyCarSurfaceWeatheringShader(bodyMat, 'body', this.carWeatherUniforms);
+      }
       const caliperMat = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: spec.caliperHex,
-          roughness: 0.35,
-          metalness: 0.4,
+          roughness: 0.26,
+          metalness: 0.48,
         })
       );
       const headMat = new THREE.MeshStandardMaterial({
@@ -2550,6 +2694,7 @@ export class RoadWorld extends THREE.Group {
       const rGlassMesh = new THREE.Mesh(cached.geoSet.glassGeo, mats.glassMat);
       rGlassMesh.castShadow = true;
       rGlassMesh.receiveShadow = true;
+      rGlassMesh.renderOrder = 1;
       const rTrimMesh = new THREE.Mesh(cached.geoSet.trimGeo, mats.trimMat);
       rTrimMesh.castShadow = true;
       rTrimMesh.receiveShadow = true;
@@ -2967,6 +3112,8 @@ export class RoadWorld extends THREE.Group {
     this.plotYScratch = new Float64Array(numPlots);
     this.plotZScratch = new Float64Array(numPlots);
     this.plotYawScratch = new Float64Array(numPlots);
+    this.plotCosScratch = new Float64Array(numPlots);
+    this.plotSinScratch = new Float64Array(numPlots);
     this.treeSwayOffsets = new Float32Array(this.treePlacementsMeta.length * 2);
 
     const makePoolMesh = (
@@ -3248,48 +3395,74 @@ export class RoadWorld extends THREE.Group {
         ? new THREE.MeshStandardMaterial({
             color: 0x0a1322,
             roughness: 0.08,
-            metalness: 0.55,
+            metalness: 0.45,
+            transparent: true,
+            opacity: 0.60,
+            depthWrite: false,
           })
         : new THREE.MeshPhysicalMaterial({
             color: 0x0a1322,
-            roughness: 0.06,
-            metalness: 0.25,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.05,
+            roughness: 0.04,
+            metalness: 0.18,
+            ior: 1.52,
+            clearcoat: this.trafficUseClearcoat ? 1.0 : 0,
+            clearcoatRoughness: 0.03,
+            envMapIntensity: 1.95,
+            transparent: true,
+            opacity: 0.58,
+            depthWrite: false,
           })
     );
     this.trafficGlassMat = glassMat;
     const trimMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x161b22,
-        roughness: 0.72,
-        metalness: 0.22,
+        map: this.carCarbonTex ?? null,
+        roughness: 0.44,
+        metalness: 0.30,
+        envMapIntensity: 1.0,
       })
     );
     const chromeMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xe2e8f0,
-        metalness: 0.9,
-        roughness: 0.16,
+        metalness: 0.94,
+        roughness: 0.13,
+        envMapIntensity: 1.55,
       })
     );
     const tireMat = this.trackMat(
-      new THREE.MeshStandardMaterial({color: 0x14171c, roughness: 0.88})
+      new THREE.MeshStandardMaterial({
+        color: 0x181b22,
+        map: this.carTireTex ?? null,
+        roughnessMap: this.carTireTex ?? null,
+        bumpMap: this.carTireTex ?? null,
+        bumpScale: 0.008,
+        roughness: 0.85,
+        metalness: 0.05,
+      })
     );
     const rimMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xcbd5e1,
-        metalness: 0.86,
-        roughness: 0.2,
+        metalness: 0.90,
+        roughness: 0.18,
+        envMapIntensity: 1.45,
       })
     );
     const rotorMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x64748b,
-        metalness: 0.78,
-        roughness: 0.38,
+        color: 0xb6c0cc,
+        map: this.carRotorTex ?? null,
+        roughnessMap: this.carRotorTex ?? null,
+        metalness: 0.88,
+        roughness: 0.32,
       })
     );
+    if (!this.softwareGl) {
+      applyCarSurfaceWeatheringShader(trimMat, 'trim', this.carWeatherUniforms);
+      applyCarSurfaceWeatheringShader(tireMat, 'tire', this.carWeatherUniforms);
+    }
     const plateMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.licensePlateTex,
@@ -3411,17 +3584,23 @@ export class RoadWorld extends THREE.Group {
             })
           : new THREE.MeshPhysicalMaterial({
               color: paintHex,
-              roughness: 0.22,
-              metalness: 0.45,
-              clearcoat: this.trafficUseClearcoat ? 0.94 : 0,
-              clearcoatRoughness: 0.08,
+              roughness: 0.20,
+              metalness: 0.48,
+              clearcoat: this.trafficUseClearcoat ? 0.96 : 0,
+              clearcoatRoughness: 0.05,
+              clearcoatNormalMap: this.carPaintNormalTex ?? null,
+              clearcoatNormalScale: new THREE.Vector2(0.06, 0.06),
+              envMapIntensity: 1.38,
             })
       );
+      if (!this.softwareGl) {
+        applyCarSurfaceWeatheringShader(bodyMat, 'body', this.carWeatherUniforms);
+      }
       const caliperMat = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: spec.caliperHex,
-          roughness: 0.35,
-          metalness: 0.4,
+          roughness: 0.26,
+          metalness: 0.48,
         })
       );
       const headMat = this.trackMat(
@@ -3477,6 +3656,7 @@ export class RoadWorld extends THREE.Group {
       const glassMesh = new THREE.Mesh(geoSet.glassGeo, glassMat);
       glassMesh.castShadow = true;
       glassMesh.receiveShadow = true;
+      glassMesh.renderOrder = 1;
       const trimMesh = new THREE.Mesh(geoSet.trimGeo, trimMat);
       trimMesh.castShadow = true;
       trimMesh.receiveShadow = true;
@@ -4384,11 +4564,16 @@ export class RoadWorld extends THREE.Group {
       this.beachSandMat.bumpScale = cfg.enableBumpMaps ? 0.09 : 0;
       if (bumpChanged) this.beachSandMat.needsUpdate = true;
     }
+    this.activeEnableBumpMaps = cfg.enableBumpMaps;
     if (this.barkMaterials) {
       for (const sp of ALL_TREE_SPECIES) {
         const mat = this.barkMaterials[sp];
         if (!mat) continue;
-        const nextBump = cfg.enableBumpMaps ? this.barkBumpTextures[sp] : null;
+        const bumpTex =
+          cfg.enableBumpMaps && mat.map
+            ? (this.barkBumpTextures[sp] ??= createBarkBumpTexture(sp, this.getActiveAnisotropy()))
+            : null;
+        const nextBump = cfg.enableBumpMaps ? bumpTex : null;
         const bumpChanged = mat.bumpMap !== nextBump;
         mat.bumpMap = nextBump;
         mat.bumpScale = cfg.enableBumpMaps ? 0.08 : 0;
@@ -4599,28 +4784,18 @@ export class RoadWorld extends THREE.Group {
     this.shoulderMat.roughness = profile.shoulderRoughness;
     this.shoulderMat.needsUpdate = true;
 
-    switch (profile.terrainKind) {
-      case 'snow':
-        this.terrainMat.map = this.snowTex;
-        break;
-      case 'desert':
-        this.terrainMat.map = this.desertTex;
-        break;
-      case 'coastal':
-        this.terrainMat.map = this.coastalTex;
-        break;
-      case 'mountain':
-        this.terrainMat.map = this.mountainTex;
-        break;
-      case 'urban':
-        this.terrainMat.map = this.urbanTex;
-        break;
-      case 'grass':
-      default:
-        this.terrainMat.map = this.grassTex;
-        break;
+    const nextTerrainMap = this.ensureTerrainTexture(profile.terrainKind);
+    if (this.terrainMat.map !== nextTerrainMap) {
+      this.terrainMat.map = nextTerrainMap;
+      this.terrainMat.needsUpdate = true;
     }
-    this.terrainMat.needsUpdate = true;
+    if (profile.isCoastal) {
+      const sandMap = this.ensureTerrainTexture('beach_sand');
+      if (this.beachSandMat.map !== sandMap) {
+        this.beachSandMat.map = sandMap;
+        this.beachSandMat.needsUpdate = true;
+      }
+    }
 
     // 2. Lights, shadow projection & atmospheric fog
     this.worldPivot.visible = !this.showroomMode;
@@ -4655,13 +4830,21 @@ export class RoadWorld extends THREE.Group {
       ? raceEnv.showSkyline
       : bg.horizonMode === 'skyline' || this.scenarioId === 'city';
     this.skylineGroup.visible = showSkyline;
-    const skylineLight = computeSkylineLighting(atm.nightFactor, bg.id);
-    const desiredSkylineMap = skylineLight.litNight ? this.facadeNightTex : this.facadeDayTex;
-    for (const mat of this.skylineTowerMats) {
-      const mapChanged = mat.map !== desiredSkylineMap;
-      mat.map = desiredSkylineMap;
-      mat.emissiveIntensity = skylineLight.emissiveIntensity;
-      if (mapChanged) mat.needsUpdate = true;
+    if (showSkyline) {
+      const skylineLight = computeSkylineLighting(atm.nightFactor, bg.id);
+      const desiredSkylineMap = this.ensureSkylineFacadeTextures(skylineLight.litNight);
+      const skylineEmissiveMap = skylineLight.litNight ? desiredSkylineMap : null;
+      for (const mat of this.skylineTowerMats) {
+        const mapChanged =
+          mat.map !== desiredSkylineMap ||
+          mat.emissiveMap !== skylineEmissiveMap ||
+          this.lastSkylineLitState !== skylineLight.litNight;
+        mat.map = desiredSkylineMap;
+        mat.emissiveMap = skylineEmissiveMap;
+        mat.emissiveIntensity = skylineLight.emissiveIntensity;
+        if (mapChanged) mat.needsUpdate = true;
+      }
+      this.lastSkylineLitState = skylineLight.litNight;
     }
 
     const isCoastal = profile.isCoastal;
@@ -4695,20 +4878,26 @@ export class RoadWorld extends THREE.Group {
       atm.nightFactor > 0.35 ? 0.9 : atm.streetlampGlow >= 0.5 ? 0.34 : 0.0;
     this.lampBulbMat.emissiveIntensity = 0.2 + atm.streetlampGlow * 2.2;
 
-    for (const pal of [
-      'curtain_wall',
-      'warm_brick',
-      'limestone',
-      'charcoal_modern',
-    ] as BuildingFacadeKind[]) {
-      const mat = this.bldgFacadeMats[pal];
-      mat.map = useLitFacade ? this.facadeNightTextures[pal] : this.facadeDayTextures[pal];
-      mat.emissiveIntensity = facadeEmissive;
-      mat.needsUpdate = true;
+    if (showBuildings) {
+      this.ensureUrbanFacadeTextures(useLitFacade);
+      for (const pal of [
+        'curtain_wall',
+        'warm_brick',
+        'limestone',
+        'charcoal_modern',
+      ] as BuildingFacadeKind[]) {
+        const mat = this.bldgFacadeMats[pal];
+        mat.emissiveIntensity = facadeEmissive;
+        if (this.lastBuildingLitState !== useLitFacade) {
+          mat.needsUpdate = true;
+        }
+      }
+      this.bldgStorefrontMat.emissiveIntensity = useLitFacade ? facadeEmissive * 1.05 : 0.0;
+      if (this.lastBuildingLitState !== useLitFacade) {
+        this.bldgStorefrontMat.needsUpdate = true;
+      }
+      this.lastBuildingLitState = useLitFacade;
     }
-    this.bldgStorefrontMat.map = useLitFacade ? this.storefrontNightTex : this.storefrontDayTex;
-    this.bldgStorefrontMat.emissiveIntensity = useLitFacade ? facadeEmissive * 1.05 : 0.0;
-    this.bldgStorefrontMat.needsUpdate = true;
 
     const leftBermMode: BiomeBermMode = profile.isSnowy
       ? 'snow_drifts'
@@ -4766,13 +4955,6 @@ export class RoadWorld extends THREE.Group {
 
     const seasonFoliageTint = getFoliageSeasonTint(bg.id, this.weatherId);
     const useSakuraTex = keepRaceTint && raceEnv?.trackId === 'suzuka';
-    const desiredBroadleafMap = useSakuraTex
-      ? this.sakuraTex
-      : this.foliageTextures.broadleaf;
-    if (this.foliageMaterials.broadleaf.map !== desiredBroadleafMap) {
-      this.foliageMaterials.broadleaf.map = desiredBroadleafMap;
-      this.foliageMaterials.broadleaf.needsUpdate = true;
-    }
     for (const sp of ALL_TREE_SPECIES) {
       const tint = keepRaceTint
         ? resolveRaceTreeFoliageHex(raceEnv, sp, this.weatherId, seasonFoliageTint)
@@ -4787,6 +4969,7 @@ export class RoadWorld extends THREE.Group {
 
     this.foliageMatrixDirty = true;
     this.sceneryMatricesDirty = true;
+    const seenSpecies = new Set<TreeSpecies>();
     for (const t of this.treePlacementsMeta) {
       const blockedByOcean = isCoastal && t.side > 0;
       const blockedByBuilding =
@@ -4824,6 +5007,10 @@ export class RoadWorld extends THREE.Group {
         ? getRaceTreeSpecies(raceEnv.trackId, t.index, t.side)
         : getTreeSpeciesForBiome(bg.id, t.index, t.side, this.weatherId);
       t.variant = (t.index + (t.isDeep ? 1 : 0)) % 2;
+      seenSpecies.add(t.species);
+    }
+    for (const sp of seenSpecies) {
+      this.ensureTreeSpeciesTextures(sp, sp === 'broadleaf' && Boolean(useSakuraTex));
     }
 
     for (const b of this.bushPlacementsMeta) {
@@ -4863,9 +5050,9 @@ export class RoadWorld extends THREE.Group {
     this.cliffMat.color.setHex(profile.cliffTintHex);
     this.boulderMat.color.setHex(profile.boulderTintHex);
     const moundTex = profile.showSnowDrifts
-      ? this.snowTex
+      ? this.ensureTerrainTexture('snow')
       : profile.showSandDunes
-        ? this.desertTex
+        ? this.ensureTerrainTexture('desert')
         : this.grassTex;
     if (this.moundMat.map !== moundTex) {
       this.moundMat.map = moundTex;
@@ -4894,13 +5081,23 @@ export class RoadWorld extends THREE.Group {
     this.headlightPoolMat.opacity = trafficLights.headlightPoolOpacity;
     const showPools = trafficLights.headlightPoolOpacity > 0.02;
     this.trafficShowHeadlightPools = showPools;
+    const weatherSurface = resolveCarWeatherSurfaceState(
+      this.weatherId,
+      bg.id,
+      this.showroomMode
+    );
+    updateCarWeatherUniforms(this.carWeatherUniforms, weatherSurface);
+    const carEnvBoost = this.weatherId === 'rain' ? 1.56 : 1.38;
+
     for (const car of this.trafficCars) {
       car.headMat.emissiveIntensity = trafficLights.headlightEmissive;
       car.headlightPool.visible = showPools;
+      car.bodyMat.envMapIntensity = carEnvBoost;
     }
     for (const rc of this.raceCars) {
       rc.headMat.emissiveIntensity = trafficLights.headlightEmissive;
       rc.headlightPool.visible = showPools;
+      rc.bodyMat.envMapIntensity = carEnvBoost;
     }
 
     this.rainMesh.visible = !this.showroomMode && this.weatherId === 'rain';
@@ -4984,6 +5181,9 @@ export class RoadWorld extends THREE.Group {
     this.skyShaderMat.uniforms.uTime.value = this.skyClock;
     if (this.oceanMesh.visible) {
       this.oceanShaderMat.uniforms.uTime.value = this.skyClock;
+    }
+    if (this.weatherId === 'rain') {
+      this.carWeatherUniforms.uCarWeatherTime.value += dt;
     }
 
     const isRace = this.scenarioId === 'race';
@@ -5181,7 +5381,11 @@ export class RoadWorld extends THREE.Group {
     const grassMoved =
       !Number.isFinite(this.lastGrassUpdateS) ||
       Math.abs(this.carS - this.lastGrassUpdateS) >= 0.08;
-    const swayTick = this.frameCounter % this.envSwayThrottleFrames === 0;
+    const swayMod =
+      playing && Math.abs(speedMs) < 0.08
+        ? Math.max(3, this.envSwayThrottleFrames * 2)
+        : this.envSwayThrottleFrames;
+    const swayTick = playing && this.frameCounter % swayMod === 0;
     const shouldAnimateFoliage =
       this.foliageMatrixDirty || grassMoved || swayTick;
     const maxGrassAheadM = Math.min(
@@ -5364,19 +5568,26 @@ export class RoadWorld extends THREE.Group {
     }
 
     // Wrap scenery props, trees, bushes & buildings cleanly via pooled InstancedMeshes
-    const runTreeSway = this.frameCounter % this.envSwayThrottleFrames === 0;
+    const treeSwayMod =
+      playing && Math.abs(speedMs) < 0.08
+        ? Math.max(3, this.envSwayThrottleFrames * 2)
+        : this.envSwayThrottleFrames;
+    const runTreeSway = playing && this.frameCounter % treeSwayMod === 0;
     const sceneryMoved =
       this.sceneryMatricesDirty ||
       !Number.isFinite(this.lastSceneryUpdateS) ||
-      Math.abs(this.carS - this.lastSceneryUpdateS) >= 0.02;
-    if (playing || sceneryMoved || runTreeSway) {
+      Math.abs(this.carS - this.lastSceneryUpdateS) >= 0.05;
+    if (sceneryMoved || runTreeSway) {
       this.sceneryMatricesDirty = false;
-      this.lastSceneryUpdateS = this.carS;
+      if (sceneryMoved) {
+        this.lastSceneryUpdateS = this.carS;
+      }
       this.updatePooledScenery(
         wrappedS,
         activeRoadHalfWidth,
         isRace,
         isCoastal,
+        sceneryMoved,
         runTreeSway
       );
     }
@@ -5857,7 +6068,7 @@ export class RoadWorld extends THREE.Group {
     }
 
     // 5. Update Weather Particles (InstancedMesh zero-GC loop scaled by quality)
-    if (this.weatherId === 'rain') {
+    if (this.weatherGroup.visible && this.weatherId === 'rain') {
       const tilt = clamp(speedMs * 0.03, -0.45, 0.65);
       const rainCount = this.rainMesh.count;
       let rngState = this.fastRandState;
@@ -5888,7 +6099,7 @@ export class RoadWorld extends THREE.Group {
       }
       this.fastRandState = rngState;
       this.rainMesh.instanceMatrix.needsUpdate = true;
-    } else if (this.weatherId === 'snow') {
+    } else if (this.weatherGroup.visible && this.weatherId === 'snow') {
       const snowCount = this.snowMesh.count;
       let rngState = this.fastRandState;
       for (let i = 0; i < snowCount; i++) {
@@ -6094,8 +6305,77 @@ export class RoadWorld extends THREE.Group {
     activeRoadHalfWidth: number,
     isRace: boolean,
     isCoastal: boolean,
+    staticChanged: boolean,
     runTreeSway: boolean
   ): void {
+    const numPlots = this.sceneryPlots.length;
+    const finalizePool = (m: THREE.InstancedMesh, count: number) => {
+      m.count = count;
+      m.visible = count > 0;
+      if (count > 0) m.instanceMatrix.needsUpdate = true;
+    };
+
+    if (!staticChanged) {
+      // Stationary / micro-delta sway-only fast path: skip guardrails, lamps, buildings, pits, boxes, bushes & LOD1 trees.
+      if (!runTreeSway) return;
+      for (const pool of this.treeInstancedPools.values()) {
+        pool.nearCount = 0;
+      }
+      for (let ti = 0; ti < this.treePlacementsMeta.length; ti++) {
+        const t = this.treePlacementsMeta[ti];
+        if (!t.baseVisible || !this.plotVisibleScratch[t.plotIdx]) continue;
+        const rel = this.sceneryPlots[t.plotIdx].currentRel;
+        const treeFade = computeDistanceFadeScale(
+          rel,
+          -18,
+          -28,
+          this.farCullDistanceM - 14,
+          this.farCullDistanceM
+        );
+        if (treeFade <= 0.001) continue;
+        if (rel > this.propLodDistanceM) continue;
+
+        const px = this.plotXScratch[t.plotIdx];
+        const py = this.plotYScratch[t.plotIdx];
+        const pz = this.plotZScratch[t.plotIdx];
+        const pyaw = this.plotYawScratch[t.plotIdx];
+        const cosY = this.plotCosScratch[t.plotIdx];
+        const sinY = this.plotSinScratch[t.plotIdx];
+
+        const lx = this.showBuildingsActive && t.isPrimary ? -t.side * 0.85 : t.ruralX;
+        const lz = t.ruralZ;
+        const wx = px + lx * cosY + lz * sinY;
+        const wy = py + t.effectiveY;
+        const wz = pz - lx * sinY + lz * cosY;
+
+        if (rel >= -12) {
+          const sway = computeTreeWindSway(this.skyClock, t.swayPhase, this.weatherId);
+          this.treeSwayOffsets[ti * 2] = sway.rotX;
+          this.treeSwayOffsets[ti * 2 + 1] = sway.rotZ;
+        }
+        const pool = this.treeInstancedPools.get(`${t.species}:${t.variant}`);
+        if (!pool) continue;
+
+        _dummy.position.set(wx, wy, wz);
+        _dummy.rotation.set(
+          this.treeSwayOffsets[ti * 2],
+          pyaw + t.baseYaw,
+          this.treeSwayOffsets[ti * 2 + 1],
+          'YXZ'
+        );
+        _dummy.scale.setScalar(t.effectiveScale * treeFade);
+        _dummy.updateMatrix();
+        const idx = pool.nearCount++;
+        pool.barkNear.setMatrixAt(idx, _dummy.matrix);
+        pool.foliageNear.setMatrixAt(idx, _dummy.matrix);
+      }
+      for (const pool of this.treeInstancedPools.values()) {
+        finalizePool(pool.barkNear, pool.nearCount);
+        finalizePool(pool.foliageNear, pool.nearCount);
+      }
+      return;
+    }
+
     let railSteelCount = 0;
     let railReflCount = 0;
     let lampPoleCount = 0;
@@ -6114,17 +6394,16 @@ export class RoadWorld extends THREE.Group {
       bPool.count = 0;
     }
 
-    const numPlots = this.sceneryPlots.length;
     for (let pi = 0; pi < numPlots; pi++) {
       const plot = this.sceneryPlots[pi];
-      const rel = isRace
-        ? (((plot.baseZ - wrappedS + 80) % 480) + 480) % 480 - 80
-        : (() => {
-            let r = plot.baseZ - wrappedS;
-            if (r < -80) r += LOOP_LENGTH_M;
-            if (r > LOOP_LENGTH_M - 80) r -= LOOP_LENGTH_M;
-            return r;
-          })();
+      let rel: number;
+      if (isRace) {
+        rel = (((plot.baseZ - wrappedS + 80) % 480) + 480) % 480 - 80;
+      } else {
+        rel = plot.baseZ - wrappedS;
+        if (rel < -80) rel += LOOP_LENGTH_M;
+        if (rel > LOOP_LENGTH_M - 80) rel -= LOOP_LENGTH_M;
+      }
       plot.currentRel = rel;
 
       const visible = rel >= -28 && rel <= this.farCullDistanceM;
@@ -6137,20 +6416,28 @@ export class RoadWorld extends THREE.Group {
       let px: number;
       let pz: number;
       let pyaw: number;
+      let cosY: number;
+      let sinY: number;
       if (isRace) {
         const frame = this.evaluateRaceCurveFrame(rel, wrappedS);
-        px = frame.x + lat * Math.cos(frame.yaw);
-        pz = -wrappedS + frame.z + lat * Math.sin(frame.yaw);
+        cosY = Math.cos(-frame.yaw);
+        sinY = Math.sin(-frame.yaw);
+        px = frame.x + lat * cosY;
+        pz = -wrappedS + frame.z - lat * sinY;
         pyaw = -frame.yaw;
       } else {
         px = lat;
         pz = -worldS;
         pyaw = 0;
+        cosY = 1;
+        sinY = 0;
       }
       this.plotXScratch[pi] = px;
       this.plotYScratch[pi] = h;
       this.plotZScratch[pi] = pz;
       this.plotYawScratch[pi] = pyaw;
+      this.plotCosScratch[pi] = cosY;
+      this.plotSinScratch[pi] = sinY;
 
       const sideRotY = pyaw + (plot.side > 0 ? 0 : Math.PI);
 
@@ -6173,8 +6460,6 @@ export class RoadWorld extends THREE.Group {
         this.lampPoleInstanced.setMatrixAt(lampPoleCount++, _dummy.matrix);
 
         const lx = -plot.side * 1.15;
-        const cosY = Math.cos(pyaw);
-        const sinY = Math.sin(pyaw);
         _dummy.position.set(px + lx * cosY, h + 5.28, pz - lx * sinY);
         _dummy.rotation.set(0, pyaw, 0);
         _dummy.scale.setScalar(1);
@@ -6190,8 +6475,6 @@ export class RoadWorld extends THREE.Group {
         const bPool = this.bldgInstancedPools.get(plot.bldgKey);
         if (bPool && bPool.count < bPool.facadeMesh.instanceMatrix.count) {
           const lx = plot.side * (3.25 + plot.bldgWidthX * 0.5);
-          const cosY = Math.cos(pyaw);
-          const sinY = Math.sin(pyaw);
           _dummy.position.set(px + lx * cosY, h + 0.1, pz - lx * sinY);
           _dummy.rotation.set(0, sideRotY, 0);
           _dummy.scale.setScalar(1);
@@ -6224,8 +6507,8 @@ export class RoadWorld extends THREE.Group {
       const py = this.plotYScratch[t.plotIdx];
       const pz = this.plotZScratch[t.plotIdx];
       const pyaw = this.plotYawScratch[t.plotIdx];
-      const cosY = Math.cos(pyaw);
-      const sinY = Math.sin(pyaw);
+      const cosY = this.plotCosScratch[t.plotIdx];
+      const sinY = this.plotSinScratch[t.plotIdx];
 
       const lx = this.showBuildingsActive && t.isPrimary ? -t.side * 0.85 : t.ruralX;
       const lz = t.ruralZ;
@@ -6296,8 +6579,8 @@ export class RoadWorld extends THREE.Group {
       const py = this.plotYScratch[b.plotIdx];
       const pz = this.plotZScratch[b.plotIdx];
       const pyaw = this.plotYawScratch[b.plotIdx];
-      const cosY = Math.cos(pyaw);
-      const sinY = Math.sin(pyaw);
+      const cosY = this.plotCosScratch[b.plotIdx];
+      const sinY = this.plotSinScratch[b.plotIdx];
 
       if (this.showBuildingsActive && b.hasUrbanPlanter && shrubBoxCount < numPlots) {
         const bx = px + b.urbanX * cosY + b.urbanZ * sinY;
@@ -6321,12 +6604,6 @@ export class RoadWorld extends THREE.Group {
       const idx = this.bushPoolCounts[b.variant]++;
       this.bushInstancedMeshes[b.variant].setMatrixAt(idx, _dummy.matrix);
     }
-
-    const finalizePool = (m: THREE.InstancedMesh, count: number) => {
-      m.count = count;
-      m.visible = count > 0;
-      if (count > 0) m.instanceMatrix.needsUpdate = true;
-    };
 
     finalizePool(this.guardrailSteelInstanced, railSteelCount);
     finalizePool(this.guardrailReflInstanced, railReflCount);
@@ -6374,22 +6651,22 @@ export class RoadWorld extends THREE.Group {
     this.startGantryTex.dispose();
     this.checkeredTex.dispose();
     this.grassTex.dispose();
-    this.mountainTex.dispose();
-    this.beachSandTex.dispose();
-    this.snowTex.dispose();
-    this.desertTex.dispose();
-    this.coastalTex.dispose();
-    this.urbanTex.dispose();
+    this.mountainTex?.dispose();
+    this.beachSandTex?.dispose();
+    this.snowTex?.dispose();
+    this.desertTex?.dispose();
+    this.coastalTex?.dispose();
+    this.urbanTex?.dispose();
     this.rockTex.dispose();
     this.rockBumpTex.dispose();
     this.terrainBumpTex.dispose();
     this.gravelShoulderTex.dispose();
     this.sidewalkTex.dispose();
     this.roofGravelTex.dispose();
-    this.facadeDayTex.dispose();
-    this.facadeNightTex.dispose();
-    this.storefrontDayTex.dispose();
-    this.storefrontNightTex.dispose();
+    this.facadeDayTex?.dispose();
+    this.facadeNightTex?.dispose();
+    this.storefrontDayTex?.dispose();
+    this.storefrontNightTex?.dispose();
     for (const pal of [
       'curtain_wall',
       'warm_brick',
@@ -6406,7 +6683,11 @@ export class RoadWorld extends THREE.Group {
     this.headlightPoolTex.dispose();
     this.stopSignTex.dispose();
     this.roadStopTextTex.dispose();
-    this.sakuraTex.dispose();
+    this.carTireTex?.dispose();
+    this.carRotorTex?.dispose();
+    this.carCarbonTex?.dispose();
+    this.carPaintNormalTex?.dispose();
+    this.sakuraTex?.dispose();
     this.bushTex.dispose();
     for (const sp of ALL_TREE_SPECIES) {
       this.barkTextures[sp]?.dispose();

@@ -2,9 +2,12 @@ import * as xb from 'xrblocks';
 import {DEFAULT_WHEEL_CALIBRATION} from '../constants';
 import {clamp, clamp01} from '../sim/drivetrain';
 import {
+  type AnalogSteeringOut,
+  type KeyboardSteeringOut,
+  createSteeringProfileScratch,
   detectHardwareSteerSource,
-  shapeAnalogSteering,
-  stepKeyboardSteering,
+  shapeAnalogSteeringInto,
+  stepKeyboardSteeringInto,
   type SteeringInputSource,
 } from '../sim/speedSteering';
 import type {ControlInputs, Gear, WheelCalibration} from '../types';
@@ -98,6 +101,27 @@ export class InputManager {
   public onInvalidGear?: (attemptedGear: Gear, maxForwardGear: 5 | 6 | 7) => void;
 
   private active = false;
+
+  // Reusable per-frame scratch buffers (zero GC allocation during 60Hz sampling)
+  private _kbOut: KeyboardSteeringOut = {steer: 0, profile: createSteeringProfileScratch()};
+  private _analogOut: AnalogSteeringOut = {steer: 0, targetSteer: 0, profile: createSteeringProfileScratch()};
+  private _wheelScratch: {
+    steerRaw: number;
+    source: 'controller' | 'wheel';
+    throttle: number;
+    brake: number;
+    clutch: number;
+  } = {steerRaw: 0, source: 'controller', throttle: 0, brake: 0, clutch: 0};
+  private _xrScratch = {throttle: 0, brake: 0, clutch: 0};
+  private _sampleOut: ControlInputs = {
+    steer: 0,
+    throttle: 0,
+    brake: 0,
+    clutchDepressed: 0,
+    handbrake: false,
+    requestedGear: 0,
+    turnSignal: 'none',
+  };
 
   constructor() {
     this.calibration = this.loadCalibration();
@@ -474,16 +498,17 @@ export class InputManager {
     const steerRight =
       this.downKeys.has('KeyD') || this.downKeys.has('ArrowRight');
     const rawSteerDir = ((steerRight ? 1 : 0) - (steerLeft ? 1 : 0)) as -1 | 0 | 1;
-    const kbResult = stepKeyboardSteering({
-      currentSteer: this.kbSteer,
+    const kbResult = stepKeyboardSteeringInto(
+      this._kbOut,
+      this.kbSteer,
       rawSteerDir,
       dt,
       speedKmh,
       topSpeedKmh,
-      enabled: speedAssistEnabled,
+      speedAssistEnabled,
       assistStrength,
-      sensitivity: this.steeringSensitivity,
-    });
+      this.steeringSensitivity
+    );
     this.kbSteer = kbResult.steer;
     if (rawSteerDir !== 0) {
       this.touchReleaseActive = false;
@@ -534,18 +559,19 @@ export class InputManager {
     if (this.calibration.enabled) {
       const wheelResult = this.pollHardwareWheel();
       if (wheelResult) {
-        const shaped = shapeAnalogSteering({
-          rawAxis: wheelResult.steerRaw,
-          deadzone: this.calibration.steerDeadzone,
-          previousSteer: this.hwSteer,
+        const shaped = shapeAnalogSteeringInto(
+          this._analogOut,
+          wheelResult.steerRaw,
+          this.calibration.steerDeadzone,
+          this.hwSteer,
           dt,
           speedKmh,
           topSpeedKmh,
-          source: wheelResult.source,
-          enabled: speedAssistEnabled,
+          wheelResult.source,
+          speedAssistEnabled,
           assistStrength,
-          sensitivity: this.steeringSensitivity,
-        });
+          this.steeringSensitivity
+        );
         this.hwSteer = shaped.steer;
         if (Math.abs(wheelResult.steerRaw) > this.calibration.steerDeadzone || Math.abs(this.hwSteer) > 0.005) {
           if (rawSteerDir === 0) {
@@ -561,7 +587,7 @@ export class InputManager {
       }
     }
 
-    // 3. WebXR controller triggers & virtual wheel override
+    // 3. WebXR controller triggers & virtual wheel override (only poll when XR is presenting)
     const xrResult = this.pollXrControllers();
     if (xrResult) {
       if (xrResult.throttle > 0.02) throttle = Math.max(throttle, xrResult.throttle);
@@ -571,18 +597,19 @@ export class InputManager {
       if (xrResult.brake > 0.02) brake = Math.max(brake, xrResult.brake);
     }
     if (this.xrWheelSteerOverride !== null) {
-      const xrShaped = shapeAnalogSteering({
-        rawAxis: this.xrWheelSteerOverride,
-        deadzone: 0.01,
-        previousSteer: this.xrWheelSteerOverride,
+      const xrShaped = shapeAnalogSteeringInto(
+        this._analogOut,
+        this.xrWheelSteerOverride,
+        0.01,
+        this.xrWheelSteerOverride,
         dt,
         speedKmh,
         topSpeedKmh,
-        source: 'xr',
-        enabled: speedAssistEnabled,
+        'xr',
+        speedAssistEnabled,
         assistStrength,
-        sensitivity: this.steeringSensitivity,
-      });
+        this.steeringSensitivity
+      );
       steer = xrShaped.steer;
       activeAuthorityPct = Math.round(xrShaped.profile.maxSteerScale * 100);
       activeSource = 'xr';
@@ -591,35 +618,37 @@ export class InputManager {
 
     // 4. Multi-touch driver cockpit pedals & wheel
     if (this.touchSteer !== null) {
-      const touchShaped = shapeAnalogSteering({
-        rawAxis: this.touchSteer,
-        deadzone: 0.008,
-        previousSteer: this.touchSmoothedSteer,
+      const touchShaped = shapeAnalogSteeringInto(
+        this._analogOut,
+        this.touchSteer,
+        0.004,
+        this.touchSmoothedSteer,
         dt,
         speedKmh,
         topSpeedKmh,
-        source: 'touch',
-        enabled: speedAssistEnabled,
+        'touch',
+        speedAssistEnabled,
         assistStrength,
-        sensitivity: this.steeringSensitivity,
-      });
+        this.steeringSensitivity
+      );
       this.touchSmoothedSteer = touchShaped.steer;
       steer = touchShaped.steer;
       activeAuthorityPct = Math.round(touchShaped.profile.maxSteerScale * 100);
       activeSource = 'touch';
     } else if (this.touchReleaseActive && rawSteerDir === 0) {
-      const decayShaped = shapeAnalogSteering({
-        rawAxis: 0,
-        deadzone: 0.008,
-        previousSteer: this.touchSmoothedSteer,
+      const decayShaped = shapeAnalogSteeringInto(
+        this._analogOut,
+        0,
+        0.004,
+        this.touchSmoothedSteer,
         dt,
         speedKmh,
         topSpeedKmh,
-        source: 'touch',
-        enabled: speedAssistEnabled,
+        'touch',
+        speedAssistEnabled,
         assistStrength,
-        sensitivity: this.steeringSensitivity,
-      });
+        this.steeringSensitivity
+      );
       this.touchSmoothedSteer = decayShaped.steer;
       steer = decayShaped.steer;
       activeAuthorityPct = Math.round(decayShaped.profile.maxSteerScale * 100);
@@ -645,15 +674,15 @@ export class InputManager {
     this.lastSteerAuthorityPct = activeAuthorityPct;
     this.lastSteerSource = activeSource;
 
-    return {
-      steer,
-      throttle,
-      brake,
-      clutchDepressed,
-      handbrake: this.handbrakeActive,
-      requestedGear: this.requestedGear,
-      turnSignal: this.turnSignal,
-    };
+    const out = this._sampleOut;
+    out.steer = steer;
+    out.throttle = throttle;
+    out.brake = brake;
+    out.clutchDepressed = clutchDepressed;
+    out.handbrake = this.handbrakeActive;
+    out.requestedGear = this.requestedGear;
+    out.turnSignal = this.turnSignal;
+    return out;
   }
 
   private pollHardwareWheel(): {
@@ -667,7 +696,8 @@ export class InputManager {
     if (!pads) return null;
 
     let chosen: Gamepad | null = null;
-    for (const gp of pads) {
+    for (let i = 0; i < pads.length; i++) {
+      const gp = pads[i];
       if (!gp) continue;
       if (this.calibration.deviceId && gp.id === this.calibration.deviceId) {
         chosen = gp;
@@ -691,7 +721,6 @@ export class InputManager {
       return clamp01(inverted ? (1 - raw) * 0.5 : (raw + 1) * 0.5);
     };
 
-    // Standard Xbox/PS gamepad fallback if only 4 standard axes and triggers are buttons[6]/[7]
     const isStandardPad = chosen.mapping === 'standard';
     const throttle = isStandardPad
       ? chosen.buttons[7]?.value ?? 0
@@ -703,9 +732,9 @@ export class InputManager {
       ? chosen.buttons[4]?.value ?? 0
       : normalizePedal(cal.clutchAxis, cal.clutchInverted);
 
-    // Rising-edge button actions
+    const btnLen = chosen.buttons.length;
     const justPressed = (btnIdx: number): boolean => {
-      if (btnIdx < 0 || btnIdx >= chosen!.buttons.length) return false;
+      if (btnIdx < 0 || btnIdx >= btnLen) return false;
       const pressed = Boolean(chosen!.buttons[btnIdx]?.pressed);
       const prev = this.prevGamepadButtons[btnIdx] ?? false;
       return pressed && !prev;
@@ -716,8 +745,18 @@ export class InputManager {
     if (justPressed(cal.ignitionButton)) this.onIgnitionToggle?.();
     if (justPressed(cal.handbrakeButton)) this.toggleHandbrake();
 
-    this.prevGamepadButtons = chosen.buttons.map((b) => Boolean(b.pressed));
-    return {steerRaw: rawSteer, source, throttle, brake, clutch};
+    this.prevGamepadButtons.length = btnLen;
+    for (let i = 0; i < btnLen; i++) {
+      this.prevGamepadButtons[i] = Boolean(chosen.buttons[i]?.pressed);
+    }
+
+    const w = this._wheelScratch;
+    w.steerRaw = rawSteer;
+    w.source = source;
+    w.throttle = throttle;
+    w.brake = brake;
+    w.clutch = clutch;
+    return w;
   }
 
   private pollXrControllers(): {
@@ -725,9 +764,11 @@ export class InputManager {
     brake: number;
     clutch: number;
   } | null {
+    const xr = xb.core?.renderer?.xr;
+    if (!xr?.isPresenting) return null;
     try {
       const xrSession = (
-        xb.core?.renderer?.xr as unknown as {
+        xr as unknown as {
           getSession?: () => XRSession | null;
         }
       )?.getSession?.();
@@ -741,15 +782,16 @@ export class InputManager {
         const gp = source.gamepad;
         if (!gp) continue;
         if (source.handedness === 'left') {
-          // Left trigger = analog clutch, Left squeeze/grip = foot brake
           clutch = Math.max(clutch, gp.buttons[0]?.value ?? 0);
           brake = Math.max(brake, gp.buttons[1]?.value ?? 0);
         } else if (source.handedness === 'right') {
-          // Right trigger = analog throttle
           throttle = Math.max(throttle, gp.buttons[0]?.value ?? 0);
         }
       }
-      return {throttle, brake, clutch};
+      this._xrScratch.throttle = throttle;
+      this._xrScratch.brake = brake;
+      this._xrScratch.clutch = clutch;
+      return this._xrScratch;
     } catch {
       return null;
     }

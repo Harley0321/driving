@@ -186,6 +186,9 @@ export class AudioEngine {
 
   private waveCache = new Map<CrankArchitecture, CachedWaveSet>();
   private aiVoices: AiCarVoice[] = [];
+  private aiAssignedMap = new Map<string, AiCarVoice>();
+  private aiActiveIds = new Set<string>();
+  private aiTargetById = new Map<string, AiAudioVehicleSnapshot>();
   private currentCrankType: CrankArchitecture | null = null;
   private deviceProfile: AudioDeviceProfile;
   private voiceBudget: AudioVoiceBudget;
@@ -287,8 +290,8 @@ export class AudioEngine {
       sfxBus.connect(compressor);
       this.sfxBus = sfxBus;
 
-      // Preload band-limited PeriodicWave harmonic tables for all crank architectures
-      this.preloadPeriodicWaves(ctx);
+      // Band-limited PeriodicWave harmonic tables are built lazily per crank architecture
+      // in getOrCreateWaveSet() so first-tap audio unlock has zero synchronous stall.
 
       // Preload 3 seamless cosine-crossfaded procedural noise buffers
       const bufferSamples = Math.round(ctx.sampleRate * this.deviceProfile.noiseDurationSec);
@@ -636,26 +639,30 @@ export class AudioEngine {
     return buffer;
   }
 
-  private preloadPeriodicWaves(ctx: AudioContext): void {
-    for (const crank of ALL_CRANK_ARCHITECTURES) {
-      const makeWave = (role: EngineWaveRole): PeriodicWave => {
-        const coeffs = computeBandLimitedHarmonics(crank, role);
-        return ctx.createPeriodicWave(coeffs.real, coeffs.imag, {
-          disableNormalization: false,
-        });
-      };
-      this.waveCache.set(crank, {
-        sub: makeWave('sub'),
-        main: makeWave('main'),
-        harmonic: makeWave('harmonic'),
-        upper: makeWave('upper'),
+  private getOrCreateWaveSet(crank: CrankArchitecture): CachedWaveSet | null {
+    const existing = this.waveCache.get(crank);
+    if (existing) return existing;
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    const makeWave = (role: EngineWaveRole): PeriodicWave => {
+      const coeffs = computeBandLimitedHarmonics(crank, role);
+      return ctx.createPeriodicWave(coeffs.real, coeffs.imag, {
+        disableNormalization: false,
       });
-    }
+    };
+    const created: CachedWaveSet = {
+      sub: makeWave('sub'),
+      main: makeWave('main'),
+      harmonic: makeWave('harmonic'),
+      upper: makeWave('upper'),
+    };
+    this.waveCache.set(crank, created);
+    return created;
   }
 
   private applyCarWaves(crankType: CrankArchitecture): void {
     if (this.currentCrankType === crankType) return;
-    const set = this.waveCache.get(crankType);
+    const set = this.getOrCreateWaveSet(crankType);
     if (!set) return;
     this.oscSub?.setPeriodicWave(set.sub);
     this.oscBankA?.setPeriodicWave(set.main);
@@ -1800,12 +1807,21 @@ export class AudioEngine {
       this.aiVoices.length,
       135
     );
-    const assignedMap = new Map<string, AiCarVoice>();
-    const activeIds = new Set<string>();
-    for (const t of targets) activeIds.add(t.id);
+    const assignedMap = this.aiAssignedMap;
+    const activeIds = this.aiActiveIds;
+    const targetById = this.aiTargetById;
+    assignedMap.clear();
+    activeIds.clear();
+    targetById.clear();
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      activeIds.add(t.id);
+      targetById.set(t.id, t);
+    }
 
     // Release voices whose vehicles moved out of range or priority pool
-    for (const voice of this.aiVoices) {
+    for (let i = 0; i < this.aiVoices.length; i++) {
+      const voice = this.aiVoices[i];
       if (voice.assignedId && !activeIds.has(voice.assignedId)) {
         voice.assignedId = null;
       }
@@ -1815,9 +1831,16 @@ export class AudioEngine {
     }
 
     // Bind new targets to free voice slots (sticky mapping avoids popping)
-    for (const target of targets) {
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i];
       if (assignedMap.has(target.id)) continue;
-      const freeSlot = this.aiVoices.find((v) => v.assignedId === null);
+      let freeSlot: AiCarVoice | undefined;
+      for (let j = 0; j < this.aiVoices.length; j++) {
+        if (this.aiVoices[j].assignedId === null) {
+          freeSlot = this.aiVoices[j];
+          break;
+        }
+      }
       if (!freeSlot) break;
       freeSlot.assignedId = target.id;
       assignedMap.set(target.id, freeSlot);
@@ -1827,10 +1850,8 @@ export class AudioEngine {
     const maxOscHz = Math.min(8200, nyquist * 0.42);
     const maxFilterHz = Math.min(9500, nyquist * 0.45);
 
-    const targetById = new Map<string, AiAudioVehicleSnapshot>();
-    for (const t of targets) targetById.set(t.id, t);
-
-    for (const voice of this.aiVoices) {
+    for (let i = 0; i < this.aiVoices.length; i++) {
+      const voice = this.aiVoices[i];
       const idx = voice.slotIndex;
       const ai = voice.assignedId ? targetById.get(voice.assignedId) : undefined;
       if (!ai) {
@@ -1883,7 +1904,7 @@ export class AudioEngine {
       } else {
         // Near AI car: full character PeriodicWave + secondary harmonic/turbo/EV layer + crisp spatial filter
         if (voice.lowCostActive || voice.crankType !== mix.crankType) {
-          const waveSet = this.waveCache.get(mix.crankType);
+          const waveSet = this.getOrCreateWaveSet(mix.crankType);
           if (waveSet) {
             voice.primaryOsc.setPeriodicWave(waveSet.main);
             if (mix.crankType === 'diesel' || ai.isTurbocharged || mix.crankType === 'electric') {

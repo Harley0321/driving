@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import {
+  applyCarSurfaceWeatheringShader,
   createBrakeRotorTexture,
   createBrushedAluminumTexture,
   createCarPaintOrangePeelNormalMap,
+  createCarWeatherUniforms,
   createCarbonWeaveTexture,
   createForgedCarbonTexture,
   createTireSidewallTexture,
+  resolveCarWeatherSurfaceState,
+  updateCarWeatherUniforms,
+  type CarWeatherSurfaceUniforms,
 } from './materials';
 import {
   buildShowroomCarGeometries,
@@ -296,6 +301,7 @@ export function computeCarDesignSignature(
   spec: TrafficCarSpec = getShowroomSpecForCar(car)
 ): string {
   return [
+    'v2_pbr_detail',
     car.id,
     car.paintHex.toString(16),
     car.accentHex,
@@ -554,6 +560,7 @@ export class ShowroomCarStage extends THREE.Group {
   private forgedCarbonTex: THREE.CanvasTexture | null = null;
   private brushedAlumTex: THREE.DataTexture | null = null;
   private orangePeelNormalTex: THREE.DataTexture | null = null;
+  private carWeatherUniforms: CarWeatherSurfaceUniforms = createCarWeatherUniforms();
   private cycloramaGroup = new THREE.Group();
 
   private cachedGeos = new Map<
@@ -576,6 +583,11 @@ export class ShowroomCarStage extends THREE.Group {
     this.isSoftwareGl = isSoftwareGl;
     this.name = 'Showroom Car Stage';
     this.position.set(0, 0.04, -4.35);
+
+    updateCarWeatherUniforms(
+      this.carWeatherUniforms,
+      resolveCarWeatherSurfaceState('clear', 'city', true)
+    );
 
     this.buildStudioCyclorama();
     this.buildTurntablePlinth();
@@ -987,12 +999,13 @@ export class ShowroomCarStage extends THREE.Group {
 
     let cached = this.cachedGeos.get(car.id);
     if (cached && cached.signature !== designSig) {
-      Object.values(cached.geoSet).forEach((g) => g.dispose());
-      cached.forgedCarbonGeo?.dispose();
-      cached.brushedAluminumGeo?.dispose();
-      Object.values(cached.frontWheelGeos).forEach((g) => g.dispose());
-      Object.values(cached.rearWheelGeos).forEach((g) => g.dispose());
+      this.disposeCachedGeoEntry(cached);
+      this.cachedGeos.delete(car.id);
       cached = undefined;
+    } else if (cached) {
+      // Refresh LRU recency order
+      this.cachedGeos.delete(car.id);
+      this.cachedGeos.set(car.id, cached);
     }
     if (!cached) {
       const showroomGeos = buildShowroomCarGeometries(spec);
@@ -1009,6 +1022,15 @@ export class ShowroomCarStage extends THREE.Group {
         rearWheelGeos,
       };
       this.cachedGeos.set(car.id, cached);
+      while (this.cachedGeos.size > 6) {
+        const oldestKey = this.cachedGeos.keys().next().value;
+        if (oldestKey === undefined || oldestKey === car.id) break;
+        const oldest = this.cachedGeos.get(oldestKey);
+        this.cachedGeos.delete(oldestKey);
+        if (oldest) {
+          this.disposeCachedGeoEntry(oldest);
+        }
+      }
     }
 
     const isLumiere = car.id === 'bellerive_lumiere';
@@ -1024,11 +1046,11 @@ export class ShowroomCarStage extends THREE.Group {
           roughness: isLumiere ? 0.18 : 0.17,
           metalness: isLumiere ? 0.60 : 0.52,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.045,
+          clearcoatRoughness: 0.042,
           clearcoatNormalMap:
             this.activeTier === 'low' ? null : this.orangePeelNormalTex,
-          clearcoatNormalScale: new THREE.Vector2(0.055, 0.055),
-          envMapIntensity: 1.36,
+          clearcoatNormalScale: new THREE.Vector2(0.065, 0.065),
+          envMapIntensity: 1.44,
         });
     this.activeBodyMat = bodyMat;
     const glassMat = this.isSoftwareGl
@@ -1038,17 +1060,20 @@ export class ShowroomCarStage extends THREE.Group {
           metalness: 0.45,
           envMapIntensity: 1.75,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.58,
+          depthWrite: false,
         })
       : new THREE.MeshPhysicalMaterial({
           color: 0x060b16,
-          roughness: 0.04,
-          metalness: 0.25,
+          roughness: 0.035,
+          metalness: 0.18,
+          ior: 1.52,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.03,
-          envMapIntensity: 1.85,
+          clearcoatRoughness: 0.025,
+          envMapIntensity: 2.15,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.56,
+          depthWrite: false,
         });
     const useForgedCarbonTrim = car.category === 'Hypercar';
     const trimMat = new THREE.MeshStandardMaterial({
@@ -1087,6 +1112,11 @@ export class ShowroomCarStage extends THREE.Group {
       roughness: 0.86,
       metalness: 0.04,
     });
+    if (!this.isSoftwareGl && this.activeTier !== 'low') {
+      applyCarSurfaceWeatheringShader(bodyMat, 'body', this.carWeatherUniforms);
+      applyCarSurfaceWeatheringShader(trimMat, 'trim', this.carWeatherUniforms);
+      applyCarSurfaceWeatheringShader(tireMat, 'tire', this.carWeatherUniforms);
+    }
     const rimMat = new THREE.MeshStandardMaterial({
       color: isLumiere ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
       roughness: isLumiere ? 0.16 : 0.14,
@@ -1157,6 +1187,7 @@ export class ShowroomCarStage extends THREE.Group {
     bodyMesh.receiveShadow = true;
     glassMesh.castShadow = true;
     glassMesh.receiveShadow = true;
+    glassMesh.renderOrder = 1;
     trimMesh.castShadow = true;
     trimMesh.receiveShadow = true;
     chromeMesh.castShadow = true;
@@ -1387,27 +1418,56 @@ export class ShowroomCarStage extends THREE.Group {
     this.activeMaterials = [];
   }
 
+  private disposeCachedGeoEntry(entry: {
+    geoSet: {
+      bodyGeo: THREE.BufferGeometry;
+      glassGeo: THREE.BufferGeometry;
+      trimGeo: THREE.BufferGeometry;
+      chromeGeo: THREE.BufferGeometry;
+      headlightGeo: THREE.BufferGeometry;
+      taillightGeo: THREE.BufferGeometry;
+      leftSignalGeo: THREE.BufferGeometry;
+      rightSignalGeo: THREE.BufferGeometry;
+    };
+    forgedCarbonGeo?: THREE.BufferGeometry | null;
+    brushedAluminumGeo?: THREE.BufferGeometry | null;
+    frontWheelGeos: {
+      tireGeo: THREE.BufferGeometry;
+      rimGeo: THREE.BufferGeometry;
+      brakeGeo: THREE.BufferGeometry;
+      caliperGeo: THREE.BufferGeometry;
+    };
+    rearWheelGeos: {
+      tireGeo: THREE.BufferGeometry;
+      rimGeo: THREE.BufferGeometry;
+      brakeGeo: THREE.BufferGeometry;
+      caliperGeo: THREE.BufferGeometry;
+    };
+  }): void {
+    entry.geoSet.bodyGeo.dispose();
+    entry.geoSet.glassGeo.dispose();
+    entry.geoSet.trimGeo.dispose();
+    entry.geoSet.chromeGeo.dispose();
+    entry.geoSet.headlightGeo.dispose();
+    entry.geoSet.taillightGeo.dispose();
+    entry.geoSet.leftSignalGeo.dispose();
+    entry.geoSet.rightSignalGeo.dispose();
+    entry.forgedCarbonGeo?.dispose();
+    entry.brushedAluminumGeo?.dispose();
+    entry.frontWheelGeos.tireGeo.dispose();
+    entry.frontWheelGeos.rimGeo.dispose();
+    entry.frontWheelGeos.brakeGeo.dispose();
+    entry.frontWheelGeos.caliperGeo.dispose();
+    entry.rearWheelGeos.tireGeo.dispose();
+    entry.rearWheelGeos.rimGeo.dispose();
+    entry.rearWheelGeos.brakeGeo.dispose();
+    entry.rearWheelGeos.caliperGeo.dispose();
+  }
+
   dispose(): void {
     this.clearActiveCarMeshes();
     for (const entry of this.cachedGeos.values()) {
-      entry.geoSet.bodyGeo.dispose();
-      entry.geoSet.glassGeo.dispose();
-      entry.geoSet.trimGeo.dispose();
-      entry.geoSet.chromeGeo.dispose();
-      entry.geoSet.headlightGeo.dispose();
-      entry.geoSet.taillightGeo.dispose();
-      entry.geoSet.leftSignalGeo.dispose();
-      entry.geoSet.rightSignalGeo.dispose();
-      entry.forgedCarbonGeo?.dispose();
-      entry.brushedAluminumGeo?.dispose();
-      entry.frontWheelGeos.tireGeo.dispose();
-      entry.frontWheelGeos.rimGeo.dispose();
-      entry.frontWheelGeos.brakeGeo.dispose();
-      entry.frontWheelGeos.caliperGeo.dispose();
-      entry.rearWheelGeos.tireGeo.dispose();
-      entry.rearWheelGeos.rimGeo.dispose();
-      entry.rearWheelGeos.brakeGeo.dispose();
-      entry.rearWheelGeos.caliperGeo.dispose();
+      this.disposeCachedGeoEntry(entry);
     }
     this.cachedGeos.clear();
     for (const g of this.staticGeometries) g.dispose();

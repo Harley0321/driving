@@ -76,28 +76,39 @@ export function createSkyEnvironmentMap(
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, 512, 256);
 
-    // Crisp automotive horizon reflection strip & overhead softbox highlight
-    const horizonBand = ctx.createLinearGradient(0, 114, 0, 134);
+    // Crisp automotive horizon reflection strip, twin studio-like sky cloud banks & sun highlight
+    const horizonBand = ctx.createLinearGradient(0, 110, 0, 138);
     horizonBand.addColorStop(0, 'rgba(255,255,255,0)');
-    horizonBand.addColorStop(0.45, `rgba(255,255,255,${nightFactor > 0.6 ? 0.14 : 0.36})`);
+    horizonBand.addColorStop(0.42, `rgba(255,255,255,${nightFactor > 0.6 ? 0.18 : 0.44})`);
+    horizonBand.addColorStop(0.56, `rgba(210,226,245,${nightFactor > 0.6 ? 0.12 : 0.28})`);
     horizonBand.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = horizonBand;
-    ctx.fillRect(0, 114, 512, 20);
+    ctx.fillRect(0, 110, 512, 28);
 
-    const overheadStrip = ctx.createLinearGradient(120, 14, 392, 54);
+    // Crisp upper sky highlight band to trace hood, roof, and shoulder creases dynamically
+    const overheadStrip = ctx.createLinearGradient(80, 12, 432, 58);
     overheadStrip.addColorStop(0, 'rgba(255,255,255,0)');
-    overheadStrip.addColorStop(0.5, `rgba(255,255,255,${nightFactor > 0.6 ? 0.22 : 0.55})`);
+    overheadStrip.addColorStop(0.32, `rgba(255,255,255,${nightFactor > 0.6 ? 0.22 : 0.56})`);
+    overheadStrip.addColorStop(0.68, `rgba(240,248,255,${nightFactor > 0.6 ? 0.24 : 0.62})`);
     overheadStrip.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = overheadStrip;
-    ctx.fillRect(110, 16, 290, 26);
+    ctx.fillRect(72, 14, 368, 30);
+
+    // Secondary cloud/city-neon reflection lobe on opposite flank
+    const flankLobe = ctx.createRadialGradient(132, 84, 6, 132, 84, 78);
+    flankLobe.addColorStop(0, nightFactor > 0.6 ? 'rgba(96,165,250,0.34)' : 'rgba(241,245,249,0.52)');
+    flankLobe.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = flankLobe;
+    ctx.fillRect(42, 6, 180, 160);
 
     // Solar / urban specular highlight for metallic clearcoat reflections
-    const sunGlow = ctx.createRadialGradient(296, 92, 4, 296, 92, 86);
-    const alpha = nightFactor > 0.6 ? 0.35 : 0.78;
+    const sunGlow = ctx.createRadialGradient(296, 88, 4, 296, 88, 92);
+    const alpha = nightFactor > 0.6 ? 0.42 : 0.86;
     sunGlow.addColorStop(0, `rgba(${Math.round(sun.r * 255)},${Math.round(sun.g * 255)},${Math.round(sun.b * 255)},${alpha})`);
+    sunGlow.addColorStop(0.42, `rgba(${Math.round(sun.r * 255)},${Math.round(sun.g * 255)},${Math.round(sun.b * 255)},${alpha * 0.36})`);
     sunGlow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sunGlow;
-    ctx.fillRect(180, 0, 240, 180);
+    ctx.fillRect(175, 0, 250, 185);
 
     const equirect = new THREE.CanvasTexture(canvas);
     equirect.colorSpace = THREE.SRGBColorSpace;
@@ -3172,7 +3183,7 @@ export function createSeatLeatherPBRMaps(
  * or cylindrical projection where u/v map centered around (0.5, 0.5).
  */
 export function createBrakeRotorTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 384;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -3182,52 +3193,82 @@ export function createBrakeRotorTexture(): THREE.CanvasTexture {
   const cy = size * 0.5;
   const maxR = size * 0.49;
 
-  // Brushed metallic base
-  ctx.fillStyle = '#8b949e';
+  // Metallic steel disc with subtle radial thermal heat-tempering gradient on swept track
+  const baseGrad = ctx.createRadialGradient(cx, cy, maxR * 0.42, cx, cy, maxR);
+  baseGrad.addColorStop(0, '#6e7782');
+  baseGrad.addColorStop(0.28, '#9aa4b0');
+  baseGrad.addColorStop(0.68, '#b4bec9');
+  baseGrad.addColorStop(0.92, '#8d96a4');
+  baseGrad.addColorStop(1, '#5d6672');
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Concentric machine-turned micro-grooves
-  for (let r = maxR * 0.44; r < maxR; r += 2.2) {
-    const tone = 128 + Math.round(Math.sin(r * 0.85) * 18);
-    ctx.strokeStyle = `rgb(${tone}, ${tone + 4}, ${tone + 10})`;
-    ctx.lineWidth = 1.2;
+  // Fine concentric machine-turned pad scoring grooves
+  for (let r = maxR * 0.45; r < maxR * 0.985; r += 2.0) {
+    const tone = 148 + Math.round(Math.sin(r * 0.95) * 20 + Math.cos(r * 0.37) * 8);
+    ctx.strokeStyle = `rgb(${tone}, ${tone + 3}, ${tone + 8})`;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Dark anodized rotor hat core
-  const hatGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, maxR * 0.43);
-  hatGrad.addColorStop(0, '#1e293b');
-  hatGrad.addColorStop(0.85, '#334155');
-  hatGrad.addColorStop(1, '#475569');
+  // Two-piece dark anodized aluminum rotor bell hat with chamfered rim
+  const hatGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, maxR * 0.44);
+  hatGrad.addColorStop(0, '#131924');
+  hatGrad.addColorStop(0.76, '#242f40');
+  hatGrad.addColorStop(0.92, '#3b485c');
+  hatGrad.addColorStop(1, '#171f2b');
   ctx.fillStyle = hatGrad;
   ctx.beginPath();
-  ctx.arc(cx, cy, maxR * 0.43, 0, Math.PI * 2);
+  ctx.arc(cx, cy, maxR * 0.44, 0, Math.PI * 2);
   ctx.fill();
 
-  // Radial swept cooling slots + spiral cross-drilled ventilation ports
-  const spokes = 10;
+  // Floating bell-to-disc titanium bobbins along hat perimeter
+  for (let b = 0; b < 10; b++) {
+    const ba = (b / 10) * Math.PI * 2;
+    const bx = cx + Math.cos(ba) * maxR * 0.405;
+    const by = cy + Math.sin(ba) * maxR * 0.405;
+    ctx.fillStyle = '#0b1018';
+    ctx.beginPath();
+    ctx.arc(bx, by, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Swept directional gas-evacuation slots + beveled cross-drilled cooling ports
+  const spokes = 12;
   for (let s = 0; s < spokes; s++) {
     const baseA = (s / spokes) * Math.PI * 2;
-    ctx.strokeStyle = '#1f2937';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = '#18212f';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(baseA) * maxR * 0.49, cy + Math.sin(baseA) * maxR * 0.49);
-    ctx.lineTo(
-      cx + Math.cos(baseA + 0.16) * maxR * 0.94,
-      cy + Math.sin(baseA + 0.16) * maxR * 0.94
+    ctx.quadraticCurveTo(
+      cx + Math.cos(baseA + 0.08) * maxR * 0.72,
+      cy + Math.sin(baseA + 0.08) * maxR * 0.72,
+      cx + Math.cos(baseA + 0.19) * maxR * 0.95,
+      cy + Math.sin(baseA + 0.19) * maxR * 0.95
     );
     ctx.stroke();
 
-    // 3 staggered cross-drilled holes between slots
-    const holeStartA = baseA + 0.24;
-    for (let h = 0; h < 3; h++) {
-      const hr = maxR * (0.56 + h * 0.15);
-      const ha = holeStartA + h * 0.09;
-      ctx.fillStyle = '#0f172a';
+    // 4 staggered cross-drilled holes with subtle chamfer highlight ring
+    const holeStartA = baseA + 0.21;
+    for (let h = 0; h < 4; h++) {
+      const hr = maxR * (0.53 + h * 0.115);
+      const ha = holeStartA + h * 0.075;
+      const hx = cx + Math.cos(ha) * hr;
+      const hy = cy + Math.sin(ha) * hr;
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.38)';
       ctx.beginPath();
-      ctx.arc(cx + Math.cos(ha) * hr, cy + Math.sin(ha) * hr, 3.0, 0, Math.PI * 2);
+      ctx.arc(hx, hy, 4.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0b111b';
+      ctx.beginPath();
+      ctx.arc(hx, hy, 2.9, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -3244,40 +3285,49 @@ export function createBrakeRotorTexture(): THREE.CanvasTexture {
  * Procedural performance tire tread & sidewall micro-relief bump/roughness map.
  */
 export function createTireSidewallTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 384;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#17191f';
+  ctx.fillStyle = '#181b22';
   ctx.fillRect(0, 0, size, size);
 
-  // Diagonal V-channel tread pattern along V coordinate
-  for (let y = 0; y < size; y += 16) {
-    ctx.fillStyle = '#0c0e12';
-    ctx.fillRect(0, y, size, 4);
-    ctx.strokeStyle = '#0a0c10';
-    ctx.lineWidth = 4;
-    for (let x = -32; x < size + 32; x += 32) {
+  // Circumferential asymmetric rain-evacuation grooves + angled lateral performance tread sipes
+  for (const gx of [size * 0.26, size * 0.44, size * 0.56, size * 0.74]) {
+    ctx.fillStyle = '#07090c';
+    ctx.fillRect(gx - 3, 0, 6, size);
+  }
+
+  for (let y = 0; y < size; y += 18) {
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(0, y, size, 3);
+    ctx.strokeStyle = '#090b0f';
+    ctx.lineWidth = 4.5;
+    for (let x = -36; x < size + 36; x += 36) {
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + 14, y + 12);
+      ctx.lineTo(x + 16, y + 13);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(x + 32, y);
-      ctx.lineTo(x + 18, y + 12);
+      ctx.moveTo(x + 36, y);
+      ctx.lineTo(x + 20, y + 13);
       ctx.stroke();
     }
   }
 
-  // Fine sidewall grain & circumferential molding rib
-  for (let i = 0; i < 650; i++) {
+  // Molded outer shoulder rib & subtle sidewall compound grain
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  ctx.fillRect(0, 0, size, 4);
+  ctx.fillRect(0, size - 6, size, 4);
+
+  for (let i = 0; i < 1100; i++) {
     const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
     const y = (Math.sin(i * 78.233) * 43758.5453) % 1;
     const px = Math.abs(x) * size;
     const py = Math.abs(y) * size;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.09)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.038)' : 'rgba(0,0,0,0.11)';
     ctx.fillRect(px, py, 2, 2);
   }
 
@@ -3603,35 +3653,48 @@ export function createStudioCycloramaEnvMap(
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, 512, 256);
 
-    // Primary overhead studio softbox bank (crisp linear highlight tracing hood, roof & haunches)
-    const mainSoftbox = ctx.createLinearGradient(0, 14, 0, 74);
-    mainSoftbox.addColorStop(0.0, 'rgba(245, 250, 255, 0.0)');
-    mainSoftbox.addColorStop(0.28, 'rgba(248, 252, 255, 0.96)');
-    mainSoftbox.addColorStop(0.72, 'rgba(232, 240, 252, 0.92)');
-    mainSoftbox.addColorStop(1.0, 'rgba(210, 224, 245, 0.0)');
-    ctx.fillStyle = mainSoftbox;
-    ctx.fillRect(48, 16, 416, 56);
+    // Twin overhead studio softbox diffuser banks (crisp specular bands across hood, roof & haunches)
+    for (const [yTop, yBot, alpha] of [
+      [14, 52, 0.98],
+      [62, 86, 0.74],
+    ] as const) {
+      const softbox = ctx.createLinearGradient(0, yTop, 0, yBot);
+      softbox.addColorStop(0.0, 'rgba(245, 250, 255, 0.0)');
+      softbox.addColorStop(0.28, `rgba(250, 252, 255, ${alpha})`);
+      softbox.addColorStop(0.72, `rgba(226, 238, 252, ${alpha * 0.92})`);
+      softbox.addColorStop(1.0, 'rgba(200, 218, 245, 0.0)');
+      ctx.fillStyle = softbox;
+      ctx.fillRect(36, yTop, 440, yBot - yTop);
+    }
 
-    // Sharp dual rim-light strips along studio horizon/shoulder height
-    const rimBand = ctx.createLinearGradient(0, 102, 0, 128);
+    // Crisp dual rim-light horizon strips framing door creases, wheel arches & lower rocker edges
+    const rimBand = ctx.createLinearGradient(0, 100, 0, 134);
     rimBand.addColorStop(0.0, 'rgba(220, 232, 250, 0.0)');
-    rimBand.addColorStop(0.42, 'rgba(225, 236, 252, 0.62)');
-    rimBand.addColorStop(0.58, 'rgba(180, 206, 242, 0.45)');
-    rimBand.addColorStop(1.0, 'rgba(180, 206, 242, 0.0)');
+    rimBand.addColorStop(0.38, 'rgba(232, 242, 255, 0.72)');
+    rimBand.addColorStop(0.55, 'rgba(170, 202, 242, 0.48)');
+    rimBand.addColorStop(0.84, 'rgba(120, 146, 184, 0.24)');
+    rimBand.addColorStop(1.0, 'rgba(120, 146, 184, 0.0)');
     ctx.fillStyle = rimBand;
-    ctx.fillRect(0, 102, 512, 26);
+    ctx.fillRect(0, 100, 512, 34);
+
+    // Subtle satin floor reflection sheen for under-rocker & lower-bumper bevel definition
+    const floorBounce = ctx.createLinearGradient(0, 146, 0, 210);
+    floorBounce.addColorStop(0.0, 'rgba(30, 42, 64, 0.28)');
+    floorBounce.addColorStop(1.0, 'rgba(3, 5, 10, 0.0)');
+    ctx.fillStyle = floorBounce;
+    ctx.fillRect(0, 146, 512, 64);
 
     // Asymmetric high-contrast studio key softbox & cool slate rim accent for 3D sculptural depth
     const keySpot = ctx.createRadialGradient(340, 72, 6, 340, 72, 92);
-    keySpot.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
-    keySpot.addColorStop(0.45, 'rgba(226, 236, 250, 0.35)');
+    keySpot.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+    keySpot.addColorStop(0.45, 'rgba(226, 236, 250, 0.38)');
     keySpot.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
     ctx.fillStyle = keySpot;
     ctx.fillRect(230, 0, 220, 175);
 
     const rimKick = ctx.createRadialGradient(132, 92, 6, 132, 92, 82);
-    rimKick.addColorStop(0.0, 'rgba(196, 224, 255, 0.72)');
-    rimKick.addColorStop(0.5, 'rgba(148, 192, 248, 0.24)');
+    rimKick.addColorStop(0.0, 'rgba(196, 224, 255, 0.78)');
+    rimKick.addColorStop(0.5, 'rgba(148, 192, 248, 0.28)');
     rimKick.addColorStop(1.0, 'rgba(148, 192, 248, 0.0)');
     ctx.fillStyle = rimKick;
     ctx.fillRect(36, 10, 192, 165);
@@ -3653,11 +3716,11 @@ export function createStudioCycloramaEnvMap(
 }
 
 /**
- * Generates a tileable tangent-space micro orange-peel normal map for automotive
- * clearcoat finishes using pure seeded math (Node/SSR-safe, no DOM canvas needed).
+ * Generates a tileable tangent-space micro orange-peel + delicate automotive wash-swirl
+ * micro-scratch normal map for clearcoat paint (Node/SSR-safe DataTexture).
  */
 export function createCarPaintOrangePeelNormalMap(maxAnisotropy = 4): THREE.DataTexture {
-  const size = 128;
+  const size = 256;
   const data = new Uint8Array(size * size * 4);
   const heights = new Float32Array(size * size);
 
@@ -3666,17 +3729,35 @@ export function createCarPaintOrangePeelNormalMap(maxAnisotropy = 4): THREE.Data
     const ny = y / size;
     for (let x = 0; x < size; x++) {
       const nx = x / size;
-      // Superposition of periodic ripples yields seamless tileable lacquer micro-undulation
-      const h =
-        Math.sin(tau * (nx * 7 + ny * 3)) * 0.34 +
-        Math.cos(tau * (nx * 5 - ny * 8) + 1.1) * 0.28 +
-        Math.sin(tau * (nx * 13 + ny * 11) + 2.4) * 0.22 +
-        Math.cos(tau * (nx * 17 - ny * 15) + 0.7) * 0.16;
+      // Seamless automotive lacquer micro-orange-peel ripples
+      let h =
+        Math.sin(tau * (nx * 9 + ny * 4)) * 0.30 +
+        Math.cos(tau * (nx * 6 - ny * 11) + 1.1) * 0.26 +
+        Math.sin(tau * (nx * 17 + ny * 13) + 2.4) * 0.20 +
+        Math.cos(tau * (nx * 23 - ny * 19) + 0.7) * 0.14;
+
+      // Subtle deterministic circular clearcoat micro-swirls (adds life to specular rolloff)
+      for (let s = 0; s < 5; s++) {
+        const cx = ((s * 0.37 + 0.19) % 1);
+        const cy = ((s * 0.61 + 0.27) % 1);
+        let dx = nx - cx;
+        let dy = ny - cy;
+        if (dx > 0.5) dx -= 1;
+        if (dx < -0.5) dx += 1;
+        if (dy > 0.5) dy -= 1;
+        if (dy < -0.5) dy += 1;
+        const r = Math.hypot(dx, dy);
+        const ring = 0.16 + (s % 3) * 0.05;
+        const dRing = Math.abs(r - ring);
+        if (dRing < 0.008) {
+          h -= (1 - dRing / 0.008) * 0.14;
+        }
+      }
       heights[y * size + x] = h;
     }
   }
 
-  const strength = 0.22;
+  const strength = 0.24;
   for (let y = 0; y < size; y++) {
     const yPrev = (y - 1 + size) % size;
     const yNext = (y + 1) % size;
@@ -3707,8 +3788,299 @@ export function createCarPaintOrangePeelNormalMap(maxAnisotropy = 4): THREE.Data
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.anisotropy = Math.min(8, maxAnisotropy);
-  tex.repeat.set(10, 10);
+  tex.repeat.set(9, 9);
   tex.needsUpdate = true;
   return tex;
 }
+
+export interface CarWeatherSurfaceState {
+  dirtLevel: number;
+  wetness: number;
+  snowFrost: number;
+  dustLevel: number;
+  scratchLevel: number;
+  dirtColorHex: number;
+}
+
+export interface CarWeatherSurfaceUniforms {
+  uCarDirtLevel: {value: number};
+  uCarWetness: {value: number};
+  uCarSnowFrost: {value: number};
+  uCarDustLevel: {value: number};
+  uCarScratchLevel: {value: number};
+  uCarWeatherTime: {value: number};
+  uCarDirtColor: {value: THREE.Color};
+}
+
+export function createCarWeatherUniforms(): CarWeatherSurfaceUniforms {
+  return {
+    uCarDirtLevel: {value: 0.14},
+    uCarWetness: {value: 0.0},
+    uCarSnowFrost: {value: 0.0},
+    uCarDustLevel: {value: 0.04},
+    uCarScratchLevel: {value: 0.22},
+    uCarWeatherTime: {value: 0.0},
+    uCarDirtColor: {value: new THREE.Color(0x3a3228)},
+  };
+}
+
+export function resolveCarWeatherSurfaceState(
+  weatherId: 'clear' | 'rain' | 'snow' | 'fog',
+  backgroundId: string,
+  showroomMode = false
+): CarWeatherSurfaceState {
+  if (showroomMode) {
+    return {
+      dirtLevel: 0.07,
+      wetness: 0.0,
+      snowFrost: 0.0,
+      dustLevel: 0.02,
+      scratchLevel: 0.15,
+      dirtColorHex: 0x262930,
+    };
+  }
+  const isDesert = backgroundId === 'desert_canyon';
+  const isSnowEnv = weatherId === 'snow' || backgroundId === 'alpine_snow';
+  const isCoastal = backgroundId === 'coastal_highway';
+  if (weatherId === 'rain') {
+    return {
+      dirtLevel: isDesert ? 0.44 : 0.36,
+      wetness: 0.92,
+      snowFrost: 0.0,
+      dustLevel: 0.06,
+      scratchLevel: 0.24,
+      dirtColorHex: isDesert ? 0x5c4632 : 0x2a2723,
+    };
+  }
+  if (isSnowEnv) {
+    return {
+      dirtLevel: 0.32,
+      wetness: weatherId === 'snow' ? 0.24 : 0.08,
+      snowFrost: weatherId === 'snow' ? 0.78 : 0.32,
+      dustLevel: 0.08,
+      scratchLevel: 0.22,
+      dirtColorHex: 0x7b8594,
+    };
+  }
+  if (isDesert) {
+    return {
+      dirtLevel: 0.42,
+      wetness: 0.0,
+      snowFrost: 0.0,
+      dustLevel: 0.62,
+      scratchLevel: 0.30,
+      dirtColorHex: 0x8a6d50,
+    };
+  }
+  return {
+    dirtLevel: weatherId === 'fog' ? 0.24 : 0.18,
+    wetness: weatherId === 'fog' ? 0.22 : 0.0,
+    snowFrost: 0.0,
+    dustLevel: isCoastal ? 0.20 : 0.12,
+    scratchLevel: 0.22,
+    dirtColorHex: isCoastal ? 0x56544e : 0x3b352d,
+  };
+}
+
+export function updateCarWeatherUniforms(
+  uniforms: CarWeatherSurfaceUniforms,
+  state: CarWeatherSurfaceState
+): void {
+  uniforms.uCarDirtLevel.value = state.dirtLevel;
+  uniforms.uCarWetness.value = state.wetness;
+  uniforms.uCarSnowFrost.value = state.snowFrost;
+  uniforms.uCarDustLevel.value = state.dustLevel;
+  uniforms.uCarScratchLevel.value = state.scratchLevel;
+  uniforms.uCarDirtColor.value.setHex(state.dirtColorHex);
+}
+
+/**
+ * Injects lightweight mobile-friendly procedural automotive surface realism into
+ * standard/physical materials without extra texture samplers or draw calls:
+ * - Lower-rocker & wheel-arch road grime splatter
+ * - Desert dust & snow slush/frost rim accumulation
+ * - Clearcoat micro-scratches & stone-chip edge wear
+ * - Rain wet-gloss sheen & water beading droplets on upward panels
+ */
+export function applyCarSurfaceWeatheringShader<
+  T extends THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+>(
+  mat: T,
+  role: 'body' | 'trim' | 'tire',
+  uniforms: CarWeatherSurfaceUniforms
+): T {
+  const prevCacheKey = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () =>
+    `${prevCacheKey ? prevCacheKey() : ''}_ccCarWear_${role}`;
+
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prevCompile?.(shader, renderer);
+    shader.uniforms.uCarDirtLevel = uniforms.uCarDirtLevel;
+    shader.uniforms.uCarWetness = uniforms.uCarWetness;
+    shader.uniforms.uCarSnowFrost = uniforms.uCarSnowFrost;
+    shader.uniforms.uCarDustLevel = uniforms.uCarDustLevel;
+    shader.uniforms.uCarScratchLevel = uniforms.uCarScratchLevel;
+    shader.uniforms.uCarWeatherTime = uniforms.uCarWeatherTime;
+    shader.uniforms.uCarDirtColor = uniforms.uCarDirtColor;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        varying vec3 vCarLocalPos;
+        varying vec3 vCarLocalNormal;
+        varying vec3 vCarViewX;
+        varying vec3 vCarViewZ;
+        `
+      )
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `
+        #include <begin_vertex>
+        vCarLocalPos = position;
+        vCarLocalNormal = normal;
+        vCarViewX = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+        vCarViewZ = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));
+        `
+      );
+
+    const isTire = role === 'tire' ? 1.0 : 0.0;
+    const isTrim = role === 'trim' ? 1.0 : 0.0;
+    const isBody = role === 'body' ? 1.0 : 0.0;
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        uniform float uCarDirtLevel;
+        uniform float uCarWetness;
+        uniform float uCarSnowFrost;
+        uniform float uCarDustLevel;
+        uniform float uCarScratchLevel;
+        uniform float uCarWeatherTime;
+        uniform vec3 uCarDirtColor;
+        varying vec3 vCarLocalPos;
+        varying vec3 vCarLocalNormal;
+        varying vec3 vCarViewX;
+        varying vec3 vCarViewZ;
+
+        float ccWearHash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float ccWearNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = ccWearHash21(i);
+          float b = ccWearHash21(i + vec2(1.0, 0.0));
+          float c = ccWearHash21(i + vec2(0.0, 1.0));
+          float d = ccWearHash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        `
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        float ccIsBody = ${isBody.toFixed(1)};
+        float ccIsTrim = ${isTrim.toFixed(1)};
+        float ccIsTire = ${isTire.toFixed(1)};
+
+        float ccSplatterNoise = ccWearNoise(vCarLocalPos.xz * 7.5 + vCarLocalPos.y * 9.0);
+        float ccFineNoise = ccWearNoise(vCarLocalPos.xz * 24.0 + vec2(vCarLocalPos.y * 14.0, 0.0));
+        float ccArchSpray = smoothstep(0.45, 2.05, abs(vCarLocalPos.z)) * 0.28;
+        float ccLowerMask = smoothstep(0.56, 0.14, vCarLocalPos.y + (ccSplatterNoise - 0.5) * 0.14);
+        float ccSideSpray = smoothstep(0.32, 0.88, abs(vCarLocalNormal.x) + abs(vCarLocalNormal.z) * 0.55);
+        float ccUpFacing = smoothstep(0.28, 0.86, vCarLocalNormal.y);
+
+        float ccGrimeMask = clamp(
+          (ccLowerMask * (0.68 + ccArchSpray + ccSideSpray * 0.35) * (0.65 + 0.55 * ccFineNoise)) *
+          uCarDirtLevel * mix(0.85, 1.25, ccIsTrim + ccIsTire * 0.45),
+          0.0,
+          0.76
+        );
+        float ccDustMask = clamp(
+          (uCarDustLevel * 0.32 * (ccUpFacing * 0.55 + ccLowerMask * 0.75) * (0.6 + 0.5 * ccSplatterNoise)),
+          0.0,
+          0.48
+        );
+        float ccFrostMask = clamp(
+          uCarSnowFrost * ((ccLowerMask * 0.58 + ccUpFacing * 0.18) * (0.55 + 0.65 * ccSplatterNoise)),
+          0.0,
+          0.62
+        );
+
+        // Micro-scratches & front/rocker stone-chip wear
+        float ccStreak = ccWearNoise(vec2(vCarLocalPos.z * 32.0 + vCarLocalPos.x * 9.0, vCarLocalPos.y * 65.0));
+        float ccScratchLine = smoothstep(0.86, 0.985, ccStreak) * uCarScratchLevel * ccIsBody;
+        float ccNoseChipMask = smoothstep(-0.8, -2.05, vCarLocalPos.z) * smoothstep(0.55, 0.18, vCarLocalPos.y);
+        float ccChipSpec = step(0.955, ccWearHash21(floor(vCarLocalPos.xy * 95.0))) * ccNoseChipMask * uCarScratchLevel * ccIsBody;
+
+        vec3 ccTireMudTint = mix(uCarDirtColor, vec3(0.42, 0.40, 0.36), 0.35);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(uCarDirtColor, ccTireMudTint, ccIsTire), ccGrimeMask * 0.62);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.57, 0.44), ccDustMask * 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.87, 0.93), ccFrostMask * 0.48);
+        diffuseColor.rgb += vec3(0.08, 0.085, 0.095) * (ccScratchLine * 0.42 + ccChipSpec * 0.55);
+        if (uCarWetness > 0.05) {
+          // Wetness subtly deepens dark crevices & lower paint saturation
+          diffuseColor.rgb *= mix(1.0, 0.88, uCarWetness * (0.35 + ccLowerMask * 0.35));
+        }
+        `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `
+        #include <roughnessmap_fragment>
+        float ccWeatherDirtyRough = clamp(ccGrimeMask * 0.65 + ccDustMask * 0.45 + ccFrostMask * 0.35, 0.0, 0.82);
+        roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.84), ccWeatherDirtyRough);
+        roughnessFactor = mix(roughnessFactor, max(0.055, roughnessFactor * 0.42), uCarWetness * (1.0 - ccGrimeMask * 0.5));
+        roughnessFactor = clamp(roughnessFactor + ccScratchLine * 0.24, 0.04, 1.0);
+        `
+      )
+      .replace(
+        '#include <clearcoat_normal_fragment_maps>',
+        /* glsl */ `
+        #include <clearcoat_normal_fragment_maps>
+        #ifdef USE_CLEARCOAT
+          if (uCarWetness > 0.06) {
+            // Crisp specular water beading droplets on hood, roof & shoulder panels
+            vec2 beadUv = vCarLocalPos.xz * 42.0 + vec2(0.0, -uCarWeatherTime * 0.45);
+            vec2 beadCell = fract(beadUv) - 0.5;
+            vec2 beadId = floor(beadUv);
+            float beadSeed = ccWearHash21(beadId);
+            vec2 beadOff = (vec2(beadSeed, fract(beadSeed * 17.3)) - 0.5) * 0.32;
+            vec2 dBead = beadCell - beadOff;
+            float r2 = dot(dBead, dBead);
+            float beadMask = smoothstep(0.14, 0.03, r2) * step(0.32, beadSeed) * uCarWetness * (0.28 + 0.72 * ccUpFacing);
+            clearcoatNormal = normalize(clearcoatNormal + (vCarViewX * dBead.x + vCarViewZ * dBead.y) * beadMask * 1.45);
+          }
+          if (ccScratchLine > 0.02) {
+            clearcoatNormal = normalize(clearcoatNormal + vCarViewX * (ccScratchLine * 0.22));
+          }
+        #endif
+        `
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `
+        #include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= (1.0 - ccGrimeMask * 0.78 - ccDustMask * 0.55);
+          material.clearcoat = clamp(material.clearcoat + uCarWetness * (1.0 - ccGrimeMask) * 0.12, 0.0, 1.0);
+          material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.024, uCarWetness * (1.0 - ccGrimeMask));
+          material.clearcoatRoughness = clamp(material.clearcoatRoughness + ccScratchLine * 0.18 + ccDustMask * 0.24, 0.024, 1.0);
+        #endif
+        `
+      );
+  };
+  return mat;
+}
+
 
