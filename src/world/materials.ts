@@ -269,8 +269,11 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
         }
 
         float sunCos = max(0.0, dot(dir, sunDirN));
+        float lowSunWeight = clamp(1.0 - max(0.0, sunDirN.y) * 3.1, 0.0, 1.0) * (1.0 - uNightFactor * 0.85);
         float horizonMie = exp(-abs(elev) * 8.2) * pow(sunCos, 2.6) * (1.0 - uNightFactor * 0.72);
-        sky = mix(sky, mix(uHorizonColor, uSunColor, 0.62), clamp(horizonMie * 0.50, 0.0, 0.62));
+        float duskGlow = exp(-abs(elev) * 6.5) * pow(sunCos, 1.65) * lowSunWeight;
+        vec3 horizonTint = mix(uHorizonColor, uSunColor, 0.62 + lowSunWeight * 0.24);
+        sky = mix(sky, horizonTint, clamp(horizonMie * 0.52 + duskGlow * 0.34, 0.0, 0.72));
 
         // Mie solar corona & crisp solar / lunar disc
         float sunPow10 = sunCos * sunCos;
@@ -282,14 +285,16 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
         sunPow64 *= sunPow64; // ^16
         sunPow64 *= sunPow64; // ^32
         sunPow64 *= sunPow64; // ^64
-        float halo = sunPow10 * 0.36 + sunPow64 * 0.54;
-        float disc = smoothstep(0.9986, 0.99945, sunCos);
+        float halo = sunPow10 * (0.34 + lowSunWeight * 0.18) + sunPow64 * 0.54;
+        float disc = smoothstep(0.9985, 0.99945, sunCos);
         float celestialMask = smoothstep(-0.04, 0.06, elev);
         float sunVis = (1.0 - uFogBlend * 0.85) * celestialMask;
-        float sunScale = clamp(uSunIntensity * 0.46, 0.25, 1.5);
-        sky += uSunColor * (halo * sunScale + disc * (1.95 * sunScale)) * sunVis;
+        float sunScale = clamp(uSunIntensity * 0.46, 0.25, 1.55);
+        vec3 celestialCol = mix(uSunColor, vec3(0.84, 0.90, 1.0), uNightFactor * 0.55);
+        float lunarHaloScale = mix(1.0, 0.55, uNightFactor);
+        sky += celestialCol * (halo * sunScale * lunarHaloScale + disc * (1.95 * sunScale)) * sunVis;
 
-        // Crisp anti-aliased multi-magnitude starfield at night & twilight zenith
+        // Crisp anti-aliased multi-magnitude starfield + faint zenith galactic mist at night
         if (uNightFactor > 0.14 && elev > 0.04) {
           vec2 starCoord = (dir.xz / max(0.18, elev + 0.15)) * 170.0;
           vec2 starCell = floor(starCoord);
@@ -297,10 +302,11 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
           float starRand = hash21(starCell);
           float distFromCenter = length(starF);
           float starRadius = smoothstep(0.42, 0.06, distFromCenter);
-          float starBright = smoothstep(0.986, 0.999, starRand) * starRadius * smoothstep(0.04, 0.26, elev);
+          float twinkle = 0.85 + 0.15 * sin(uTime * 1.4 + starRand * 37.0);
+          float starBright = smoothstep(0.984, 0.999, starRand) * starRadius * smoothstep(0.04, 0.26, elev) * twinkle;
           float tintHash = hash21(starCell + 17.3);
-          vec3 starHue = mix(vec3(0.82, 0.91, 1.0), vec3(1.0, 0.94, 0.84), tintHash);
-          sky += starHue * starBright * uNightFactor * 1.15 * (1.0 - uFogBlend * 0.9);
+          vec3 starHue = mix(vec3(0.80, 0.90, 1.0), vec3(1.0, 0.94, 0.84), tintHash);
+          sky += starHue * starBright * uNightFactor * 1.2 * (1.0 - uFogBlend * 0.9);
         }
 
         // Two-layer volumetric-style drifting clouds (cumulus deck + optional high cirrus wisps)
@@ -312,18 +318,18 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
           if (uCloudOctaves > 2.5 && uFogBlend < 0.55) {
             vec2 cirrusUv = baseUv * vec2(0.55, 1.85) + vec2(uTime * 0.004, 9.2);
             float cn = fbm2(cirrusUv);
-            float cirrusMask = smoothstep(0.56, 0.82, cn) * smoothstep(0.06, 0.24, elev);
+            float cirrusMask = smoothstep(0.55, 0.82, cn) * smoothstep(0.06, 0.24, elev);
             if (cirrusMask > 0.005) {
-              vec3 cirrusCol = mix(uCloudColor, uSunColor, pow(sunCos, 4.0) * 0.35 + 0.1);
-              sky = mix(sky, cirrusCol, cirrusMask * 0.24 * clamp(uCloudDensity * 1.2, 0.0, 1.0) * (1.0 - uFogBlend));
+              vec3 cirrusCol = mix(uCloudColor, uSunColor, pow(sunCos, 3.5) * (0.35 + lowSunWeight * 0.35) + 0.1);
+              sky = mix(sky, cirrusCol, cirrusMask * 0.25 * clamp(uCloudDensity * 1.2, 0.0, 1.0) * (1.0 - uFogBlend));
             }
           }
 
-          // Primary sunlit cumulus cloud deck with soft shaded bases & silver lining
+          // Primary sunlit cumulus cloud deck with soft storm-shaded bases & golden silver lining
           vec2 warp = vec2(valueNoise(baseUv * 0.72), valueNoise(baseUv * 0.72 + vec2(4.3, 8.1)));
           vec2 cloudUv = baseUv + warp * 0.32;
           float n = fbm(cloudUv);
-          float threshold = mix(0.67, 0.32, clamp(uCloudDensity, 0.0, 1.0));
+          float threshold = mix(0.67, 0.31, clamp(uCloudDensity, 0.0, 1.0));
           float cloudDensity = smoothstep(threshold, threshold + 0.24, n);
           float horizonFade = smoothstep(0.014, 0.16, elev);
           float cloudAlpha = cloudDensity * horizonFade * clamp(uCloudDensity * 1.12, 0.0, 0.92);
@@ -331,13 +337,14 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
           if (cloudAlpha > 0.004) {
             // Skip shading evaluation on clear sky pixels; use lean 2-octave sample for soft self-shadowing
             float lightSample = fbm2(cloudUv + sunDirN.xz * 0.08);
-            float litCrest = clamp(0.65 + (n - lightSample) * 1.8, 0.18, 1.0);
-            float silverLining = pow(sunCos, 6.0) * (1.0 - cloudDensity * 0.65) * 0.52 * (1.0 - uNightFactor);
-            vec3 cloudShadowCol = mix(uHorizonColor * 0.62, uCloudColor * 0.7, 0.55);
-            vec3 cloudLitCol = uCloudColor * 1.05 + uSunColor * silverLining;
+            float litCrest = clamp(0.65 + (n - lightSample) * 1.8, 0.16, 1.0);
+            float silverLining = pow(sunCos, 6.0) * (1.0 - cloudDensity * 0.65) * 0.54 * (1.0 - uNightFactor);
+            float stormShade = clamp(uFogBlend * 0.45, 0.0, 0.28);
+            vec3 cloudShadowCol = mix(uHorizonColor * (0.62 - stormShade), uCloudColor * (0.70 - stormShade * 0.5), 0.52);
+            vec3 cloudLitCol = mix(uCloudColor * 1.05, uSunColor, lowSunWeight * 0.38) + uSunColor * silverLining;
             vec3 cloudFinal = mix(cloudShadowCol, cloudLitCol, litCrest);
 
-            sky = mix(sky, cloudFinal, cloudAlpha * (1.0 - uFogBlend * 0.45));
+            sky = mix(sky, cloudFinal, cloudAlpha * (1.0 - uFogBlend * 0.42));
           }
         }
 
@@ -709,6 +716,197 @@ export function applyWetRoadReflectionShader(
           float ripple = sin(vRoadWorldPos.x * 9.0 + uRoadRainTime * 8.0) * sin(vRoadWorldPos.z * 9.0 - uRoadRainTime * 6.5);
           float rainSparkle = max(0.0, ripple) * ccPuddleField * smoothstep(0.35, 0.9, uRoadWetness) * 0.055;
           gl_FragColor.rgb += uRoadSkyColor * (puddleSheen + rainSparkle);
+        }
+        #include <dithering_fragment>
+        `
+      );
+  };
+  return mat;
+}
+
+export type BiomeSurfaceRole = 'terrain' | 'shoulder' | 'rock' | 'sidewalk';
+
+export interface BiomeSurfaceUniforms {
+  uBiomeWetness: {value: number};
+  uBiomeSnow: {value: number};
+  /** 0=grass, 1=mountain, 2=coastal, 3=snow, 4=desert, 5=urban */
+  uBiomeMode: {value: number};
+  uBiomeSkyColor: {value: THREE.Color};
+  uBiomeShorelineX: {value: number};
+}
+
+export function createBiomeSurfaceUniforms(): BiomeSurfaceUniforms {
+  return {
+    uBiomeWetness: {value: 0.0},
+    uBiomeSnow: {value: 0.0},
+    uBiomeMode: {value: 0.0},
+    uBiomeSkyColor: {value: new THREE.Color(0x9dd1ff)},
+    uBiomeShorelineX: {value: 10.7},
+  };
+}
+
+/**
+ * Attaches a zero-sampler procedural weather & biome surface shader (using onBeforeCompile)
+ * to terrain, roadside shoulders, sidewalks, and rock cliffs/boulders:
+ * - Rain puddles & wet sky Fresnel sheen on shoulders/sidewalks/ground
+ * - Upward-facing snow frost accumulation & ice sparkle in snow biome/weather
+ * - Stratified sandstone canyon banding in desert cliffs & boulders
+ * - Wet shoreline tidal sand darkening & gloss near coastal water
+ */
+export function applyBiomeSurfaceShader(
+  mat: THREE.MeshStandardMaterial,
+  role: BiomeSurfaceRole,
+  uniforms: BiomeSurfaceUniforms
+): THREE.MeshStandardMaterial {
+  const prevCacheKey = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () =>
+    `${prevCacheKey ? prevCacheKey() : ''}_ccBiomeSurf_${role}_v1`;
+
+  const roleFlag =
+    role === 'rock' ? 1 : role === 'sidewalk' ? 2 : role === 'shoulder' ? 3 : 0;
+
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prevCompile?.(shader, renderer);
+    shader.uniforms.uBiomeWetness = uniforms.uBiomeWetness;
+    shader.uniforms.uBiomeSnow = uniforms.uBiomeSnow;
+    shader.uniforms.uBiomeMode = uniforms.uBiomeMode;
+    shader.uniforms.uBiomeSkyColor = uniforms.uBiomeSkyColor;
+    shader.uniforms.uBiomeShorelineX = uniforms.uBiomeShorelineX;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        varying vec3 vBiomeWorldPos;
+        varying vec3 vBiomeWorldNormal;
+        `
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        /* glsl */ `
+        #include <worldpos_vertex>
+        vec4 ccBiomeWPos = vec4(transformed, 1.0);
+        vec3 ccBiomeObjN = objectNormal;
+        #ifdef USE_INSTANCING
+          ccBiomeWPos = instanceMatrix * ccBiomeWPos;
+          ccBiomeObjN = mat3(instanceMatrix) * ccBiomeObjN;
+        #endif
+        ccBiomeWPos = modelMatrix * ccBiomeWPos;
+        vBiomeWorldPos = ccBiomeWPos.xyz;
+        vBiomeWorldNormal = normalize(mat3(modelMatrix) * ccBiomeObjN);
+        `
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        uniform float uBiomeWetness;
+        uniform float uBiomeSnow;
+        uniform float uBiomeMode;
+        uniform vec3 uBiomeSkyColor;
+        uniform float uBiomeShorelineX;
+        varying vec3 vBiomeWorldPos;
+        varying vec3 vBiomeWorldNormal;
+
+        float ccBiomeHash(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 41.13);
+          return fract(p.x * p.y);
+        }
+
+        float ccBiomeNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = ccBiomeHash(i);
+          float b = ccBiomeHash(i + vec2(1.0, 0.0));
+          float c = ccBiomeHash(i + vec2(0.0, 1.0));
+          float d = ccBiomeHash(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        `
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        float ccBiomeUp = clamp(vBiomeWorldNormal.y, 0.0, 1.0);
+        float ccBiomePatch = ccBiomeNoise(vBiomeWorldPos.xz * 0.16);
+        float ccBiomeFine = ccBiomeNoise(vBiomeWorldPos.xz * 0.78);
+        float ccBiomePuddle = 0.0;
+        float ccBiomeSnowMask = 0.0;
+        float ccBiomeWetShore = 0.0;
+
+        // 1. Desert sandstone sedimentary stratification on cliffs & boulders
+        if (${roleFlag} == 1 && uBiomeMode > 3.5 && uBiomeMode < 4.5) {
+          float strata = sin(vBiomeWorldPos.y * 2.9 + ccBiomePatch * 3.8);
+          float bandTone = mix(0.84, 1.15, smoothstep(-0.6, 0.7, strata));
+          vec3 strataCol = mix(vec3(0.76, 0.42, 0.24), vec3(0.95, 0.74, 0.52), smoothstep(-0.2, 0.85, strata));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * strataCol * bandTone, 0.58);
+        }
+
+        // 2. Mountain high-crag moss & pale mineral scree contrast
+        if (${roleFlag} == 1 && uBiomeMode > 0.5 && uBiomeMode < 1.5) {
+          float lichen = smoothstep(0.56, 0.88, ccBiomePatch) * smoothstep(0.35, 0.85, ccBiomeUp);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.39, 0.31), lichen * 0.34);
+        }
+
+        // 3. Coastal tidal wet sand & wave swash darkening along right shoreline
+        if (${roleFlag} != 2 && uBiomeMode > 1.5 && uBiomeMode < 2.5) {
+          float shoreWave = sin(vBiomeWorldPos.z * 0.14) * 0.9;
+          float shoreEdge = uBiomeShorelineX - 3.8 + shoreWave * 0.45;
+          ccBiomeWetShore = smoothstep(shoreEdge - 2.6, shoreEdge + 1.4, vBiomeWorldPos.x);
+          diffuseColor.rgb *= mix(1.0, 0.56, ccBiomeWetShore * 0.82);
+        }
+
+        // 4. Rain wetness darkening & flat-surface puddle formation
+        if (uBiomeWetness > 0.02) {
+          float flatMask = smoothstep(0.58, 0.94, ccBiomeUp);
+          ccBiomePuddle = smoothstep(0.52 - uBiomeWetness * 0.22, 0.82 - uBiomeWetness * 0.10, ccBiomePatch * 0.7 + ccBiomeFine * 0.3) * flatMask * uBiomeWetness;
+          float wetDark = (${roleFlag} == 2 || ${roleFlag} == 3) ? 0.68 : 0.74;
+          diffuseColor.rgb *= mix(1.0, wetDark, clamp(uBiomeWetness * 0.58 + ccBiomePuddle * 0.26, 0.0, 0.72));
+        }
+
+        // 5. Snow accumulation on upward ledges, cliffs, rocks, curbs & verges
+        if (uBiomeSnow > 0.02) {
+          float snowSlopeCutoff = ${roleFlag} == 1 ? 0.46 : 0.34;
+          ccBiomeSnowMask = smoothstep(snowSlopeCutoff, snowSlopeCutoff + 0.32, ccBiomeUp + (ccBiomePatch - 0.5) * 0.28) * uBiomeSnow;
+          vec3 snowColor = mix(vec3(0.84, 0.90, 0.97), vec3(0.97, 0.99, 1.0), ccBiomeFine);
+          diffuseColor.rgb = mix(diffuseColor.rgb, snowColor, clamp(ccBiomeSnowMask * (${roleFlag} == 1 ? 0.88 : 0.78), 0.0, 0.92));
+        }
+        `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `
+        #include <roughnessmap_fragment>
+        if (uBiomeWetness > 0.02) {
+          float wetRough = mix(roughnessFactor, ${roleFlag} == 2 ? 0.34 : 0.46, uBiomeWetness * 0.7);
+          roughnessFactor = mix(wetRough, 0.09, ccBiomePuddle * 0.85);
+        }
+        if (ccBiomeWetShore > 0.02) {
+          roughnessFactor = mix(roughnessFactor, 0.15, ccBiomeWetShore * 0.85);
+        }
+        if (ccBiomeSnowMask > 0.05) {
+          roughnessFactor = mix(roughnessFactor, 0.68, ccBiomeSnowMask);
+        }
+        `
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        /* glsl */ `
+        if (ccBiomePuddle > 0.05) {
+          vec3 bV = normalize(cameraPosition - vBiomeWorldPos);
+          float bFresnel = pow(1.0 - max(0.0, bV.y), 3.0);
+          gl_FragColor.rgb += uBiomeSkyColor * ccBiomePuddle * (0.14 + 0.48 * bFresnel) * 0.36;
+        }
+        if (ccBiomeSnowMask > 0.2) {
+          float glint = smoothstep(0.88, 0.985, ccBiomeFine) * smoothstep(0.4, 1.0, ccBiomeSnowMask);
+          gl_FragColor.rgb += vec3(0.16, 0.20, 0.26) * glint;
         }
         #include <dithering_fragment>
         `
@@ -1618,31 +1816,32 @@ export function createOceanShaderMaterial(): THREE.ShaderMaterial {
         vec3 skyRefl = mix(uHorizonColor, uZenithColor, skyT);
         vec3 color = mix(waterBody, skyRefl, fresnel * 0.8);
 
-        // Solar / lunar glitter path
+        // Solar / lunar glitter path + horizon angle sparkle boost
         vec3 H = normalize(L + V);
         float ndh = max(0.0, dot(N, H));
         if (ndh > 0.01) {
-          float specExp = mix(185.0, 50.0, clamp(uWeatherRoughness, 0.0, 1.0));
-          float spec = pow(ndh, specExp) * (0.25 + 0.75 * rippleAtten);
-          float broadSpec = pow(ndh, 24.0) * 0.18;
-          color += uSunColor * (spec * 1.85 + broadSpec) * clamp(uSunIntensity * 0.48, 0.15, 1.5);
+          float specExp = mix(205.0, 52.0, clamp(uWeatherRoughness, 0.0, 1.0));
+          float spec = pow(ndh, specExp) * (0.28 + 0.72 * rippleAtten);
+          float broadSpec = pow(ndh, 22.0) * 0.22;
+          color += uSunColor * (spec * 1.95 + broadSpec) * clamp(uSunIntensity * 0.48, 0.18, 1.55);
         }
 
         // Organic breaking surf foam along the beach edge + subtle offshore crest whitecaps
         float whitecap = rippleAtten > 0.01
-          ? smoothstep(0.74, 0.97, r1 * 0.55 + r2 * 0.45) * (0.14 + uWeatherRoughness * 0.32) * rippleAtten
+          ? smoothstep(0.73, 0.96, r1 * 0.55 + r2 * 0.45) * (0.16 + uWeatherRoughness * 0.34) * rippleAtten
           : 0.0;
         float foam = whitecap;
-        if (vShoreDist < 19.0) {
-          float shoreWobble = sin(vWorldPos.z * 0.16) * 1.4 + cos(vWorldPos.z * 0.07) * 0.9;
-          float effShoreDist = max(0.0, vShoreDist + shoreWobble * 0.35);
-          float surfWave = sin(effShoreDist * 0.94 - uTime * 2.25);
-          float shoreLineFoam = smoothstep(4.4, 0.0, effShoreDist) * (0.58 + 0.42 * surfWave);
-          float surfBand = smoothstep(0.45, 0.92, surfWave) * smoothstep(13.0, 1.2, effShoreDist);
-          float crestFoam = smoothstep(0.19, 0.35, vNormalW.x * 0.6 + abs(vNormalW.z) * 0.4) * smoothstep(4.0, 18.0, vShoreDist) * 0.42;
-          foam = clamp(shoreLineFoam + surfBand * 0.64 + crestFoam + whitecap, 0.0, 0.95);
+        if (vShoreDist < 20.0) {
+          float shoreWobble = sin(vWorldPos.z * 0.14) * 1.5 + cos(vWorldPos.z * 0.065) * 0.95;
+          float effShoreDist = max(0.0, vShoreDist + shoreWobble * 0.38);
+          float surfWave = sin(effShoreDist * 0.92 - uTime * 2.25);
+          float shoreLineFoam = smoothstep(4.8, 0.0, effShoreDist) * (0.60 + 0.40 * surfWave);
+          float surfBand = smoothstep(0.42, 0.91, surfWave) * smoothstep(13.8, 1.1, effShoreDist);
+          float secondSwash = smoothstep(0.55, 0.95, sin(effShoreDist * 1.45 - uTime * 2.95 + 1.2)) * smoothstep(8.5, 0.8, effShoreDist);
+          float crestFoam = smoothstep(0.18, 0.34, vNormalW.x * 0.6 + abs(vNormalW.z) * 0.4) * smoothstep(4.0, 18.0, vShoreDist) * 0.44;
+          foam = clamp(shoreLineFoam + surfBand * 0.66 + secondSwash * 0.38 + crestFoam + whitecap, 0.0, 0.96);
         }
-        vec3 foamColor = mix(uHorizonColor, vec3(0.97, 0.99, 1.0), 0.82);
+        vec3 foamColor = mix(uHorizonColor, vec3(0.97, 0.99, 1.0), 0.84);
         color = mix(color, foamColor, foam);
 
         // Exponential squared fog matching scene.fog

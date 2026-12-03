@@ -26,6 +26,7 @@ import {
   stepClutchAssist,
 } from './sim/clutchAssist';
 import {getMaxForwardGear} from './sim/shifterLayouts';
+import {computePortraitAwareDriverFovDeg} from './sim/touchLayout';
 import {
   type DrivetrainStepExtraOptions,
   attemptIgnition,
@@ -2173,10 +2174,14 @@ export class DrivingSimApp extends xb.Script {
         DRIVER_EYE_POS.z + shakeZ
       );
       if (cam instanceof THREE.PerspectiveCamera) {
+        const effectiveBaseFov = computePortraitAwareDriverFovDeg(
+          this.baseCameraFov,
+          cam.aspect
+        );
         const targetFov =
           this.gameState === 'playing'
-            ? this.baseCameraFov + Math.pow(speedNorm, 1.15) * 9 + shakeFov
-            : this.baseCameraFov;
+            ? effectiveBaseFov + Math.pow(speedNorm, 1.15) * 9 + shakeFov
+            : effectiveBaseFov;
         if (Math.abs(cam.fov - targetFov) > 0.05) {
           cam.fov += (targetFov - cam.fov) * 0.14;
           cam.updateProjectionMatrix();

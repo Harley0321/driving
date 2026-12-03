@@ -8047,7 +8047,7 @@ body[data-state='gameover'] .cc-report-modal {
     display: none !important;
   }
   .cc-topbar {
-    padding: 8px 12px;
+    padding: max(8px, var(--cc-gesture-top)) max(12px, var(--cc-gesture-right)) 8px max(12px, var(--cc-gesture-left));
     gap: 10px;
   }
   .cc-topbar-cta .cc-btn,
@@ -8084,8 +8084,8 @@ body[data-state='gameover'] .cc-report-modal {
     padding: 4px 5px;
   }
   .cc-hud-topleft {
-    top: max(8px, env(safe-area-inset-top, 8px));
-    left: 8px;
+    top: max(8px, var(--cc-gesture-top));
+    left: max(8px, var(--cc-gesture-left));
     width: 174px;
     gap: 6px;
   }
@@ -8193,9 +8193,9 @@ body[data-state='gameover'] .cc-report-modal {
     padding-top: 5px;
   }
   .cc-hud-topright-wrap {
-    top: max(8px, env(safe-area-inset-top, 8px));
-    right: 8px;
-    max-width: calc(100vw - 190px);
+    top: max(8px, var(--cc-gesture-top));
+    right: max(8px, var(--cc-gesture-right));
+    max-width: calc(100vw - var(--cc-gesture-left) - var(--cc-gesture-right) - 182px);
     gap: 4px;
   }
   .cc-hud-topright {
@@ -8210,10 +8210,10 @@ body[data-state='gameover'] .cc-report-modal {
     border-radius: 9px;
   }
   .cc-quick-switchers {
-    top: max(8px, env(safe-area-inset-top, 8px));
-    right: 8px;
-    width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
+    top: max(8px, var(--cc-gesture-top));
+    right: max(8px, var(--cc-gesture-right));
+    width: calc(100vw - var(--cc-gesture-left) - var(--cc-gesture-right));
+    max-height: calc(100dvh - var(--cc-gesture-top) - var(--cc-gesture-bottom));
     z-index: 160;
   }
   .cc-map-container {
@@ -8229,16 +8229,16 @@ body[data-state='gameover'] .cc-report-modal {
   .cc-tutorial-banner,
   .cc-race-banner {
     top: auto;
-    bottom: 12px;
-    left: 8px;
-    right: 8px;
+    bottom: max(12px, var(--cc-gesture-bottom));
+    left: max(8px, var(--cc-gesture-left));
+    right: max(8px, var(--cc-gesture-right));
     width: auto;
     padding: 6px 10px;
     gap: 4px;
   }
   .cc-hud[data-touch-cockpit='1'] .cc-tutorial-banner,
   .cc-hud[data-touch-cockpit='1'] .cc-race-banner {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 216px);
+    bottom: calc(var(--cc-gesture-bottom) + 216px);
     padding: 5px 8px;
     gap: 3px;
   }
@@ -8266,6 +8266,9 @@ body[data-state='gameover'] .cc-report-modal {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto;
     align-items: stretch;
+    padding-bottom: max(4px, var(--cc-gesture-bottom));
+    padding-left: max(0px, calc(var(--cc-gesture-left) - 10px));
+    padding-right: max(0px, calc(var(--cc-gesture-right) - 10px));
   }
   .cc-touch-cockpit[data-handedness='left'] {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -8529,18 +8532,18 @@ body[data-state='gameover'] .cc-report-modal {
   }
   .cc-hud[data-touch-cockpit='1'] .cc-alert-toast,
   .cc-hud[data-touch-cockpit='1']:has(.cc-touch-cockpit[data-shifter-mode='gate']) .cc-alert-toast {
-    top: 146px;
+    top: calc(var(--cc-gesture-top) + 138px);
     bottom: auto;
     left: 50%;
     transform: translateX(-50%);
-    width: calc(100vw - 24px);
+    width: calc(100vw - var(--cc-gesture-left) - var(--cc-gesture-right) - 16px);
     max-width: 366px;
     padding: 6px 12px;
     font-size: 0.72rem;
     text-align: center;
   }
   .cc-hud[data-focus='minimal'][data-touch-cockpit='1'] .cc-alert-toast {
-    top: 64px;
+    top: calc(var(--cc-gesture-top) + 56px);
     bottom: auto;
   }
 }
@@ -9028,6 +9031,37 @@ body[data-device-layout='tablet-landscape'] .cc-sshift-pad {
 body[data-device-layout='tablet-landscape'] .cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
   top: auto;
   bottom: calc(var(--cc-gesture-bottom) + 216px);
+}
+
+/* Tablet Portrait (768x1024..1180px): keep side edges safe and controls proportioned */
+body[data-device-layout='tablet-portrait'] .cc-hud-topleft {
+  top: max(12px, var(--cc-gesture-top));
+  left: max(14px, var(--cc-gesture-left));
+}
+
+body[data-device-layout='tablet-portrait'] .cc-hud-topright-wrap {
+  top: max(12px, var(--cc-gesture-top));
+  right: max(14px, var(--cc-gesture-right));
+}
+
+body[data-device-layout='tablet-portrait'] .cc-touch-cockpit {
+  padding-bottom: max(8px, var(--cc-gesture-bottom));
+  padding-left: max(4px, var(--cc-gesture-left));
+  padding-right: max(4px, var(--cc-gesture-right));
+}
+
+body[data-device-layout='tablet-portrait'] .cc-hud[data-touch-cockpit='1'] .cc-tutorial-banner,
+body[data-device-layout='tablet-portrait'] .cc-hud[data-touch-cockpit='1'] .cc-race-banner {
+  top: auto;
+  bottom: calc(var(--cc-gesture-bottom) + 224px);
+  left: max(18px, var(--cc-gesture-left));
+  right: max(18px, var(--cc-gesture-right));
+  width: auto;
+}
+
+body[data-device-layout='tablet-portrait'] .cc-hud[data-touch-cockpit='1'] .cc-alert-toast {
+  top: auto;
+  bottom: calc(var(--cc-gesture-bottom) + 230px);
 }
 
 @media (prefers-reduced-motion: reduce) {

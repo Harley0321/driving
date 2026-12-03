@@ -122,7 +122,11 @@ export function resolveBiomeSceneryProfile(
         ? 0xd6bd90
         : isMountain
           ? 0x767a80
-          : 0xffffff;
+          : raceEnv
+            ? weatherId === 'rain'
+              ? 0x525a64
+              : 0x67707b
+            : 0xffffff;
 
   const boulderTintHex = isSnowBiome
     ? 0xc2cedb
@@ -458,7 +462,35 @@ export function buildCraggyCliffGeometry(): THREE.BufferGeometry {
       const taper = vy > 0 ? 1 - vy * 0.16 : 1.12;
       pos.setXYZ(i, vx * s.rx * taper * strat + s.ox, vy * s.ry + s.oy, vz * s.rz * taper * strat + s.oz);
     }
-    parts.push(finalizeGeo(g, 0xffffff, 0xb0b0b0, -1.0, 8.2));
+    parts.push(finalizeGeo(g, 0xffffff, 0x9aa2ab, -1.0, 8.2));
+  }
+  return mergeParts(parts);
+}
+
+/**
+ * Simplified LOD1 rock cliff / mesa silhouette (~4x fewer triangles) within BIOME_PROP_BOUNDS.cliff.
+ */
+export function buildCraggyCliffLodGeometry(): THREE.BufferGeometry {
+  const rand = mulberry32(7109);
+  const parts: THREE.BufferGeometry[] = [];
+  const specs = [
+    {rx: 6.3, ry: 5.7, rz: 7.3, ox: 0, oy: 2.3, oz: 0},
+    {rx: 4.9, ry: 4.3, rz: 5.5, ox: -2.7, oy: 1.7, oz: 3.5},
+    {rx: 4.7, ry: 6.5, rz: 5.7, ox: 2.5, oy: 2.5, oz: -2.7},
+  ];
+  for (const s of specs) {
+    const g = new THREE.DodecahedronGeometry(1, 0);
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vyRaw = pos.getY(i);
+      const vy = vyRaw > 0.45 ? 0.45 + (vyRaw - 0.45) * 0.28 : vyRaw;
+      const vz = pos.getZ(i);
+      const strat = 0.89 + Math.sin(vy * 4.8) * 0.06 + (rand() - 0.5) * 0.16;
+      const taper = vy > 0 ? 1 - vy * 0.16 : 1.11;
+      pos.setXYZ(i, vx * s.rx * taper * strat + s.ox, vy * s.ry + s.oy, vz * s.rz * taper * strat + s.oz);
+    }
+    parts.push(finalizeGeo(g, 0xffffff, 0x9aa2ab, -1.0, 8.2));
   }
   return mergeParts(parts);
 }
@@ -485,7 +517,33 @@ export function buildNaturalBoulderGeometry(): THREE.BufferGeometry {
       const flat = vy < -0.25 ? 0.62 : 1.0;
       pos.setXYZ(i, vx * s.rx * j + s.ox, vy * s.ry * flat + s.oy, vz * s.rz * j + s.oz);
     }
-    parts.push(finalizeGeo(g, 0xffffff, 0xb2b2b2, -0.2, 1.3));
+    parts.push(finalizeGeo(g, 0xffffff, 0x9aa0a6, -0.2, 1.3));
+  }
+  return mergeParts(parts);
+}
+
+/**
+ * Simplified LOD1 boulder cluster (~6x fewer triangles) within BIOME_PROP_BOUNDS.boulder.
+ */
+export function buildNaturalBoulderLodGeometry(): THREE.BufferGeometry {
+  const rand = mulberry32(7213);
+  const parts: THREE.BufferGeometry[] = [];
+  const sub = [
+    {rx: 1.24, ry: 0.85, rz: 1.04, ox: 0, oy: 0.42, oz: 0},
+    {rx: 0.7, ry: 0.5, rz: 0.66, ox: 0.82, oy: 0.21, oz: 0.3},
+  ];
+  for (const s of sub) {
+    const g = new THREE.DodecahedronGeometry(1, 0);
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const j = 0.84 + rand() * 0.24;
+      const flat = vy < -0.25 ? 0.64 : 1.0;
+      pos.setXYZ(i, vx * s.rx * j + s.ox, vy * s.ry * flat + s.oy, vz * s.rz * j + s.oz);
+    }
+    parts.push(finalizeGeo(g, 0xffffff, 0x9aa0a6, -0.2, 1.3));
   }
   return mergeParts(parts);
 }

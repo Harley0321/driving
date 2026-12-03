@@ -476,16 +476,18 @@ export function computeRidgeColor(
 ): [number, number, number] {
   const h = Math.max(0, Math.min(1, heightNorm));
   if (mode === 'canyon') {
-    // Layered terracotta sandstone strata (even under snow weather, keep arid redrock unless snow weather explicitly blankets)
-    const r = 0.56 + h * 0.26;
-    const g = 0.31 + h * 0.16;
-    const b = 0.18 + h * 0.09;
+    // Layered terracotta sandstone strata with sun-warmed rim highlights
+    const r = Math.min(1, 0.56 + h * 0.31);
+    const g = Math.min(1, 0.3 + h * 0.18);
+    const b = Math.min(1, 0.17 + h * 0.1);
     return [r, g, b];
   }
   if (mode === 'sunset_ridge') {
-    const r = 0.2 + h * 0.16;
-    const g = 0.14 + h * 0.08;
-    const b = 0.24 + h * 0.08;
+    // Deep violet valley base warming toward amber-copper dusk rim light
+    const rim = Math.pow(h, 1.8);
+    const r = Math.min(1, 0.19 + h * 0.18 + rim * 0.14);
+    const g = Math.min(1, 0.12 + h * 0.08 + rim * 0.08);
+    const b = Math.min(1, 0.23 + h * 0.07);
     return [r, g, b];
   }
   if (mode === 'skyline') {
@@ -522,4 +524,46 @@ export function computeRidgeColor(
     ];
   }
   return [0.16 + h * 0.18, 0.25 + h * 0.15, 0.2 + h * 0.17];
+}
+
+/**
+ * Computes aerial-perspective haze factor for distant horizon ridge tiers
+ * so outer ranges soften smoothly into fog / horizon color.
+ */
+export function computeRidgeAerialFogFactor(
+  tier: 'inner' | 'outer',
+  fogDensity: number,
+  nightFactor: number
+): number {
+  const base = tier === 'outer' ? 0.38 : 0.16;
+  const fogBoost = Math.min(0.45, Math.max(0, (fogDensity - 0.0018) * 90));
+  const nightScale = 1 - Math.max(0, Math.min(1, nightFactor)) * 0.25;
+  return Math.max(0, Math.min(0.86, (base + fogBoost) * nightScale));
+}
+
+/**
+ * Blends ridge vertex RGB into sky horizon / fog color for realistic atmospheric depth.
+ */
+export function blendRidgeWithAtmosphere(
+  rgb: [number, number, number],
+  horizonHex: number,
+  fogColorHex: number,
+  tier: 'inner' | 'outer',
+  fogDensity: number,
+  nightFactor: number,
+  heightNorm: number
+): [number, number, number] {
+  const hazeColorHex = lerpHexColor(fogColorHex, horizonHex, tier === 'outer' ? 0.45 : 0.22);
+  const hr = ((hazeColorHex >> 16) & 0xff) / 255;
+  const hg = ((hazeColorHex >> 8) & 0xff) / 255;
+  const hb = (hazeColorHex & 0xff) / 255;
+  const aerial = computeRidgeAerialFogFactor(tier, fogDensity, nightFactor);
+  // Base foothills sit closer to ground haze; peaks catch slightly cleaner air
+  const heightAtten = 1 - Math.max(0, Math.min(1, heightNorm)) * (tier === 'outer' ? 0.22 : 0.35);
+  const t = Math.max(0, Math.min(0.88, aerial * heightAtten));
+  return [
+    rgb[0] + (hr - rgb[0]) * t,
+    rgb[1] + (hg - rgb[1]) * t,
+    rgb[2] + (hb - rgb[2]) * t,
+  ];
 }

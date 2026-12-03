@@ -6,6 +6,7 @@ import {
   clampTouchTargetPx,
   classifyDisplayLayout,
   classifyTouchViewport,
+  computePortraitAwareDriverFovDeg,
   computeSafeGestureInsets,
   computeSteerFromButtonPair,
   computeTouchCockpitFitMetrics,
@@ -161,5 +162,14 @@ test('computeTouchCockpitFitMetrics guarantees clear center windshield and bound
     assert.ok(fit.shifterPadWidthPx >= 114 && fit.shifterPadWidthPx <= 184);
     assert.ok(fit.centerWindshieldClearHeightPx >= 80);
   }
+});
+
+test('computePortraitAwareDriverFovDeg widens FOV smoothly in portrait while preserving landscape', () => {
+  assert.equal(computePortraitAwareDriverFovDeg(60, 16 / 9), 60);
+  assert.equal(computePortraitAwareDriverFovDeg(60, 1.0), 60);
+  const tabletPortraitFov = computePortraitAwareDriverFovDeg(60, 768 / 1024);
+  const phonePortraitFov = computePortraitAwareDriverFovDeg(60, 390 / 844);
+  assert.ok(tabletPortraitFov > 60 && tabletPortraitFov < phonePortraitFov);
+  assert.ok(phonePortraitFov <= 86);
 });
 

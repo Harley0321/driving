@@ -45,18 +45,21 @@ import {
 } from './raceModes';
 import {
   BACKGROUND_PRESETS,
+  blendRidgeWithAtmosphere,
   computeEffectiveAtmosphere,
   computeRidgeColor,
   computeRidgeHeight,
   type EffectiveAtmosphere,
 } from './backgrounds';
 import {
+  applyBiomeSurfaceShader,
   applyCarSurfaceWeatheringShader,
   applyWetRoadReflectionShader,
   createArchitecturalFacadeTexture,
   createAsphaltSurfaceMaps,
   createBarkBumpTexture,
   createBarkTexture,
+  createBiomeSurfaceUniforms,
   createBrakeRotorTexture,
   createBuildingFacadeTexture,
   createCarPaintOrangePeelNormalMap,
@@ -92,15 +95,18 @@ import {
   resolveCarWeatherSurfaceState,
   updateCarWeatherUniforms,
   type ArchitecturalFacadePalette,
+  type BiomeSurfaceUniforms,
   type CarWeatherSurfaceUniforms,
   type RoadWetnessUniforms,
 } from './materials';
 import {
   BIOME_PROP_BOUNDS,
   buildCraggyCliffGeometry,
+  buildCraggyCliffLodGeometry,
   buildDesertAgaveGeometry,
   buildIceCrystalClusterGeometry,
   buildNaturalBoulderGeometry,
+  buildNaturalBoulderLodGeometry,
   buildSoftDuneMoundGeometry,
   computeBiomePropPlacements,
   evaluateBiomeBermHeight,
@@ -386,6 +392,7 @@ export class RoadWorld extends THREE.Group {
   private roadBumpTex?: THREE.DataTexture;
   private roadRoughnessTex?: THREE.DataTexture;
   private roadWetnessUniforms: RoadWetnessUniforms = createRoadWetnessUniforms();
+  private biomeSurfaceUniforms: BiomeSurfaceUniforms = createBiomeSurfaceUniforms();
   private _roadSkyScratch = new THREE.Color();
   private stopSignTex!: THREE.CanvasTexture;
   private roadStopTextTex!: THREE.CanvasTexture;
@@ -406,6 +413,8 @@ export class RoadWorld extends THREE.Group {
   private bldgRoofMat!: THREE.MeshStandardMaterial;
   private bldgArchetypes!: Map<string, BuildingArchetypeBundle>;
   private lampBulbMat!: THREE.MeshStandardMaterial;
+  private lampGroundPoolMat!: THREE.MeshBasicMaterial;
+  private raceBarrierAccentMat!: THREE.MeshStandardMaterial;
   private oceanMat!: THREE.MeshStandardMaterial;
   private oceanShaderMat!: THREE.ShaderMaterial;
   private cliffMat!: THREE.MeshStandardMaterial;
@@ -437,8 +446,10 @@ export class RoadWorld extends THREE.Group {
   private grassPlacements: GrassPlacement[] = [];
   private flowerPlacements: GrassPlacement[] = [];
   private cliffInstancedMesh!: THREE.InstancedMesh;
+  private cliffLodInstancedMesh!: THREE.InstancedMesh;
   private cliffPlacements: BiomePropPlacement[] = [];
   private boulderInstancedMesh!: THREE.InstancedMesh;
+  private boulderLodInstancedMesh!: THREE.InstancedMesh;
   private boulderPlacements: BiomePropPlacement[] = [];
   private moundInstancedMesh!: THREE.InstancedMesh;
   private moundPlacements: BiomePropPlacement[] = [];
@@ -524,8 +535,10 @@ export class RoadWorld extends THREE.Group {
   }> = [];
   private guardrailSteelInstanced!: THREE.InstancedMesh;
   private guardrailReflInstanced!: THREE.InstancedMesh;
+  private raceBarrierAccentInstanced!: THREE.InstancedMesh;
   private lampPoleInstanced!: THREE.InstancedMesh;
   private lampBulbInstanced!: THREE.InstancedMesh;
+  private lampGroundPoolInstanced!: THREE.InstancedMesh;
   private treePitRimInstanced!: THREE.InstancedMesh;
   private treePitSoilInstanced!: THREE.InstancedMesh;
   private shrubBoxRimInstanced!: THREE.InstancedMesh;
@@ -555,6 +568,7 @@ export class RoadWorld extends THREE.Group {
   >();
   private showBuildingsActive = false;
   private showLampsActive = false;
+  private isRaceModeActive = false;
   private treeSwayOffsets = new Float32Array(0);
   private plotVisibleScratch: boolean[] = [];
   private plotXScratch = new Float64Array(0);
@@ -1322,48 +1336,69 @@ export class RoadWorld extends THREE.Group {
         this.roadWetnessUniforms
       )
     );
+    const attachBiomeSurf = (
+      mat: THREE.MeshStandardMaterial,
+      role: 'terrain' | 'shoulder' | 'rock' | 'sidewalk'
+    ): THREE.MeshStandardMaterial =>
+      this.softwareGl ? mat : applyBiomeSurfaceShader(mat, role, this.biomeSurfaceUniforms);
+
     this.terrainMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.grassTex,
-        bumpMap: this.terrainBumpTex,
-        bumpScale: 0.14,
-        roughness: 0.92,
-        metalness: 0.0,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.grassTex,
+          bumpMap: this.terrainBumpTex,
+          bumpScale: 0.14,
+          roughness: 0.92,
+          metalness: 0.0,
+        }),
+        'terrain'
+      )
     );
     this.shoulderMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.gravelShoulderTex,
-        roughness: 0.94,
-        metalness: 0.02,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.gravelShoulderTex,
+          roughness: 0.94,
+          metalness: 0.02,
+        }),
+        'shoulder'
+      )
     );
     this.beachSandMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.grassTex,
-        bumpMap: this.terrainBumpTex,
-        bumpScale: 0.09,
-        roughness: 0.95,
-        metalness: 0.0,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.grassTex,
+          bumpMap: this.terrainBumpTex,
+          bumpScale: 0.09,
+          roughness: 0.95,
+          metalness: 0.0,
+        }),
+        'terrain'
+      )
     );
     this.sidewalkMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.sidewalkTex,
-        roughness: 0.84,
-        metalness: 0.04,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.sidewalkTex,
+          roughness: 0.84,
+          metalness: 0.04,
+        }),
+        'sidewalk'
+      )
     );
     this.curbMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x7a828c,
-        roughness: 0.86,
-        metalness: 0.05,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0x7a828c,
+          roughness: 0.86,
+          metalness: 0.05,
+        }),
+        'sidewalk'
+      )
     );
     this.bldgStorefrontMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -1411,6 +1446,26 @@ export class RoadWorld extends THREE.Group {
         roughness: 0.2,
       })
     );
+    this.lampGroundPoolMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffd28a,
+        map: this.headlightPoolTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    this.raceBarrierAccentMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        roughness: 0.62,
+        metalness: 0.08,
+      })
+    );
     this.oceanMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -1421,37 +1476,46 @@ export class RoadWorld extends THREE.Group {
     );
     this.oceanShaderMat = this.trackMat(createOceanShaderMaterial());
     this.cliffMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.rockTex,
-        bumpMap: this.rockBumpTex,
-        bumpScale: 0.26,
-        vertexColors: true,
-        roughness: 0.93,
-        metalness: 0.04,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.rockTex,
+          bumpMap: this.rockBumpTex,
+          bumpScale: 0.26,
+          vertexColors: true,
+          roughness: 0.93,
+          metalness: 0.04,
+        }),
+        'rock'
+      )
     );
     this.boulderMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.rockTex,
-        bumpMap: this.rockBumpTex,
-        bumpScale: 0.2,
-        vertexColors: true,
-        roughness: 0.91,
-        metalness: 0.03,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.rockTex,
+          bumpMap: this.rockBumpTex,
+          bumpScale: 0.2,
+          vertexColors: true,
+          roughness: 0.91,
+          metalness: 0.03,
+        }),
+        'rock'
+      )
     );
     this.moundMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.grassTex,
-        bumpMap: this.terrainBumpTex,
-        bumpScale: 0.14,
-        vertexColors: true,
-        roughness: 0.9,
-        metalness: 0.01,
-      })
+      attachBiomeSurf(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.grassTex,
+          bumpMap: this.terrainBumpTex,
+          bumpScale: 0.14,
+          vertexColors: true,
+          roughness: 0.9,
+          metalness: 0.01,
+        }),
+        'terrain'
+      )
     );
     this.iceMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -1879,23 +1943,33 @@ export class RoadWorld extends THREE.Group {
       pos.setXYZ(baseIdx + 2, sinA * r2, y2, cosA * r2);
       pos.setXYZ(baseIdx + 3, sinA * r3, y3, cosA * r3);
 
+      const atm = this.activeAtmosphere;
       const peakT = h / maxH;
       const rowNorms = [0.04, peakT * 0.36, peakT * 0.74, peakT];
       for (let r = 0; r < 4; r++) {
+        let cr: number;
+        let cg: number;
+        let cb: number;
         if (raceEnv && !snowy) {
           const [r0c, g0c, b0c] = raceEnv.ridgeBaseRgb;
           const [r1c, g1c, b1c] = raceEnv.ridgePeakRgb;
           const t = rowNorms[r];
-          col.setXYZ(
-            baseIdx + r,
-            r0c + (r1c - r0c) * t,
-            g0c + (g1c - g0c) * t,
-            b0c + (b1c - b0c) * t
-          );
+          cr = r0c + (r1c - r0c) * t;
+          cg = g0c + (g1c - g0c) * t;
+          cb = b0c + (b1c - b0c) * t;
         } else {
-          const [cr, cg, cb] = computeRidgeColor(rowNorms[r], bg.horizonMode, snowy);
-          col.setXYZ(baseIdx + r, cr, cg, cb);
+          [cr, cg, cb] = computeRidgeColor(rowNorms[r], bg.horizonMode, snowy);
         }
+        const [br, bgc, bb] = blendRidgeWithAtmosphere(
+          [cr, cg, cb],
+          atm.horizonHex,
+          atm.fogColorHex,
+          tier,
+          atm.fogDensity,
+          atm.nightFactor,
+          rowNorms[r]
+        );
+        col.setXYZ(baseIdx + r, br, bgc, bb);
       }
     }
 
@@ -3146,6 +3220,15 @@ export class RoadWorld extends THREE.Group {
     polePart.dispose();
     armPart.dispose();
 
+    const barrierPadA = new THREE.BoxGeometry(0.42, 0.78, 7.6).translate(rX + 0.14, 0.4, -5.2);
+    const barrierPadB = new THREE.BoxGeometry(0.42, 0.78, 7.6).translate(rX + 0.14, 0.4, 5.2);
+    const raceBarrierGeo = this.trackGeo(mergeGeometries([barrierPadA, barrierPadB], false)!);
+    barrierPadA.dispose();
+    barrierPadB.dispose();
+
+    const lampPoolGeo = this.trackGeo(new THREE.PlaneGeometry(7.2, 10.5));
+    lampPoolGeo.rotateX(-Math.PI / 2);
+
     railBeamGeo.dispose();
     railPostGeo.dispose();
     reflectorGeo.dispose();
@@ -3319,11 +3402,25 @@ export class RoadWorld extends THREE.Group {
       return m;
     };
 
-    // Guardrail, reflector, lamp, and planter pools (max numPlots instances -> ~8 total draw calls)
+    // Guardrail, reflector, race barrier, lamp, and planter pools (max numPlots instances)
     this.guardrailSteelInstanced = makePoolMesh(railSteelGeo, guardrailMat, numPlots, true, true);
     this.guardrailReflInstanced = makePoolMesh(railReflGeo, reflectorMat, numPlots, false, false);
+    this.raceBarrierAccentInstanced = makePoolMesh(
+      raceBarrierGeo,
+      this.raceBarrierAccentMat,
+      numPlots,
+      true,
+      true
+    );
     this.lampPoleInstanced = makePoolMesh(lampPoleGeo, lampPoleMat, numPlots, true, true);
     this.lampBulbInstanced = makePoolMesh(bulbGeo, this.lampBulbMat, numPlots, false, false);
+    this.lampGroundPoolInstanced = makePoolMesh(
+      lampPoolGeo,
+      this.lampGroundPoolMat,
+      numPlots,
+      false,
+      false
+    );
     this.treePitRimInstanced = makePoolMesh(treePitRimGeo, planterRimMat, numPlots, false, true);
     this.treePitSoilInstanced = makePoolMesh(treePitSoilGeo, planterSoilMat, numPlots, false, true);
     this.shrubBoxRimInstanced = makePoolMesh(shrubBoxRimGeo, planterRimMat, numPlots, false, true);
@@ -3437,6 +3534,12 @@ export class RoadWorld extends THREE.Group {
       this.cliffPlacements,
       true
     );
+    this.cliffLodInstancedMesh = initPool(
+      buildCraggyCliffLodGeometry(),
+      this.cliffMat,
+      this.cliffPlacements,
+      false
+    );
 
     this.boulderPlacements = computeBiomePropPlacements(
       202,
@@ -3454,6 +3557,12 @@ export class RoadWorld extends THREE.Group {
       this.boulderMat,
       this.boulderPlacements,
       true
+    );
+    this.boulderLodInstancedMesh = initPool(
+      buildNaturalBoulderLodGeometry(),
+      this.boulderMat,
+      this.boulderPlacements,
+      false
     );
 
     this.moundPlacements = computeBiomePropPlacements(
@@ -3521,10 +3630,12 @@ export class RoadWorld extends THREE.Group {
     skipRightInCoastal: boolean,
     maxRightLatCoastalM: number,
     sinkOffsetM: number,
-    clearance?: BiomePropClearanceSpec
+    clearance?: BiomePropClearanceSpec,
+    lodMesh?: THREE.InstancedMesh
   ): void {
     if (!mesh.visible || placements.length === 0) return;
     const maxAheadM = Math.min(BIOME_PROP_CORRIDOR_M - BIOME_PROP_BEHIND_M, this.farCullDistanceM);
+    const lodDist = this.propLodDistanceM;
     for (let i = 0; i < placements.length; i++) {
       const p = placements[i];
       const rel =
@@ -3542,6 +3653,7 @@ export class RoadWorld extends THREE.Group {
         _dummy.scale.setScalar(0);
         _dummy.updateMatrix();
         mesh.setMatrixAt(i, _dummy.matrix);
+        if (lodMesh) lodMesh.setMatrixAt(i, _dummy.matrix);
         continue;
       }
 
@@ -3569,9 +3681,22 @@ export class RoadWorld extends THREE.Group {
       }
       _dummy.scale.set(p.scaleX * fade, p.scaleY * fade, p.scaleZ * fade);
       _dummy.updateMatrix();
-      mesh.setMatrixAt(i, _dummy.matrix);
+      if (lodMesh && rel > lodDist) {
+        lodMesh.setMatrixAt(i, _dummy.matrix);
+        _dummy.scale.setScalar(0);
+        _dummy.updateMatrix();
+        mesh.setMatrixAt(i, _dummy.matrix);
+      } else {
+        mesh.setMatrixAt(i, _dummy.matrix);
+        if (lodMesh) {
+          _dummy.scale.setScalar(0);
+          _dummy.updateMatrix();
+          lodMesh.setMatrixAt(i, _dummy.matrix);
+        }
+      }
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (lodMesh) lodMesh.instanceMatrix.needsUpdate = true;
   }
 
   private buildTrafficCars(): void {
@@ -4803,6 +4928,10 @@ export class RoadWorld extends THREE.Group {
       this.guardrailSteelInstanced.castShadow = propShadowActive;
       if (!isRuntimeAdaptation) this.guardrailSteelInstanced.receiveShadow = cfg.shadowsEnabled;
     }
+    if (this.raceBarrierAccentInstanced) {
+      this.raceBarrierAccentInstanced.castShadow = propShadowActive;
+      if (!isRuntimeAdaptation) this.raceBarrierAccentInstanced.receiveShadow = cfg.shadowsEnabled;
+    }
     if (this.lampPoleInstanced) {
       this.lampPoleInstanced.castShadow = propShadowActive;
       if (!isRuntimeAdaptation) this.lampPoleInstanced.receiveShadow = cfg.shadowsEnabled;
@@ -5009,6 +5138,29 @@ export class RoadWorld extends THREE.Group {
     this.shoulderMat.roughness = profile.shoulderRoughness;
     this.shoulderMat.needsUpdate = true;
 
+    const biomeModeIdx =
+      profile.biomeKey === 'grass_forest'
+        ? 0
+        : profile.biomeKey === 'mountain'
+          ? 1
+          : profile.biomeKey === 'coastal'
+            ? 2
+            : profile.biomeKey === 'snow'
+              ? 3
+              : profile.biomeKey === 'desert'
+                ? 4
+                : 5;
+    this.biomeSurfaceUniforms.uBiomeMode.value = biomeModeIdx;
+    this.biomeSurfaceUniforms.uBiomeWetness.value =
+      this.weatherId === 'rain' ? 0.9 : this.weatherId === 'fog' ? 0.34 : 0.0;
+    this.biomeSurfaceUniforms.uBiomeSnow.value = profile.isSnowy ? 1.0 : 0.0;
+    this.biomeSurfaceUniforms.uBiomeSkyColor.value
+      .setHex(atm.horizonHex)
+      .lerp(this._roadSkyScratch, 0.45);
+    const biomeRoadHalfW =
+      this.scenarioId === 'race' ? RACE_ROAD_HALF_WIDTH_M : ROAD_HALF_WIDTH;
+    this.biomeSurfaceUniforms.uBiomeShorelineX.value = biomeRoadHalfW + 6.5;
+
     const nextTerrainMap = this.ensureTerrainTexture(profile.terrainKind);
     if (this.terrainMat.map !== nextTerrainMap) {
       this.terrainMat.map = nextTerrainMap;
@@ -5102,6 +5254,10 @@ export class RoadWorld extends THREE.Group {
     const facadeEmissive =
       atm.nightFactor > 0.35 ? 0.9 : atm.streetlampGlow >= 0.5 ? 0.34 : 0.0;
     this.lampBulbMat.emissiveIntensity = 0.2 + atm.streetlampGlow * 2.2;
+    this.lampGroundPoolMat.opacity =
+      atm.streetlampGlow >= 0.3 ? Math.min(0.42, (atm.streetlampGlow - 0.25) * 0.48) : 0;
+    this.raceBarrierAccentMat.color.set(raceEnv ? raceEnv.kerbPrimaryHex : 0xdc2626);
+    this.isRaceModeActive = this.scenarioId === 'race' && !this.showroomMode;
 
     if (showBuildings) {
       this.ensureUrbanFacadeTextures(useLitFacade);
@@ -5288,7 +5444,9 @@ export class RoadWorld extends THREE.Group {
     );
 
     this.cliffInstancedMesh.visible = !showBuildings && profile.showMountainCliffs;
+    this.cliffLodInstancedMesh.visible = this.cliffInstancedMesh.visible;
     this.boulderInstancedMesh.visible = !showBuildings && profile.showBoulders;
+    this.boulderLodInstancedMesh.visible = this.boulderInstancedMesh.visible;
     this.moundInstancedMesh.visible =
       !showBuildings && (profile.showSnowDrifts || profile.showSandDunes || profile.showRollingHills);
     this.iceInstancedMesh.visible = !showBuildings && profile.showIceCrystals;
@@ -5744,7 +5902,8 @@ export class RoadWorld extends THREE.Group {
         true,
         0,
         0.55,
-        CLIFF_CLEARANCE
+        CLIFF_CLEARANCE,
+        this.cliffLodInstancedMesh
       );
       this.updateBiomeInstancedPool(
         this.boulderInstancedMesh,
@@ -5756,7 +5915,8 @@ export class RoadWorld extends THREE.Group {
         false,
         8.5,
         0.18,
-        BOULDER_CLEARANCE
+        BOULDER_CLEARANCE,
+        this.boulderLodInstancedMesh
       );
       this.updateBiomeInstancedPool(
         this.moundInstancedMesh,
@@ -6707,8 +6867,10 @@ export class RoadWorld extends THREE.Group {
 
     let railSteelCount = 0;
     let railReflCount = 0;
+    let raceBarrierCount = 0;
     let lampPoleCount = 0;
     let lampBulbCount = 0;
+    let lampPoolCount = 0;
     let treePitCount = 0;
     let shrubBoxCount = 0;
     let treeShadowCount = 0;
@@ -6722,6 +6884,8 @@ export class RoadWorld extends THREE.Group {
     for (const bPool of this.bldgInstancedPools.values()) {
       bPool.count = 0;
     }
+
+    const showLampPools = this.showLampsActive && this.lampGroundPoolMat.opacity > 0.02;
 
     for (let pi = 0; pi < numPlots; pi++) {
       const plot = this.sceneryPlots[pi];
@@ -6778,6 +6942,9 @@ export class RoadWorld extends THREE.Group {
         this.guardrailSteelInstanced.setMatrixAt(railSteelCount++, _dummy.matrix);
         if (rel <= this.propLodDistanceM) {
           this.guardrailReflInstanced.setMatrixAt(railReflCount++, _dummy.matrix);
+          if (this.isRaceModeActive) {
+            this.raceBarrierAccentInstanced.setMatrixAt(raceBarrierCount++, _dummy.matrix);
+          }
         }
       }
 
@@ -6794,6 +6961,14 @@ export class RoadWorld extends THREE.Group {
         _dummy.scale.setScalar(1);
         _dummy.updateMatrix();
         this.lampBulbInstanced.setMatrixAt(lampBulbCount++, _dummy.matrix);
+
+        if (showLampPools && rel <= this.propLodDistanceM) {
+          _dummy.position.set(px + lx * cosY, h + 0.03, pz - lx * sinY);
+          _dummy.rotation.set(0, pyaw, 0);
+          _dummy.scale.setScalar(1);
+          _dummy.updateMatrix();
+          this.lampGroundPoolInstanced.setMatrixAt(lampPoolCount++, _dummy.matrix);
+        }
       }
 
       if (
@@ -6936,8 +7111,10 @@ export class RoadWorld extends THREE.Group {
 
     finalizePool(this.guardrailSteelInstanced, railSteelCount);
     finalizePool(this.guardrailReflInstanced, railReflCount);
+    finalizePool(this.raceBarrierAccentInstanced, raceBarrierCount);
     finalizePool(this.lampPoleInstanced, lampPoleCount);
     finalizePool(this.lampBulbInstanced, lampBulbCount);
+    finalizePool(this.lampGroundPoolInstanced, lampPoolCount);
     finalizePool(this.treePitRimInstanced, treePitCount);
     finalizePool(this.treePitSoilInstanced, treePitCount);
     finalizePool(this.shrubBoxRimInstanced, shrubBoxCount);

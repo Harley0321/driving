@@ -330,3 +330,19 @@ export function computeTouchCockpitFitMetrics(
   };
 }
 
+/**
+ * Widens vertical driver-camera FOV smoothly on portrait phones and tablets
+ * (aspect < 1.0) so left/right mirrors and road shoulders stay visible without
+ * distorting landscape viewports.
+ */
+export function computePortraitAwareDriverFovDeg(
+  baseFovDeg: number,
+  aspect: number
+): number {
+  const safeBase = Number.isFinite(baseFovDeg) && baseFovDeg > 0 ? baseFovDeg : 60;
+  if (!Number.isFinite(aspect) || aspect <= 0 || aspect >= 1.0) {
+    return safeBase;
+  }
+  const deficit = clamp01((1.0 - aspect) / 0.55);
+  return Math.min(86, Number((safeBase + deficit * 12).toFixed(2)));
+}

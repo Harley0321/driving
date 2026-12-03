@@ -5,6 +5,7 @@ import type {WeatherId} from '../types';
 import {
   BACKGROUND_ORDER,
   BACKGROUND_PRESETS,
+  blendRidgeWithAtmosphere,
   computeEffectiveAtmosphere,
   computeRidgeColor,
   computeRidgeHeight,
@@ -95,3 +96,14 @@ test('horizon ridge generator creates realistic mountains, cliffs, snow peaks, c
     }
   }
 });
+
+test('blendRidgeWithAtmosphere applies stronger aerial haze to outer ridges than inner foothills', () => {
+  const baseRgb: [number, number, number] = [0.2, 0.25, 0.22];
+  const inner = blendRidgeWithAtmosphere(baseRgb, 0xbfe0f7, 0xc5e0f5, 'inner', 0.0022, 0, 0.4);
+  const outer = blendRidgeWithAtmosphere(baseRgb, 0xbfe0f7, 0xc5e0f5, 'outer', 0.0022, 0, 0.4);
+  for (const c of [...inner, ...outer]) {
+    assert.ok(c >= 0 && c <= 1, 'blended ridge RGB stays in [0, 1]');
+  }
+  assert.ok(outer[2] > inner[2] && inner[2] > baseRgb[2], 'outer ridge blends deeper toward horizon sky');
+});
+

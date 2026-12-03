@@ -4,9 +4,11 @@ import {BACKGROUND_PRESETS} from './backgrounds';
 import {
   BIOME_PROP_BOUNDS,
   buildCraggyCliffGeometry,
+  buildCraggyCliffLodGeometry,
   buildDesertAgaveGeometry,
   buildIceCrystalClusterGeometry,
   buildNaturalBoulderGeometry,
+  buildNaturalBoulderLodGeometry,
   buildSoftDuneMoundGeometry,
   computeBiomePropPlacements,
   evaluateBiomeBermHeight,
@@ -271,3 +273,44 @@ test('rolling hill mounds and cliffs never invade standard roads, race tracks, k
     c.geo.dispose();
   }
 });
+
+test('cliff and boulder LOD1 geometries stay inside BIOME_PROP_BOUNDS with fewer vertices than near meshes', () => {
+  const nearCliff = buildCraggyCliffGeometry();
+  const lodCliff = buildCraggyCliffLodGeometry();
+  const nearBoulder = buildNaturalBoulderGeometry();
+  const lodBoulder = buildNaturalBoulderLodGeometry();
+
+  assert.ok(
+    lodCliff.getAttribute('position').count < nearCliff.getAttribute('position').count,
+    'cliff LOD1 must have fewer vertices than near geometry'
+  );
+  assert.ok(
+    lodBoulder.getAttribute('position').count < nearBoulder.getAttribute('position').count,
+    'boulder LOD1 must have fewer vertices than near geometry'
+  );
+
+  const pairs = [
+    {geo: lodCliff, bounds: BIOME_PROP_BOUNDS.cliff, name: 'cliffLOD'},
+    {geo: lodBoulder, bounds: BIOME_PROP_BOUNDS.boulder, name: 'boulderLOD'},
+  ];
+  for (const {geo, bounds, name} of pairs) {
+    const pos = geo.getAttribute('position');
+    const norm = geo.getAttribute('normal');
+    const col = geo.getAttribute('color');
+    const uv = geo.getAttribute('uv');
+    assert.ok(pos && norm && col && uv, `${name} must have full vertex attributes`);
+    for (let i = 0; i < pos.count; i++) {
+      assert.ok(
+        Math.abs(pos.getX(i)) <= bounds.radiusXM + 1e-6 &&
+          Math.abs(pos.getZ(i)) <= bounds.radiusZM + 1e-6,
+        `${name} vertex exceeds BIOME_PROP_BOUNDS`
+      );
+    }
+  }
+
+  nearCliff.dispose();
+  lodCliff.dispose();
+  nearBoulder.dispose();
+  lodBoulder.dispose();
+});
+
