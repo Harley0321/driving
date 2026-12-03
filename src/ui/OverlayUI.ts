@@ -99,11 +99,21 @@ import {
   CAR_DESIGN_OPTIONS,
   CAR_DESIGN_OPTION_LABELS,
   CAR_DESIGN_OPTION_TAGLINES,
+  CAR_PAINT_FINISHES,
+  CAR_PAINT_FINISH_SPECS,
   designsEqual,
+  formatPaintSelectionLabel,
   getDefaultCarDesignSelection,
+  getDefaultCarPaintSelection,
+  hslToPaintHex,
+  normalizePaintHex,
+  paintHexToCss,
+  paintHexToHsl,
   type CarBodyDesignSelection,
   type CarDesignOption,
   type CarDesignSide,
+  type CarPaintFinish,
+  type CarPaintSelection,
 } from '../sim/carCustomization';
 import {buildDesignOptionPreviewSvg} from './carDesignPreviews';
 import {renderLapTelemetryCharts} from './LapTelemetryChart';
@@ -163,6 +173,8 @@ export interface OverlayActions {
   onPreviewCarDesignOption?: (side: CarDesignSide, option: CarDesignOption) => void;
   onApplyCarDesign?: () => void;
   getCarDesignSelection?: (id: CarId) => CarBodyDesignSelection;
+  onSelectCarPaint?: (paint: CarPaintSelection) => void;
+  getCarPaintSelection?: (id: CarId) => CarPaintSelection;
   onRequestImmersiveLandscape?: () => void;
   onToggleFullscreen?: () => void;
   onDismissPortraitPrompt?: () => void;
@@ -200,8 +212,6 @@ export class OverlayUI {
   private showroomViewButtons = new Map<ShowroomCameraPreset, HTMLButtonElement>();
   private showroomSpinBtn!: HTMLButtonElement;
   private showroomBeamsBtn!: HTMLButtonElement;
-  private stageHintEl!: HTMLElement;
-  private stageHintLabelEl!: HTMLElement;
   private stagePrevBtn!: HTMLButtonElement;
   private stageNextBtn!: HTMLButtonElement;
   private currentCarId: CarId = DEFAULT_CAR.id;
@@ -246,6 +256,27 @@ export class OverlayUI {
   private spotTopSpeedEl!: HTMLElement;
   private spotSelectBtn!: HTMLButtonElement;
   private spotTechRowEl!: HTMLElement;
+  private customizerDockEl!: HTMLElement;
+  private customizerBodyEl!: HTMLElement;
+  private customizerCollapseBtn!: HTMLButtonElement;
+  private customizerCollapsed = false;
+  private customizerTabButtons = new Map<'paint' | 'design', HTMLButtonElement>();
+  private activeCustomizerTab: 'paint' | 'design' = 'paint';
+  private paintCardEl!: HTMLElement;
+  private paintFinishButtons = new Map<CarPaintFinish, HTMLButtonElement>();
+  private customColorBoxEl!: HTMLElement;
+  private paintHueSliderEl!: HTMLInputElement;
+  private paintLightSliderEl!: HTMLInputElement;
+  private paintNativeInputEl!: HTMLInputElement;
+  private paintHexBadgeEl!: HTMLElement;
+  private paintPreviewSwatchEl!: HTMLElement;
+  private paintStatusEl!: HTMLElement;
+  private paintSavedHintEl!: HTMLElement;
+  private previewCarPaint: CarPaintSelection = getDefaultCarPaintSelection(DEFAULT_CAR);
+  private savedCarPaint: CarPaintSelection = getDefaultCarPaintSelection(DEFAULT_CAR);
+  private customHueDeg = 210;
+  private customSatPct = 82;
+  private customLightPct = 50;
   private bodyDesignCardEl!: HTMLElement;
   private bodyDesignStatusEl!: HTMLElement;
   private bodyDesignSavedHintEl!: HTMLElement;
@@ -255,6 +286,7 @@ export class OverlayUI {
   private previewCarDesign: CarBodyDesignSelection = getDefaultCarDesignSelection(DEFAULT_CAR);
   private savedCarDesign: CarBodyDesignSelection = getDefaultCarDesignSelection(DEFAULT_CAR);
   private designPreviewCarId: CarId | null = null;
+  private designPreviewPaintHex = DEFAULT_CAR.paintHex;
 
   // HUD quick-switch & settings drawer refs
   private hudScenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
@@ -980,20 +1012,16 @@ export class OverlayUI {
     });
     stageToolbar.appendChild(this.showroomBeamsBtn);
 
-    // Bottom Carousel Row: [ Previous car ]   Swipe to rotate car   [ Next car ]
-    const stageNavRow = document.createElement('div');
-    stageNavRow.className = 'cc-stage-nav-row';
-    stageNavRow.setAttribute('data-testid', 'stage-carousel-bar');
-    stageNavRow.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-
+    // Compact Carousel Controls (placed inside slim customizer dock header to keep circular platform clear)
     this.stagePrevBtn = document.createElement('button');
     this.stagePrevBtn.type = 'button';
     this.stagePrevBtn.className = 'cc-stage-nav-btn cc-stage-prev-btn';
     this.stagePrevBtn.dataset.testid = 'stage-prev-car';
     this.stagePrevBtn.setAttribute('aria-label', 'Previous car');
+    this.stagePrevBtn.title = 'Previous car';
     this.stagePrevBtn.innerHTML = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>Previous car</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      <span class="cc-stage-nav-label">Prev</span>
     `;
     this.stagePrevBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.stagePrevBtn.addEventListener('click', (ev) => {
@@ -1001,23 +1029,15 @@ export class OverlayUI {
       this.stepCar(-1);
     });
 
-    this.stageHintEl = document.createElement('div');
-    this.stageHintEl.className = 'cc-stage-hint';
-    this.stageHintEl.setAttribute('data-testid', 'stage-swipe-hint');
-    this.stageHintEl.innerHTML = `
-      <svg class="cc-swipe-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/></svg>
-      <span data-ref="stageHintLabel">Swipe to rotate car</span>
-    `;
-    this.stageHintLabelEl = this.stageHintEl.querySelector('[data-ref="stageHintLabel"]')!;
-
     this.stageNextBtn = document.createElement('button');
     this.stageNextBtn.type = 'button';
     this.stageNextBtn.className = 'cc-stage-nav-btn cc-stage-next-btn';
     this.stageNextBtn.dataset.testid = 'stage-next-car';
     this.stageNextBtn.setAttribute('aria-label', 'Next car');
+    this.stageNextBtn.title = 'Next car';
     this.stageNextBtn.innerHTML = `
-      <span>Next car</span>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+      <span class="cc-stage-nav-label">Next</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
     `;
     this.stageNextBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.stageNextBtn.addEventListener('click', (ev) => {
@@ -1025,8 +1045,7 @@ export class OverlayUI {
       this.stepCar(1);
     });
 
-    stageNavRow.append(this.stagePrevBtn, this.stageHintEl, this.stageNextBtn);
-    stageViewport.append(stageToolbar, stageNavRow);
+    stageViewport.append(stageToolbar);
 
     let draggingStage = false;
     let lastStageX = 0;
@@ -1112,8 +1131,9 @@ export class OverlayUI {
         const label = CAR_DESIGN_OPTION_LABELS[option];
         const tagline = CAR_DESIGN_OPTION_TAGLINES[side][option];
         optBtn.title = `${label} ${side} — ${tagline}`;
+        optBtn.setAttribute('role', 'radio');
         optBtn.setAttribute('aria-label', `${label} ${side} design: ${tagline}`);
-        optBtn.setAttribute('aria-pressed', 'false');
+        optBtn.setAttribute('aria-checked', 'false');
         optBtn.innerHTML = `
           <span class="cc-design-opt-preview" data-ref="optPreview" aria-hidden="true"></span>
           <span class="cc-design-opt-name">${escapeHtml(label)}</span>
@@ -1155,9 +1175,259 @@ export class OverlayUI {
     designFooter.append(designMetaRow, this.applyDesignBtn);
 
     bodyDesignCard.append(designGroupsWrap, designFooter);
+    bodyDesignCard.hidden = true;
     this.bodyDesignCardEl = bodyDesignCard;
 
-    stageCol.append(spotlight, stageViewport, bodyDesignCard);
+    // Ultra-compact Paint Color & Finish Panel (2 sleek rows so car & circle platform stay unobstructed)
+    const paintCard = document.createElement('div');
+    paintCard.className = 'cc-paint-card';
+    paintCard.setAttribute('data-testid', 'car-paint-panel');
+    paintCard.setAttribute('role', 'region');
+    paintCard.setAttribute('aria-label', 'Custom paint color and finish customization');
+    paintCard.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    this.customColorBoxEl = document.createElement('div');
+    this.customColorBoxEl.className = 'cc-custom-color-box is-active';
+    this.customColorBoxEl.dataset.testid = 'custom-color-box';
+
+    const customLabel = document.createElement('span');
+    customLabel.className = 'cc-custom-inline-label';
+    customLabel.textContent = 'COLOR';
+
+    const slidersWrap = document.createElement('div');
+    slidersWrap.className = 'cc-custom-sliders';
+
+    this.paintHueSliderEl = document.createElement('input');
+    this.paintHueSliderEl.type = 'range';
+    this.paintHueSliderEl.className = 'cc-paint-slider cc-paint-hue-slider';
+    this.paintHueSliderEl.min = '0';
+    this.paintHueSliderEl.max = '359';
+    this.paintHueSliderEl.step = '1';
+    this.paintHueSliderEl.value = '210';
+    this.paintHueSliderEl.dataset.testid = 'paint-hue-slider';
+    this.paintHueSliderEl.setAttribute('aria-label', 'Custom paint color hue slider');
+    this.paintHueSliderEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    this.paintLightSliderEl = document.createElement('input');
+    this.paintLightSliderEl.type = 'range';
+    this.paintLightSliderEl.className = 'cc-paint-slider cc-paint-light-slider';
+    this.paintLightSliderEl.min = '4';
+    this.paintLightSliderEl.max = '96';
+    this.paintLightSliderEl.step = '1';
+    this.paintLightSliderEl.value = '50';
+    this.paintLightSliderEl.dataset.testid = 'paint-light-slider';
+    this.paintLightSliderEl.setAttribute('aria-label', 'Custom paint brightness slider');
+    this.paintLightSliderEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    const applyCustomSliders = () => {
+      this.customHueDeg = Number(this.paintHueSliderEl.value) || 0;
+      this.customLightPct = Math.max(4, Math.min(96, Number(this.paintLightSliderEl.value) || 50));
+      if (this.customSatPct < 30) {
+        this.customSatPct = 82;
+      }
+      const colorHex = hslToPaintHex(this.customHueDeg, this.customSatPct, this.customLightPct);
+      this.previewCarPaint = {
+        colorHex,
+        finish: this.previewCarPaint.finish,
+      };
+      this.refreshCarPaintPanelUI();
+      this.refreshCarDesignPanelUI();
+      this.actions.onSelectCarPaint?.({...this.previewCarPaint});
+    };
+
+    this.paintHueSliderEl.addEventListener('input', (ev) => {
+      ev.stopPropagation();
+      applyCustomSliders();
+    });
+    this.paintLightSliderEl.addEventListener('input', (ev) => {
+      ev.stopPropagation();
+      applyCustomSliders();
+    });
+
+    slidersWrap.append(this.paintHueSliderEl, this.paintLightSliderEl);
+
+    const pickerPair = document.createElement('div');
+    pickerPair.className = 'cc-custom-picker-pair';
+
+    this.paintNativeInputEl = document.createElement('input');
+    this.paintNativeInputEl.type = 'color';
+    this.paintNativeInputEl.className = 'cc-paint-native-input';
+    this.paintNativeInputEl.dataset.testid = 'paint-color-input';
+    this.paintNativeInputEl.setAttribute('aria-label', 'Fine-tune custom paint color');
+    this.paintNativeInputEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.paintNativeInputEl.addEventListener('input', (ev) => {
+      ev.stopPropagation();
+      const colorHex = normalizePaintHex(
+        this.paintNativeInputEl.value,
+        this.previewCarPaint.colorHex
+      );
+      const hsl = paintHexToHsl(colorHex);
+      this.customHueDeg = hsl.h;
+      this.customSatPct = hsl.s;
+      this.customLightPct = Math.max(4, Math.min(96, hsl.l));
+      this.previewCarPaint = {
+        colorHex,
+        finish: this.previewCarPaint.finish,
+      };
+      this.refreshCarPaintPanelUI();
+      this.refreshCarDesignPanelUI();
+      this.actions.onSelectCarPaint?.({...this.previewCarPaint});
+    });
+
+    this.paintHexBadgeEl = document.createElement('span');
+    this.paintHexBadgeEl.className = 'cc-paint-hex-badge';
+    this.paintHexBadgeEl.dataset.testid = 'paint-hex-badge';
+    this.paintHexBadgeEl.textContent = '#DBEAFE';
+
+    this.paintPreviewSwatchEl = document.createElement('span');
+    this.paintPreviewSwatchEl.className = 'cc-paint-preview-chip';
+    this.paintPreviewSwatchEl.dataset.testid = 'paint-preview-swatch';
+    this.paintPreviewSwatchEl.setAttribute('aria-hidden', 'true');
+
+    pickerPair.append(this.paintPreviewSwatchEl, this.paintNativeInputEl, this.paintHexBadgeEl);
+
+    this.customColorBoxEl.append(customLabel, slidersWrap, pickerPair);
+
+    const finishRowWrap = document.createElement('div');
+    finishRowWrap.className = 'cc-paint-finish-row';
+
+    const finishRow = document.createElement('div');
+    finishRow.className = 'cc-paint-finish-grid';
+    finishRow.setAttribute('role', 'radiogroup');
+    finishRow.setAttribute('aria-label', 'Paint finish');
+
+    for (const finishId of CAR_PAINT_FINISHES) {
+      const fSpec = CAR_PAINT_FINISH_SPECS[finishId];
+      const fBtn = document.createElement('button');
+      fBtn.type = 'button';
+      fBtn.className = 'cc-paint-finish-btn';
+      fBtn.dataset.finish = finishId;
+      fBtn.dataset.testid = `paint-finish-${finishId}`;
+      fBtn.title = `${fSpec.label} — ${fSpec.description}`;
+      fBtn.setAttribute('role', 'radio');
+      fBtn.setAttribute('aria-label', `${fSpec.label} paint finish: ${fSpec.description}`);
+      fBtn.setAttribute('aria-checked', 'false');
+      fBtn.textContent = fSpec.label;
+      fBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      fBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.previewCarPaint = {...this.previewCarPaint, finish: finishId};
+        this.refreshCarPaintPanelUI();
+        this.actions.onSelectCarPaint?.({...this.previewCarPaint});
+      });
+      this.paintFinishButtons.set(finishId, fBtn);
+      finishRow.appendChild(fBtn);
+    }
+
+    const paintMeta = document.createElement('div');
+    paintMeta.className = 'cc-paint-inline-meta';
+    this.paintStatusEl = document.createElement('span');
+    this.paintStatusEl.className = 'cc-body-design-status';
+    this.paintStatusEl.dataset.ref = 'paintStatus';
+    this.paintSavedHintEl = document.createElement('span');
+    this.paintSavedHintEl.className = 'cc-body-design-saved-hint';
+    this.paintSavedHintEl.dataset.ref = 'paintSavedHint';
+    paintMeta.append(this.paintStatusEl, this.paintSavedHintEl);
+
+    finishRowWrap.append(finishRow, paintMeta);
+    paintCard.append(this.customColorBoxEl, finishRowWrap);
+    this.paintCardEl = paintCard;
+
+    // Slim tabbed + collapsible customizer dock housing Prev/Next, Paint Color & Front/Rear Design
+    const customizerDock = document.createElement('div');
+    customizerDock.className = 'cc-stage-customizer-dock';
+    customizerDock.dataset.testid = 'stage-customizer-dock';
+    customizerDock.dataset.activeTab = 'paint';
+    customizerDock.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    const customizerHeader = document.createElement('div');
+    customizerHeader.className = 'cc-customizer-header';
+    customizerHeader.setAttribute('data-testid', 'stage-carousel-bar');
+
+    const customizerTabs = document.createElement('div');
+    customizerTabs.className = 'cc-customizer-tabs';
+    customizerTabs.setAttribute('role', 'tablist');
+    customizerTabs.setAttribute('aria-label', 'Vehicle customization sections');
+
+    const customizerBody = document.createElement('div');
+    customizerBody.className = 'cc-customizer-body';
+    this.customizerBodyEl = customizerBody;
+
+    this.customizerCollapseBtn = document.createElement('button');
+    this.customizerCollapseBtn.type = 'button';
+    this.customizerCollapseBtn.className = 'cc-customizer-collapse-btn';
+    this.customizerCollapseBtn.dataset.testid = 'customizer-collapse-btn';
+    this.customizerCollapseBtn.setAttribute('aria-expanded', 'true');
+    this.customizerCollapseBtn.setAttribute('aria-label', 'Minimize customization controls');
+    this.customizerCollapseBtn.title = 'Minimize or expand customization controls';
+    this.customizerCollapseBtn.innerHTML = `<span data-ref="collapseText">Hide</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
+
+    const setCustomizerCollapsed = (collapsed: boolean) => {
+      this.customizerCollapsed = collapsed;
+      customizerDock.classList.toggle('is-collapsed', collapsed);
+      this.customizerBodyEl.hidden = collapsed;
+      this.customizerCollapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      const labelEl = this.customizerCollapseBtn.querySelector('[data-ref="collapseText"]');
+      if (labelEl) {
+        labelEl.textContent = collapsed ? 'Show' : 'Hide';
+      }
+    };
+
+    this.customizerCollapseBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.customizerCollapseBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      setCustomizerCollapsed(!this.customizerCollapsed);
+    });
+
+    const setCustomizerTab = (tab: 'paint' | 'design') => {
+      this.activeCustomizerTab = tab;
+      customizerDock.dataset.activeTab = tab;
+      this.paintCardEl.hidden = tab !== 'paint';
+      this.bodyDesignCardEl.hidden = tab !== 'design';
+      for (const [k, b] of this.customizerTabButtons.entries()) {
+        const active = k === tab;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+    };
+
+    for (const [tabId, tabLabel] of [
+      ['paint', 'Paint Color'],
+      ['design', 'Front & Rear Design'],
+    ] as const) {
+      const tabBtn = document.createElement('button');
+      tabBtn.type = 'button';
+      tabBtn.className = 'cc-customizer-tab-btn' + (tabId === 'paint' ? ' is-active' : '');
+      tabBtn.dataset.customizerTab = tabId;
+      tabBtn.dataset.testid = `customizer-tab-${tabId}`;
+      tabBtn.setAttribute('role', 'tab');
+      tabBtn.setAttribute('aria-selected', tabId === 'paint' ? 'true' : 'false');
+      tabBtn.textContent = tabLabel;
+      tabBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      tabBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setCustomizerTab(tabId);
+        if (this.customizerCollapsed) {
+          setCustomizerCollapsed(false);
+        }
+      });
+      this.customizerTabButtons.set(tabId, tabBtn);
+      customizerTabs.appendChild(tabBtn);
+    }
+
+    customizerHeader.append(
+      this.stagePrevBtn,
+      customizerTabs,
+      this.customizerCollapseBtn,
+      this.stageNextBtn
+    );
+    customizerBody.append(paintCard, bodyDesignCard);
+    customizerDock.append(customizerHeader, customizerBody);
+    this.customizerDockEl = customizerDock;
+    setCustomizerTab('paint');
+    setCustomizerCollapsed(false);
+
+    stageCol.append(spotlight, stageViewport, customizerDock);
 
     // RIGHT COLUMN: SCENARIO + ATMOSPHERE + WEATHER + ACTIONS
     const configCol = document.createElement('div');
@@ -3229,38 +3499,116 @@ export class OverlayUI {
     this.dockHGateShifter?.setLayout(carShifterLayout);
     this.touchDriverCockpit?.setCar(car);
     this.setCabinGlance(this.cabinGlanceActive, car);
+    const activePaint = this.actions.getCarPaintSelection?.(car.id) ?? getDefaultCarPaintSelection(car);
     this.syncCarCustomizationState(
       car.id,
       this.actions.getCarDesignSelection?.(car.id) ?? getDefaultCarDesignSelection(car),
-      this.actions.getCarDesignSelection?.(car.id) ?? getDefaultCarDesignSelection(car)
+      this.actions.getCarDesignSelection?.(car.id) ?? getDefaultCarDesignSelection(car),
+      activePaint,
+      activePaint
     );
   }
 
   syncCarCustomizationState(
     carId: CarId,
     previewDesign: CarBodyDesignSelection,
-    savedDesign: CarBodyDesignSelection
+    savedDesign: CarBodyDesignSelection,
+    previewPaint?: CarPaintSelection,
+    savedPaint?: CarPaintSelection
   ): void {
     if (carId !== this.currentCarId) return;
+    const car = CAR_PRESETS[carId] ?? DEFAULT_CAR;
+    const defaultPaint = getDefaultCarPaintSelection(car);
     this.previewCarDesign = {...previewDesign};
     this.savedCarDesign = {...savedDesign};
+    this.previewCarPaint = previewPaint ? {...previewPaint} : {...defaultPaint};
+    this.savedCarPaint = savedPaint ? {...savedPaint} : {...defaultPaint};
+    const hsl = paintHexToHsl(this.previewCarPaint.colorHex);
+    this.customHueDeg = hsl.h;
+    this.customSatPct = hsl.s;
+    this.customLightPct = Math.max(4, Math.min(96, hsl.l));
+    this.refreshCarPaintPanelUI();
     this.refreshCarDesignPanelUI();
+  }
+
+  private refreshCarPaintPanelUI(): void {
+    if (!this.paintCardEl) return;
+    const car = CAR_PRESETS[this.currentCarId] ?? DEFAULT_CAR;
+    const hexCss = paintHexToCss(this.previewCarPaint.colorHex);
+    const hexUpper = hexCss.toUpperCase();
+    const isFactoryStock =
+      normalizePaintHex(this.previewCarPaint.colorHex) === normalizePaintHex(car.paintHex);
+
+    if (this.customColorBoxEl) {
+      this.customColorBoxEl.classList.add('is-active');
+      this.customColorBoxEl.classList.toggle('is-customized', !isFactoryStock);
+      this.customColorBoxEl.style.setProperty('--cc-custom-color', hexCss);
+    }
+
+    if (this.paintHueSliderEl) {
+      this.paintHueSliderEl.value = String(this.customHueDeg);
+    }
+    if (this.paintLightSliderEl) {
+      this.paintLightSliderEl.value = String(this.customLightPct);
+      const midTone = paintHexToCss(hslToPaintHex(this.customHueDeg, Math.max(40, this.customSatPct), 50));
+      this.paintLightSliderEl.style.setProperty('--cc-slider-hue-color', midTone);
+    }
+    if (this.paintNativeInputEl && this.paintNativeInputEl.value.toLowerCase() !== hexCss.toLowerCase()) {
+      this.paintNativeInputEl.value = hexCss;
+    }
+    if (this.paintHexBadgeEl) {
+      this.paintHexBadgeEl.textContent = hexUpper;
+    }
+
+    for (const finishId of CAR_PAINT_FINISHES) {
+      const btn = this.paintFinishButtons.get(finishId);
+      if (!btn) continue;
+      const active = this.previewCarPaint.finish === finishId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    }
+
+    const finishLabel = CAR_PAINT_FINISH_SPECS[this.previewCarPaint.finish].label;
+    const paintLabel = formatPaintSelectionLabel(this.previewCarPaint, car);
+
+    if (this.paintPreviewSwatchEl) {
+      this.paintPreviewSwatchEl.style.backgroundColor = hexCss;
+      this.paintPreviewSwatchEl.dataset.finish = this.previewCarPaint.finish;
+    }
+    if (this.spotAccentEl) {
+      this.spotAccentEl.style.background = hexCss;
+      this.spotAccentEl.style.boxShadow = `0 0 14px ${hexCss}88`;
+    }
+    const cardBtn = this.titleCarButtons.get(car.id);
+    const cardSwatch = cardBtn?.querySelector('.cc-car-swatch') as HTMLElement | null;
+    if (cardSwatch) {
+      cardSwatch.style.background = hexCss;
+    }
+    if (this.paintStatusEl) {
+      this.paintStatusEl.textContent = `${paintLabel} · ${finishLabel}`;
+    }
+    if (this.paintSavedHintEl) {
+      this.paintSavedHintEl.textContent = `Applied & saved for ${car.shortName}`;
+      this.paintSavedHintEl.classList.remove('is-unsaved');
+    }
   }
 
   private refreshCarDesignPanelUI(): void {
     if (!this.bodyDesignCardEl) return;
     const car = CAR_PRESETS[this.currentCarId] ?? DEFAULT_CAR;
+    const activePaintHex = normalizePaintHex(this.previewCarPaint?.colorHex, car.paintHex);
 
-    if (this.designPreviewCarId !== car.id) {
+    if (this.designPreviewCarId !== car.id || this.designPreviewPaintHex !== activePaintHex) {
       this.designPreviewCarId = car.id;
+      this.designPreviewPaintHex = activePaintHex;
       for (const option of CAR_DESIGN_OPTIONS) {
         const fBtn = this.frontDesignOptionButtons.get(option);
         const fPrev = fBtn?.querySelector<HTMLElement>('[data-ref="optPreview"]');
-        if (fPrev) fPrev.innerHTML = buildDesignOptionPreviewSvg(car, 'front', option);
+        if (fPrev) fPrev.innerHTML = buildDesignOptionPreviewSvg(car, 'front', option, activePaintHex);
 
         const rBtn = this.rearDesignOptionButtons.get(option);
         const rPrev = rBtn?.querySelector<HTMLElement>('[data-ref="optPreview"]');
-        if (rPrev) rPrev.innerHTML = buildDesignOptionPreviewSvg(car, 'rear', option);
+        if (rPrev) rPrev.innerHTML = buildDesignOptionPreviewSvg(car, 'rear', option, activePaintHex);
       }
     }
 
@@ -3269,13 +3617,13 @@ export class OverlayUI {
       if (fBtn) {
         const active = this.previewCarDesign.front === option;
         fBtn.classList.toggle('is-active', active);
-        fBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        fBtn.setAttribute('aria-checked', active ? 'true' : 'false');
       }
       const rBtn = this.rearDesignOptionButtons.get(option);
       if (rBtn) {
         const active = this.previewCarDesign.rear === option;
         rBtn.classList.toggle('is-active', active);
-        rBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        rBtn.setAttribute('aria-checked', active ? 'true' : 'false');
       }
     }
 
@@ -3468,11 +3816,6 @@ export class OverlayUI {
     if (!this.showroomSpinBtn) return;
     this.showroomSpinBtn.classList.toggle('is-active', enabled);
     this.showroomSpinBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    if (this.stageHintLabelEl) {
-      this.stageHintLabelEl.textContent = enabled
-        ? '360° Orbit · Swipe to steer'
-        : 'Swipe to rotate car';
-    }
   }
 
   setShowroomBeams(enabled: boolean): void {
@@ -5119,7 +5462,8 @@ export class OverlayUI {
     el: HTMLElement,
     car: CarPreset,
     dataUrl: string | null,
-    spec?: ReturnType<typeof getShowroomSpecForCar>
+    spec?: ReturnType<typeof getShowroomSpecForCar>,
+    customPaint?: Partial<CarPaintSelection>
   ): void {
     if (dataUrl) {
       const existing = el.querySelector('img.cc-car-img') as HTMLImageElement | null;
@@ -5135,14 +5479,19 @@ export class OverlayUI {
       }
       return;
     }
-    el.innerHTML = buildSpecSyncedCarSvg(car, spec ?? getShowroomSpecForCar(car));
+    el.innerHTML = buildSpecSyncedCarSvg(
+      car,
+      spec ?? getShowroomSpecForCar(car),
+      customPaint
+    );
   }
 
   private enqueueCarThumbnail(id: CarId, prioritize = false): void {
     const car = CAR_PRESETS[id];
     if (!car) return;
     const design = this.actions.getCarDesignSelection?.(id);
-    const sig = computeCarDesignSignature(car, getShowroomSpecForCar(car, design));
+    const paint = this.actions.getCarPaintSelection?.(id);
+    const sig = computeCarDesignSignature(car, getShowroomSpecForCar(car, design), paint);
     if (this.titleCarRenderedSigs.get(id) === sig) return;
 
     const existingIdx = this.thumbnailQueue.indexOf(id);
@@ -5174,20 +5523,22 @@ export class OverlayUI {
   }
 
   /**
-   * Synchronizes a vehicle's garage card (picture, paint swatch, specs) and stage
-   * spotlight preview with its latest 3D design specification.
+   * Synchronizes a vehicle's garage card (picture, specs) and stage spotlight
+   * preview with its latest 3D design and custom paint specification.
    */
   syncCarDesign(
     id: CarId,
     renderImmediately = true,
-    customDesignOverride?: CarBodyDesignSelection
+    customDesignOverride?: CarBodyDesignSelection,
+    customPaintOverride?: CarPaintSelection
   ): void {
     const car = CAR_PRESETS[id];
     if (!car) return;
     const customDesign = customDesignOverride ?? this.actions.getCarDesignSelection?.(id);
+    const customPaint = customPaintOverride ?? this.actions.getCarPaintSelection?.(id);
     const spec = getShowroomSpecForCar(car, customDesign);
-    const sig = computeCarDesignSignature(car, spec);
-    const paintCss = `#${car.paintHex.toString(16).padStart(6, '0')}`;
+    const sig = computeCarDesignSignature(car, spec, customPaint);
+    const paintCss = paintHexToCss(normalizePaintHex(customPaint?.colorHex, car.paintHex));
 
     const btn = this.titleCarButtons.get(id);
     if (btn) {
@@ -5206,12 +5557,14 @@ export class OverlayUI {
 
     const renderer = this.getThumbnailRenderer();
     const cardPreviewEl = this.titleCarPreviews.get(id);
-    const cachedUrl = renderer.getCachedIfValid(car, customDesign);
+    const cachedUrl = renderer.getCachedIfValid(car, customDesign, customPaint);
     if (this.titleCarRenderedSigs.get(id) !== sig) {
       renderer.invalidate(id);
-      const dataUrl = renderImmediately ? renderer.renderCar(car, customDesign) : cachedUrl;
+      const dataUrl = renderImmediately
+        ? renderer.renderCar(car, customDesign, customPaint)
+        : cachedUrl;
       if (cardPreviewEl) {
-        this.renderThumbnailIntoEl(cardPreviewEl, car, dataUrl, spec);
+        this.renderThumbnailIntoEl(cardPreviewEl, car, dataUrl, spec, customPaint);
       }
       if (dataUrl) {
         this.titleCarRenderedSigs.set(id, sig);
@@ -5225,16 +5578,16 @@ export class OverlayUI {
 
     if (id === this.currentCarId && this.spotPreviewEl && this.spotPreviewRenderedSig !== sig) {
       const spotUrl =
-        renderer.getCachedIfValid(car, customDesign) ??
-        (renderImmediately ? renderer.renderCar(car, customDesign) : null);
-      this.renderThumbnailIntoEl(this.spotPreviewEl, car, spotUrl, spec);
+        renderer.getCachedIfValid(car, customDesign, customPaint) ??
+        (renderImmediately ? renderer.renderCar(car, customDesign, customPaint) : null);
+      this.renderThumbnailIntoEl(this.spotPreviewEl, car, spotUrl, spec, customPaint);
       this.spotPreviewRenderedSig = sig;
     }
   }
 
   /**
-   * Re-checks all 44 garage cards against their latest 3D design signatures and
-   * updates any card whose modified design has not yet been rendered.
+   * Re-checks all 44 garage cards against their latest 3D design & paint signatures and
+   * updates any card whose modified customization has not yet been rendered.
    */
   syncAllGarageThumbnails(prioritizeVisible = false): void {
     const activeCar = this.currentCarId;
@@ -5243,13 +5596,14 @@ export class OverlayUI {
       if (id === activeCar) continue;
       const car = CAR_PRESETS[id];
       const design = this.actions.getCarDesignSelection?.(id);
+      const paint = this.actions.getCarPaintSelection?.(id);
       const spec = getShowroomSpecForCar(car, design);
-      const sig = computeCarDesignSignature(car, spec);
+      const sig = computeCarDesignSignature(car, spec, paint);
       if (this.titleCarRenderedSigs.get(id) !== sig) {
         const previewEl = this.titleCarPreviews.get(id);
-        const cached = this.thumbnailRenderer?.getCachedIfValid(car, design) ?? null;
+        const cached = this.thumbnailRenderer?.getCachedIfValid(car, design, paint) ?? null;
         if (previewEl) {
-          this.renderThumbnailIntoEl(previewEl, car, cached, spec);
+          this.renderThumbnailIntoEl(previewEl, car, cached, spec, paint);
         }
         if (cached) {
           this.titleCarRenderedSigs.set(id, sig);

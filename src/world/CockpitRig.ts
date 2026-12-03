@@ -8,6 +8,11 @@ import {
 } from '../constants';
 import {DRIVE_MODE_PRESETS, getVehicleTechProfile} from '../sim/vehicleTech';
 import {
+  getCarPaintFinishSpec,
+  normalizePaintHex,
+  type CarPaintSelection,
+} from '../sim/carCustomization';
+import {
   type ShifterLayoutSpec,
   getCarShifterLayout,
   getLayoutSlot2D,
@@ -4640,7 +4645,7 @@ export class CockpitRig extends xb.Script {
     this.add(this.vrCard);
   }
 
-  applyCar(car: CarPreset): void {
+  applyCar(car: CarPreset, customPaint?: Partial<CarPaintSelection>): void {
     this.activeCar = car;
     const spec = getCarInteriorSpec(car);
     this.activeSpec = spec;
@@ -4694,7 +4699,22 @@ export class CockpitRig extends xb.Script {
       this.reverseBlockerGroup.visible = false;
     }
 
-    this.bodyPaintMat.color.setHex(car.paintHex);
+    const resolvedPaintHex = normalizePaintHex(customPaint?.colorHex, car.paintHex);
+    const paintFinishSpec = getCarPaintFinishSpec(customPaint?.finish ?? 'glossy');
+    this.bodyPaintMat.color.setHex(resolvedPaintHex);
+    this.bodyPaintMat.roughness = paintFinishSpec.roughness;
+    this.bodyPaintMat.metalness = paintFinishSpec.metalness;
+    this.bodyPaintMat.clearcoat = paintFinishSpec.clearcoat;
+    this.bodyPaintMat.clearcoatRoughness = paintFinishSpec.clearcoatRoughness;
+    this.bodyPaintMat.iridescence = paintFinishSpec.iridescence;
+    this.bodyPaintMat.iridescenceIOR = paintFinishSpec.iridescenceIOR;
+    this.bodyPaintMat.sheen = paintFinishSpec.sheen;
+    this.bodyPaintMat.sheenRoughness = paintFinishSpec.sheenRoughness;
+    if (paintFinishSpec.sheen > 0) {
+      this.bodyPaintMat.sheenColor.setHex(resolvedPaintHex).lerp(new THREE.Color(0xffffff), 0.55);
+    }
+    this.bodyPaintMat.envMapIntensity = paintFinishSpec.envMapIntensity;
+    this.bodyPaintMat.needsUpdate = true;
     this.upholsteryMat.color.setHex(spec.upholsteryHex);
     this.secondaryLeatherMat.color.setHex(spec.secondaryLeatherHex);
     this.seatBolsterMat.color.setHex(spec.upholsteryHex);

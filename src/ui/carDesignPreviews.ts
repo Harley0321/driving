@@ -8,11 +8,12 @@ function toHexColor(paintHex: number): string {
 export function buildDesignOptionPreviewSvg(
   car: CarPreset,
   side: CarDesignSide,
-  option: CarDesignOption
+  option: CarDesignOption,
+  paintHexOverride?: number
 ): string {
-  const paint = toHexColor(car.paintHex);
+  const paint = toHexColor(paintHexOverride ?? car.paintHex);
   const accent = car.accentHex || '#38bdf8';
-  const gradId = `ccOpt_${car.id}_${side}_${option}_${car.paintHex.toString(16)}`;
+  const gradId = `ccOpt_${car.id}_${side}_${option}`;
 
   if (side === 'front') {
     if (option === 'sporty') {

@@ -49,8 +49,8 @@ export function getShowroomCameraPose(
     case 'profile':
       return {
         preset,
-        position: [0.0, 1.0 + heightBoost * 0.4, 7.15 + lenExtra * 1.75],
-        lookAt: [0.0, 0.30 + heightBoost * 0.35, stageZ],
+        position: [0.0, 1.94 + heightBoost * 0.4, 8.65 + lenExtra * 1.45],
+        lookAt: [0.0, 0.40 + heightBoost * 0.35, stageZ],
         fovDeg: 43,
         // +90 deg turns -Z nose to -X (left) so full wheel, caliper & aero profile faces camera
         turntableAngleRad: Math.PI * 0.5,
@@ -59,8 +59,8 @@ export function getShowroomCameraPose(
     case 'rear':
       return {
         preset,
-        position: [0.0, 1.02 + heightBoost * 0.4, 5.85 + lenExtra * 0.65],
-        lookAt: [0.0, 0.28 + heightBoost * 0.35, stageZ],
+        position: [0.0, 1.98 + heightBoost * 0.4, 7.95 + lenExtra * 0.75],
+        lookAt: [0.0, 0.38 + heightBoost * 0.35, stageZ],
         fovDeg: 38,
         // +Z tail faces +Z camera with slight 3/4 yaw showing OLED lightbar, diffuser & haunches
         turntableAngleRad: 0.44,
@@ -79,8 +79,8 @@ export function getShowroomCameraPose(
     default:
       return {
         preset: 'hero',
-        position: [0.0, 0.94 + heightBoost * 0.25, 6.12 + lenExtra * 0.72],
-        lookAt: [0.0, 0.26 + heightBoost * 0.25, stageZ],
+        position: [0.0, 2.04 + heightBoost * 0.25, 8.20 + lenExtra * 0.85],
+        lookAt: [0.0, 0.38 + heightBoost * 0.25, stageZ],
         fovDeg: 38,
         turntableAngleRad: null,
         autoRotate: true,
@@ -100,7 +100,7 @@ export function getShowroomOrbitPose(
   return {
     position: [
       Math.sin(angleRad) * SHOWROOM_ORBIT_RADIUS_M,
-      1.06 + heightBoost * 0.35,
+      1.54 + heightBoost * 0.35,
       SHOWROOM_STAGE_Z + Math.cos(angleRad) * SHOWROOM_ORBIT_RADIUS_M,
     ],
     lookAt: [0.0, 0.42 + heightBoost * 0.3, SHOWROOM_STAGE_Z],
@@ -127,9 +127,9 @@ export interface ShowroomFrameResult {
 
 /**
  * Adjusts showroom camera distance, FOV, and vertical framing for mobile/portrait
- * viewports so the full vehicle profile stays inside horizontal bounds, safely within
- * the studio cyclorama radius, and vertically centered inside the open mobile stage
- * window below the top car card and above the bottom carousel bar.
+ * viewports so the full vehicle + circular turntable platform stay inside horizontal
+ * bounds, safely within the studio cyclorama radius, and vertically centered inside
+ * the open stage window below the top car card and above the compact customizer dock.
  */
 export function solveShowroomCameraFrame(
   input: ShowroomFrameInput
@@ -149,12 +149,12 @@ export function solveShowroomCameraFrame(
   const dz = input.position[2] - input.lookAt[2];
   const baseDist = Math.max(0.5, Math.hypot(dx, dy, dz));
 
-  // Compact mobile landscape: top bar + tabs + car header occupy the top ~36% of height,
-  // so lift lookAt.y and camera.y together to lower the car into the open center window.
+  // Compact mobile landscape: top bar + tabs + car header occupy the top strip,
+  // so lift lookAt.y and camera.y together to center the car and platform in open space.
   if (safeAspect >= 0.95) {
     const halfFovRad = (input.fovDeg * Math.PI) / 360;
     const halfVertSpan = baseDist * Math.tan(halfFovRad);
-    const shiftRatio = input.preset === 'cabin' ? 0.05 : 0.3;
+    const shiftRatio = input.preset === 'cabin' ? 0.05 : 0.24;
     const lookLiftY = halfVertSpan * shiftRatio;
     return {
       position: [
@@ -172,7 +172,7 @@ export function solveShowroomCameraFrame(
   const framedFov = Math.min(60, input.fovDeg + portraitFactor * 21);
   const halfFovRad = (framedFov * Math.PI) / 360;
 
-  const targetSpanM = Math.max(4.8, input.carLengthM) * 1.24;
+  const targetSpanM = Math.max(6.2, input.carLengthM * 1.24);
   const requiredDist =
     (targetSpanM * 0.5) /
     (Math.tan(halfFovRad) * Math.max(0.32, safeAspect));
@@ -183,9 +183,9 @@ export function solveShowroomCameraFrame(
       : Math.min(Math.max(baseDist, requiredDist), SHOWROOM_CYCLORAMA_SAFE_RADIUS_M);
   const distScale = clampedDist / baseDist;
 
-  // Raising lookAt.y and camera.y shifts the car lower on screen while preserving a clean 3/4 studio angle.
+  // Raising lookAt.y and camera.y keeps the car & circular platform centered in open space.
   const halfVertSpan = clampedDist * Math.tan(halfFovRad);
-  const verticalShiftRatio = input.preset === 'cabin' ? 0.06 : 0.21;
+  const verticalShiftRatio = input.preset === 'cabin' ? 0.06 : 0.15;
   const lookLiftY = mobileLiftFactor * (halfVertSpan * verticalShiftRatio);
   const framedLookY = input.lookAt[1] + lookLiftY;
 

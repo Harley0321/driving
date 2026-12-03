@@ -23,7 +23,14 @@ import {
   type TrafficCarSpec,
 } from './trafficCars';
 import type {CarId, CarPreset} from '../types';
-import type {CarBodyDesignSelection} from '../sim/carCustomization';
+import {
+  getCarPaintFinishSpec,
+  getDefaultCarPaintSelection,
+  normalizePaintHex,
+  type CarBodyDesignSelection,
+  type CarPaintFinish,
+  type CarPaintSelection,
+} from '../sim/carCustomization';
 import {getAcousticSpecForCar, resolveCarEngineSoundType} from '../sim/engineAcoustics';
 import {getFrontDesignSignature, resolveFrontDesignProfile} from './frontDesignProfiles';
 import {getRearDesignSignature, resolveRearDesignProfile} from './rearDesignProfiles';
@@ -327,19 +334,16 @@ export function getShowroomSpecForCar(
 }
 
 /**
- * Deterministic visual signature of a car's exterior 3D specification.
- * Any change to paint, wheels, wing, dimensions, ride height, chrome, or
- * archetype produces a new signature and automatically invalidates cached
- * garage thumbnails and showroom meshes.
+ * Geometry-only cache signature (excludes paint/finish so smooth color/finish previews
+ * update the active PBR body material without rebuilding meshes).
  */
-export function computeCarDesignSignature(
+export function computeCarGeometrySignature(
   car: CarPreset,
   spec: TrafficCarSpec = getShowroomSpecForCar(car)
 ): string {
   return [
     'v2_pbr_detail',
     car.id,
-    car.paintHex.toString(16),
     car.accentHex,
     spec.style,
     spec.archetype ?? '',
@@ -365,6 +369,27 @@ export function computeCarDesignSignature(
     spec.groundClearanceM.toFixed(3),
     getFrontDesignSignature(resolveFrontDesignProfile(spec)),
     getRearDesignSignature(resolveRearDesignProfile(spec)),
+  ].join('|');
+}
+
+/**
+ * Deterministic visual signature of a car's exterior 3D specification.
+ * Any change to paint, finish, wheels, wing, dimensions, ride height, chrome, or
+ * archetype produces a new signature and automatically invalidates cached
+ * garage thumbnails and showroom state.
+ */
+export function computeCarDesignSignature(
+  car: CarPreset,
+  spec: TrafficCarSpec = getShowroomSpecForCar(car),
+  customPaint?: Partial<CarPaintSelection>
+): string {
+  const defaultPaint = getDefaultCarPaintSelection(car);
+  const resolvedHex = normalizePaintHex(customPaint?.colorHex, defaultPaint.colorHex);
+  const resolvedFinish = customPaint?.finish ?? defaultPaint.finish;
+  return [
+    computeCarGeometrySignature(car, spec),
+    resolvedHex.toString(16).padStart(6, '0'),
+    resolvedFinish,
   ].join('|');
 }
 
@@ -577,7 +602,37 @@ export class ShowroomCarStage extends THREE.Group {
   private currentShadowScaleZ = 5.8;
 
   private activeCarId: CarId | null = null;
-  private activeDesignSig: string | null = null;
+  private activeGeoSig: string | null = null;
+  private activePaintState: CarPaintSelection = {colorHex: 0xdbeafe, finish: 'glossy'};
+  private targetPaintState: CarPaintSelection = {colorHex: 0xdbeafe, finish: 'glossy'};
+  private targetPaintColor = new THREE.Color(0xdbeafe);
+  private currentPaintColor = new THREE.Color(0xdbeafe);
+  private paintTransitionActive = false;
+  private paintCurrentParams = {
+    roughness: 0.11,
+    metalness: 0.14,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    clearcoatNormalScale: 0.045,
+    iridescence: 0.0,
+    iridescenceIOR: 1.3,
+    sheen: 0.0,
+    sheenRoughness: 0.3,
+    envMapIntensity: 1.62,
+  };
+  private paintTargetParams = {
+    roughness: 0.11,
+    metalness: 0.14,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    clearcoatNormalScale: 0.045,
+    iridescence: 0.0,
+    iridescenceIOR: 1.3,
+    sheen: 0.0,
+    sheenRoughness: 0.3,
+    envMapIntensity: 1.62,
+  };
+  private readonly _tmpPearlSheenColor = new THREE.Color();
   private turntableAngle = Math.PI - 0.60; // Low-angle front-3/4 hero presentation
   private targetTurntableAngle: number | null = null;
   private autoRotateEnabled = true;
@@ -704,54 +759,54 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   private buildTurntablePlinth(): void {
-    const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(3.36, 3.56, 0.085, 64));
+    const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(3.08, 3.24, 0.088, 72));
     const baseMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
-        color: 0x090d14,
-        roughness: 0.46,
-        metalness: 0.56,
-        envMapIntensity: 0.65,
+        color: 0x0b1019,
+        roughness: 0.44,
+        metalness: 0.58,
+        envMapIntensity: 0.72,
       })
     );
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-    baseMesh.position.y = 0.042;
+    baseMesh.position.y = 0.044;
     baseMesh.castShadow = true;
     baseMesh.receiveShadow = true;
     this.turntable.add(baseMesh);
 
-    const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(3.22, 3.22, 0.018, 64));
+    const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.96, 2.96, 0.02, 72));
     const deckMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
-        color: 0x101622,
-        roughness: 0.38,
-        metalness: 0.44,
-        envMapIntensity: 0.75,
+        color: 0x162033,
+        roughness: 0.36,
+        metalness: 0.46,
+        envMapIntensity: 0.82,
       })
     );
     const deckMesh = new THREE.Mesh(deckGeo, deckMat);
-    deckMesh.position.y = 0.094;
+    deckMesh.position.y = 0.096;
     deckMesh.receiveShadow = true;
     this.turntable.add(deckMesh);
 
-    const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(3.30, 0.014, 12, 96));
+    const ringGeo = this.trackStaticGeo(new THREE.TorusGeometry(3.03, 0.018, 12, 96));
     ringGeo.rotateX(Math.PI / 2);
     this.ringMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x94a3b8,
         emissive: new THREE.Color(0x94a3b8),
-        emissiveIntensity: 0.52,
-        roughness: 0.24,
+        emissiveIntensity: 0.72,
+        roughness: 0.22,
       })
     );
     const ringMesh = new THREE.Mesh(ringGeo, this.ringMat);
-    ringMesh.position.y = 0.096;
+    ringMesh.position.y = 0.098;
     this.turntable.add(ringMesh);
   }
 
   private buildSoftShadows(): void {
     // 1. Soft garage floor shadow underneath the entire turntable plinth
     this.plinthFloorShadowTex = createPlinthFloorShadowTexture();
-    const plinthShadowGeo = this.trackStaticGeo(new THREE.PlaneGeometry(8.2, 8.2));
+    const plinthShadowGeo = this.trackStaticGeo(new THREE.PlaneGeometry(7.6, 7.6));
     plinthShadowGeo.rotateX(-Math.PI / 2);
     const plinthShadowMat = this.trackStaticMat(
       new THREE.MeshBasicMaterial({
@@ -901,7 +956,7 @@ export class ShowroomCarStage extends THREE.Group {
 
     const beamHeight = 4.35;
     const beamGeo = this.trackStaticGeo(
-      new THREE.CylinderGeometry(0.42, 3.05, beamHeight, 56, 1, true)
+      new THREE.CylinderGeometry(0.42, 2.84, beamHeight, 56, 1, true)
     );
     beamGeo.translate(0, -beamHeight * 0.5, 0);
 
@@ -995,9 +1050,18 @@ export class ShowroomCarStage extends THREE.Group {
     this.add(this.floorPoolMesh);
   }
 
-  applyCar(car: CarPreset, customDesign?: Partial<CarBodyDesignSelection>): void {
+  applyCar(
+    car: CarPreset,
+    customDesign?: Partial<CarBodyDesignSelection>,
+    customPaint?: Partial<CarPaintSelection>
+  ): void {
     const spec = getShowroomSpecForCar(car, customDesign);
     const lightProfile = computeShowroomLightingProfile(car, spec);
+    const defaultPaint = getDefaultCarPaintSelection(car);
+    const resolvedPaint: CarPaintSelection = {
+      colorHex: normalizePaintHex(customPaint?.colorHex, defaultPaint.colorHex),
+      finish: customPaint?.finish ?? defaultPaint.finish,
+    };
 
     this.ringMat.color.setHex(lightProfile.accentColorHex);
     this.ringMat.emissive.setHex(lightProfile.accentColorHex);
@@ -1024,20 +1088,21 @@ export class ShowroomCarStage extends THREE.Group {
     this.currentShadowScaleX = lightProfile.shadowScaleX;
     this.currentShadowScaleZ = lightProfile.shadowScaleZ;
 
-    const designSig = computeCarDesignSignature(car, spec);
+    const geoSig = computeCarGeometrySignature(car, spec);
     if (
       this.activeCarId === car.id &&
-      this.activeDesignSig === designSig &&
+      this.activeGeoSig === geoSig &&
       this.carMount.children.length > 0
     ) {
+      this.setPaintPreview(car, resolvedPaint, false);
       return;
     }
     this.activeCarId = car.id;
-    this.activeDesignSig = designSig;
+    this.activeGeoSig = geoSig;
     this.clearActiveCarMeshes();
 
     let cached = this.cachedGeos.get(car.id);
-    if (cached && cached.signature !== designSig) {
+    if (cached && cached.signature !== geoSig) {
       this.disposeCachedGeoEntry(cached);
       this.cachedGeos.delete(car.id);
       cached = undefined;
@@ -1053,7 +1118,7 @@ export class ShowroomCarStage extends THREE.Group {
       const frontWheelGeos = buildWheelArchetype(frontDim.radiusM, frontDim.widthM, spec.wheelStyle);
       const rearWheelGeos = buildWheelArchetype(rearDim.radiusM, rearDim.widthM, spec.wheelStyle);
       cached = {
-        signature: designSig,
+        signature: geoSig,
         geoSet: showroomGeos.geoSet,
         forgedCarbonGeo: showroomGeos.forgedCarbonGeo,
         brushedAluminumGeo: showroomGeos.brushedAluminumGeo,
@@ -1072,24 +1137,53 @@ export class ShowroomCarStage extends THREE.Group {
       }
     }
 
+    const paintSpec = getCarPaintFinishSpec(resolvedPaint.finish);
+    this.activePaintState = {...resolvedPaint};
+    this.targetPaintState = {...resolvedPaint};
+    this.currentPaintColor.setHex(resolvedPaint.colorHex);
+    this.targetPaintColor.setHex(resolvedPaint.colorHex);
+    this.paintTransitionActive = false;
+    this.paintCurrentParams = {
+      roughness: this.isSoftwareGl ? paintSpec.softwareRoughness : paintSpec.roughness,
+      metalness: this.isSoftwareGl ? paintSpec.softwareMetalness : paintSpec.metalness,
+      clearcoat: paintSpec.clearcoat,
+      clearcoatRoughness: paintSpec.clearcoatRoughness,
+      clearcoatNormalScale: paintSpec.clearcoatNormalScale,
+      iridescence: paintSpec.iridescence,
+      iridescenceIOR: paintSpec.iridescenceIOR,
+      sheen: paintSpec.sheen,
+      sheenRoughness: paintSpec.sheenRoughness,
+      envMapIntensity: paintSpec.envMapIntensity,
+    };
+    this.paintTargetParams = {...this.paintCurrentParams};
+
     const isLumiere = car.id === 'bellerive_lumiere';
+    const sheenTint = this.computePearlSheenColor(resolvedPaint.colorHex);
     const bodyMat = this.isSoftwareGl
       ? new THREE.MeshStandardMaterial({
-          color: car.paintHex,
-          roughness: isLumiere ? 0.19 : 0.18,
-          metalness: isLumiere ? 0.56 : 0.50,
-          envMapIntensity: 1.32,
+          color: resolvedPaint.colorHex,
+          roughness: paintSpec.softwareRoughness,
+          metalness: paintSpec.softwareMetalness,
+          envMapIntensity: paintSpec.envMapIntensity,
         })
       : new THREE.MeshPhysicalMaterial({
-          color: car.paintHex,
-          roughness: isLumiere ? 0.18 : 0.17,
-          metalness: isLumiere ? 0.60 : 0.52,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.042,
+          color: resolvedPaint.colorHex,
+          roughness: paintSpec.roughness,
+          metalness: paintSpec.metalness,
+          clearcoat: paintSpec.clearcoat,
+          clearcoatRoughness: paintSpec.clearcoatRoughness,
           clearcoatNormalMap:
             this.activeTier === 'low' ? null : this.orangePeelNormalTex,
-          clearcoatNormalScale: new THREE.Vector2(0.065, 0.065),
-          envMapIntensity: 1.44,
+          clearcoatNormalScale: new THREE.Vector2(
+            paintSpec.clearcoatNormalScale,
+            paintSpec.clearcoatNormalScale
+          ),
+          iridescence: paintSpec.iridescence,
+          iridescenceIOR: paintSpec.iridescenceIOR,
+          sheen: paintSpec.sheen,
+          sheenRoughness: paintSpec.sheenRoughness,
+          sheenColor: sheenTint,
+          envMapIntensity: paintSpec.envMapIntensity,
         });
     this.activeBodyMat = bodyMat;
     const glassMat = this.isSoftwareGl
@@ -1377,8 +1471,117 @@ export class ShowroomCarStage extends THREE.Group {
     this.manualPauseTimer = 1.8;
   }
 
+  setPaintPreview(
+    car: CarPreset,
+    customPaint?: Partial<CarPaintSelection>,
+    immediate = false
+  ): void {
+    const defaultPaint = getDefaultCarPaintSelection(car);
+    const nextColorHex = normalizePaintHex(customPaint?.colorHex, defaultPaint.colorHex);
+    const nextFinish: CarPaintFinish = customPaint?.finish ?? defaultPaint.finish;
+    const finishSpec = getCarPaintFinishSpec(nextFinish);
+
+    this.targetPaintState = {colorHex: nextColorHex, finish: nextFinish};
+    this.targetPaintColor.setHex(nextColorHex);
+    this.paintTargetParams = {
+      roughness: this.isSoftwareGl ? finishSpec.softwareRoughness : finishSpec.roughness,
+      metalness: this.isSoftwareGl ? finishSpec.softwareMetalness : finishSpec.metalness,
+      clearcoat: finishSpec.clearcoat,
+      clearcoatRoughness: finishSpec.clearcoatRoughness,
+      clearcoatNormalScale: finishSpec.clearcoatNormalScale,
+      iridescence: finishSpec.iridescence,
+      iridescenceIOR: finishSpec.iridescenceIOR,
+      sheen: finishSpec.sheen,
+      sheenRoughness: finishSpec.sheenRoughness,
+      envMapIntensity: finishSpec.envMapIntensity,
+    };
+
+    if (immediate || !this.activeBodyMat) {
+      this.activePaintState = {...this.targetPaintState};
+      this.currentPaintColor.copy(this.targetPaintColor);
+      this.paintCurrentParams = {...this.paintTargetParams};
+      this.paintTransitionActive = false;
+      this.applyCurrentPaintToActiveMaterial();
+      return;
+    }
+
+    this.paintTransitionActive = true;
+  }
+
+  private computePearlSheenColor(colorHex: number): THREE.Color {
+    return this._tmpPearlSheenColor
+      .setHex(colorHex)
+      .lerp(new THREE.Color(0xe0f2fe), 0.62);
+  }
+
+  private applyCurrentPaintToActiveMaterial(): void {
+    const mat = this.activeBodyMat;
+    if (!mat) return;
+    if (mat instanceof THREE.MeshPhysicalMaterial) {
+      mat.color.copy(this.currentPaintColor);
+      mat.roughness = this.paintCurrentParams.roughness;
+      mat.metalness = this.paintCurrentParams.metalness;
+      mat.clearcoat = this.paintCurrentParams.clearcoat;
+      mat.clearcoatRoughness = this.paintCurrentParams.clearcoatRoughness;
+      mat.clearcoatNormalScale.set(
+        this.paintCurrentParams.clearcoatNormalScale,
+        this.paintCurrentParams.clearcoatNormalScale
+      );
+      mat.iridescence = this.paintCurrentParams.iridescence;
+      mat.iridescenceIOR = this.paintCurrentParams.iridescenceIOR;
+      mat.sheen = this.paintCurrentParams.sheen;
+      mat.sheenRoughness = this.paintCurrentParams.sheenRoughness;
+      mat.sheenColor.copy(this.computePearlSheenColor(this.currentPaintColor.getHex()));
+      mat.envMapIntensity = this.paintCurrentParams.envMapIntensity;
+    } else if (mat instanceof THREE.MeshStandardMaterial) {
+      mat.color.copy(this.currentPaintColor);
+      mat.roughness = this.paintCurrentParams.roughness;
+      mat.metalness = this.paintCurrentParams.metalness;
+      mat.envMapIntensity = this.paintCurrentParams.envMapIntensity;
+    }
+  }
+
+  private updatePaintTransition(dt: number): void {
+    if (!this.paintTransitionActive || !this.activeBodyMat) return;
+    const alpha = 1 - Math.exp(-15.0 * Math.max(0.001, Math.min(dt, 0.08)));
+
+    this.currentPaintColor.lerp(this.targetPaintColor, alpha);
+    const c = this.paintCurrentParams;
+    const t = this.paintTargetParams;
+    c.roughness += (t.roughness - c.roughness) * alpha;
+    c.metalness += (t.metalness - c.metalness) * alpha;
+    c.clearcoat += (t.clearcoat - c.clearcoat) * alpha;
+    c.clearcoatRoughness += (t.clearcoatRoughness - c.clearcoatRoughness) * alpha;
+    c.clearcoatNormalScale += (t.clearcoatNormalScale - c.clearcoatNormalScale) * alpha;
+    c.iridescence += (t.iridescence - c.iridescence) * alpha;
+    c.iridescenceIOR += (t.iridescenceIOR - c.iridescenceIOR) * alpha;
+    c.sheen += (t.sheen - c.sheen) * alpha;
+    c.sheenRoughness += (t.sheenRoughness - c.sheenRoughness) * alpha;
+    c.envMapIntensity += (t.envMapIntensity - c.envMapIntensity) * alpha;
+
+    const colorDist =
+      Math.abs(this.currentPaintColor.r - this.targetPaintColor.r) +
+      Math.abs(this.currentPaintColor.g - this.targetPaintColor.g) +
+      Math.abs(this.currentPaintColor.b - this.targetPaintColor.b);
+    const paramDist =
+      Math.abs(c.roughness - t.roughness) +
+      Math.abs(c.metalness - t.metalness) +
+      Math.abs(c.clearcoat - t.clearcoat) +
+      Math.abs(c.iridescence - t.iridescence);
+
+    if (colorDist < 0.004 && paramDist < 0.004) {
+      this.currentPaintColor.copy(this.targetPaintColor);
+      this.paintCurrentParams = {...this.paintTargetParams};
+      this.activePaintState = {...this.targetPaintState};
+      this.paintTransitionActive = false;
+    }
+    this.applyCurrentPaintToActiveMaterial();
+  }
+
   update(dt: number): void {
     if (!this.visible) return;
+
+    this.updatePaintTransition(dt);
 
     // Advance volumetric beam light-shaft drift and subtle studio spotlight breathing
     this.beamAnimTime += dt;

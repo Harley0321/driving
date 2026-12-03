@@ -8,7 +8,12 @@ import {
   type TrafficCarSpec,
 } from './trafficCars';
 import {computeCarDesignSignature, getShowroomSpecForCar} from './ShowroomCarStage';
-import type {CarBodyDesignSelection} from '../sim/carCustomization';
+import {
+  getCarPaintFinishSpec,
+  normalizePaintHex,
+  type CarBodyDesignSelection,
+  type CarPaintSelection,
+} from '../sim/carCustomization';
 import {detectMobileOrTabletDevice} from '../sim/drivingSettings';
 import {
   createBrakeRotorTexture,
@@ -26,13 +31,15 @@ export {computeCarDesignSignature};
  */
 export function buildSpecSyncedCarSvg(
   car: CarPreset,
-  spec: TrafficCarSpec = getShowroomSpecForCar(car)
+  spec: TrafficCarSpec = getShowroomSpecForCar(car),
+  customPaint?: Partial<CarPaintSelection>
 ): string {
-  const paint = `#${car.paintHex.toString(16).padStart(6, '0')}`;
+  const paintHex = normalizePaintHex(customPaint?.colorHex, car.paintHex);
+  const paint = `#${paintHex.toString(16).padStart(6, '0')}`;
   const accent = car.accentHex;
   const caliper = `#${spec.caliperHex.toString(16).padStart(6, '0')}`;
   const trimStroke = spec.darkChrome ? 'rgba(148,163,184,0.45)' : 'rgba(226,232,240,0.55)';
-  const gradId = `ccPaint_${car.id}_${car.paintHex.toString(16)}`;
+  const gradId = `ccPaint_${car.id}`;
   const arch = spec.archetype ?? '';
 
   const halfL = Math.max(2.0, spec.lengthM * 0.5);
@@ -220,10 +227,11 @@ export class CarThumbnailRenderer {
 
   getCachedIfValid(
     car: CarPreset,
-    customDesign?: Partial<CarBodyDesignSelection>
+    customDesign?: Partial<CarBodyDesignSelection>,
+    customPaint?: Partial<CarPaintSelection>
   ): string | null {
     const spec = getShowroomSpecForCar(car, customDesign);
-    const sig = computeCarDesignSignature(car, spec);
+    const sig = computeCarDesignSignature(car, spec, customPaint);
     const hit = this.cache.get(car.id);
     return hit && hit.signature === sig ? hit.dataUrl : null;
   }
@@ -238,10 +246,11 @@ export class CarThumbnailRenderer {
 
   renderCar(
     car: CarPreset,
-    customDesign?: Partial<CarBodyDesignSelection>
+    customDesign?: Partial<CarBodyDesignSelection>,
+    customPaint?: Partial<CarPaintSelection>
   ): string | null {
     const spec = getShowroomSpecForCar(car, customDesign);
-    const sig = computeCarDesignSignature(car, spec);
+    const sig = computeCarDesignSignature(car, spec, customPaint);
     const hit = this.cache.get(car.id);
     if (hit && hit.signature === sig) {
       return hit.dataUrl;
@@ -266,15 +275,27 @@ export class CarThumbnailRenderer {
     );
 
     const isLumiere = car.id === 'bellerive_lumiere';
+    const resolvedColorHex = normalizePaintHex(customPaint?.colorHex, car.paintHex);
+    const defaultFinish = isLumiere ? 'metallic' : 'glossy';
+    const paintFinish = getCarPaintFinishSpec(customPaint?.finish ?? defaultFinish);
+    const sheenColor = new THREE.Color(resolvedColorHex).lerp(new THREE.Color(0xffffff), 0.55);
     const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: car.paintHex,
-      roughness: isLumiere ? 0.17 : 0.16,
-      metalness: isLumiere ? 0.58 : 0.5,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.045,
+      color: resolvedColorHex,
+      roughness: paintFinish.roughness,
+      metalness: paintFinish.metalness,
+      clearcoat: paintFinish.clearcoat,
+      clearcoatRoughness: paintFinish.clearcoatRoughness,
       clearcoatNormalMap: this.orangePeelNormalTex,
-      clearcoatNormalScale: new THREE.Vector2(0.06, 0.06),
-      envMapIntensity: 1.5,
+      clearcoatNormalScale: new THREE.Vector2(
+        paintFinish.clearcoatNormalScale,
+        paintFinish.clearcoatNormalScale
+      ),
+      iridescence: paintFinish.iridescence,
+      iridescenceIOR: paintFinish.iridescenceIOR,
+      sheen: paintFinish.sheen,
+      sheenRoughness: paintFinish.sheenRoughness,
+      sheenColor,
+      envMapIntensity: paintFinish.envMapIntensity,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x091323,

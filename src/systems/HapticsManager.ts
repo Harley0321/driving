@@ -32,7 +32,7 @@ export interface HapticsManagerOptions {
 }
 
 const IMPULSE_PRESETS: Record<
-  'shift' | 'grind' | 'stall' | 'shock' | 'collision',
+  'click' | 'shift' | 'grind' | 'stall' | 'shock' | 'collision',
   {
     cue: string;
     holdMs: number;
@@ -41,6 +41,13 @@ const IMPULSE_PRESETS: Record<
     durationMs: number;
   }
 > = {
+  click: {
+    cue: 'UI CLICK',
+    holdMs: 90,
+    weakMagnitude: 0.2,
+    strongMagnitude: 0.08,
+    durationMs: 18,
+  },
   shift: {
     cue: 'GEAR LOCK',
     holdMs: 240,
@@ -209,7 +216,7 @@ export class HapticsManager {
   }
 
   triggerImpulse(
-    kind: 'shift' | 'grind' | 'stall' | 'shock' | 'collision'
+    kind: 'click' | 'shift' | 'grind' | 'stall' | 'shock' | 'collision'
   ): void {
     const preset = IMPULSE_PRESETS[kind];
     const scaled = scaleHapticMagnitudes(

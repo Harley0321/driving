@@ -11,9 +11,16 @@ import {
   extrudePlanProfile,
   extrudeSideProfile,
   mergeCarParts,
+  type WheelBuildOptions,
   type WheelStyle,
   type WingStyle,
 } from './carSculpting';
+import {
+  RIM_SIZE_SPECS,
+  type CarDesignOption,
+  type RimSizeId,
+  type TireTypeId,
+} from '../sim/carCustomization';
 import {getBrandForCar, getBrandIdentity} from './brandIdentity';
 import {
   resolveFrontDesignProfile,
@@ -40,9 +47,8 @@ import {
   type RearAssemblyContext,
 } from './rearSculpting';
 import type {BrandId, CarId, EngineSoundType} from '../types';
-import type {CarDesignOption} from '../sim/carCustomization';
 
-export type {WheelStyle, WingStyle};
+export type {WheelBuildOptions, WheelStyle, WingStyle};
 
 export type TrafficBodyStyle = 'sedan' | 'suv' | 'supercar' | 'coupe' | 'hatchback';
 
@@ -101,6 +107,8 @@ export interface TrafficCarSpec {
   style: TrafficBodyStyle;
   archetype?: CarVisualArchetype;
   wheelStyle?: WheelStyle;
+  tireType?: TireTypeId;
+  rimSize?: RimSizeId;
   wingStyle?: WingStyle;
   cabinPhilosophy?: 'hypercar' | 'supercar' | 'luxury';
   cabinShiftZ?: number;
@@ -431,6 +439,13 @@ export function getAxleWheelDimensions(
         ? (spec.frontWheelWidthM ?? spec.wheelWidthM)
         : (spec.rearWheelWidthM ?? spec.wheelWidthM),
   };
+}
+
+export function getMountedWheelRadiusM(
+  baseRadiusM: number,
+  rimSize?: RimSizeId
+): number {
+  return rimSize ? baseRadiusM * RIM_SIZE_SPECS[rimSize].outerRadiusScale : baseRadiusM;
 }
 
 export function computeWheelMountHalfTrack(
@@ -2627,12 +2642,13 @@ export function buildShowroomCarGeometries(
 export function buildWheelArchetype(
   radius: number,
   width: number,
-  wheelStyle: WheelStyle = 'prism_5'
+  wheelStyle: WheelStyle = 'prism_5',
+  options?: WheelBuildOptions
 ): {
   tireGeo: THREE.BufferGeometry;
   rimGeo: THREE.BufferGeometry;
   brakeGeo: THREE.BufferGeometry;
   caliperGeo: THREE.BufferGeometry;
 } {
-  return buildWheelArchetypeWithStyle(radius, width, wheelStyle);
+  return buildWheelArchetypeWithStyle(radius, width, wheelStyle, options);
 }

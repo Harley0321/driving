@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BrandEmblemKind} from '../types';
+import {
+  RIM_SIZE_SPECS,
+  type RimSizeId,
+  type TireTypeId,
+} from '../sim/carCustomization';
 
 export type WheelStyle =
   | 'prism_5'
@@ -10,7 +15,17 @@ export type WheelStyle =
   | 'monolith_disc'
   | 'forged_6'
   | 'drift_dish_5'
-  | 'rally_multi_12';
+  | 'rally_multi_12'
+  | 'sport'
+  | 'luxury'
+  | 'race'
+  | 'offroad'
+  | 'classic'
+  | 'jdm'
+  | 'deep_dish'
+  | 'mesh'
+  | 'multi_spoke'
+  | 'five_spoke';
 
 export type WingStyle =
   | 'none'
@@ -838,62 +853,239 @@ export function buildUnderbodyMechanicalParts(params: {
   return {trimParts, chromeParts};
 }
 
+export interface WheelBuildOptions {
+  tireType?: TireTypeId;
+  rimSize?: RimSizeId;
+}
+
 /**
  * Builds sculpted automotive wheels with real category-specific spoke profiles,
- * vented cross-drilled brake rotors, and curved multi-piston calipers.
+ * tire compounds & tread geometry, rim sizing, vented cross-drilled brake rotors,
+ * and curved multi-piston calipers.
  */
 export function buildWheelArchetypeWithStyle(
   radius: number,
   width: number,
-  wheelStyle: WheelStyle = 'prism_5'
+  wheelStyle: WheelStyle = 'prism_5',
+  options?: WheelBuildOptions
 ): {
   tireGeo: THREE.BufferGeometry;
   rimGeo: THREE.BufferGeometry;
   brakeGeo: THREE.BufferGeometry;
   caliperGeo: THREE.BufferGeometry;
 } {
-  const isConcaveRim = wheelStyle === 'helix_10';
-  const isForgedSports =
-    wheelStyle === 'prism_5' || wheelStyle === 'aero_blade';
-  const rimR = radius * (isConcaveRim ? 0.755 : isForgedSports ? 0.735 : 0.715);
-  const hw = width * 0.5;
+  const tireType: TireTypeId = options?.tireType ?? 'street';
+  const rimSizeSpec = options?.rimSize ? RIM_SIZE_SPECS[options.rimSize] : null;
+  const effectiveRadius = rimSizeSpec ? radius * rimSizeSpec.outerRadiusScale : radius;
 
-  // 1. Profiled Performance Rubber Tire (rim protector lip + sculpted shoulder + circumferential rain channels)
-  const grooveR = radius * 0.990;
-  const tireProfile = [
-    new THREE.Vector2(rimR * 0.96, -hw * 0.87),
-    new THREE.Vector2(rimR * 1.018, -hw * 0.965),
-    new THREE.Vector2(rimR + (radius - rimR) * 0.48, -hw * 1.032),
-    new THREE.Vector2(radius * 0.986, -hw * 0.93),
-    new THREE.Vector2(radius, -hw * 0.72),
-    new THREE.Vector2(radius, -hw * 0.34),
-    new THREE.Vector2(grooveR, -hw * 0.31),
-    new THREE.Vector2(grooveR, -hw * 0.25),
-    new THREE.Vector2(radius, -hw * 0.22),
-    new THREE.Vector2(radius, hw * 0.22),
-    new THREE.Vector2(grooveR, hw * 0.25),
-    new THREE.Vector2(grooveR, hw * 0.31),
-    new THREE.Vector2(radius, hw * 0.34),
-    new THREE.Vector2(radius, hw * 0.72),
-    new THREE.Vector2(radius * 0.986, hw * 0.93),
-    new THREE.Vector2(rimR + (radius - rimR) * 0.48, hw * 1.032),
-    new THREE.Vector2(rimR * 1.018, hw * 0.965),
-    new THREE.Vector2(rimR * 0.96, hw * 0.87),
-    new THREE.Vector2(rimR * 0.92, hw * 0.78),
-    new THREE.Vector2(rimR * 0.92, -hw * 0.78),
-    new THREE.Vector2(rimR * 0.96, -hw * 0.87),
-  ];
-  const tireGeo = new THREE.LatheGeometry(tireProfile, 36);
+  const isConcaveRim =
+    wheelStyle === 'helix_10' ||
+    wheelStyle === 'jdm' ||
+    wheelStyle === 'deep_dish' ||
+    wheelStyle === 'sport';
+  const isForgedSports =
+    wheelStyle === 'prism_5' ||
+    wheelStyle === 'aero_blade' ||
+    wheelStyle === 'race' ||
+    wheelStyle === 'five_spoke';
+
+  const baseRatio = isConcaveRim ? 0.755 : isForgedSports ? 0.735 : 0.715;
+  const rimR = effectiveRadius * (rimSizeSpec ? rimSizeSpec.rimRadiusRatio : baseRatio);
+  const hw = width * 0.5;
+  const rotorScale = rimSizeSpec ? rimSizeSpec.rotorRatioScale : 1.0;
+
+  // 1. Profiled Rubber Tire tailored by TireTypeId
+  const sidewallMidR = rimR + (effectiveRadius - rimR) * 0.48;
+  const grooveR = effectiveRadius * (tireType === 'offroad' ? 0.978 : 0.990);
+  let tireProfile: THREE.Vector2[];
+
+  if (tireType === 'race') {
+    // Semi-slick wide flat contact crown + rigid vertical sidewall
+    tireProfile = [
+      new THREE.Vector2(rimR * 0.96, -hw * 0.88),
+      new THREE.Vector2(rimR * 1.015, -hw * 0.96),
+      new THREE.Vector2(sidewallMidR, -hw * 1.005),
+      new THREE.Vector2(effectiveRadius * 0.992, -hw * 0.95),
+      new THREE.Vector2(effectiveRadius, -hw * 0.84),
+      new THREE.Vector2(effectiveRadius, hw * 0.84),
+      new THREE.Vector2(effectiveRadius * 0.992, hw * 0.95),
+      new THREE.Vector2(sidewallMidR, hw * 1.005),
+      new THREE.Vector2(rimR * 1.015, hw * 0.96),
+      new THREE.Vector2(rimR * 0.96, hw * 0.88),
+      new THREE.Vector2(rimR * 0.92, hw * 0.78),
+      new THREE.Vector2(rimR * 0.92, -hw * 0.78),
+      new THREE.Vector2(rimR * 0.96, -hw * 0.88),
+    ];
+  } else if (tireType === 'drift') {
+    // Stretched trapezoid sidewall tapering from rim flange to narrower tread patch
+    tireProfile = [
+      new THREE.Vector2(rimR * 0.96, -hw * 0.90),
+      new THREE.Vector2(rimR * 1.022, -hw * 1.01),
+      new THREE.Vector2(sidewallMidR, -hw * 0.965),
+      new THREE.Vector2(effectiveRadius * 0.99, -hw * 0.85),
+      new THREE.Vector2(effectiveRadius, -hw * 0.68),
+      new THREE.Vector2(effectiveRadius, -hw * 0.08),
+      new THREE.Vector2(grooveR, -hw * 0.05),
+      new THREE.Vector2(grooveR, hw * 0.05),
+      new THREE.Vector2(effectiveRadius, hw * 0.08),
+      new THREE.Vector2(effectiveRadius, hw * 0.68),
+      new THREE.Vector2(effectiveRadius * 0.99, hw * 0.85),
+      new THREE.Vector2(sidewallMidR, hw * 0.965),
+      new THREE.Vector2(rimR * 1.022, hw * 1.01),
+      new THREE.Vector2(rimR * 0.96, hw * 0.90),
+      new THREE.Vector2(rimR * 0.92, hw * 0.78),
+      new THREE.Vector2(rimR * 0.92, -hw * 0.78),
+      new THREE.Vector2(rimR * 0.96, -hw * 0.90),
+    ];
+  } else if (tireType === 'sport') {
+    // 3 asymmetric rain grooves + sharp square sport shoulder
+    tireProfile = [
+      new THREE.Vector2(rimR * 0.96, -hw * 0.87),
+      new THREE.Vector2(rimR * 1.018, -hw * 0.97),
+      new THREE.Vector2(sidewallMidR, -hw * 1.032),
+      new THREE.Vector2(effectiveRadius * 0.990, -hw * 0.94),
+      new THREE.Vector2(effectiveRadius, -hw * 0.76),
+      new THREE.Vector2(effectiveRadius, -hw * 0.42),
+      new THREE.Vector2(grooveR, -hw * 0.39),
+      new THREE.Vector2(grooveR, -hw * 0.32),
+      new THREE.Vector2(effectiveRadius, -hw * 0.29),
+      new THREE.Vector2(effectiveRadius, -hw * 0.04),
+      new THREE.Vector2(grooveR, -hw * 0.02),
+      new THREE.Vector2(grooveR, hw * 0.02),
+      new THREE.Vector2(effectiveRadius, hw * 0.04),
+      new THREE.Vector2(effectiveRadius, hw * 0.29),
+      new THREE.Vector2(grooveR, hw * 0.32),
+      new THREE.Vector2(grooveR, hw * 0.39),
+      new THREE.Vector2(effectiveRadius, hw * 0.42),
+      new THREE.Vector2(effectiveRadius, hw * 0.76),
+      new THREE.Vector2(effectiveRadius * 0.990, hw * 0.94),
+      new THREE.Vector2(sidewallMidR, hw * 1.032),
+      new THREE.Vector2(rimR * 1.018, hw * 0.97),
+      new THREE.Vector2(rimR * 0.96, hw * 0.87),
+      new THREE.Vector2(rimR * 0.92, hw * 0.78),
+      new THREE.Vector2(rimR * 0.92, -hw * 0.78),
+      new THREE.Vector2(rimR * 0.96, -hw * 0.87),
+    ];
+  } else if (tireType === 'all_season') {
+    // 4-channel all-season siped touring tread + rounded block shoulder
+    tireProfile = [
+      new THREE.Vector2(rimR * 0.96, -hw * 0.87),
+      new THREE.Vector2(rimR * 1.018, -hw * 0.97),
+      new THREE.Vector2(sidewallMidR, -hw * 1.04),
+      new THREE.Vector2(effectiveRadius * 0.984, -hw * 0.91),
+      new THREE.Vector2(effectiveRadius, -hw * 0.70),
+      new THREE.Vector2(effectiveRadius, -hw * 0.48),
+      new THREE.Vector2(grooveR, -hw * 0.45),
+      new THREE.Vector2(grooveR, -hw * 0.39),
+      new THREE.Vector2(effectiveRadius, -hw * 0.36),
+      new THREE.Vector2(effectiveRadius, -hw * 0.17),
+      new THREE.Vector2(grooveR, -hw * 0.14),
+      new THREE.Vector2(grooveR, -hw * 0.08),
+      new THREE.Vector2(effectiveRadius, -hw * 0.05),
+      new THREE.Vector2(effectiveRadius, hw * 0.05),
+      new THREE.Vector2(grooveR, hw * 0.08),
+      new THREE.Vector2(grooveR, hw * 0.14),
+      new THREE.Vector2(effectiveRadius, hw * 0.17),
+      new THREE.Vector2(effectiveRadius, hw * 0.36),
+      new THREE.Vector2(grooveR, hw * 0.39),
+      new THREE.Vector2(grooveR, hw * 0.45),
+      new THREE.Vector2(effectiveRadius, hw * 0.48),
+      new THREE.Vector2(effectiveRadius, hw * 0.70),
+      new THREE.Vector2(effectiveRadius * 0.984, hw * 0.91),
+      new THREE.Vector2(sidewallMidR, hw * 1.04),
+      new THREE.Vector2(rimR * 1.018, hw * 0.97),
+      new THREE.Vector2(rimR * 0.96, hw * 0.87),
+      new THREE.Vector2(rimR * 0.92, hw * 0.78),
+      new THREE.Vector2(rimR * 0.92, -hw * 0.78),
+      new THREE.Vector2(rimR * 0.96, -hw * 0.87),
+    ];
+  } else if (tireType === 'offroad') {
+    // Recessed carcass base ready to receive raised 3D trail lugs & biting shoulder blocks
+    const carcassR = effectiveRadius * 0.974;
+    tireProfile = [
+      new THREE.Vector2(rimR * 0.96, -hw * 0.88),
+      new THREE.Vector2(rimR * 1.02, -hw * 0.98),
+      new THREE.Vector2(sidewallMidR, -hw * 1.05),
+      new THREE.Vector2(carcassR * 0.985, -hw * 0.92),
+      new THREE.Vector2(carcassR, -hw * 0.74),
+      new THREE.Vector2(carcassR, hw * 0.74),
+      new THREE.Vector2(carcassR * 0.985, hw * 0.92),
+      new THREE.Vector2(sidewallMidR, hw * 1.05),
+      new THREE.Vector2(rimR * 1.02, hw * 0.98),
+      new THREE.Vector2(rimR * 0.96, hw * 0.88),
+      new THREE.Vector2(rimR * 0.92, hw * 0.78),
+      new THREE.Vector2(rimR * 0.92, -hw * 0.78),
+      new THREE.Vector2(rimR * 0.96, -hw * 0.88),
+    ];
+  } else {
+    // 'street': balanced dual circumferential rain channels
+    tireProfile = [
+      new THREE.Vector2(rimR * 0.96, -hw * 0.87),
+      new THREE.Vector2(rimR * 1.018, -hw * 0.965),
+      new THREE.Vector2(sidewallMidR, -hw * 1.032),
+      new THREE.Vector2(effectiveRadius * 0.986, -hw * 0.93),
+      new THREE.Vector2(effectiveRadius, -hw * 0.72),
+      new THREE.Vector2(effectiveRadius, -hw * 0.34),
+      new THREE.Vector2(grooveR, -hw * 0.31),
+      new THREE.Vector2(grooveR, -hw * 0.25),
+      new THREE.Vector2(effectiveRadius, -hw * 0.22),
+      new THREE.Vector2(effectiveRadius, hw * 0.22),
+      new THREE.Vector2(grooveR, hw * 0.25),
+      new THREE.Vector2(grooveR, hw * 0.31),
+      new THREE.Vector2(effectiveRadius, hw * 0.34),
+      new THREE.Vector2(effectiveRadius, hw * 0.72),
+      new THREE.Vector2(effectiveRadius * 0.986, hw * 0.93),
+      new THREE.Vector2(sidewallMidR, hw * 1.032),
+      new THREE.Vector2(rimR * 1.018, hw * 0.965),
+      new THREE.Vector2(rimR * 0.96, hw * 0.87),
+      new THREE.Vector2(rimR * 0.92, hw * 0.78),
+      new THREE.Vector2(rimR * 0.92, -hw * 0.78),
+      new THREE.Vector2(rimR * 0.96, -hw * 0.87),
+    ];
+  }
+
+  let tireGeo: THREE.BufferGeometry = new THREE.LatheGeometry(tireProfile, 36);
   tireGeo.rotateZ(Math.PI / 2);
   tireGeo.computeVertexNormals();
 
-  // 2. Concave Sculpted Alloy Rim
+  if (tireType === 'offroad') {
+    const tireParts: THREE.BufferGeometry[] = [tireGeo];
+    const lugCount = 18;
+    const lugThickness = Math.max(0.012, effectiveRadius * 0.042);
+    const lugDepth = Math.max(0.024, (effectiveRadius * Math.PI * 2) / (lugCount * 2.25));
+    const centerLugW = width * 0.26;
+    const shoulderLugW = width * 0.28;
+    const radialCenter = effectiveRadius * 0.988;
+    for (let li = 0; li < lugCount; li++) {
+      const a = (li / lugCount) * Math.PI * 2;
+      const stagger = li % 2 === 0 ? 0.14 : -0.14;
+      // Outer & inner aggressive shoulder blocks
+      for (const sideX of [-1, 1]) {
+        const sLug = new THREE.BoxGeometry(shoulderLugW, lugThickness, lugDepth);
+        sLug.rotateY(sideX * 0.24);
+        sLug.translate(sideX * hw * 0.62, radialCenter, 0);
+        sLug.rotateX(a + (sideX < 0 ? 0.12 : 0));
+        tireParts.push(sLug);
+      }
+      // Staggered center traction block
+      const cLug = new THREE.BoxGeometry(centerLugW, lugThickness * 0.95, lugDepth * 0.9);
+      cLug.rotateY(stagger);
+      cLug.translate(0, radialCenter, 0);
+      cLug.rotateX(a + Math.PI / lugCount);
+      tireParts.push(cLug);
+    }
+    tireGeo = mergeCarParts(tireParts);
+    tireGeo.computeVertexNormals();
+  }
+
+  // 2. Concave / Stepped Sculpted Alloy Rim
   const rimParts: THREE.BufferGeometry[] = [];
-  const barrelLip = new THREE.CylinderGeometry(rimR, rimR, width * 0.82, 32, 1, true);
+  const barrelWidth = width * 0.82;
+  const barrelLip = new THREE.CylinderGeometry(rimR, rimR, barrelWidth, 32, 1, true);
   barrelLip.rotateZ(Math.PI / 2);
   rimParts.push(barrelLip);
 
-  const innerLip = new THREE.CylinderGeometry(rimR * 0.945, rimR * 0.945, width * 0.82, 32, 1, true);
+  const innerLip = new THREE.CylinderGeometry(rimR * 0.945, rimR * 0.945, barrelWidth, 32, 1, true);
   innerLip.rotateZ(Math.PI / 2);
   rimParts.push(innerLip);
 
@@ -902,25 +1094,36 @@ export function buildWheelArchetypeWithStyle(
   outerFlange.translate(width * 0.41, 0, 0);
   rimParts.push(outerFlange);
 
-  const outerStepLip = new THREE.TorusGeometry(rimR * 0.935, 0.007, 6, 32);
+  const isDeepDish =
+    wheelStyle === 'deep_dish' || wheelStyle === 'drift_dish_5' || wheelStyle === 'classic';
+  const outerStepLip = new THREE.TorusGeometry(
+    rimR * (isDeepDish ? 0.922 : 0.935),
+    isDeepDish ? 0.011 : 0.007,
+    6,
+    32
+  );
   outerStepLip.rotateY(Math.PI / 2);
-  outerStepLip.translate(width * 0.37, 0, 0);
+  outerStepLip.translate(width * (isDeepDish ? 0.31 : 0.37), 0, 0);
   rimParts.push(outerStepLip);
 
   const innerFlange = outerFlange.clone();
   innerFlange.translate(-width * 0.82, 0, 0);
   rimParts.push(innerFlange);
 
-  // Builds a tapered sculpted spoke arm from hub to barrel lip with concave dish angle
+  // Builds a tapered sculpted spoke arm from hub to barrel lip with style-accurate concavity
   const buildSingleSpokeFace = (): THREE.BufferGeometry[] => {
     const faceParts: THREE.BufferGeometry[] = [];
     const isConcave =
       wheelStyle === 'helix_10' ||
       wheelStyle === 'forged_6' ||
-      wheelStyle === 'drift_dish_5';
+      wheelStyle === 'drift_dish_5' ||
+      wheelStyle === 'sport' ||
+      wheelStyle === 'jdm' ||
+      wheelStyle === 'deep_dish';
+
     const hub = new THREE.CylinderGeometry(
-      radius * (isConcave ? 0.145 : 0.16),
-      radius * (isConcave ? 0.168 : 0.185),
+      rimR * (isConcave ? 0.20 : 0.22),
+      rimR * (isConcave ? 0.23 : 0.25),
       width * (isConcave ? 0.18 : 0.24),
       18
     );
@@ -928,19 +1131,24 @@ export function buildWheelArchetypeWithStyle(
     hub.translate(width * (isConcave ? 0.15 : 0.24), 0, 0);
     faceParts.push(hub);
 
+    const centerLockHex =
+      wheelStyle === 'prism_5' ||
+      wheelStyle === 'helix_10' ||
+      wheelStyle === 'aero_blade' ||
+      wheelStyle === 'sport' ||
+      wheelStyle === 'race' ||
+      wheelStyle === 'classic';
     const centerLock = new THREE.CylinderGeometry(
-      radius * 0.085,
-      radius * 0.105,
+      rimR * 0.118,
+      rimR * 0.145,
       width * (isConcave ? 0.21 : 0.28),
-      wheelStyle === 'prism_5' || wheelStyle === 'helix_10' || wheelStyle === 'aero_blade'
-        ? 6
-        : 16
+      centerLockHex ? 6 : 16
     );
     centerLock.rotateZ(Math.PI / 2);
     centerLock.translate(width * (isConcave ? 0.17 : 0.27), 0, 0);
     faceParts.push(centerLock);
 
-    const hubBevelRing = new THREE.TorusGeometry(radius * 0.112, 0.0055, 6, 18);
+    const hubBevelRing = new THREE.TorusGeometry(rimR * 0.155, 0.0055, 6, 18);
     hubBevelRing.rotateY(Math.PI / 2);
     hubBevelRing.translate(width * (isConcave ? 0.24 : 0.34), 0, 0);
     faceParts.push(hubBevelRing);
@@ -951,16 +1159,24 @@ export function buildWheelArchetypeWithStyle(
     valve.translate(width * 0.34, rimR * 0.90, 0.012);
     faceParts.push(valve);
 
-    if (
+    const showLugs =
       wheelStyle === 'mesh_14' ||
       wheelStyle === 'monolith_disc' ||
       wheelStyle === 'forged_6' ||
       wheelStyle === 'drift_dish_5' ||
-      wheelStyle === 'rally_multi_12'
-    ) {
-      const boltRingR = radius * 0.125;
-      for (let li = 0; li < 5; li++) {
-        const la = (li / 5) * Math.PI * 2;
+      wheelStyle === 'rally_multi_12' ||
+      wheelStyle === 'offroad' ||
+      wheelStyle === 'jdm' ||
+      wheelStyle === 'deep_dish' ||
+      wheelStyle === 'mesh' ||
+      wheelStyle === 'multi_spoke' ||
+      wheelStyle === 'five_spoke';
+
+    if (showLugs) {
+      const lugCount = wheelStyle === 'offroad' ? 6 : 5;
+      const boltRingR = rimR * 0.175;
+      for (let li = 0; li < lugCount; li++) {
+        const la = (li / lugCount) * Math.PI * 2;
         const lug = new THREE.CylinderGeometry(0.009, 0.009, 0.022, 6);
         lug.rotateZ(Math.PI / 2);
         lug.translate(
@@ -972,21 +1188,21 @@ export function buildWheelArchetypeWithStyle(
       }
     }
 
-    const rInner = radius * 0.135;
+    const rInner = rimR * 0.185;
     const rOuter = rimR * (isConcave ? 0.968 : 0.955);
 
-    if (wheelStyle === 'helix_10') {
-      // Deep-concave billet forged 5-asymmetrical bilayer helix twin-arm (10-spoke) wheel
+    if (wheelStyle === 'helix_10' || wheelStyle === 'sport') {
+      // Sculpted Y-5 asymmetrical bilayer twin-arm forged sport wheel (10 peripheral arms)
       const s = new THREE.Shape();
       const splitY = rInner + (rOuter - rInner) * 0.22;
       s.moveTo(-0.011, rInner);
       s.lineTo(0.014, rInner);
       s.lineTo(0.024, splitY);
-      s.lineTo(radius * 0.105, rOuter);
-      s.lineTo(radius * 0.062, rOuter);
+      s.lineTo(rimR * 0.142, rOuter);
+      s.lineTo(rimR * 0.084, rOuter);
       s.lineTo(0.008, splitY + 0.018);
-      s.lineTo(-radius * 0.052, rOuter);
-      s.lineTo(-radius * 0.088, rOuter);
+      s.lineTo(-rimR * 0.072, rOuter);
+      s.lineTo(-rimR * 0.120, rOuter);
       s.lineTo(-0.015, splitY);
       s.closePath();
 
@@ -997,7 +1213,7 @@ export function buildWheelArchetypeWithStyle(
         ySpoke.translate(width * 0.155, 0, 0);
         faceParts.push(ySpoke);
       }
-      const dishRing = new THREE.TorusGeometry(radius * 0.145, 0.008, 6, 24);
+      const dishRing = new THREE.TorusGeometry(rimR * 0.20, 0.0075, 6, 24);
       dishRing.rotateY(Math.PI / 2);
       dishRing.translate(width * 0.17, 0, 0);
       faceParts.push(dishRing);
@@ -1008,11 +1224,11 @@ export function buildWheelArchetypeWithStyle(
       s.moveTo(-0.014, rInner);
       s.lineTo(0.014, rInner);
       s.lineTo(0.018, splitY);
-      s.lineTo(radius * 0.102, rOuter);
-      s.lineTo(radius * 0.060, rOuter);
+      s.lineTo(rimR * 0.138, rOuter);
+      s.lineTo(rimR * 0.082, rOuter);
       s.lineTo(0.0, splitY + 0.022);
-      s.lineTo(-radius * 0.060, rOuter);
-      s.lineTo(-radius * 0.102, rOuter);
+      s.lineTo(-rimR * 0.082, rOuter);
+      s.lineTo(-rimR * 0.138, rOuter);
       s.lineTo(-0.018, splitY);
       s.closePath();
 
@@ -1023,16 +1239,71 @@ export function buildWheelArchetypeWithStyle(
         prismSpoke.translate(width * 0.255, 0, 0);
         faceParts.push(prismSpoke);
       }
-      const tensionRing = new THREE.TorusGeometry(radius * 0.16, 0.006, 6, 20);
+      const tensionRing = new THREE.TorusGeometry(rimR * 0.22, 0.006, 6, 20);
       tensionRing.rotateY(Math.PI / 2);
       tensionRing.translate(width * 0.26, 0, 0);
       faceParts.push(tensionRing);
-    } else if (wheelStyle === 'aero_blade') {
-      // 9 swept directional carbon-aero vane blades + outer aero shroud ring
+    } else if (wheelStyle === 'five_spoke') {
+      // Bold sculptural chamfered 5-arm star forging with wide brake clearance windows
+      const star = new THREE.Shape();
+      star.moveTo(-0.024, rInner);
+      star.lineTo(0.024, rInner);
+      star.lineTo(0.030, (rInner + rOuter) * 0.55);
+      star.lineTo(0.020, rOuter);
+      star.lineTo(-0.020, rOuter);
+      star.lineTo(-0.030, (rInner + rOuter) * 0.55);
+      star.closePath();
+
+      for (let i = 0; i < 5; i++) {
+        const sp = extrudeSideProfile(star, 0.024, 0.0035, 6);
+        sp.rotateZ(-0.18);
+        sp.rotateX((i / 5) * Math.PI * 2);
+        sp.translate(width * 0.24, 0, 0);
+        faceParts.push(sp);
+      }
+      const starRing = new THREE.TorusGeometry(rimR * 0.24, 0.007, 6, 24);
+      starRing.rotateY(Math.PI / 2);
+      starRing.translate(width * 0.25, 0, 0);
+      faceParts.push(starRing);
+    } else if (wheelStyle === 'race') {
+      // Ultralight 7-spoke center-lock track wheel with outer billet aero ring & hub pockets
+      const aeroTrackRing = new THREE.TorusGeometry(rimR * 0.89, 0.010, 8, 32);
+      aeroTrackRing.rotateY(Math.PI / 2);
+      aeroTrackRing.translate(width * 0.345, 0, 0);
+      faceParts.push(aeroTrackRing);
+
+      const spoke = new THREE.Shape();
+      spoke.moveTo(-0.011, rInner);
+      spoke.lineTo(0.011, rInner);
+      spoke.lineTo(0.015, rOuter);
+      spoke.lineTo(-0.015, rOuter);
+      spoke.closePath();
+
+      for (let i = 0; i < 7; i++) {
+        const sp = extrudeSideProfile(spoke, 0.017, 0.0025, 6);
+        sp.rotateZ(-0.18);
+        sp.rotateX((i / 7) * Math.PI * 2);
+        sp.translate(width * 0.23, 0, 0);
+        faceParts.push(sp);
+      }
+      const lockCollar = new THREE.CylinderGeometry(rimR * 0.22, rimR * 0.26, width * 0.08, 12);
+      lockCollar.rotateZ(Math.PI / 2);
+      lockCollar.translate(width * 0.29, 0, 0);
+      faceParts.push(lockCollar);
+    } else if (wheelStyle === 'aero_blade' || wheelStyle === 'luxury') {
+      // 9 / 10 swept directional machined turbine blades + sculpted aero shroud ring
+      const bladeCount = wheelStyle === 'luxury' ? 10 : 9;
       const aeroRing = new THREE.TorusGeometry(rimR * 0.84, 0.011, 8, 28);
       aeroRing.rotateY(Math.PI / 2);
       aeroRing.translate(width * 0.36, 0, 0);
       faceParts.push(aeroRing);
+
+      if (wheelStyle === 'luxury') {
+        const innerCap = new THREE.CylinderGeometry(rimR * 0.31, rimR * 0.34, width * 0.09, 24);
+        innerCap.rotateZ(Math.PI / 2);
+        innerCap.translate(width * 0.33, 0, 0);
+        faceParts.push(innerCap);
+      }
 
       const blade = new THREE.Shape();
       blade.moveTo(-0.010, rInner);
@@ -1042,30 +1313,121 @@ export function buildWheelArchetypeWithStyle(
       blade.quadraticCurveTo(0.016, (rInner + rOuter) * 0.5, -0.010, rInner);
       blade.closePath();
 
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < bladeCount; i++) {
         const b = extrudeSideProfile(blade, 0.016, 0.002, 8);
         b.rotateZ(-0.13);
-        b.rotateX((i / 9) * Math.PI * 2);
+        b.rotateX((i / bladeCount) * Math.PI * 2);
         b.translate(width * 0.25, 0, 0);
         faceParts.push(b);
       }
-    } else if (wheelStyle === 'mesh_14') {
-      // 14 slender machined interlocking radial grand-touring spokes
-      const spoke = new THREE.Shape();
-      spoke.moveTo(-0.0085, rInner);
-      spoke.lineTo(0.0085, rInner);
-      spoke.lineTo(0.0058, rOuter);
-      spoke.lineTo(-0.0058, rOuter);
-      spoke.closePath();
+    } else if (wheelStyle === 'offroad') {
+      // Heavy-duty 6-pillar rugged off-road wheel + outer beadlock ring & 14 perimeter bolts
+      const beadlockCollar = new THREE.TorusGeometry(rimR * 0.905, 0.016, 8, 32);
+      beadlockCollar.rotateY(Math.PI / 2);
+      beadlockCollar.translate(width * 0.36, 0, 0);
+      faceParts.push(beadlockCollar);
 
-      for (let i = 0; i < 14; i++) {
-        const sp = extrudeSideProfile(spoke, 0.015, 0.002, 4);
-        sp.rotateZ(-0.09);
-        sp.rotateX((i / 14) * Math.PI * 2);
-        sp.translate(width * 0.29, 0, 0);
-        faceParts.push(sp);
+      const beadBoltCount = 14;
+      for (let bi = 0; bi < beadBoltCount; bi++) {
+        const ba = (bi / beadBoltCount) * Math.PI * 2;
+        const bHead = new THREE.CylinderGeometry(0.007, 0.007, 0.018, 6);
+        bHead.rotateZ(Math.PI / 2);
+        bHead.translate(
+          width * 0.375,
+          Math.sin(ba) * rimR * 0.905,
+          Math.cos(ba) * rimR * 0.905
+        );
+        faceParts.push(bHead);
       }
-    } else if (wheelStyle === 'forged_6') {
+
+      const pillar = new THREE.Shape();
+      pillar.moveTo(-0.022, rInner);
+      pillar.lineTo(0.022, rInner);
+      pillar.lineTo(0.028, rimR * 0.87);
+      pillar.lineTo(-0.028, rimR * 0.87);
+      pillar.closePath();
+
+      for (let i = 0; i < 6; i++) {
+        const p = extrudeSideProfile(pillar, 0.026, 0.003, 6);
+        p.rotateZ(-0.14);
+        p.rotateX((i / 6) * Math.PI * 2);
+        p.translate(width * 0.22, 0, 0);
+        faceParts.push(p);
+      }
+    } else if (wheelStyle === 'classic') {
+      // Stepped-lip vintage cross-lattice wheel with 10 V-spoke pairs, perimeter bolts, & knock-off spinner
+      const innerStepRing = new THREE.TorusGeometry(rimR * 0.86, 0.010, 8, 32);
+      innerStepRing.rotateY(Math.PI / 2);
+      innerStepRing.translate(width * 0.26, 0, 0);
+      faceParts.push(innerStepRing);
+
+      const spinnerArm = new THREE.BoxGeometry(width * 0.08, rimR * 0.36, 0.022);
+      spinnerArm.translate(width * 0.35, 0, 0);
+      faceParts.push(spinnerArm);
+
+      const crossSpoke = new THREE.Shape();
+      crossSpoke.moveTo(-0.006, rInner);
+      crossSpoke.lineTo(0.006, rInner);
+      crossSpoke.lineTo(0.026, rimR * 0.86);
+      crossSpoke.lineTo(0.015, rimR * 0.86);
+      crossSpoke.closePath();
+
+      for (let i = 0; i < 10; i++) {
+        const baseA = (i / 10) * Math.PI * 2;
+        const sA = extrudeSideProfile(crossSpoke, 0.012, 0.0018, 4);
+        sA.rotateZ(-0.07);
+        sA.rotateX(baseA);
+        sA.translate(width * 0.22, 0, 0);
+        faceParts.push(sA);
+
+        const sB = extrudeSideProfile(crossSpoke, 0.012, 0.0018, 4);
+        sB.scale(1, 1, -1);
+        sB.rotateZ(-0.07);
+        sB.rotateX(baseA + Math.PI / 10);
+        sB.translate(width * 0.22, 0, 0);
+        faceParts.push(sB);
+      }
+    } else if (wheelStyle === 'mesh' || wheelStyle === 'mesh_14') {
+      if (wheelStyle === 'mesh') {
+        // 8 interlaced Y-pairs forming a dense 16-spoke cross-mesh web
+        const yMesh = new THREE.Shape();
+        const splitY = rInner + (rOuter - rInner) * 0.26;
+        yMesh.moveTo(-0.008, rInner);
+        yMesh.lineTo(0.008, rInner);
+        yMesh.lineTo(0.013, splitY);
+        yMesh.lineTo(rimR * 0.095, rOuter);
+        yMesh.lineTo(rimR * 0.056, rOuter);
+        yMesh.lineTo(0.0, splitY + 0.016);
+        yMesh.lineTo(-rimR * 0.056, rOuter);
+        yMesh.lineTo(-rimR * 0.095, rOuter);
+        yMesh.lineTo(-0.013, splitY);
+        yMesh.closePath();
+
+        for (let i = 0; i < 8; i++) {
+          const sp = extrudeSideProfile(yMesh, 0.014, 0.002, 5);
+          sp.rotateZ(-0.11);
+          sp.rotateX((i / 8) * Math.PI * 2);
+          sp.translate(width * 0.265, 0, 0);
+          faceParts.push(sp);
+        }
+      } else {
+        // 'mesh_14': 14 slender machined interlocking radial grand-touring spokes
+        const spoke = new THREE.Shape();
+        spoke.moveTo(-0.0085, rInner);
+        spoke.lineTo(0.0085, rInner);
+        spoke.lineTo(0.0058, rOuter);
+        spoke.lineTo(-0.0058, rOuter);
+        spoke.closePath();
+
+        for (let i = 0; i < 14; i++) {
+          const sp = extrudeSideProfile(spoke, 0.015, 0.002, 4);
+          sp.rotateZ(-0.09);
+          sp.rotateX((i / 14) * Math.PI * 2);
+          sp.translate(width * 0.29, 0, 0);
+          faceParts.push(sp);
+        }
+      }
+    } else if (wheelStyle === 'forged_6' || wheelStyle === 'jdm') {
       // Crisp 6-spoke forged JDM monoblock concave wheel
       const spoke = new THREE.Shape();
       spoke.moveTo(-0.016, rInner);
@@ -1076,50 +1438,70 @@ export function buildWheelArchetypeWithStyle(
 
       for (let i = 0; i < 6; i++) {
         const sp = extrudeSideProfile(spoke, 0.020, 0.003, 6);
-        sp.rotateZ(-0.24);
+        sp.rotateZ(wheelStyle === 'jdm' ? -0.27 : -0.24);
         sp.rotateX((i / 6) * Math.PI * 2);
-        sp.translate(width * 0.18, 0, 0);
+        sp.translate(width * (wheelStyle === 'jdm' ? 0.165 : 0.18), 0, 0);
         faceParts.push(sp);
       }
-    } else if (wheelStyle === 'drift_dish_5') {
-      // Deep-stepped lip 5-spoke drift wheel with chamfered star arms
-      const stepLip = new THREE.TorusGeometry(rimR * 0.92, 0.014, 8, 28);
+    } else if (wheelStyle === 'drift_dish_5' || wheelStyle === 'deep_dish') {
+      // Deep-stepped lip 5-spoke drift/dish wheel with chamfered star arms & 3-piece rim rivets
+      const stepLip = new THREE.TorusGeometry(rimR * 0.905, 0.015, 8, 28);
       stepLip.rotateY(Math.PI / 2);
-      stepLip.translate(width * 0.36, 0, 0);
+      stepLip.translate(width * 0.37, 0, 0);
       faceParts.push(stepLip);
+
+      if (wheelStyle === 'deep_dish') {
+        const innerStep = new THREE.TorusGeometry(rimR * 0.835, 0.011, 8, 28);
+        innerStep.rotateY(Math.PI / 2);
+        innerStep.translate(width * 0.25, 0, 0);
+        faceParts.push(innerStep);
+
+        for (let ri = 0; ri < 20; ri++) {
+          const ra = (ri / 20) * Math.PI * 2;
+          const rivet = new THREE.CylinderGeometry(0.0048, 0.0048, 0.014, 6);
+          rivet.rotateZ(Math.PI / 2);
+          rivet.translate(
+            width * 0.26,
+            Math.sin(ra) * rimR * 0.835,
+            Math.cos(ra) * rimR * 0.835
+          );
+          faceParts.push(rivet);
+        }
+      }
 
       const arm = new THREE.Shape();
       arm.moveTo(-0.020, rInner);
       arm.lineTo(0.020, rInner);
-      arm.lineTo(0.032, rimR * 0.88);
-      arm.lineTo(-0.032, rimR * 0.88);
+      arm.lineTo(0.032, rimR * (wheelStyle === 'deep_dish' ? 0.84 : 0.88));
+      arm.lineTo(-0.032, rimR * (wheelStyle === 'deep_dish' ? 0.84 : 0.88));
       arm.closePath();
 
       for (let i = 0; i < 5; i++) {
         const sp = extrudeSideProfile(arm, 0.022, 0.003, 6);
-        sp.rotateZ(-0.28);
+        sp.rotateZ(-0.29);
         sp.rotateX((i / 5) * Math.PI * 2);
-        sp.translate(width * 0.145, 0, 0);
+        sp.translate(width * (wheelStyle === 'deep_dish' ? 0.125 : 0.145), 0, 0);
         faceParts.push(sp);
       }
-    } else if (wheelStyle === 'rally_multi_12') {
-      // Tarmac-spec 12-spoke rally wheel with reinforced outer ring
-      const rallyRing = new THREE.TorusGeometry(rimR * 0.93, 0.009, 8, 28);
+    } else if (wheelStyle === 'rally_multi_12' || wheelStyle === 'multi_spoke') {
+      // Multi-spoke competition wheel (12 or 14 fins + outer tension collar)
+      const count = wheelStyle === 'multi_spoke' ? 15 : 12;
+      const rallyRing = new THREE.TorusGeometry(rimR * 0.92, 0.009, 8, 28);
       rallyRing.rotateY(Math.PI / 2);
       rallyRing.translate(width * 0.32, 0, 0);
       faceParts.push(rallyRing);
 
       const spoke = new THREE.Shape();
-      spoke.moveTo(-0.010, rInner);
-      spoke.lineTo(0.010, rInner);
-      spoke.lineTo(0.012, rOuter);
-      spoke.lineTo(-0.012, rOuter);
+      spoke.moveTo(-0.009, rInner);
+      spoke.lineTo(0.009, rInner);
+      spoke.lineTo(0.011, rOuter);
+      spoke.lineTo(-0.011, rOuter);
       spoke.closePath();
 
-      for (let i = 0; i < 12; i++) {
-        const sp = extrudeSideProfile(spoke, 0.016, 0.002, 4);
+      for (let i = 0; i < count; i++) {
+        const sp = extrudeSideProfile(spoke, 0.015, 0.002, 4);
         sp.rotateZ(-0.10);
-        sp.rotateX((i / 12) * Math.PI * 2);
+        sp.rotateX((i / count) * Math.PI * 2);
         sp.translate(width * 0.28, 0, 0);
         faceParts.push(sp);
       }
@@ -1127,7 +1509,7 @@ export function buildWheelArchetypeWithStyle(
       // 'monolith_disc': Coachbuilt sculpted aero-disc + radial perimeter cooling flutes
       const dishProfile = [
         new THREE.Vector2(0.001, 0.02),
-        new THREE.Vector2(radius * 0.22, 0.024),
+        new THREE.Vector2(rimR * 0.30, 0.024),
         new THREE.Vector2(rimR * 0.72, 0.012),
         new THREE.Vector2(rimR * 0.74, -0.012),
         new THREE.Vector2(0.001, -0.008),
@@ -1163,9 +1545,10 @@ export function buildWheelArchetypeWithStyle(
     rimParts.push(m);
   }
 
-  // 3. Vented Performance Brake Rotor (steel disc + concentric UV faces + rotor hat + cooling bobbins)
-  const rotorOuterR = radius * 0.59;
-  const rotorInnerR = radius * 0.24;
+  // 3. Vented Performance Brake Rotor (safely tucked inside rim barrel regardless of rim size)
+  const maxInnerClearance = rimR * 0.87;
+  const rotorOuterR = Math.min(maxInnerClearance * 0.94, effectiveRadius * 0.59 * rotorScale);
+  const rotorInnerR = rotorOuterR * 0.41;
   const rotorDisc = new THREE.CylinderGeometry(rotorOuterR, rotorOuterR, width * 0.10, 28);
   rotorDisc.rotateZ(Math.PI / 2);
 
@@ -1187,10 +1570,11 @@ export function buildWheelArchetypeWithStyle(
   const rotorFacePos = makeRotorFace(width * 0.052, false);
   const rotorFaceNeg = makeRotorFace(-width * 0.052, true);
 
-  const rotorHat = new THREE.CylinderGeometry(radius * 0.26, radius * 0.28, width * 0.20, 20);
+  const hatR = rotorOuterR * 0.44;
+  const rotorHat = new THREE.CylinderGeometry(hatR, hatR * 1.08, width * 0.20, 20);
   rotorHat.rotateZ(Math.PI / 2);
   const rotorParts: THREE.BufferGeometry[] = [rotorDisc, rotorFacePos, rotorFaceNeg, rotorHat];
-  const bobbinRingR = radius * 0.255;
+  const bobbinRingR = hatR * 0.98;
   for (let bi = 0; bi < 8; bi++) {
     const ba = (bi / 8) * Math.PI * 2;
     const bobbin = new THREE.CylinderGeometry(0.0055, 0.0055, width * 0.13, 6);
@@ -1201,8 +1585,8 @@ export function buildWheelArchetypeWithStyle(
   const brakeGeo = mergeCarParts(rotorParts);
 
   // 4. Curved Multi-Piston Fixed Brake Caliper (arc wrapping rotor rim + bridge ribs + piston bosses)
-  const calRIn = radius * 0.42;
-  const calROut = radius * 0.61;
+  const calRIn = rotorOuterR * 0.71;
+  const calROut = Math.min(maxInnerClearance * 0.98, rotorOuterR * 1.04);
   const calStart = Math.PI * 0.62;
   const calEnd = Math.PI * 0.96;
   const calShape = new THREE.Shape();
@@ -1220,7 +1604,7 @@ export function buildWheelArchetypeWithStyle(
   }
   calShape.closePath();
   const caliperMain = extrudeSideProfile(calShape, width * 0.26, 0.008, 8);
-  const caliperBridge = new THREE.BoxGeometry(width * 0.28, radius * 0.05, radius * 0.09);
+  const caliperBridge = new THREE.BoxGeometry(width * 0.28, rotorOuterR * 0.085, rotorOuterR * 0.15);
   caliperBridge.rotateX(Math.PI * 0.78);
   const midCalA = (calStart + calEnd) * 0.5;
   caliperBridge.translate(
@@ -1231,9 +1615,18 @@ export function buildWheelArchetypeWithStyle(
   const calParts: THREE.BufferGeometry[] = [caliperMain, caliperBridge];
   for (const frac of [0.22, 0.50, 0.78]) {
     const pa = calStart + frac * (calEnd - calStart);
-    const pistonBoss = new THREE.CylinderGeometry(radius * 0.042, radius * 0.045, width * 0.295, 8);
+    const pistonBoss = new THREE.CylinderGeometry(
+      rotorOuterR * 0.072,
+      rotorOuterR * 0.076,
+      width * 0.295,
+      8
+    );
     pistonBoss.rotateZ(Math.PI / 2);
-    pistonBoss.translate(0, Math.sin(pa) * (calRIn + (calROut - calRIn) * 0.52), Math.cos(pa) * (calRIn + (calROut - calRIn) * 0.52));
+    pistonBoss.translate(
+      0,
+      Math.sin(pa) * (calRIn + (calROut - calRIn) * 0.52),
+      Math.cos(pa) * (calRIn + (calROut - calRIn) * 0.52)
+    );
     calParts.push(pistonBoss);
   }
   const caliperGeo = mergeCarParts(calParts);
