@@ -71,6 +71,7 @@ import type {
   BackgroundId,
   CarId,
   CarPreset,
+  ControlInputs,
   DriveModeId,
   DrivetrainState,
   GameState,
@@ -109,7 +110,11 @@ import {
   solveShowroomCameraFrame,
   type ShowroomCameraPreset,
 } from './world/showroomCamera';
-import {EnvironmentMapCache, RollingPerfTracker} from './world/performanceLod';
+import {
+  AdaptiveGraphicsController,
+  EnvironmentMapCache,
+  RollingPerfTracker,
+} from './world/performanceLod';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
@@ -160,9 +165,38 @@ export class DrivingSimApp extends xb.Script {
 
   private envCache = new EnvironmentMapCache<THREE.Texture>(10);
   private perfTracker = new RollingPerfTracker(60);
+  private adaptiveController: AdaptiveGraphicsController | null = null;
   private activeGfxConfig: ResolvedGraphicsConfig | null = null;
   private lastPerfFrameMs = 0;
   private lastPerfPublishMs = 0;
+  private lastAdaptiveEvalMs = 0;
+  private readonly _stepInputsScratch: ControlInputs = {
+    throttle: 0,
+    brake: 0,
+    clutchDepressed: 0,
+    steer: 0,
+    requestedGear: 0,
+    handbrake: false,
+    turnSignal: 'none',
+  };
+  private readonly _physicsInputsScratch: ControlInputs = {
+    throttle: 0,
+    brake: 0,
+    clutchDepressed: 0,
+    steer: 0,
+    requestedGear: 0,
+    handbrake: false,
+    turnSignal: 'none',
+  };
+  private readonly _displayInputsScratch: ControlInputs = {
+    throttle: 0,
+    brake: 0,
+    clutchDepressed: 0,
+    steer: 0,
+    requestedGear: 0,
+    handbrake: false,
+    turnSignal: 'none',
+  };
   private isSoftwareGl = false;
   private alertTimerSec = 0;
   private prevStalled = false;
@@ -1100,31 +1134,75 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setHapticsIntensity(next);
   }
 
+  private copyInputs(dst: ControlInputs, src: ControlInputs): ControlInputs {
+    dst.throttle = src.throttle;
+    dst.brake = src.brake;
+    dst.clutchDepressed = src.clutchDepressed;
+    dst.steer = src.steer;
+    dst.requestedGear = src.requestedGear;
+    dst.handbrake = src.handbrake;
+    dst.turnSignal = src.turnSignal;
+    return dst;
+  }
+
+  private applyResolvedGraphicsConfig(
+    gfx: ResolvedGraphicsConfig,
+    isRuntimeAdaptation = false
+  ): void {
+    const prev = this.activeGfxConfig;
+    this.activeGfxConfig = gfx;
+    const renderer = xb.core?.renderer;
+    if (renderer instanceof THREE.WebGLRenderer) {
+      if (!prev || Math.abs(prev.dprCap - gfx.dprCap) > 0.005) {
+        renderer.setPixelRatio(gfx.dprCap);
+      }
+      if (renderer.shadowMap.enabled !== gfx.shadowsEnabled) {
+        renderer.shadowMap.enabled = gfx.shadowsEnabled;
+        renderer.shadowMap.needsUpdate = true;
+      } else if (!isRuntimeAdaptation) {
+        renderer.shadowMap.needsUpdate = true;
+      }
+    }
+
+    if (!isRuntimeAdaptation || this.gameState === 'title') {
+      this.showroomStage?.setGraphicsProfile(gfx.tier);
+    }
+    this.world?.applyGraphicsConfig(gfx, isRuntimeAdaptation);
+    this.cockpit?.setRedrawIntervalMs(gfx.dashRedrawIntervalMs);
+    if (!isRuntimeAdaptation) {
+      this.cockpit?.setMaxAnisotropy(gfx.maxAnisotropyCap);
+    }
+    this.cockpit?.setGraphicsProfile(
+      gfx.cockpitLightBudget,
+      gfx.cockpitDetailShadows
+    );
+  }
+
   private setDrivingSettings(next: DrivingSettings, persist = true): void {
     const clamped = persist
       ? saveDrivingSettings(next)
       : clampDrivingSettings(next);
     this.drivingSettings = clamped;
 
-    const gfx = resolveGraphicsConfig(clamped.graphicsQuality, {
+    const baseGfx = resolveGraphicsConfig(clamped.graphicsQuality, {
       isSoftwareGl: this.isSoftwareGl,
     });
-    this.activeGfxConfig = gfx;
-    const renderer = xb.core?.renderer;
-    if (renderer instanceof THREE.WebGLRenderer) {
-      renderer.setPixelRatio(gfx.dprCap);
-      renderer.shadowMap.enabled = gfx.shadowsEnabled;
-      renderer.shadowMap.needsUpdate = true;
+    if (!this.adaptiveController) {
+      this.adaptiveController = new AdaptiveGraphicsController(
+        baseGfx,
+        clamped.adaptiveGraphics
+      );
+    } else {
+      this.adaptiveController.setBaseline(baseGfx, clamped.adaptiveGraphics);
     }
-
-    this.showroomStage?.setGraphicsProfile(gfx.tier);
-    this.world?.applyGraphicsConfig(gfx);
-    this.cockpit?.setRedrawIntervalMs(gfx.dashRedrawIntervalMs);
-    this.cockpit?.setMaxAnisotropy(gfx.maxAnisotropyCap);
-    this.cockpit?.setGraphicsProfile(
-      gfx.cockpitLightBudget,
-      gfx.cockpitDetailShadows
+    this.perfTracker.reset();
+    this.lastPerfFrameMs = 0;
+    this.lastAdaptiveEvalMs = 0;
+    this.applyResolvedGraphicsConfig(
+      this.adaptiveController.getCurrentConfig(),
+      false
     );
+
     this.world?.setPhysicsTuning(
       clamped.tireGripMultiplier,
       clamped.driftStrength,
@@ -1235,6 +1313,8 @@ export class DrivingSimApp extends xb.Script {
       this.audio.unlock();
     }
     this.resetSessionState();
+    this.perfTracker.reset();
+    this.lastPerfFrameMs = 0;
     this.gameState = 'playing';
     this.ui.setGameState('playing');
     this.displayManager?.setGameState('playing');
@@ -1316,6 +1396,8 @@ export class DrivingSimApp extends xb.Script {
   private resumeSession(): void {
     if (this.gameState !== 'paused') return;
     this.audio.unlock();
+    this.perfTracker.reset();
+    this.lastPerfFrameMs = 0;
     this.gameState = 'playing';
     this.ui.setGameState('playing');
     this.displayManager?.setGameState('playing');
@@ -1612,10 +1694,27 @@ export class DrivingSimApp extends xb.Script {
     }
     const frameNow = performance.now();
     if (this.lastPerfFrameMs > 0) {
-      this.perfTracker.recordFrame(frameNow - this.lastPerfFrameMs);
+      const frameMs = frameNow - this.lastPerfFrameMs;
+      if (this.gameState === 'playing') {
+        this.perfTracker.recordFrame(frameMs);
+      }
     }
     this.lastPerfFrameMs = frameNow;
-    if (frameNow - this.lastPerfPublishMs >= 150) {
+    if (
+      this.gameState === 'playing' &&
+      this.adaptiveController &&
+      frameNow - this.lastAdaptiveEvalMs >= 450
+    ) {
+      this.lastAdaptiveEvalMs = frameNow;
+      const decision = this.adaptiveController.evaluate(
+        this.perfTracker.getSnapshot(),
+        frameNow
+      );
+      if (decision.changed) {
+        this.applyResolvedGraphicsConfig(decision.config, true);
+      }
+    }
+    if (frameNow - this.lastPerfPublishMs >= 200) {
       this.lastPerfPublishMs = frameNow;
       const snap = this.perfTracker.getSnapshot();
       const renderer = xb.core?.renderer;
@@ -1623,6 +1722,7 @@ export class DrivingSimApp extends xb.Script {
       (window as unknown as {__CLUTCHCRAFT_PERF__?: unknown}).__CLUTCHCRAFT_PERF__ = {
         ...snap,
         tier: this.activeGfxConfig?.tier ?? 'high',
+        adaptiveLevel: this.adaptiveController?.getLevel() ?? 0,
         dpr: isWebGl ? renderer.getPixelRatio() : 1,
         gameState: this.gameState,
         scenario: this.scenarioId,
@@ -1714,8 +1814,12 @@ export class DrivingSimApp extends xb.Script {
       const isRaceCountdown =
         this.scenarioId === 'race' && Boolean(raceSnap?.countdownActive);
       const stepInputs = isRaceCountdown
-        ? {...inputs, brake: 1, handbrake: true}
+        ? this.copyInputs(this._stepInputsScratch, inputs)
         : inputs;
+      if (isRaceCountdown) {
+        stepInputs.brake = 1;
+        stepInputs.handbrake = true;
+      }
       const assistedClutch = stepClutchAssist(
         this.clutchAssistTracker,
         {
@@ -1736,8 +1840,11 @@ export class DrivingSimApp extends xb.Script {
       lastEffectiveClutch = effectiveClutch;
       const physicsInputs =
         effectiveClutch !== stepInputs.clutchDepressed
-          ? {...stepInputs, clutchDepressed: effectiveClutch}
+          ? this.copyInputs(this._physicsInputsScratch, stepInputs)
           : stepInputs;
+      if (physicsInputs === this._physicsInputsScratch) {
+        physicsInputs.clutchDepressed = effectiveClutch;
+      }
       const stepGradeRad = isRaceCountdown ? 0 : this.world.currentGradeRad;
       stepDrivetrain(
         this.drivetrain,
@@ -1760,10 +1867,8 @@ export class DrivingSimApp extends xb.Script {
       if (isRaceCountdown) {
         this.drivetrain.speedMs = 0;
         this.drivetrain.speedKmh = 0;
-        inputs.requestedGear = physicsInputs.requestedGear;
-      } else {
-        inputs.requestedGear = physicsInputs.requestedGear;
       }
+      inputs.requestedGear = physicsInputs.requestedGear;
       // Sync requestedGear back if a grind rejected engagement
       if (inputs.requestedGear !== this.input.getRequestedGear()) {
         this.input.setGear(inputs.requestedGear);
@@ -1853,10 +1958,9 @@ export class DrivingSimApp extends xb.Script {
         }
       }
 
-      // 5. Update analytics & world progression
-      const preRaceSnap = this.world.getRaceSnapshot();
-      const activeLap = preRaceSnap
-        ? Math.max(1, Math.min(preRaceSnap.totalLaps, preRaceSnap.lap))
+      // 5. Update analytics & world progression (reuse cached raceSnap to avoid duplicate allocations)
+      const activeLap = raceSnap
+        ? Math.max(1, Math.min(raceSnap.totalLaps, raceSnap.lap))
         : 1;
       this.analytics.update(dt, this.drivetrain, inputs, activeLap);
 
@@ -1909,10 +2013,11 @@ export class DrivingSimApp extends xb.Script {
       true
     );
 
-    const displayInputs =
-      lastEffectiveClutch > inputs.clutchDepressed
-        ? {...inputs, clutchDepressed: lastEffectiveClutch}
-        : inputs;
+    let displayInputs = inputs;
+    if (lastEffectiveClutch > inputs.clutchDepressed) {
+      displayInputs = this.copyInputs(this._displayInputsScratch, inputs);
+      displayInputs.clutchDepressed = lastEffectiveClutch;
+    }
 
     const activeStep = getActiveTutorialStep(this.tutorialProgress);
     const activeAtm = this.world.getActiveAtmosphere();

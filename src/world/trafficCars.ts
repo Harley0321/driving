@@ -691,7 +691,7 @@ function getNoseCrossSectionAdjust(
       break;
     case 'delta_arrow_wedge':
       targetSeamU = 0.58;
-      hoodEdgePullScale = 0.64;
+      hoodEdgePullScale = 0.56;
       shoulderPullScale = 0.94;
       cornerPullScale = 1.24;
       crownBrowLiftY = 0.002 * tipBlend;
@@ -754,6 +754,72 @@ function getNoseCrossSectionAdjust(
       shoulderPullScale = 0.76;
       cornerPullScale = 0.98;
       crownBrowLiftY = 0.006 * tipBlend;
+      break;
+    case 'super_scuderia_beak':
+      targetSeamU = 0.60;
+      centerUnderLift = 0.022 * tipBlend;
+      hoodEdgePullScale = 0.52;
+      shoulderPullScale = 0.88;
+      cornerPullScale = 1.16;
+      crownBrowLiftY = 0.002 * tipBlend;
+      break;
+    case 'super_gt_widebody_arch':
+      targetSeamU = 0.65;
+      hoodEdgePullScale = 0.42;
+      shoulderPullScale = 0.80;
+      cornerPullScale = 1.06;
+      crownBrowLiftY = 0.008 * tipBlend;
+      break;
+    case 'super_teardrop_canopy':
+      targetSeamU = 0.62;
+      hoodEdgePullScale = 0.48;
+      shoulderPullScale = 0.86;
+      cornerPullScale = 1.15;
+      crownBrowLiftY = 0.003 * tipBlend;
+      break;
+    case 'super_endurance_blade':
+      targetSeamU = 0.59;
+      hoodEdgePullScale = 0.58;
+      shoulderPullScale = 0.90;
+      cornerPullScale = 1.20;
+      crownBrowLiftY = 0.002 * tipBlend;
+      break;
+    case 'luxury_coach_crest':
+      targetSeamU = 0.66;
+      hoodEdgePullScale = 0.40;
+      shoulderPullScale = 0.78;
+      cornerPullScale = 1.02;
+      crownBrowLiftY = 0.006 * tipBlend;
+      break;
+    case 'jdm_box_flare_dam':
+      targetSeamU = 0.68;
+      hoodEdgePullScale = 0.38;
+      shoulderPullScale = 0.76;
+      cornerPullScale = 1.02;
+      crownBrowLiftY = 0.004 * tipBlend;
+      break;
+    case 'jdm_shark_touge':
+      targetSeamU = 0.60;
+      centerUnderLift = 0.018 * tipBlend;
+      hoodEdgePullScale = 0.50;
+      shoulderPullScale = 0.86;
+      cornerPullScale = 1.14;
+      crownBrowLiftY = 0.002 * tipBlend;
+      break;
+    case 'jdm_widebody_drift_prow':
+      targetSeamU = 0.60;
+      centerUnderLift = 0.012 * tipBlend;
+      hoodEdgePullScale = 0.52;
+      shoulderPullScale = 0.88;
+      cornerPullScale = 1.18;
+      crownBrowLiftY = 0.004 * tipBlend;
+      break;
+    case 'jdm_rally_hood_brow':
+      targetSeamU = 0.68;
+      hoodEdgePullScale = 0.36;
+      shoulderPullScale = 0.76;
+      cornerPullScale = 0.98;
+      crownBrowLiftY = 0.008 * tipBlend;
       break;
     case 'broad_sculpted_saloon':
     default:
@@ -2243,6 +2309,8 @@ function buildCarGeometriesDetailed(
     groundClearanceM: spec.groundClearanceM,
     heightM: spec.heightM,
     widthM: spec.widthM,
+    powerHp: spec.powerHp,
+    category: frontProfile.category,
     isSuv,
     isMid,
     isLongGt,

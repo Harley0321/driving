@@ -269,6 +269,7 @@ export class OverlayUI {
   private titleDriftSlider!: HTMLInputElement;
   private titleDriftValEl!: HTMLElement;
   private titleGfxButtons = new Map<GraphicsQuality, HTMLButtonElement>();
+  private titleAdaptiveGfxBtn!: HTMLButtonElement;
   private titleClutchManualBtn!: HTMLButtonElement;
   private titleClutchAssistBtn!: HTMLButtonElement;
   private titleHandRightBtn!: HTMLButtonElement;
@@ -284,6 +285,7 @@ export class OverlayUI {
   private hudDriftSlider!: HTMLInputElement;
   private hudDriftValEl!: HTMLElement;
   private hudGfxButtons = new Map<GraphicsQuality, HTMLButtonElement>();
+  private hudAdaptiveGfxBtn!: HTMLButtonElement;
   private hudClutchManualBtn!: HTMLButtonElement;
   private hudClutchAssistBtn!: HTMLButtonElement;
   private hudHandRightBtn!: HTMLButtonElement;
@@ -293,6 +295,7 @@ export class OverlayUI {
   private hudSteerWheelBtn!: HTMLButtonElement;
   private hudSteerButtonsBtn!: HTMLButtonElement;
   private hudDomCache = new Map<string, string>();
+  private lastTrackMapUpdateMs = 0;
   private hudElemPropCache = new WeakMap<Element, Record<string, string>>();
   private hudWorldDrawerEl!: HTMLElement;
   private hudWorldToggleBtn!: HTMLButtonElement;
@@ -1376,6 +1379,20 @@ export class OverlayUI {
       titleGfxGroup.appendChild(btn);
       this.titleGfxButtons.set(q, btn);
     });
+    const titleAdaptiveBtn = document.createElement('button');
+    titleAdaptiveBtn.type = 'button';
+    titleAdaptiveBtn.className = 'cc-mini-btn is-active';
+    titleAdaptiveBtn.dataset.testid = 'title-gfx-adaptive';
+    titleAdaptiveBtn.textContent = 'Adaptive';
+    titleAdaptiveBtn.title = 'Automatically adjust resolution, shadows, particles & view distance to hold 60 FPS';
+    titleAdaptiveBtn.setAttribute('aria-pressed', 'true');
+    titleAdaptiveBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({
+        adaptiveGraphics: !this.currentDrivingSettings.adaptiveGraphics,
+      });
+    });
+    titleGfxGroup.appendChild(titleAdaptiveBtn);
+    this.titleAdaptiveGfxBtn = titleAdaptiveBtn;
 
     this.titleSteerSensSlider.addEventListener('input', () => {
       this.emitDrivingSettings({steeringSensitivity: Number(this.titleSteerSensSlider.value)});
@@ -2365,6 +2382,21 @@ export class OverlayUI {
       hudGfxGroup.appendChild(btn);
       this.hudGfxButtons.set(q, btn);
     });
+    const hudAdaptiveBtn = document.createElement('button');
+    hudAdaptiveBtn.type = 'button';
+    hudAdaptiveBtn.className = 'cc-mini-btn is-active';
+    hudAdaptiveBtn.dataset.testid = 'hud-gfx-adaptive';
+    hudAdaptiveBtn.textContent = 'Adaptive';
+    hudAdaptiveBtn.title = 'Automatically adjust resolution, shadows, particles & view distance to hold 60 FPS';
+    hudAdaptiveBtn.setAttribute('aria-pressed', 'true');
+    hudAdaptiveBtn.addEventListener('click', () => {
+      this.emitDrivingSettings({
+        adaptiveGraphics: !this.currentDrivingSettings.adaptiveGraphics,
+      });
+      hudAdaptiveBtn.blur();
+    });
+    hudGfxGroup.appendChild(hudAdaptiveBtn);
+    this.hudAdaptiveGfxBtn = hudAdaptiveBtn;
     this.hudDrawerFullscreenBtn = systemBlock.querySelector('[data-ref="drawerFullscreen"]')!;
     this.hudDrawerCleanHudBtn = systemBlock.querySelector('[data-ref="drawerCleanHud"]')!;
     this.hudDrawerCabinGlanceBtn = systemBlock.querySelector('[data-ref="drawerCabinGlance"]')!;
@@ -3565,6 +3597,20 @@ export class OverlayUI {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    if (this.titleAdaptiveGfxBtn) {
+      this.titleAdaptiveGfxBtn.classList.toggle('is-active', clamped.adaptiveGraphics);
+      this.titleAdaptiveGfxBtn.setAttribute(
+        'aria-pressed',
+        clamped.adaptiveGraphics ? 'true' : 'false'
+      );
+    }
+    if (this.hudAdaptiveGfxBtn) {
+      this.hudAdaptiveGfxBtn.classList.toggle('is-active', clamped.adaptiveGraphics);
+      this.hudAdaptiveGfxBtn.setAttribute(
+        'aria-pressed',
+        clamped.adaptiveGraphics ? 'true' : 'false'
+      );
+    }
 
     const syncTogglePair = (
       aBtn: HTMLButtonElement | undefined,
@@ -4349,12 +4395,14 @@ export class OverlayUI {
       this.setDatasetCached('lapTDlt', this.lapTimerDeltaEl, 'best', lapVm.deltaTone === 'positive' ? '1' : '0');
     }
 
-    if (trackMap) {
+    if (trackMap && now - this.lastTrackMapUpdateMs >= 65) {
+      this.lastTrackMapUpdateMs = now;
       this.updateTrackMapOverlay(trackMap);
     }
   }
 
   public syncTrackMap(trackMap: TrackMapSnapshot): void {
+    this.lastTrackMapUpdateMs = performance.now();
     this.updateTrackMapOverlay(trackMap);
   }
 

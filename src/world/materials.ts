@@ -115,6 +115,41 @@ export function createSkyEnvironmentMap(
   }
 }
 
+/**
+ * Ensures consistent WebGL mipmaps, trilinear minification, linear magnification,
+ * and clamped anisotropic filtering on procedural world textures.
+ */
+export function configureWorldTexture<T extends THREE.Texture>(
+  tex: T,
+  opts: {
+    isColor?: boolean;
+    wrapS?: THREE.Wrapping;
+    wrapT?: THREE.Wrapping;
+    repeatX?: number;
+    repeatY?: number;
+    maxAnisotropy?: number;
+    anisotropyLimit?: number;
+  } = {}
+): T {
+  if (opts.isColor !== false) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  if (opts.wrapS !== undefined) tex.wrapS = opts.wrapS;
+  if (opts.wrapT !== undefined) tex.wrapT = opts.wrapT;
+  if (opts.repeatX !== undefined && opts.repeatY !== undefined) {
+    tex.repeat.set(opts.repeatX, opts.repeatY);
+  }
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  if (opts.maxAnisotropy !== undefined) {
+    const cap = opts.anisotropyLimit ?? 8;
+    tex.anisotropy = Math.max(1, Math.min(cap, opts.maxAnisotropy));
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -173,15 +208,22 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
         return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
       }
 
+      float fbm2(vec2 p) {
+        float v = 0.5 * valueNoise(p);
+        p = p * 2.03 + vec2(13.1, 7.7);
+        v += 0.25 * valueNoise(p);
+        return v;
+      }
+
       float fbm(vec2 p) {
         float v = 0.5 * valueNoise(p);
-        p *= 2.04;
+        p = p * 2.03 + vec2(13.1, 7.7);
         v += 0.25 * valueNoise(p);
         if (uCloudOctaves > 2.5) {
-          p *= 2.04;
+          p = p * 2.03 + vec2(5.4, 19.2);
           v += 0.125 * valueNoise(p);
           if (uCloudOctaves > 3.5) {
-            p *= 2.04;
+            p = p * 2.04 + vec2(21.7, 3.9);
             v += 0.0625 * valueNoise(p);
           }
         }
@@ -190,17 +232,21 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec3 dir = normalize(vLocalDir);
+        vec3 sunDirN = normalize(uSunDir);
         float elev = dir.y;
 
-        // Rayleigh atmospheric sky gradient + ground bounce below horizon
-        float skyT = pow(clamp(elev, 0.0, 1.0), 0.52);
+        // Rayleigh sky dome + warm Mie atmospheric horizon scatter near sun azimuth
+        float skyT = pow(clamp(elev, 0.0, 1.0), 0.50);
         vec3 sky = mix(uHorizonColor, uZenithColor, skyT);
         if (elev < 0.0) {
-          sky = mix(uHorizonColor, uGroundColor, clamp(-elev * 4.0, 0.0, 1.0));
+          sky = mix(uHorizonColor, uGroundColor, clamp(-elev * 4.2, 0.0, 1.0));
         }
 
+        float sunCos = max(0.0, dot(dir, sunDirN));
+        float horizonMie = exp(-abs(elev) * 9.0) * pow(sunCos, 3.0) * (1.0 - uNightFactor * 0.78);
+        sky = mix(sky, mix(uHorizonColor, uSunColor, 0.55), clamp(horizonMie * 0.42, 0.0, 0.55));
+
         // Mie solar corona & crisp solar / lunar disc
-        float sunCos = max(0.0, dot(dir, normalize(uSunDir)));
         float sunPow10 = sunCos * sunCos;
         sunPow10 = sunPow10 * sunPow10 * sunCos; // ^5
         sunPow10 = sunPow10 * sunPow10; // ^10
@@ -210,37 +256,74 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
         sunPow64 *= sunPow64; // ^16
         sunPow64 *= sunPow64; // ^32
         sunPow64 *= sunPow64; // ^64
-        float halo = sunPow10 * 0.38 + sunPow64 * 0.45;
-        float disc = smoothstep(0.9985, 0.9994, sunCos);
+        float halo = sunPow10 * 0.34 + sunPow64 * 0.48;
+        float disc = smoothstep(0.9986, 0.99945, sunCos);
         float celestialMask = smoothstep(-0.04, 0.06, elev);
         float sunVis = (1.0 - uFogBlend * 0.85) * celestialMask;
         float sunScale = clamp(uSunIntensity * 0.45, 0.25, 1.45);
-        sky += uSunColor * (halo * sunScale + disc * (1.8 * sunScale)) * sunVis;
+        sky += uSunColor * (halo * sunScale + disc * (1.85 * sunScale)) * sunVis;
 
-        // Crisp starfield at night (and twilight zenith)
-        if (uNightFactor > 0.15 && elev > 0.04) {
-          vec2 starUv = floor(dir.xz / max(0.18, elev + 0.15) * 185.0);
-          float starRand = hash21(starUv);
-          float starBright = smoothstep(0.992, 0.9995, starRand) * smoothstep(0.04, 0.28, elev);
-          sky += vec3(0.85, 0.92, 1.0) * starBright * uNightFactor * (1.0 - uFogBlend * 0.9);
+        // Crisp anti-aliased multi-magnitude starfield at night & twilight zenith
+        if (uNightFactor > 0.14 && elev > 0.04) {
+          vec2 starCoord = (dir.xz / max(0.18, elev + 0.15)) * 170.0;
+          vec2 starCell = floor(starCoord);
+          vec2 starF = fract(starCoord) - 0.5;
+          float starRand = hash21(starCell);
+          float distFromCenter = length(starF);
+          float starRadius = smoothstep(0.42, 0.06, distFromCenter);
+          float starBright = smoothstep(0.986, 0.999, starRand) * starRadius * smoothstep(0.04, 0.26, elev);
+          float tintHash = hash21(starCell + 17.3);
+          vec3 starHue = mix(vec3(0.82, 0.91, 1.0), vec3(1.0, 0.94, 0.84), tintHash);
+          sky += starHue * starBright * uNightFactor * 1.15 * (1.0 - uFogBlend * 0.9);
         }
 
-        // Procedural drifting cloud deck projected onto upper hemisphere
-        if (elev > 0.015 && uCloudDensity > 0.02) {
-          vec2 cloudUv = (dir.xz / (elev + 0.16)) * 1.15 + vec2(uTime * 0.012, uTime * 0.004);
+        // Two-layer volumetric-style drifting clouds (cumulus deck + optional high cirrus wisps)
+        if (elev > 0.014 && uCloudDensity > 0.02) {
+          float perspScale = 1.0 / (elev + 0.17);
+          vec2 baseUv = dir.xz * perspScale * 1.05 + vec2(uTime * 0.011, uTime * 0.0038);
+
+          // High wispy cirrus layer on medium/high tiers (lean 2-octave noise)
+          if (uCloudOctaves > 2.5 && uFogBlend < 0.55) {
+            vec2 cirrusUv = baseUv * vec2(0.55, 1.85) + vec2(uTime * 0.004, 9.2);
+            float cn = fbm2(cirrusUv);
+            float cirrusMask = smoothstep(0.56, 0.82, cn) * smoothstep(0.06, 0.24, elev);
+            if (cirrusMask > 0.005) {
+              vec3 cirrusCol = mix(uCloudColor, uSunColor, pow(sunCos, 4.0) * 0.35 + 0.1);
+              sky = mix(sky, cirrusCol, cirrusMask * 0.24 * clamp(uCloudDensity * 1.2, 0.0, 1.0) * (1.0 - uFogBlend));
+            }
+          }
+
+          // Primary sunlit cumulus cloud deck with soft shaded bases & silver lining
+          vec2 warp = vec2(valueNoise(baseUv * 0.72), valueNoise(baseUv * 0.72 + vec2(4.3, 8.1)));
+          vec2 cloudUv = baseUv + warp * 0.32;
           float n = fbm(cloudUv);
-          float threshold = mix(0.68, 0.34, clamp(uCloudDensity, 0.0, 1.0));
-          float cloudAlpha = smoothstep(threshold, threshold + 0.26, n);
-          cloudAlpha *= smoothstep(0.015, 0.14, elev) * clamp(uCloudDensity * 1.1, 0.0, 0.9);
-          vec3 litCloud = mix(uCloudColor * 0.72, uCloudColor * 1.08, pow(sunCos, 3.0) * 0.65 + 0.35);
-          sky = mix(sky, litCloud, cloudAlpha * (1.0 - uFogBlend * 0.5));
+          float threshold = mix(0.67, 0.32, clamp(uCloudDensity, 0.0, 1.0));
+          float cloudDensity = smoothstep(threshold, threshold + 0.24, n);
+          float horizonFade = smoothstep(0.014, 0.16, elev);
+          float cloudAlpha = cloudDensity * horizonFade * clamp(uCloudDensity * 1.12, 0.0, 0.92);
+
+          if (cloudAlpha > 0.004) {
+            // Skip shading evaluation on clear sky pixels; use lean 2-octave sample for soft self-shadowing
+            float lightSample = fbm2(cloudUv + sunDirN.xz * 0.08);
+            float litCrest = clamp(0.65 + (n - lightSample) * 1.8, 0.18, 1.0);
+            float silverLining = pow(sunCos, 6.0) * (1.0 - cloudDensity * 0.65) * 0.52 * (1.0 - uNightFactor);
+            vec3 cloudShadowCol = mix(uHorizonColor * 0.62, uCloudColor * 0.7, 0.55);
+            vec3 cloudLitCol = uCloudColor * 1.05 + uSunColor * silverLining;
+            vec3 cloudFinal = mix(cloudShadowCol, cloudLitCol, litCrest);
+
+            sky = mix(sky, cloudFinal, cloudAlpha * (1.0 - uFogBlend * 0.45));
+          }
         }
 
         // Horizon atmospheric mist blend so ground/mountains dissolve cleanly into sky
-        float horizonBand = exp(-abs(elev) * mix(16.0, 4.5, uFogBlend));
+        float horizonBand = exp(-abs(elev) * mix(15.5, 4.4, uFogBlend));
         sky = mix(sky, uFogColor, clamp(horizonBand * (0.28 + uFogBlend * 0.72), 0.0, 0.98));
 
-        gl_FragColor = vec4(sky, 1.0);
+        // Subtle triangular screen-space dithering prevents 8-bit sky banding on phones & tablets
+        float dither = (hash21(gl_FragCoord.xy + fract(uTime) * 13.7) - 0.5) / 255.0;
+        sky += dither;
+
+        gl_FragColor = vec4(max(vec3(0.0), sky), 1.0);
       }
     `,
     side: THREE.BackSide,
@@ -257,29 +340,35 @@ export function createRoadTexture(
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(lanes === 2 ? 2048 : 3072);
 
   // Base dark asphalt
   ctx.fillStyle = '#252930';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Fine mineral aggregate noise
-  for (let i = 0; i < 6500; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = 28 + Math.floor(Math.random() * 26);
+  // Fine mineral aggregate noise (deterministic, crisp near camera)
+  for (let i = 0; i < 8200; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const v = 26 + Math.floor(rand() * 30);
+    const sz = rand() > 0.7 ? 2 : 1.5;
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ctx.fillRect(x, y, 2, 2);
+    ctx.fillRect(x, y, sz, sz);
   }
 
-  // Subtle tire wear tracks per lane
+  // Subtle longitudinal bitumen tar seam down lane seams
+  ctx.fillStyle = 'rgba(12, 14, 18, 0.4)';
+  ctx.fillRect(255, 0, 2, 512);
+
+  // Subtle tire wear polish tracks per lane
   const laneWidth = 512 / lanes;
   for (let l = 0; l < lanes; l++) {
     const cx = l * laneWidth + laneWidth * 0.5;
     const grad = ctx.createLinearGradient(cx - 48, 0, cx + 48, 0);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(0.28, 'rgba(12,14,18,0.28)');
+    grad.addColorStop(0.28, 'rgba(12,14,18,0.30)');
     grad.addColorStop(0.5, 'rgba(0,0,0,0)');
-    grad.addColorStop(0.72, 'rgba(12,14,18,0.28)');
+    grad.addColorStop(0.72, 'rgba(12,14,18,0.30)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(l * laneWidth, 0, laneWidth, 512);
@@ -307,11 +396,13 @@ export function createRoadTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    maxAnisotropy,
+    anisotropyLimit: 8,
+  });
 }
 
 export function createRaceRoadTexture(
@@ -323,25 +414,26 @@ export function createRaceRoadTexture(
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(4096);
 
   // Rich FIA Grade 1 tarmac
   ctx.fillStyle = '#1f242c';
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 6200; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = 24 + Math.floor(Math.random() * 24);
+  for (let i = 0; i < 7800; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const v = 22 + Math.floor(rand() * 28);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ctx.fillRect(x, y, 2, 2);
+    ctx.fillRect(x, y, 1.8, 1.8);
   }
 
   // Rubberized racing groove down the center & apexes
   const groove = ctx.createLinearGradient(80, 0, 432, 0);
   groove.addColorStop(0, 'rgba(0,0,0,0)');
-  groove.addColorStop(0.25, 'rgba(8,10,14,0.34)');
+  groove.addColorStop(0.25, 'rgba(8,10,14,0.36)');
   groove.addColorStop(0.5, 'rgba(8,10,14,0.22)');
-  groove.addColorStop(0.75, 'rgba(8,10,14,0.34)');
+  groove.addColorStop(0.75, 'rgba(8,10,14,0.36)');
   groove.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = groove;
   ctx.fillRect(60, 0, 392, 512);
@@ -354,6 +446,10 @@ export function createRaceRoadTexture(
     ctx.fillStyle = isPrimary ? primaryKerbHex : secondaryKerbHex;
     ctx.fillRect(0, y, kerbWidth, blockH);
     ctx.fillRect(512 - kerbWidth, y, kerbWidth, blockH);
+    // Subtle dark bevel line between kerb blocks
+    ctx.fillStyle = 'rgba(10, 12, 16, 0.25)';
+    ctx.fillRect(0, y, kerbWidth, 2);
+    ctx.fillRect(512 - kerbWidth, y, kerbWidth, 2);
   }
 
   // Crisp white track-limit boundary lines inside kerbs
@@ -368,11 +464,13 @@ export function createRaceRoadTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    maxAnisotropy,
+    anisotropyLimit: 8,
+  });
 }
 
 export function createLandmarkBannerTexture(
@@ -402,8 +500,11 @@ export function createLandmarkBannerTexture(
   ctx.fillText(subline, 256, 92);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    maxAnisotropy: 4,
+    anisotropyLimit: 4,
+  });
 }
 
 export type TerrainTextureKind =
@@ -631,12 +732,15 @@ export function createTerrainTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 1);
-  tex.anisotropy = Math.min(8, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 1,
+    repeatY: 1,
+    maxAnisotropy,
+    anisotropyLimit: 8,
+  });
 }
 
 export function createRockTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -674,11 +778,13 @@ export function createRockTexture(maxAnisotropy: number): THREE.CanvasTexture {
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = Math.min(6, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    maxAnisotropy,
+    anisotropyLimit: 6,
+  });
 }
 
 export function createRockBumpTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -697,10 +803,13 @@ export function createRockBumpTexture(maxAnisotropy: number): THREE.CanvasTextur
     drawWrappedCircle(ctx, rand() * size, rand() * size, 5 + rand() * 16, size);
   }
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = Math.min(4, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: false,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    maxAnisotropy,
+    anisotropyLimit: 4,
+  });
 }
 
 export function createTerrainBumpTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -726,11 +835,15 @@ export function createTerrainBumpTexture(maxAnisotropy: number): THREE.CanvasTex
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 1);
-  tex.anisotropy = Math.min(4, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: false,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 1,
+    repeatY: 1,
+    maxAnisotropy,
+    anisotropyLimit: 4,
+  });
 }
 
 export function createGravelShoulderTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -752,12 +865,15 @@ export function createGravelShoulderTexture(maxAnisotropy: number): THREE.Canvas
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 6);
-  tex.anisotropy = Math.min(6, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 1,
+    repeatY: 6,
+    maxAnisotropy,
+    anisotropyLimit: 6,
+  });
 }
 
 export function createSidewalkTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -798,12 +914,15 @@ export function createSidewalkTexture(maxAnisotropy: number): THREE.CanvasTextur
   ctx.fillRect(0, 0, 26, size);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 3);
-  tex.anisotropy = Math.min(8, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 1,
+    repeatY: 3,
+    maxAnisotropy,
+    anisotropyLimit: 8,
+  });
 }
 
 export function createRoofGravelTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -832,12 +951,15 @@ export function createRoofGravelTexture(maxAnisotropy: number): THREE.CanvasText
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
-  tex.anisotropy = Math.min(4, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 2,
+    repeatY: 2,
+    maxAnisotropy,
+    anisotropyLimit: 4,
+  });
 }
 
 export type ArchitecturalFacadePalette = 'curtain_wall' | 'warm_brick' | 'limestone' | 'charcoal_modern';
@@ -1007,11 +1129,13 @@ export function createArchitecturalFacadeTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    maxAnisotropy,
+    anisotropyLimit: 8,
+  });
 }
 
 export function createStorefrontTexture(
@@ -1093,11 +1217,13 @@ export function createStorefrontTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    maxAnisotropy,
+    anisotropyLimit: 8,
+  });
 }
 
 export function createBuildingFacadeTexture(
@@ -1112,31 +1238,36 @@ export function createOceanWaterTexture(maxAnisotropy: number): THREE.CanvasText
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(4411);
 
   ctx.fillStyle = '#0f4c5c';
   ctx.fillRect(0, 0, 256, 256);
 
   for (let y = 0; y < 256; y += 6) {
-    const alpha = 0.08 + Math.random() * 0.14;
+    const alpha = 0.08 + rand() * 0.14;
     ctx.fillStyle = `rgba(165, 243, 252, ${alpha.toFixed(2)})`;
-    const x = Math.random() * 180;
-    const w = 24 + Math.random() * 52;
+    const x = rand() * 180;
+    const w = 24 + rand() * 52;
     ctx.fillRect(x, y, w, 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 22);
-  tex.anisotropy = Math.min(4, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 22,
+    repeatY: 22,
+    maxAnisotropy,
+    anisotropyLimit: 4,
+  });
 }
 
 /**
  * Animated coastal ocean GLSL shader with multi-wave swell displacement,
  * shallow turquoise-to-deep Pacific water absorption, shoreline breaking surf foam,
- * sky Fresnel reflection, solar glitter, and matched horizon fog.
+ * distance-attenuated ripples (zero far-horizon shimmer), Fresnel sky reflection,
+ * solar glitter, and matched horizon fog.
  */
 export function createOceanShaderMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -1164,7 +1295,7 @@ export function createOceanShaderMaterial(): THREE.ShaderMaterial {
       void main() {
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
         float shoreDist = max(0.0, worldPos.x - uShorelineX);
-        float swellAmp = mix(0.04, 0.34 + uWeatherRoughness * 0.24, smoothstep(0.0, 26.0, shoreDist));
+        float swellAmp = mix(0.035, 0.34 + uWeatherRoughness * 0.24, smoothstep(0.0, 26.0, shoreDist));
 
         float w1 = sin(worldPos.x * 0.28 - uTime * 1.45 + worldPos.z * 0.06);
         float w2 = cos(worldPos.z * 0.14 + uTime * 1.1 - worldPos.x * 0.12);
@@ -1211,43 +1342,63 @@ export function createOceanShaderMaterial(): THREE.ShaderMaterial {
         vec3 viewVec = cameraPosition - vWorldPos;
         float dist = length(viewVec);
         vec3 V = viewVec / max(0.001, dist);
+        vec3 L = normalize(uSunDir);
 
-        // Micro surface normal chop for realistic specular glitter
-        float r1 = waveRipple(vWorldPos.xz * 0.65, uTime);
-        float r2 = waveRipple(vWorldPos.zx * 1.25 + 4.2, uTime * 1.3);
-        vec3 N = normalize(vNormalW + vec3(r1 * 0.11, 0.0, r2 * 0.11));
+        // Distance-attenuated micro-ripple normals prevent far-water specular aliasing/flicker
+        float rippleAtten = 1.0 - smoothstep(32.0, 210.0, dist);
+        float r1 = 0.0;
+        float r2 = 0.0;
+        vec3 N = vNormalW;
+        if (rippleAtten > 0.01) {
+          r1 = waveRipple(vWorldPos.xz * 0.65, uTime);
+          r2 = waveRipple(vWorldPos.zx * 1.25 + 4.2, uTime * 1.3);
+          N = normalize(vNormalW + vec3(r1 * 0.11, 0.0, r2 * 0.11) * rippleAtten);
+        }
 
         float fresnel = pow(1.0 - max(0.0, dot(N, V)), 4.2);
         fresnel = clamp(0.04 + fresnel * 0.92, 0.04, 0.96);
 
-        // Depth absorption: coastal jade-turquoise near shore -> rich Pacific navy offshore
-        float depthT = smoothstep(0.0, 26.0, vShoreDist);
-        vec3 shallowColor = vec3(0.09, 0.56, 0.58);
-        vec3 deepColor = vec3(0.02, 0.14, 0.28);
+        // Depth absorption & translucent shallow subsurface scatter
+        float depthT = smoothstep(0.0, 28.0, vShoreDist);
+        vec3 shallowColor = vec3(0.08, 0.58, 0.59);
+        vec3 deepColor = vec3(0.02, 0.13, 0.27);
         vec3 waterBody = mix(shallowColor, deepColor, depthT) * uWaterTint;
+        if (depthT < 0.98) {
+          float sss = pow(clamp(dot(V, -L + vec3(0.0, 0.3, 0.0)), 0.0, 1.0), 3.0) * (1.0 - depthT * 0.7);
+          waterBody += vec3(0.04, 0.34, 0.32) * sss * clamp(uSunIntensity * 0.4, 0.0, 1.2);
+        }
 
         // Sky reflection tint
         vec3 R = reflect(-V, N);
         float skyT = pow(clamp(R.y, 0.0, 1.0), 0.55);
         vec3 skyRefl = mix(uHorizonColor, uZenithColor, skyT);
-        vec3 color = mix(waterBody, skyRefl, fresnel * 0.78);
+        vec3 color = mix(waterBody, skyRefl, fresnel * 0.8);
 
         // Solar / lunar glitter path
-        vec3 L = normalize(uSunDir);
         vec3 H = normalize(L + V);
-        float specExp = mix(190.0, 52.0, clamp(uWeatherRoughness, 0.0, 1.0));
-        float spec = pow(max(0.0, dot(N, H)), specExp);
-        float broadSpec = pow(max(0.0, dot(N, H)), 26.0) * 0.2;
-        color += uSunColor * (spec * 1.95 + broadSpec) * clamp(uSunIntensity * 0.48, 0.15, 1.5);
+        float ndh = max(0.0, dot(N, H));
+        if (ndh > 0.01) {
+          float specExp = mix(185.0, 50.0, clamp(uWeatherRoughness, 0.0, 1.0));
+          float spec = pow(ndh, specExp) * (0.25 + 0.75 * rippleAtten);
+          float broadSpec = pow(ndh, 24.0) * 0.18;
+          color += uSunColor * (spec * 1.85 + broadSpec) * clamp(uSunIntensity * 0.48, 0.15, 1.5);
+        }
 
-        // Animated shoreline breaking surf foam & offshore wave crest whitecaps
-        float surfWave = sin(vShoreDist * 0.92 - uTime * 2.25 + sin(vWorldPos.z * 0.16) * 1.6);
-        float shoreLineFoam = smoothstep(4.6, 0.0, vShoreDist) * (0.62 + 0.38 * surfWave);
-        float surfBand = smoothstep(0.42, 0.92, surfWave) * smoothstep(12.0, 1.2, vShoreDist);
-        float crestFoam = smoothstep(0.18, 0.34, vNormalW.x * 0.6 + abs(vNormalW.z) * 0.4) * smoothstep(4.0, 18.0, vShoreDist) * 0.45;
-        float whitecap = smoothstep(0.72, 0.96, r1 * 0.55 + r2 * 0.45) * (0.18 + uWeatherRoughness * 0.32);
-        float foam = clamp(shoreLineFoam + surfBand * 0.68 + crestFoam + whitecap, 0.0, 0.95);
-        vec3 foamColor = mix(uHorizonColor, vec3(0.97, 0.99, 1.0), 0.8);
+        // Organic breaking surf foam along the beach edge + subtle offshore crest whitecaps
+        float whitecap = rippleAtten > 0.01
+          ? smoothstep(0.74, 0.97, r1 * 0.55 + r2 * 0.45) * (0.14 + uWeatherRoughness * 0.32) * rippleAtten
+          : 0.0;
+        float foam = whitecap;
+        if (vShoreDist < 19.0) {
+          float shoreWobble = sin(vWorldPos.z * 0.16) * 1.4 + cos(vWorldPos.z * 0.07) * 0.9;
+          float effShoreDist = max(0.0, vShoreDist + shoreWobble * 0.35);
+          float surfWave = sin(effShoreDist * 0.94 - uTime * 2.25);
+          float shoreLineFoam = smoothstep(4.4, 0.0, effShoreDist) * (0.58 + 0.42 * surfWave);
+          float surfBand = smoothstep(0.45, 0.92, surfWave) * smoothstep(13.0, 1.2, effShoreDist);
+          float crestFoam = smoothstep(0.19, 0.35, vNormalW.x * 0.6 + abs(vNormalW.z) * 0.4) * smoothstep(4.0, 18.0, vShoreDist) * 0.42;
+          foam = clamp(shoreLineFoam + surfBand * 0.64 + crestFoam + whitecap, 0.0, 0.95);
+        }
+        vec3 foamColor = mix(uHorizonColor, vec3(0.97, 0.99, 1.0), 0.82);
         color = mix(color, foamColor, foam);
 
         // Exponential squared fog matching scene.fog
@@ -1282,9 +1433,11 @@ export function createHighwayGantryTexture(maxAnisotropy: number): THREE.CanvasT
   ctx.fillText('MANUAL SHIFT ZONE  |  250 KM/H', 256, 94);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    maxAnisotropy,
+    anisotropyLimit: 4,
+  });
 }
 
 export function createStartGantryTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -1320,9 +1473,11 @@ export function createStartGantryTexture(maxAnisotropy: number): THREE.CanvasTex
   ctx.fillText('HYPERCAR · SUPERCAR · LUXURY GT', 256, 92, 350);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    maxAnisotropy,
+    anisotropyLimit: 4,
+  });
 }
 
 export function createCheckeredLineTexture(): THREE.CanvasTexture {
@@ -1339,8 +1494,7 @@ export function createCheckeredLineTexture(): THREE.CanvasTexture {
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return configureWorldTexture(tex, {isColor: true, maxAnisotropy: 4, anisotropyLimit: 4});
 }
 
 export function createContactShadowTexture(): THREE.CanvasTexture {
@@ -1355,8 +1509,7 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return configureWorldTexture(tex, {isColor: true, maxAnisotropy: 2, anisotropyLimit: 2});
 }
 
 export type BarkTextureKind =
@@ -1465,12 +1618,15 @@ export function createBarkTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 3);
-  tex.anisotropy = Math.min(6, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 1,
+    repeatY: 3,
+    maxAnisotropy,
+    anisotropyLimit: 6,
+  });
 }
 
 export function createBarkBumpTexture(
@@ -1503,11 +1659,15 @@ export function createBarkBumpTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 3);
-  tex.anisotropy = Math.min(4, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: false,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 1,
+    repeatY: 3,
+    maxAnisotropy,
+    anisotropyLimit: 4,
+  });
 }
 
 export type FoliageTextureKind =
@@ -1850,9 +2010,11 @@ export function createFoliageTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
-  return tex;
+  return configureWorldTexture(tex, {
+    isColor: true,
+    maxAnisotropy,
+    anisotropyLimit: 8,
+  });
 }
 
 export function createLicensePlateTexture(): THREE.CanvasTexture {
@@ -1875,8 +2037,7 @@ export function createLicensePlateTexture(): THREE.CanvasTexture {
   ctx.fillText('XR 482A', 72, 25);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return configureWorldTexture(tex, {isColor: true, maxAnisotropy: 2, anisotropyLimit: 2});
 }
 
 export function createHeadlightPoolTexture(): THREE.CanvasTexture {
@@ -1891,8 +2052,7 @@ export function createHeadlightPoolTexture(): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return configureWorldTexture(tex, {isColor: true, maxAnisotropy: 2, anisotropyLimit: 2});
 }
 
 export function createStopSignTexture(): THREE.CanvasTexture {
@@ -1932,8 +2092,7 @@ export function createStopSignTexture(): THREE.CanvasTexture {
   ctx.fillText('STOP', 128, 132);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return configureWorldTexture(tex, {isColor: true, maxAnisotropy: 4, anisotropyLimit: 4});
 }
 
 export function createRoadStopTextTexture(): THREE.CanvasTexture {
@@ -1950,8 +2109,7 @@ export function createRoadStopTextTexture(): THREE.CanvasTexture {
   ctx.fillText('STOP', 128, 66);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return configureWorldTexture(tex, {isColor: true, maxAnisotropy: 4, anisotropyLimit: 4});
 }
 
 export function createCarbonWeaveTexture(maxAnisotropy = 4): THREE.CanvasTexture {

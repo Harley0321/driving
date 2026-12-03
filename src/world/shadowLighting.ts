@@ -163,3 +163,67 @@ export function computeShowroomKeyShadowConfig(params: {
     normalBias: 0.018,
   };
 }
+
+/**
+ * Computes light-space texel-snapped world offset (dx, dy, dz) to add to both
+ * the directional sun light and its target so moving `worldRoot` geometry stays
+ * aligned to exact shadow-map texel boundaries (eliminating shadow edge shimmer/crawl).
+ */
+export function computeTexelSnappedShadowOffset(params: {
+  worldShiftX: number;
+  worldShiftY: number;
+  worldShiftZ: number;
+  sunDirection: readonly [number, number, number];
+  frustumHalfWidth: number;
+  frustumHalfHeight: number;
+  mapSize: number;
+}): [number, number, number] {
+  const {worldShiftX, worldShiftY, worldShiftZ, sunDirection, frustumHalfWidth, frustumHalfHeight, mapSize} = params;
+  if (mapSize <= 0 || frustumHalfWidth <= 0 || frustumHalfHeight <= 0) {
+    return [0, 0, 0];
+  }
+  const len = Math.hypot(sunDirection[0], sunDirection[1], sunDirection[2]) || 1;
+  // Forward vector of light camera points from light position toward target (-sunDirection)
+  const fx = -sunDirection[0] / len;
+  const fy = -sunDirection[1] / len;
+  const fz = -sunDirection[2] / len;
+
+  // Orthonormal right = normalize(worldUp x (-forward)) = normalize(worldUp x sunDir)
+  let rx = fz;
+  let ry = 0;
+  let rz = -fx;
+  let rLen = Math.hypot(rx, rz);
+  if (rLen < 1e-4) {
+    rx = 1;
+    ry = 0;
+    rz = 0;
+    rLen = 1;
+  } else {
+    rx /= rLen;
+    rz /= rLen;
+  }
+
+  // Up = cross(right, -forward) = cross(right, sunDir)
+  const ux = ry * -fz - rz * -fy;
+  const uy = rz * -fx - rx * -fz;
+  const uz = rx * -fy - ry * -fx;
+  const uLen = Math.hypot(ux, uy, uz) || 1;
+  const nux = ux / uLen;
+  const nuy = uy / uLen;
+  const nuz = uz / uLen;
+
+  const texelX = (frustumHalfWidth * 2) / mapSize;
+  const texelY = (frustumHalfHeight * 2) / mapSize;
+
+  const projX = worldShiftX * rx + worldShiftY * ry + worldShiftZ * rz;
+  const projY = worldShiftX * nux + worldShiftY * nuy + worldShiftZ * nuz;
+
+  const remX = projX - Math.round(projX / texelX) * texelX;
+  const remY = projY - Math.round(projY / texelY) * texelY;
+
+  return [
+    rx * remX + nux * remY,
+    ry * remX + nuy * remY,
+    rz * remX + nuz * remY,
+  ];
+}

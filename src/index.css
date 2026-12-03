@@ -274,8 +274,7 @@ xb-blocks-loading-spinner {
   padding: 10px 16px;
   border-radius: 12px;
   border: 1px solid var(--cc-border-strong);
-  background: rgba(9, 14, 24, 0.88);
-  backdrop-filter: blur(10px);
+  background: rgba(9, 14, 24, 0.94);
   color: var(--cc-text);
   font-family: var(--cc-font-display);
   font-size: 0.84rem;
@@ -669,8 +668,7 @@ xb-blocks-loading-spinner {
 .cc-car-spotlight {
   pointer-events: auto;
   padding: 11px 14px;
-  background: rgba(10, 15, 26, 0.9);
-  backdrop-filter: blur(10px);
+  background: rgba(10, 15, 26, 0.94);
   border: 1px solid var(--cc-border);
   border-radius: 16px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);

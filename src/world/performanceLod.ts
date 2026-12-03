@@ -1,3 +1,5 @@
+import type {ResolvedGraphicsConfig} from '../sim/drivingSettings';
+
 export type ObjectLodDetail = 'near' | 'lod1' | 'culled';
 
 export interface ObjectLodInput {
@@ -48,6 +50,33 @@ export function evaluateObjectLod(input: ObjectLodInput): ObjectLodResult {
     castShadow,
     animateDetail: isNear,
   };
+}
+
+/**
+ * Smooth cubic-Hermite visibility scale in [0, 1] across near-behind and far-ahead
+ * boundaries so instanced grass, foliage, and biome props fade smoothly without pop-in.
+ */
+export function computeDistanceFadeScale(
+  relS: number,
+  behindFadeStartM: number,
+  behindCullM: number,
+  aheadFadeStartM: number,
+  aheadCullM: number
+): number {
+  if (relS <= behindCullM || relS >= aheadCullM) return 0;
+  let factor = 1;
+  if (relS < behindFadeStartM) {
+    const span = Math.max(0.001, behindFadeStartM - behindCullM);
+    const t = Math.max(0, Math.min(1, (relS - behindCullM) / span));
+    factor = t * t * (3 - 2 * t);
+  }
+  if (relS > aheadFadeStartM) {
+    const span = Math.max(0.001, aheadCullM - aheadFadeStartM);
+    const t = Math.max(0, Math.min(1, (aheadCullM - relS) / span));
+    const aheadFactor = t * t * (3 - 2 * t);
+    if (aheadFactor < factor) factor = aheadFactor;
+  }
+  return factor;
 }
 
 export interface FastRandomResult {
@@ -157,6 +186,11 @@ export class RollingPerfTracker {
     }
   }
 
+  reset(): void {
+    this.cursor = 0;
+    this.count = 0;
+  }
+
   getSnapshot(): PerfTrackerSnapshot {
     if (this.count === 0) {
       return {sampleCount: 0, fps: 0, avgFrameMs: 0, p95FrameMs: 0};
@@ -178,5 +212,255 @@ export class RollingPerfTracker {
       avgFrameMs: Number(avgFrameMs.toFixed(2)),
       p95FrameMs: Number(slice[p95Idx].toFixed(2)),
     };
+  }
+}
+
+export const MAX_ADAPTIVE_GRAPHICS_LEVEL = 5;
+
+/**
+ * Applies progressive thermal/frame-rate adaptation levels [0..5] onto a baseline
+ * ResolvedGraphicsConfig without exceeding any user-selected baseline budget.
+ */
+export function applyAdaptiveLevelToConfig(
+  base: ResolvedGraphicsConfig,
+  rawLevel: number
+): ResolvedGraphicsConfig {
+  const level = Math.max(0, Math.min(MAX_ADAPTIVE_GRAPHICS_LEVEL, Math.round(rawLevel)));
+  if (level <= 0) {
+    return {...base};
+  }
+
+  const next: ResolvedGraphicsConfig = {...base};
+  const round2 = (v: number) => Number(v.toFixed(2));
+
+  switch (level) {
+    case 1:
+      // Level 1: Trim only least-visible peripheral costs (excess DPR > 1.15x, secondary prop
+      // shadow passes, distant grass/flowers, sky octaves, & dash redraw cadence). Cars & track unchanged.
+      next.dprCap = Math.min(base.dprCap, round2(Math.max(1.15, base.dprCap * 0.88)));
+      next.propShadowDetail = false;
+      next.envSwayThrottleFrames = Math.max(base.envSwayThrottleFrames, 2);
+      next.dashRedrawIntervalMs = Math.max(base.dashRedrawIntervalMs, 58);
+      next.grassCount = Math.round(base.grassCount * 0.72);
+      next.flowerCount = Math.round(base.flowerCount * 0.62);
+      next.weatherParticleRatio = Math.min(
+        base.weatherParticleRatio,
+        round2(Math.max(0.35, base.weatherParticleRatio * 0.82))
+      );
+      next.tireVfxRatio = Math.min(
+        base.tireVfxRatio,
+        round2(Math.max(0.42, base.tireVfxRatio * 0.85))
+      );
+      next.propLodDistanceM = Math.min(base.propLodDistanceM, Math.round(base.propLodDistanceM * 0.86));
+      next.skyCloudOctaves = Math.min(base.skyCloudOctaves, 3);
+      next.cockpitDetailShadows = false;
+      break;
+    case 2:
+      // Level 2: Drop background scenery shadows (trees/buildings/cliffs) while keeping close car
+      // shadows, car clearcoat, cockpit lighting, and nearby road bumps completely intact.
+      next.dprCap = Math.min(base.dprCap, 1.1);
+      next.sceneryShadowsEnabled = false;
+      next.propShadowDetail = false;
+      next.shadowDistanceM = Math.min(base.shadowDistanceM, 36);
+      next.maxShadowCastingCars = Math.min(base.maxShadowCastingCars, 3);
+      next.farCullDistanceM = Math.min(base.farCullDistanceM, Math.max(145, Math.round(base.farCullDistanceM * 0.82)));
+      next.propLodDistanceM = Math.min(base.propLodDistanceM, Math.round(base.propLodDistanceM * 0.74));
+      next.trafficLodDistanceM = Math.min(
+        base.trafficLodDistanceM,
+        Math.max(66, Math.round(base.trafficLodDistanceM * 0.92))
+      );
+      next.grassCount = Math.round(base.grassCount * 0.5);
+      next.flowerCount = Math.round(base.flowerCount * 0.35);
+      next.weatherParticleRatio = Math.min(base.weatherParticleRatio, 0.65);
+      next.tireVfxRatio = Math.min(base.tireVfxRatio, 0.72);
+      next.skyCloudOctaves = Math.min(base.skyCloudOctaves, 2);
+      next.cockpitDetailShadows = false;
+      next.envSwayThrottleFrames = Math.max(base.envSwayThrottleFrames, 3);
+      next.dashRedrawIntervalMs = Math.max(base.dashRedrawIntervalMs, 66);
+      break;
+    case 3:
+      // Level 3: Native 1.0x DPR & tighter distant scenery culling while keeping cars & nearby track High.
+      next.dprCap = Math.min(base.dprCap, 1.0);
+      next.sceneryShadowsEnabled = false;
+      next.propShadowDetail = false;
+      next.shadowMapSize = Math.min(base.shadowMapSize, 1024);
+      next.shadowDistanceM = Math.min(base.shadowDistanceM, 30);
+      next.maxShadowCastingCars = Math.min(base.maxShadowCastingCars, 2);
+      next.farCullDistanceM = Math.min(base.farCullDistanceM, Math.max(125, Math.round(base.farCullDistanceM * 0.7)));
+      next.propLodDistanceM = Math.min(base.propLodDistanceM, 48);
+      next.trafficLodDistanceM = Math.min(base.trafficLodDistanceM, 60);
+      next.grassCount = Math.round(base.grassCount * 0.3);
+      next.flowerCount = 0;
+      next.weatherParticleRatio = Math.min(base.weatherParticleRatio, 0.5);
+      next.tireVfxRatio = Math.min(base.tireVfxRatio, 0.58);
+      next.skyCloudOctaves = 2;
+      next.cockpitDetailShadows = false;
+      next.envSwayThrottleFrames = Math.max(base.envSwayThrottleFrames, 3);
+      next.dashRedrawIntervalMs = Math.max(base.dashRedrawIntervalMs, 74);
+      break;
+    case 4:
+      // Level 4: Focused 512 near-car shadow frustum & minimal roadside flora; preserves car clearcoat,
+      // cockpit lighting, nearby track bumps, and crisp road anisotropy without shader recompiles.
+      next.dprCap = Math.min(base.dprCap, 0.94);
+      next.sceneryShadowsEnabled = false;
+      next.propShadowDetail = false;
+      next.shadowMapSize = Math.min(base.shadowMapSize, 512);
+      next.shadowDistanceM = Math.min(base.shadowDistanceM, 24);
+      next.maxShadowCastingCars = Math.min(base.maxShadowCastingCars, 2);
+      next.farCullDistanceM = Math.min(base.farCullDistanceM, 118);
+      next.propLodDistanceM = Math.min(base.propLodDistanceM, 40);
+      next.trafficLodDistanceM = Math.min(base.trafficLodDistanceM, 52);
+      next.grassCount = Math.min(base.grassCount, 140);
+      next.flowerCount = 0;
+      next.weatherParticleRatio = Math.min(base.weatherParticleRatio, 0.36);
+      next.tireVfxRatio = Math.min(base.tireVfxRatio, 0.45);
+      next.skyCloudOctaves = 2;
+      next.maxAnisotropyCap = Math.min(base.maxAnisotropyCap, 4);
+      next.cockpitDetailShadows = false;
+      next.envSwayThrottleFrames = 4;
+      next.dashRedrawIntervalMs = 82;
+      break;
+    case 5:
+    default:
+      // Level 5: Emergency 60 FPS floor for low-end GPUs — disables directional shadow pass and
+      // trims peripheral scenery/DPR while still preserving hero car clearcoat, cockpit & road detail.
+      next.dprCap = Math.min(base.dprCap, 0.88);
+      next.shadowsEnabled = false;
+      next.sceneryShadowsEnabled = false;
+      next.propShadowDetail = false;
+      next.shadowMapSize = Math.min(base.shadowMapSize, 512);
+      next.shadowDistanceM = Math.min(base.shadowDistanceM, 18);
+      next.maxShadowCastingCars = 0;
+      next.farCullDistanceM = Math.min(base.farCullDistanceM, 105);
+      next.propLodDistanceM = Math.min(base.propLodDistanceM, 34);
+      next.trafficLodDistanceM = Math.min(base.trafficLodDistanceM, 46);
+      next.grassCount = Math.min(base.grassCount, 72);
+      next.flowerCount = 0;
+      next.weatherParticleRatio = Math.min(base.weatherParticleRatio, 0.28);
+      next.tireVfxRatio = Math.min(base.tireVfxRatio, 0.36);
+      next.skyCloudOctaves = 2;
+      next.maxAnisotropyCap = Math.min(base.maxAnisotropyCap, 4);
+      next.cockpitDetailShadows = false;
+      next.envSwayThrottleFrames = 4;
+      next.dashRedrawIntervalMs = 90;
+      break;
+  }
+
+  return next;
+}
+
+export interface AdaptiveGraphicsDecision {
+  level: number;
+  changed: boolean;
+  config: ResolvedGraphicsConfig;
+}
+
+/**
+ * Hysteresis-protected runtime adaptive quality controller targeting stable 60 FPS.
+ */
+export class AdaptiveGraphicsController {
+  private baseConfig: ResolvedGraphicsConfig;
+  private currentConfig: ResolvedGraphicsConfig;
+  private level = 0;
+  private enabled = true;
+  private lastAdaptationMs = -Infinity;
+  private lastStepDownMs = -Infinity;
+  private lastStepUpMs = -Infinity;
+  private bounceCount = 0;
+
+  private readonly minSamples = 24;
+  private readonly stepDownCooldownMs = 1800;
+  private readonly stepUpCooldownMs = 5500;
+  private readonly bounceWindowMs = 12000;
+  private readonly lagAvgMs = 18.6; // ~53.8 FPS
+  private readonly severeAvgMs = 27.5; // ~36.4 FPS
+  private readonly spikeP95Ms = 26.5;
+  private readonly recoverAvgMs = 16.0; // >= 62.5 FPS
+  private readonly recoverP95Ms = 21.5;
+
+  constructor(baseConfig: ResolvedGraphicsConfig, enabled = true) {
+    this.baseConfig = {...baseConfig};
+    this.enabled = enabled;
+    this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, 0);
+  }
+
+  getLevel(): number {
+    return this.level;
+  }
+
+  getCurrentConfig(): ResolvedGraphicsConfig {
+    return this.currentConfig;
+  }
+
+  setBaseline(baseConfig: ResolvedGraphicsConfig, enabled: boolean): ResolvedGraphicsConfig {
+    this.baseConfig = {...baseConfig};
+    this.enabled = enabled;
+    this.level = 0;
+    this.lastAdaptationMs = -Infinity;
+    this.lastStepDownMs = -Infinity;
+    this.lastStepUpMs = -Infinity;
+    this.bounceCount = 0;
+    this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, 0);
+    return this.currentConfig;
+  }
+
+  evaluate(snap: PerfTrackerSnapshot, nowMs: number): AdaptiveGraphicsDecision {
+    if (!this.enabled || this.baseConfig.dprCap <= 0.7) {
+      if (this.level !== 0) {
+        this.level = 0;
+        this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, 0);
+        return {level: this.level, changed: true, config: this.currentConfig};
+      }
+      return {level: this.level, changed: false, config: this.currentConfig};
+    }
+
+    if (snap.sampleCount < this.minSamples) {
+      return {level: this.level, changed: false, config: this.currentConfig};
+    }
+
+    const isSevereLag = snap.avgFrameMs >= this.severeAvgMs;
+    const isLagging =
+      snap.avgFrameMs > this.lagAvgMs || snap.p95FrameMs > this.spikeP95Ms;
+
+    if (
+      isLagging &&
+      this.level < MAX_ADAPTIVE_GRAPHICS_LEVEL &&
+      nowMs - this.lastAdaptationMs >= this.stepDownCooldownMs
+    ) {
+      if (nowMs - this.lastStepUpMs <= this.bounceWindowMs) {
+        this.bounceCount = Math.min(4, this.bounceCount + 1);
+      }
+      const step = isSevereLag && this.level + 2 <= MAX_ADAPTIVE_GRAPHICS_LEVEL ? 2 : 1;
+      this.level = Math.min(MAX_ADAPTIVE_GRAPHICS_LEVEL, this.level + step);
+      this.lastAdaptationMs = nowMs;
+      this.lastStepDownMs = nowMs;
+      this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, this.level);
+      return {level: this.level, changed: true, config: this.currentConfig};
+    }
+
+    const effectiveStepUpCooldownMs =
+      this.stepUpCooldownMs * Math.pow(3, this.bounceCount);
+    const effectiveRecoverAvgMs =
+      this.bounceCount > 0 ? Math.min(this.recoverAvgMs, 14.5) : this.recoverAvgMs;
+
+    const hasHeadroom =
+      snap.avgFrameMs > 0 &&
+      snap.avgFrameMs <= effectiveRecoverAvgMs &&
+      snap.p95FrameMs <= this.recoverP95Ms;
+
+    if (
+      hasHeadroom &&
+      this.level > 0 &&
+      nowMs - this.lastAdaptationMs >= effectiveStepUpCooldownMs &&
+      nowMs - this.lastStepDownMs >= effectiveStepUpCooldownMs
+    ) {
+      this.level -= 1;
+      this.lastAdaptationMs = nowMs;
+      this.lastStepUpMs = nowMs;
+      this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, this.level);
+      return {level: this.level, changed: true, config: this.currentConfig};
+    }
+
+    return {level: this.level, changed: false, config: this.currentConfig};
   }
 }

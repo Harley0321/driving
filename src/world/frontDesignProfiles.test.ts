@@ -414,4 +414,66 @@ test('sharper noses taper cleanly toward a chiseled prow apex without violating 
   );
 });
 
+test('hypercar, supercar, luxury, and JDM categories use disjoint front design architectures and power-scaled cooling', () => {
+  const categories = ['Hypercar', 'Supercar', 'Luxury', 'JDM'] as const;
+  const setsByCategory = Object.fromEntries(
+    categories.map((cat) => [
+      cat,
+      {
+        noseShapes: new Set<string>(),
+        hoodStyles: new Set<string>(),
+        intakeStyles: new Set<string>(),
+        bumperStyles: new Set<string>(),
+        splitterStyles: new Set<string>(),
+      },
+    ])
+  );
 
+  for (const carId of CAR_ORDER) {
+    const car = CAR_PRESETS[carId];
+    const profile = CAR_FRONT_PROFILES[carId];
+    const cat = car.category as (typeof categories)[number];
+    assert.ok(setsByCategory[cat], `Unexpected car category ${car.category} on ${carId}`);
+    assert.equal(profile.category, cat, `${carId} calibrated profile.category must match preset category`);
+    assert.equal(profile.powerHp, car.powerHp, `${carId} profile.powerHp must match CAR_PRESETS powerHp`);
+
+    setsByCategory[cat].noseShapes.add(profile.face.noseShape);
+    setsByCategory[cat].hoodStyles.add(profile.hood.style);
+    setsByCategory[cat].intakeStyles.add(profile.intake.style);
+    setsByCategory[cat].bumperStyles.add(profile.bumper.style);
+    setsByCategory[cat].splitterStyles.add(profile.splitter.style);
+
+    if (cat === 'Luxury') {
+      assert.equal(profile.intake.hasCanards, false, `Luxury car ${carId} must not have dive-plane canards`);
+      assert.equal(profile.hood.hasFenderLouvers, false, `Luxury car ${carId} must not have track fender louvers`);
+    }
+  }
+
+  for (let i = 0; i < categories.length; i++) {
+    for (let j = i + 1; j < categories.length; j++) {
+      const a = categories[i];
+      const b = categories[j];
+      for (const field of ['noseShapes', 'hoodStyles', 'intakeStyles', 'bumperStyles', 'splitterStyles'] as const) {
+        for (const value of setsByCategory[a][field]) {
+          assert.equal(
+            setsByCategory[b][field].has(value),
+            false,
+            `Category overlap on ${field}: "${value}" appears in both ${a} and ${b}`
+          );
+        }
+      }
+    }
+  }
+
+  const karst6 = CAR_FRONT_PROFILES.tauern_karst6;
+  const hibiki = CAR_FRONT_PROFILES.shiden_hibiki_cs;
+  const hakone = CAR_FRONT_PROFILES.asagiri_hakone_lt;
+  assert.ok(
+    karst6.grille.widthRatio > hibiki.grille.widthRatio && karst6.grille.heightM > hibiki.grille.heightM,
+    'High-power NA petrol tauern_karst6 (545 hp) must have larger grille than shiden_hibiki_cs (275 hp)'
+  );
+  assert.ok(
+    karst6.grille.widthRatio > hakone.grille.widthRatio && karst6.grille.heightM > hakone.grille.heightM,
+    'High-power NA petrol tauern_karst6 (545 hp) must have larger grille than asagiri_hakone_lt (215 hp)'
+  );
+});

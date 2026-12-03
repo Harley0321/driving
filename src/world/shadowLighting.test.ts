@@ -4,6 +4,7 @@ import {BACKGROUND_ORDER, BACKGROUND_PRESETS} from './backgrounds';
 import {
   computeShowroomKeyShadowConfig,
   computeSunShadowLightConfig,
+  computeTexelSnappedShadowOffset,
   normalizeShadowDirection,
 } from './shadowLighting';
 
@@ -115,6 +116,50 @@ test('focused mobile shadowDistanceM tightens shadow frustum for sharper near-ca
   assert.ok(mobile.frustumHalfHeight < desktop.frustumHalfHeight);
   const mobilePxPerM = mobile.mapSize / (mobile.frustumHalfWidth * 2);
   assert.ok(mobilePxPerM >= 25, `Expected crisp >=25 px/m mobile shadow density, got ${mobilePxPerM}`);
+});
+
+test('computeTexelSnappedShadowOffset keeps moving world locked to exact light-space texel grid', () => {
+  const dir = normalizeShadowDirection([0.42, 0.56, -0.71]);
+  const frustumHalfW = 28;
+  const frustumHalfH = 30;
+  const mapSize = 1024;
+  const texelX = (frustumHalfW * 2) / mapSize;
+  const texelY = (frustumHalfH * 2) / mapSize;
+
+  // Orthonormal light basis matching computeTexelSnappedShadowOffset
+  let rx = -dir[2];
+  let rz = dir[0];
+  const rLen = Math.hypot(rx, rz);
+  rx /= rLen;
+  rz /= rLen;
+  const ux = -dir[1] * rz;
+  const uy = dir[0] * rz - dir[2] * rx;
+  const uz = dir[1] * rx;
+  const uLen = Math.hypot(ux, uy, uz);
+  const nux = ux / uLen;
+  const nuy = uy / uLen;
+  const nuz = uz / uLen;
+
+  for (const s of [0, 3.17, 18.42, 127.89, 412.63]) {
+    const worldShiftX = -1.73;
+    const worldShiftY = -0.84;
+    const [ox, oy, oz] = computeTexelSnappedShadowOffset({
+      worldShiftX,
+      worldShiftY,
+      worldShiftZ: s,
+      sunDirection: dir,
+      frustumHalfWidth: frustumHalfW,
+      frustumHalfHeight: frustumHalfH,
+      mapSize,
+    });
+    const relX = worldShiftX - ox;
+    const relY = worldShiftY - oy;
+    const relZ = s - oz;
+    const snappedU = (relX * rx + relZ * rz) / texelX;
+    const snappedV = (relX * nux + relY * nuy + relZ * nuz) / texelY;
+    assert.ok(Math.abs(snappedU - Math.round(snappedU)) < 1e-6);
+    assert.ok(Math.abs(snappedV - Math.round(snappedV)) < 1e-6);
+  }
 });
 
 

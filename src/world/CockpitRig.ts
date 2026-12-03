@@ -284,9 +284,12 @@ export class CockpitRig extends xb.Script {
   private disposableGeometries: THREE.BufferGeometry[] = [];
   private disposableMaterials: THREE.Material[] = [];
   private disposableTextures: THREE.Texture[] = [];
+  private detailShadowMeshes: THREE.Mesh[] = [];
 
   public setRedrawIntervalMs(ms: number): void {
-    this.dashRedrawIntervalMs = Math.max(33, Math.min(120, Math.round(ms)));
+    const clamped = Math.max(33, Math.min(120, Math.round(ms)));
+    if (this.dashRedrawIntervalMs === clamped) return;
+    this.dashRedrawIntervalMs = clamped;
     this.lastDashDrawKey = '';
   }
 
@@ -304,6 +307,8 @@ export class CockpitRig extends xb.Script {
     budget: 'balanced' | 'full',
     detailShadows = budget === 'full'
   ): void {
+    const changed =
+      this.lightBudgetMode !== budget || this.detailShadowsEnabled !== detailShadows;
     this.lightBudgetMode = budget;
     this.detailShadowsEnabled = detailShadows;
     if (this.cabinAmbientFillLight) {
@@ -336,12 +341,12 @@ export class CockpitRig extends xb.Script {
     setClearcoat(this.crystalKnobMat, 1.0);
     setClearcoat(this.starterCoverMat, 0.85);
 
-    this.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj.userData?.detailShadow) {
-        obj.castShadow = detailShadows;
+    if (changed) {
+      for (const mesh of this.detailShadowMeshes) {
+        mesh.castShadow = detailShadows;
       }
-    });
-    this.lastDashDrawKey = '';
+      this.lastDashDrawKey = '';
+    }
   }
 
   public triggerShiftKick(
@@ -455,6 +460,7 @@ export class CockpitRig extends xb.Script {
     };
     const tmpSize = new THREE.Vector3();
 
+    this.detailShadowMeshes.length = 0;
     this.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       if (obj.userData?.noShadow || isDescendantOfVrCard(obj)) {
@@ -491,6 +497,9 @@ export class CockpitRig extends xb.Script {
         }
       }
       obj.userData.detailShadow = isDetailShadow;
+      if (isDetailShadow) {
+        this.detailShadowMeshes.push(obj);
+      }
       obj.castShadow = isDetailShadow ? this.detailShadowsEnabled : true;
       obj.receiveShadow = true;
     });
@@ -5258,11 +5267,11 @@ export class CockpitRig extends xb.Script {
     const now = performance.now();
     if (now - this.lastDashDrawMs >= this.dashRedrawIntervalMs) {
       this.lastDashDrawMs = now;
-      const staggerSecondary = this.dashRedrawIntervalMs >= 55;
+      const staggerSecondary = this.dashRedrawIntervalMs >= 50;
       const dashKey = `${car.id}|${state.gear}|${Math.round(state.speedKmh)}|${Math.round(state.rpm / 25)}|${Math.round(inputs.throttle * 20)}|${Math.round(inputs.brake * 20)}|${Math.round(inputs.clutchDepressed * 20)}|${Math.round(inputs.steer * 20)}|${inputs.turnSignal}|${turnBlinkOn ? 1 : 0}|${inputs.handbrake ? 1 : 0}|${state.engineRunning ? 1 : 0}|${state.stalled ? 1 : 0}|${this.gearGrindTimer > 0 ? 1 : 0}|${weatherId}|${scenarioId}|${tutorialStep?.stepNumber ?? 0}|${this.phudAccentHexStr}|${this.pendingGrindVisual ? 1 : 0}`;
       const stateChanged = dashKey !== this.lastDashDrawKey;
       const periodicIntervalMs =
-        !state.engineRunning && state.speedKmh < 0.2 ? 850 : 340;
+        !state.engineRunning && state.speedKmh < 0.2 ? 850 : 360;
       const forcePeriodic = now - this.lastDashForceDrawMs >= periodicIntervalMs;
       if (stateChanged) {
         this.lastDashDrawKey = dashKey;
@@ -5275,7 +5284,9 @@ export class CockpitRig extends xb.Script {
         this.lastDashForceDrawMs = now;
         this.dashRedrawStep++;
         this.drawInstrumentCluster(state, inputs, car);
-        this.drawPanoramicHud(state, inputs, car);
+        if (!staggerSecondary || this.dashRedrawStep % 2 === 1 || forcePeriodic) {
+          this.drawPanoramicHud(state, inputs, car);
+        }
         if (!staggerSecondary || this.dashRedrawStep % 2 === 0) {
           this.drawInfotainmentScreen(state, inputs, weatherId, car);
         }
@@ -5285,7 +5296,7 @@ export class CockpitRig extends xb.Script {
         ) {
           this.drawPassengerDisplay(state, inputs, car);
         }
-        const chronoMinGapMs = staggerSecondary ? 140 : 90;
+        const chronoMinGapMs = staggerSecondary ? 150 : 90;
         if (now - this.lastChronoDrawMs >= chronoMinGapMs) {
           this.lastChronoDrawMs = now;
           this.drawChronometer(state);
