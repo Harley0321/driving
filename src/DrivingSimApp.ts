@@ -60,6 +60,15 @@ import {
   HANDLING_PRESETS,
   getNextHandlingPreset,
 } from './sim/vehicleDynamics';
+import {
+  CAR_DESIGN_OPTION_LABELS,
+  getDefaultCarDesignSelection,
+  loadAllCarDesignSelections,
+  saveCarDesignSelection,
+  type CarBodyDesignSelection,
+  type CarDesignOption,
+  type CarDesignSide,
+} from './sim/carCustomization';
 import {getCarInteriorSpec} from './world/cockpitSpecs';
 import {AudioEngine} from './systems/AudioEngine';
 import {
@@ -85,6 +94,7 @@ import type {
   WeatherId,
 } from './types';
 import {OverlayUI} from './ui/OverlayUI';
+import type {OpeningSplash} from './ui/OpeningSplash';
 import {CockpitRig} from './world/CockpitRig';
 import {RoadWorld} from './world/RoadWorld';
 import {ShowroomCarStage} from './world/ShowroomCarStage';
@@ -240,10 +250,17 @@ export class DrivingSimApp extends xb.Script {
   private driverLookCanvas: HTMLCanvasElement | null = null;
   private readonly _tmpLookDir = new THREE.Vector3();
   private readonly _tmpLookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private savedCarDesigns: Partial<Record<CarId, CarBodyDesignSelection>> =
+    loadAllCarDesignSelections();
+  private previewCarDesign: CarBodyDesignSelection = getDefaultCarDesignSelection(
+    CAR_PRESETS[DEFAULT_CAR_ID]
+  );
+  private openingSplash?: OpeningSplash;
 
-  constructor(isSoftwareGl: boolean) {
+  constructor(isSoftwareGl: boolean, openingSplash?: OpeningSplash) {
     super();
     this.isSoftwareGl = isSoftwareGl;
+    this.openingSplash = openingSplash;
     this.name = 'ClutchCraft XR App';
   }
 
@@ -379,6 +396,7 @@ export class DrivingSimApp extends xb.Script {
     );
     this.add(this.world);
     this.world.attachToScene(scene);
+    this.openingSplash?.setProgress(0.5);
 
     // 4. Mount 2D Game Shell & HUD
     const shell = document.getElementById('app-shell') ?? document.body;
@@ -448,6 +466,9 @@ export class DrivingSimApp extends xb.Script {
       onCycleHandlingPreset: () => this.cycleHandlingPreset(),
       onToggleCabinGlance: () => this.toggleRearCabinGlance(),
       onDrivingSettingsChange: (next) => this.setDrivingSettings(next, true),
+      onPreviewCarDesignOption: (side, option) => this.previewCarDesignOption(side, option),
+      onApplyCarDesign: () => this.applyCarDesignSelection(),
+      getCarDesignSelection: (id) => this.getSavedDesignForCar(id),
       onRequestImmersiveLandscape: () => {
         void this.displayManager?.enterImmersiveLandscape();
       },
@@ -463,6 +484,7 @@ export class DrivingSimApp extends xb.Script {
       onViewportChange: (snapshot) => this.handleViewportChange(snapshot),
       onVisibilityChange: (hidden) => this.handleVisibilityChange(hidden),
     });
+    this.openingSplash?.setProgress(0.74);
 
     const params = new URLSearchParams(window.location.search);
     const urlScenario = params.get('scenario') as ScenarioId | null;
@@ -505,8 +527,9 @@ export class DrivingSimApp extends xb.Script {
     }
 
     this.input.setMaxForwardGear(getMaxForwardGear(this.carId));
+    this.previewCarDesign = {...this.getSavedDesignForCar(this.carId)};
     this.cockpit.applyCar(this.getActiveCar());
-    this.showroomStage.applyCar(this.getActiveCar());
+    this.showroomStage.applyCar(this.getActiveCar(), this.previewCarDesign);
     this.world.setVehicleTechState(this.carId, this.driveMode);
     this.world.setRaceConfig(
       this.raceTrackId,
@@ -523,6 +546,11 @@ export class DrivingSimApp extends xb.Script {
     this.refreshEnvironmentMap();
     this.haptics.setIntensityPercent(this.hapticsIntensityPct);
     this.ui.setSelectedCar(this.carId);
+    this.ui.syncCarCustomizationState(
+      this.carId,
+      this.previewCarDesign,
+      this.getSavedDesignForCar(this.carId)
+    );
     this.ui.setSelectedScenario(this.scenarioId);
     this.ui.setSelectedRaceTrack(this.raceTrackId);
     this.ui.setSelectedRaceOpponentClass(this.raceOpponentClass);
@@ -589,6 +617,7 @@ export class DrivingSimApp extends xb.Script {
     this.drivingSettings = clampDrivingSettings(nextSettings);
     this.setDrivingSettings(this.drivingSettings, false);
     this.handleViewportChange(this.displayManager.getSnapshot());
+    this.openingSplash?.setProgress(0.92);
 
     if (!this.isSoftwareGl && renderer instanceof THREE.WebGLRenderer) {
       try {
@@ -596,6 +625,12 @@ export class DrivingSimApp extends xb.Script {
       } catch {
         // non-fatal pre-warm fallback
       }
+    }
+
+    if (params.get('autostart') === '1' || params.get('skipSplash') === '1') {
+      this.openingSplash?.skip();
+    } else {
+      this.openingSplash?.complete();
     }
 
     // Support ?autostart=1 for automated testing or instant launch
@@ -869,6 +904,45 @@ export class DrivingSimApp extends xb.Script {
     }
   };
 
+  private getSavedDesignForCar(id: CarId): CarBodyDesignSelection {
+    const saved = this.savedCarDesigns[id];
+    if (saved) return {...saved};
+    const car = CAR_PRESETS[id] ?? CAR_PRESETS[DEFAULT_CAR_ID];
+    return getDefaultCarDesignSelection(car);
+  }
+
+  private previewCarDesignOption(side: CarDesignSide, option: CarDesignOption): void {
+    const car = this.getActiveCar();
+    this.previewCarDesign = {...this.previewCarDesign, [side]: option};
+    this.showroomStage.applyCar(car, this.previewCarDesign);
+    this.ui.syncCarCustomizationState(
+      car.id,
+      this.previewCarDesign,
+      this.getSavedDesignForCar(car.id)
+    );
+    if (this.gameState === 'title') {
+      this.applyShowroomView(side === 'front' ? 'hero' : 'rear');
+    }
+    this.haptics.triggerImpulse('click');
+  }
+
+  private applyCarDesignSelection(): void {
+    const car = this.getActiveCar();
+    const saved = saveCarDesignSelection(car, this.previewCarDesign);
+    this.savedCarDesigns[car.id] = saved;
+    this.previewCarDesign = {...saved};
+    this.showroomStage.applyCar(car, saved);
+    this.ui.syncCarCustomizationState(car.id, saved, saved);
+    this.ui.syncCarDesign(car.id, true, saved);
+    this.haptics.triggerImpulse('shift');
+    const frontLabel = CAR_DESIGN_OPTION_LABELS[saved.front];
+    const rearLabel = CAR_DESIGN_OPTION_LABELS[saved.rear];
+    this.showToast(
+      `Saved ${car.shortName} design: ${frontLabel} Front · ${rearLabel} Rear.`,
+      'good'
+    );
+  }
+
   private getActiveCar(): CarPreset {
     return CAR_PRESETS[this.carId];
   }
@@ -880,10 +954,13 @@ export class DrivingSimApp extends xb.Script {
     this.driveMode = getVehicleTechProfile(id).defaultDriveMode;
     this.world.setVehicleTechState(id, this.driveMode);
     this.input.setMaxForwardGear(getMaxForwardGear(car.id));
+    const savedDesign = this.getSavedDesignForCar(id);
+    this.previewCarDesign = {...savedDesign};
     this.ui.setSelectedCar(id);
     this.cockpit.applyCar(car);
-    this.showroomStage.applyCar(car);
-    this.ui.syncCarDesign(id);
+    this.showroomStage.applyCar(car, this.previewCarDesign);
+    this.ui.syncCarDesign(id, true, savedDesign);
+    this.ui.syncCarCustomizationState(id, this.previewCarDesign, savedDesign);
     this.audio.preloadCar(car);
     this.analytics.setContext(this.scenarioId, this.weatherId, id);
     if (this.gameState === 'title') {
@@ -2101,6 +2178,7 @@ export class DrivingSimApp extends xb.Script {
     this.showroomStage?.dispose();
     this.world?.dispose();
     this.ui?.dispose();
+    this.openingSplash?.dispose();
     this.envCache.dispose();
   }
 }

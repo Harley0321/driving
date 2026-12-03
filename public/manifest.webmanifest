@@ -1,0 +1,17 @@
+{
+  "name": "ClutchCraft XR — Manual Driving Simulator",
+  "short_name": "ClutchCraft XR",
+  "description": "Realistic manual transmission driving simulator with VR clutch bite-point tutorials, haptics, wheel support, and driving analytics.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#05040b",
+  "theme_color": "#070b12",
+  "icons": [
+    {
+      "src": "/assets/aistudio/image_fd1cff11.png",
+      "sizes": "1024x1536",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

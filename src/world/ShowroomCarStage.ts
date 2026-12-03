@@ -23,26 +23,31 @@ import {
   type TrafficCarSpec,
 } from './trafficCars';
 import type {CarId, CarPreset} from '../types';
+import type {CarBodyDesignSelection} from '../sim/carCustomization';
 import {getAcousticSpecForCar, resolveCarEngineSoundType} from '../sim/engineAcoustics';
 import {getFrontDesignSignature, resolveFrontDesignProfile} from './frontDesignProfiles';
+import {getRearDesignSignature, resolveRearDesignProfile} from './rearDesignProfiles';
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
 
 const WINGED_CAR_IDS = new Set<CarId>([
+  'veltari_solen',
   'nordmark_skagen',
+  'bellerive_couronne',
+  'valcaro_breva',
   'morven_stratum',
+  'nordmark_kalmar',
+  'veltari_astrale',
+  'morven_cairn',
+  'tauern_grat9',
+  'caldera_mojave',
+  'morven_severn',
   'tauern_karst6',
   'valcaro_saetta',
-  'eisenhart_sturm',
   'caldera_redrock',
-  'caldera_mojave',
-  'morven_cairn',
-  'morven_severn',
   'caldera_riptide',
-  'tatsumi_suisei_r',
-  'shiden_kaze_r2',
+  'eisenhart_sturm',
   'asagiri_hayate_drift',
   'kurogane_raiju_awd',
-  'hoshino_arashi_b4',
   'tatsumi_rekka_rs',
   'shiden_hibiki_cs',
   'hoshino_kurokaze_4w',
@@ -158,20 +163,20 @@ const CAR_DIMENSION_OVERRIDES: Partial<
     }
   >
 > = {
-  veltari_solen: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'aero_blade', wingStyle: 'none'},
+  veltari_solen: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'aero_blade', wingStyle: 'active_curved'},
   nordmark_skagen: {frontOverhangShare: 0.47, cabinShiftZ: -0.22, wheelStyle: 'aero_blade', wingStyle: 'twin_fins'},
-  bellerive_couronne: {frontOverhangShare: 0.48, cabinShiftZ: -0.14, wheelStyle: 'aero_blade', wingStyle: 'ducktail'},
-  valcaro_breva: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'prism_5', wingStyle: 'ducktail'},
+  bellerive_couronne: {frontOverhangShare: 0.48, cabinShiftZ: -0.14, wheelStyle: 'aero_blade', wingStyle: 'active_curved'},
+  valcaro_breva: {frontOverhangShare: 0.49, cabinShiftZ: -0.18, wheelStyle: 'prism_5', wingStyle: 'active_curved'},
   morven_stratum: {frontOverhangShare: 0.49, cabinShiftZ: -0.22, wheelStyle: 'aero_blade', wingStyle: 'swan_neck'},
-  nordmark_kalmar: {frontOverhangShare: 0.49, cabinShiftZ: -0.20, wheelStyle: 'prism_5', wingStyle: 'none'},
-  veltari_astrale: {frontOverhangShare: 0.50, cabinShiftZ: -0.18, wheelStyle: 'prism_5', wingStyle: 'ducktail'},
+  nordmark_kalmar: {frontOverhangShare: 0.49, cabinShiftZ: -0.20, wheelStyle: 'prism_5', wingStyle: 'active_curved'},
+  veltari_astrale: {frontOverhangShare: 0.50, cabinShiftZ: -0.18, wheelStyle: 'prism_5', wingStyle: 'active_curved'},
   morven_cairn: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'prism_5', wingStyle: 'active_curved'},
-  tauern_grat9: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'prism_5', wingStyle: 'ducktail'},
-  caldera_mojave: {frontOverhangShare: 0.48, cabinShiftZ: -0.18, wheelStyle: 'aero_blade', wingStyle: 'swan_neck'},
-  veltari_rubino: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'prism_5', wingStyle: 'none'},
+  tauern_grat9: {frontOverhangShare: 0.50, cabinShiftZ: -0.14, wheelStyle: 'prism_5', wingStyle: 'swan_neck'},
+  caldera_mojave: {frontOverhangShare: 0.48, cabinShiftZ: -0.18, wheelStyle: 'aero_blade', wingStyle: 'dual_tier'},
+  veltari_rubino: {frontOverhangShare: 0.49, cabinShiftZ: -0.16, wheelStyle: 'prism_5', wingStyle: 'ducktail'},
   morven_severn: {frontOverhangShare: 0.51, cabinShiftZ: -0.14, wheelStyle: 'prism_5', wingStyle: 'active_curved'},
   tauern_karst6: {frontOverhangShare: 0.485, cabinShiftZ: -0.02, wheelStyle: 'prism_5', wingStyle: 'swan_neck'},
-  tauern_kamm: {frontOverhangShare: 0.50, cabinShiftZ: -0.12, wheelStyle: 'prism_5', wingStyle: 'none'},
+  tauern_kamm: {frontOverhangShare: 0.50, cabinShiftZ: -0.12, wheelStyle: 'prism_5', wingStyle: 'ducktail'},
   kurogane_raijin: {frontOverhangShare: 0.48, cabinShiftZ: 0.14, wheelStyle: 'prism_5', wingStyle: 'ducktail'},
   valcaro_saetta: {frontOverhangShare: 0.50, cabinShiftZ: -0.16, wheelStyle: 'prism_5', wingStyle: 'swan_neck'},
   caldera_redrock: {frontOverhangShare: 0.51, cabinShiftZ: -0.20, wheelStyle: 'prism_5', wingStyle: 'active_curved'},
@@ -199,11 +204,11 @@ const CAR_DIMENSION_OVERRIDES: Partial<
     darkChrome: false,
   },
   asagiri_hakone_lt: {frontOverhangShare: 0.46, cabinShiftZ: 0.14, wheelStyle: 'drift_dish_5', wingStyle: 'ducktail'},
-  tatsumi_suisei_r: {frontOverhangShare: 0.47, cabinShiftZ: 0.20, wheelStyle: 'forged_6', wingStyle: 'active_curved'},
-  shiden_kaze_r2: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'forged_6', wingStyle: 'gt_drift'},
+  tatsumi_suisei_r: {frontOverhangShare: 0.47, cabinShiftZ: 0.20, wheelStyle: 'forged_6', wingStyle: 'ducktail'},
+  shiden_kaze_r2: {frontOverhangShare: 0.47, cabinShiftZ: 0.18, wheelStyle: 'forged_6', wingStyle: 'ducktail'},
   asagiri_hayate_drift: {frontOverhangShare: 0.46, cabinShiftZ: 0.16, wheelStyle: 'drift_dish_5', wingStyle: 'gt_drift', darkChrome: true},
   kurogane_raiju_awd: {frontOverhangShare: 0.46, cabinShiftZ: 0.12, wheelStyle: 'forged_6', wingStyle: 'dual_tier', darkChrome: true},
-  hoshino_arashi_b4: {frontOverhangShare: 0.48, cabinShiftZ: 0.04, wheelStyle: 'rally_multi_12', wingStyle: 'swan_neck'},
+  hoshino_arashi_b4: {frontOverhangShare: 0.48, cabinShiftZ: 0.04, wheelStyle: 'rally_multi_12', wingStyle: 'ducktail'},
   tatsumi_rekka_rs: {frontOverhangShare: 0.47, cabinShiftZ: 0.04, wheelStyle: 'rally_multi_12', wingStyle: 'dual_tier', darkChrome: true},
   shiden_hibiki_cs: {frontOverhangShare: 0.48, cabinShiftZ: 0.10, wheelStyle: 'forged_6', wingStyle: 'hatch_roof'},
   hoshino_kurokaze_4w: {frontOverhangShare: 0.48, cabinShiftZ: 0.08, wheelStyle: 'rally_multi_12', wingStyle: 'hatch_roof', darkChrome: true},
@@ -214,7 +219,10 @@ const CAR_DIMENSION_OVERRIDES: Partial<
  * Derives a true 1:1 scale, category-faithful, original 3D exterior spec
  * for any of the 44 showroom vehicles directly from configured chassis dimensions.
  */
-export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
+export function getShowroomSpecForCar(
+  car: CarPreset,
+  customDesign?: Partial<CarBodyDesignSelection>
+): TrafficCarSpec {
   const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
   const caliperHex = Number.isFinite(accentHexNum) ? accentHexNum : 0x38bdf8;
 
@@ -242,16 +250,44 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
   const frontAxleZ = Number((-halfL + frontOverhang).toFixed(4));
   const rearAxleZ = Number((frontAxleZ + car.wheelbaseM).toFixed(4));
 
+  const frontVariant = customDesign?.front;
+  const rearVariant = customDesign?.rear;
+
+  let wingStyle = ov.wingStyle;
+  let hasWing = WINGED_CAR_IDS.has(car.id);
+  let quadExhaust =
+    car.category === 'Luxury'
+      ? false
+      : car.category === 'Supercar'
+        ? true
+        : resolveRearDesignProfile({carId: car.id, style, rearVariant}).exhaust.isQuad;
+
+  if (rearVariant === 'luxury') {
+    wingStyle = 'none';
+    hasWing = false;
+    quadExhaust = false;
+  } else if (rearVariant === 'sporty') {
+    wingStyle = style === 'hatchback' ? 'hatch_roof' : 'ducktail';
+    hasWing = style === 'hatchback';
+    quadExhaust = true;
+  } else if (rearVariant === 'aggressive') {
+    wingStyle = 'dual_tier';
+    hasWing = true;
+    quadExhaust = true;
+  }
+
   const acousticSpec = getAcousticSpecForCar(car);
   return {
     id: `showroom_${car.id}`,
     carId: car.id,
     frontDesignId: car.id,
+    frontVariant,
+    rearVariant,
     brandId: car.brandId,
     style,
     archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_solen',
     wheelStyle: ov.wheelStyle,
-    wingStyle: ov.wingStyle,
+    wingStyle,
     cabinPhilosophy:
       car.category === 'Hypercar'
         ? 'hypercar'
@@ -277,8 +313,8 @@ export function getShowroomSpecForCar(car: CarPreset): TrafficCarSpec {
     frontAxleZ,
     rearAxleZ,
     groundClearanceM: car.id === 'bellerive_lumiere' ? 0.105 : car.groundClearanceM,
-    hasWing: WINGED_CAR_IDS.has(car.id),
-    quadExhaust: (!isSaloon && !isSuv) || car.powerHp >= 600,
+    hasWing,
+    quadExhaust,
     engineType: resolveCarEngineSoundType(car),
     engineLabel: car.engineLabel,
     cylinders: acousticSpec.cylinders,
@@ -307,6 +343,8 @@ export function computeCarDesignSignature(
     car.accentHex,
     spec.style,
     spec.archetype ?? '',
+    spec.frontVariant ?? 'stock',
+    spec.rearVariant ?? 'stock',
     spec.wheelStyle ?? '',
     spec.wingStyle ?? '',
     spec.cabinPhilosophy ?? '',
@@ -326,6 +364,7 @@ export function computeCarDesignSignature(
     (spec.rearTrackM ?? spec.widthM).toFixed(3),
     spec.groundClearanceM.toFixed(3),
     getFrontDesignSignature(resolveFrontDesignProfile(spec)),
+    getRearDesignSignature(resolveRearDesignProfile(spec)),
   ].join('|');
 }
 
@@ -956,8 +995,8 @@ export class ShowroomCarStage extends THREE.Group {
     this.add(this.floorPoolMesh);
   }
 
-  applyCar(car: CarPreset): void {
-    const spec = getShowroomSpecForCar(car);
+  applyCar(car: CarPreset, customDesign?: Partial<CarBodyDesignSelection>): void {
+    const spec = getShowroomSpecForCar(car, customDesign);
     const lightProfile = computeShowroomLightingProfile(car, spec);
 
     this.ringMat.color.setHex(lightProfile.accentColorHex);

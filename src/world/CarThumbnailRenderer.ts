@@ -8,6 +8,7 @@ import {
   type TrafficCarSpec,
 } from './trafficCars';
 import {computeCarDesignSignature, getShowroomSpecForCar} from './ShowroomCarStage';
+import type {CarBodyDesignSelection} from '../sim/carCustomization';
 import {detectMobileOrTabletDevice} from '../sim/drivingSettings';
 import {
   createBrakeRotorTexture,
@@ -217,8 +218,11 @@ export class CarThumbnailRenderer {
 
   private cache = new Map<CarId, CachedThumbnail>();
 
-  getCachedIfValid(car: CarPreset): string | null {
-    const spec = getShowroomSpecForCar(car);
+  getCachedIfValid(
+    car: CarPreset,
+    customDesign?: Partial<CarBodyDesignSelection>
+  ): string | null {
+    const spec = getShowroomSpecForCar(car, customDesign);
     const sig = computeCarDesignSignature(car, spec);
     const hit = this.cache.get(car.id);
     return hit && hit.signature === sig ? hit.dataUrl : null;
@@ -232,8 +236,11 @@ export class CarThumbnailRenderer {
     }
   }
 
-  renderCar(car: CarPreset): string | null {
-    const spec = getShowroomSpecForCar(car);
+  renderCar(
+    car: CarPreset,
+    customDesign?: Partial<CarBodyDesignSelection>
+  ): string | null {
+    const spec = getShowroomSpecForCar(car, customDesign);
     const sig = computeCarDesignSignature(car, spec);
     const hit = this.cache.get(car.id);
     if (hit && hit.signature === sig) {

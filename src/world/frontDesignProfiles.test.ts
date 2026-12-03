@@ -477,3 +477,83 @@ test('hypercar, supercar, luxury, and JDM categories use disjoint front design a
     'High-power NA petrol tauern_karst6 (545 hp) must have larger grille than asagiri_hakone_lt (215 hp)'
   );
 });
+
+test('category-specific front specs, chrome-free luxury exterior, and mobile vertex budgets hold across all 44 cars', () => {
+  for (const carId of CAR_ORDER) {
+    const car = CAR_PRESETS[carId];
+    const profile = CAR_FRONT_PROFILES[carId];
+    const spec = getShowroomSpecForCar(car);
+
+    if (car.category === 'Hypercar') {
+      assert.ok(profile.face.noseTaper <= 0.78, `${carId} hypercar noseTaper must stay ultra-pointed`);
+      assert.ok(profile.headlight.heightM <= 0.048, `${carId} hypercar headlights must be thin LEDs`);
+      assert.equal(profile.splitter.finish, 'carbon', `${carId} hypercar splitter must be carbon`);
+      assert.equal(profile.intake.hasCanards, true, `${carId} hypercar must include dive-plane canards`);
+      assert.equal(profile.hood.hasFenderLouvers, true, `${carId} hypercar must include fender vents`);
+    } else if (car.category === 'Supercar') {
+      assert.ok(
+        profile.face.noseTaper >= 0.80 && profile.face.noseTaper <= 0.88,
+        `${carId} supercar noseTaper must represent low wide nose`
+      );
+      assert.ok(profile.headlight.heightM <= 0.060, `${carId} supercar headlights must be sleek LEDs`);
+      assert.notEqual(profile.grille.finish, 'chrome');
+      assert.notEqual(profile.headlight.housingFinish, 'chrome');
+    } else if (car.category === 'JDM') {
+      assert.ok(
+        profile.grille.pattern === 'honeycomb_bar' || profile.grille.pattern === 'open_venturi',
+        `${carId} JDM grille must be honeycomb or open FMIC venturi`
+      );
+      assert.ok(profile.headlight.heightM <= 0.060, `${carId} JDM headlights must stay compact angular`);
+      assert.equal(profile.intake.hasCanards, true, `${carId} JDM front must include canards`);
+    } else if (car.category === 'Luxury') {
+      assert.notEqual(profile.grille.finish, 'chrome', `${carId} luxury grille must be chrome-free`);
+      assert.notEqual(profile.intake.finish, 'chrome', `${carId} luxury intake must be chrome-free`);
+      assert.notEqual(profile.splitter.finish, 'chrome', `${carId} luxury splitter must be chrome-free`);
+      assert.notEqual(
+        profile.headlight.housingFinish,
+        'chrome',
+        `${carId} luxury headlight housing must be chrome-free`
+      );
+      assert.ok(
+        profile.headlight.heightM <= 0.044,
+        `${carId} luxury headlights must be slim horizontal LEDs (got ${profile.headlight.heightM})`
+      );
+    }
+
+    const detailed = buildShowroomCarGeometries(spec);
+    let totalVertices = 0;
+    for (const geo of [
+      ...Object.values(detailed.geoSet),
+      detailed.forgedCarbonGeo,
+      detailed.brushedAluminumGeo,
+    ]) {
+      if (geo) totalVertices += geo.getAttribute('position').count;
+    }
+    const totalTriangles = Math.round(totalVertices / 3);
+    assert.ok(
+      totalTriangles <= 16500,
+      `${carId} total showroom triangle count (${totalTriangles}) exceeded mobile budget (16500)`
+    );
+
+    if (car.category === 'Luxury') {
+      const chromePos = detailed.geoSet.chromeGeo.getAttribute('position');
+      let frontOrExteriorChrome = 0;
+      for (let i = 0; i < chromePos.count; i++) {
+        const y = chromePos.getY(i);
+        const z = chromePos.getZ(i);
+        if (z < spec.frontAxleZ - 0.08 || y > spec.groundClearanceM + 0.14) {
+          frontOrExteriorChrome++;
+        }
+      }
+      assert.equal(
+        frontOrExteriorChrome,
+        0,
+        `${carId} luxury car must have zero front/exterior chrome vertices (found ${frontOrExteriorChrome})`
+      );
+    }
+
+    Object.values(detailed.geoSet).forEach((g) => g.dispose());
+    detailed.forgedCarbonGeo?.dispose();
+    detailed.brushedAluminumGeo?.dispose();
+  }
+});

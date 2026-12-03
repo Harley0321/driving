@@ -21,7 +21,13 @@
       content="Realistic manual transmission driving simulator with clutch bite-point VR tutorials, haptic feedback, steering wheel support, and driving analytics."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/aistudio/image_fd1cff11.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/assets/aistudio/image_fd1cff11.png" />
+    <link rel="icon" type="image/png" href="/assets/aistudio/image_fd1cff11.png" />
+    <link rel="shortcut icon" type="image/png" href="/assets/aistudio/image_fd1cff11.png" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/image_fd1cff11.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -29,8 +35,96 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/index.css" />
+    <style>
+      html, body { background: #14072b; }
+      #cc-opening-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(ellipse 95% 75% at 50% 42%, #31115e 0%, #1b0938 48%, #0c041c 100%);
+        color: #f8fafc;
+      }
+      #cc-opening-screen .cc-splash-logo {
+        display: block;
+        height: clamp(190px, 46vh, 330px);
+        width: auto;
+        max-width: 82vw;
+        object-fit: contain;
+      }
+      #cc-opening-screen[hidden] { display: none !important; }
+    </style>
   </head>
-  <body data-state="title">
+  <body data-state="title" data-splash="active">
+    <section id="cc-opening-screen" class="cc-opening-screen" data-phase="active" aria-label="ClutchCraft XR Opening Screen">
+      <div class="cc-splash-backdrop" aria-hidden="true">
+        <div class="cc-splash-glow cc-splash-glow-top"></div>
+        <div class="cc-splash-glow cc-splash-glow-core"></div>
+        <div class="cc-splash-glow cc-splash-glow-floor"></div>
+        <div class="cc-splash-bg-shine"></div>
+        <div class="cc-splash-speed-lines">
+          <span class="cc-speed-line cc-speed-line-1"></span>
+          <span class="cc-speed-line cc-speed-line-2"></span>
+          <span class="cc-speed-line cc-speed-line-3"></span>
+          <span class="cc-speed-line cc-speed-line-4"></span>
+          <span class="cc-speed-line cc-speed-line-5"></span>
+          <span class="cc-speed-line cc-speed-line-6"></span>
+        </div>
+        <svg class="cc-splash-car-silhouette" viewBox="0 0 960 280" fill="none" preserveAspectRatio="xMidYMax meet">
+          <defs>
+            <linearGradient id="cc-car-body-fill" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#190933" stop-opacity="0.14"/>
+              <stop offset="30%" stop-color="#220c45" stop-opacity="0.76"/>
+              <stop offset="72%" stop-color="#2b1054" stop-opacity="0.86"/>
+              <stop offset="100%" stop-color="#120624" stop-opacity="0.18"/>
+            </linearGradient>
+            <linearGradient id="cc-car-rim-stroke" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#a855f7" stop-opacity="0"/>
+              <stop offset="22%" stop-color="#c084fc" stop-opacity="0.46"/>
+              <stop offset="56%" stop-color="#f3e8ff" stop-opacity="0.78"/>
+              <stop offset="86%" stop-color="#a855f7" stop-opacity="0.42"/>
+              <stop offset="100%" stop-color="#e879f9" stop-opacity="0.58"/>
+            </linearGradient>
+            <linearGradient id="cc-car-ground-glow" x1="10%" y1="0%" x2="90%" y2="0%">
+              <stop offset="0%" stop-color="#a855f7" stop-opacity="0"/>
+              <stop offset="50%" stop-color="#c084fc" stop-opacity="0.38"/>
+              <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <ellipse cx="486" cy="244" rx="340" ry="12" fill="url(#cc-car-ground-glow)"/>
+          <path d="M112 224 L132 198 C164 184 228 171 304 164 C354 128 430 108 516 108 C596 108 666 130 728 164 L792 162 L818 138 L836 138 L822 168 C848 175 862 190 864 214 L848 228 L774 232 A56 56 0 0 0 662 232 L338 232 A56 56 0 0 0 226 232 L126 229 Z" fill="url(#cc-car-body-fill)"/>
+          <path d="M138 197 C174 182 238 170 306 164 C356 128 432 109 516 109 C592 109 660 130 724 164 L810 163" stroke="url(#cc-car-rim-stroke)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M372 158 C416 128 468 119 524 119 C576 119 628 134 674 160 C606 162 454 162 372 158 Z" fill="#0d041d" fill-opacity="0.72" stroke="#c084fc" stroke-opacity="0.32" stroke-width="1.2"/>
+          <path d="M168 189 L224 183 L204 191 Z" fill="#f3e8ff" fill-opacity="0.75"/>
+          <path d="M824 181 L856 184 L852 190 L822 187 Z" fill="#e879f9" fill-opacity="0.68"/>
+          <circle cx="282" cy="226" r="46" fill="#0c041a" stroke="#c084fc" stroke-opacity="0.32" stroke-width="1.5"/>
+          <circle cx="282" cy="226" r="27" fill="none" stroke="#d8b4fe" stroke-opacity="0.22" stroke-width="1.2"/>
+          <circle cx="718" cy="226" r="48" fill="#0c041a" stroke="#c084fc" stroke-opacity="0.32" stroke-width="1.5"/>
+          <circle cx="718" cy="226" r="28" fill="none" stroke="#d8b4fe" stroke-opacity="0.22" stroke-width="1.2"/>
+        </svg>
+      </div>
+      <div class="cc-splash-center">
+        <div class="cc-splash-logo-wrap">
+          <img
+            class="cc-splash-logo"
+            src="/assets/aistudio/image_fd1cff11.png"
+            alt="ClutchCraft XR"
+            width="1024"
+            height="1536"
+            decoding="async"
+            fetchpriority="high"
+          />
+          <span class="cc-splash-logo-sheen" aria-hidden="true"></span>
+        </div>
+        <div class="cc-splash-loader">
+          <div class="cc-splash-bar-track" role="progressbar" aria-label="Loading ClutchCraft XR" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
+            <div class="cc-splash-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+    </section>
     <div id="app-shell"></div>
     <script type="module" src="/src/index.ts"></script>
   </body>

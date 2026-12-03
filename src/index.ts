@@ -1,8 +1,17 @@
 import * as xb from 'xrblocks';
 import {DrivingSimApp} from './DrivingSimApp';
+import {OpeningSplash} from './ui/OpeningSplash';
 import {detectSoftwareWebGL} from './world/materials';
 
 document.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(window.location.search);
+  const skipSplash =
+    params.get('autostart') === '1' || params.get('skipSplash') === '1';
+  const openingSplash = new OpeningSplash(document.body, {
+    skipImmediately: skipSplash,
+  });
+  openingSplash.setProgress(0.24);
+
   const isSoftwareGl = detectSoftwareWebGL();
   const options = new xb.Options();
 
@@ -22,6 +31,6 @@ document.addEventListener('DOMContentLoaded', () => {
     'Realistic manual transmission driving simulator with VR clutch bite-point lessons, haptics, wheel support, and driving analytics.'
   );
 
-  xb.add(new DrivingSimApp(isSoftwareGl));
+  xb.add(new DrivingSimApp(isSoftwareGl, openingSplash));
   void xb.init(options);
 });

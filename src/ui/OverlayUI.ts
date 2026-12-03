@@ -95,6 +95,17 @@ import {
 import type {ShowroomCameraPreset} from '../world/showroomCamera';
 import {getRaceEnvironmentSpec} from '../world/raceEnvironments';
 import type {HGateContext} from '../sim/hGateShifter';
+import {
+  CAR_DESIGN_OPTIONS,
+  CAR_DESIGN_OPTION_LABELS,
+  CAR_DESIGN_OPTION_TAGLINES,
+  designsEqual,
+  getDefaultCarDesignSelection,
+  type CarBodyDesignSelection,
+  type CarDesignOption,
+  type CarDesignSide,
+} from '../sim/carCustomization';
+import {buildDesignOptionPreviewSvg} from './carDesignPreviews';
 import {renderLapTelemetryCharts} from './LapTelemetryChart';
 import {HGateShifterWidget, TouchDriverCockpit} from './TouchCockpit';
 
@@ -149,6 +160,9 @@ export interface OverlayActions {
   onCycleHandlingPreset: () => void;
   onToggleCabinGlance: () => void;
   onDrivingSettingsChange: (settings: DrivingSettings) => void;
+  onPreviewCarDesignOption?: (side: CarDesignSide, option: CarDesignOption) => void;
+  onApplyCarDesign?: () => void;
+  getCarDesignSelection?: (id: CarId) => CarBodyDesignSelection;
   onRequestImmersiveLandscape?: () => void;
   onToggleFullscreen?: () => void;
   onDismissPortraitPrompt?: () => void;
@@ -232,6 +246,15 @@ export class OverlayUI {
   private spotTopSpeedEl!: HTMLElement;
   private spotSelectBtn!: HTMLButtonElement;
   private spotTechRowEl!: HTMLElement;
+  private bodyDesignCardEl!: HTMLElement;
+  private bodyDesignStatusEl!: HTMLElement;
+  private bodyDesignSavedHintEl!: HTMLElement;
+  private applyDesignBtn!: HTMLButtonElement;
+  private frontDesignOptionButtons = new Map<CarDesignOption, HTMLButtonElement>();
+  private rearDesignOptionButtons = new Map<CarDesignOption, HTMLButtonElement>();
+  private previewCarDesign: CarBodyDesignSelection = getDefaultCarDesignSelection(DEFAULT_CAR);
+  private savedCarDesign: CarBodyDesignSelection = getDefaultCarDesignSelection(DEFAULT_CAR);
+  private designPreviewCarId: CarId | null = null;
 
   // HUD quick-switch & settings drawer refs
   private hudScenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
@@ -546,14 +569,16 @@ export class OverlayUI {
     topBar.className = 'cc-topbar';
     topBar.innerHTML = `
       <div class="cc-brand">
-        <svg class="cc-logo-svg" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
-          <rect x="6" y="6" width="52" height="52" rx="14" fill="#09101d" stroke="#38bdf8" stroke-width="2.5"/>
-          <path d="M20 20v24M32 20v24M44 20v13M20 32h24" stroke="#e2e8f0" stroke-width="3.5" stroke-linecap="round"/>
-          <circle cx="20" cy="20" r="3.2" fill="#10b981"/>
-          <circle cx="32" cy="20" r="3.2" fill="#38bdf8"/>
-          <circle cx="44" cy="20" r="3.2" fill="#38bdf8"/>
-          <circle cx="44" cy="44" r="3.2" fill="#f59e0b"/>
-        </svg>
+        <span class="cc-brand-badge">
+          <img
+            class="cc-logo-img"
+            src="/assets/aistudio/image_fd1cff11.png"
+            alt="ClutchCraft XR"
+            width="36"
+            height="36"
+            decoding="async"
+          />
+        </span>
         <span class="cc-brand-wordmark">ClutchCraft <span class="cc-accent">XR</span></span>
       </div>
       <nav class="cc-topbar-nav" aria-label="Showroom sections">
@@ -783,7 +808,8 @@ export class OverlayUI {
     }
     CAR_ORDER.forEach((id) => {
       const car = CAR_PRESETS[id];
-      const spec = getShowroomSpecForCar(car);
+      const design = this.actions.getCarDesignSelection?.(id);
+      const spec = getShowroomSpecForCar(car, design);
       const paintCss = `#${car.paintHex.toString(16).padStart(6, '0')}`;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1042,7 +1068,96 @@ export class OverlayUI {
     stageViewport.addEventListener('pointerup', endStageDrag);
     stageViewport.addEventListener('pointercancel', endStageDrag);
 
-    stageCol.append(spotlight, stageViewport);
+    const bodyDesignCard = document.createElement('div');
+    bodyDesignCard.className = 'cc-body-design-card';
+    bodyDesignCard.setAttribute('data-testid', 'car-body-design-panel');
+    bodyDesignCard.setAttribute('role', 'region');
+    bodyDesignCard.setAttribute('aria-label', 'Front and rear car design customization');
+    bodyDesignCard.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    const designMetaRow = document.createElement('div');
+    designMetaRow.className = 'cc-body-design-meta';
+    this.bodyDesignStatusEl = document.createElement('span');
+    this.bodyDesignStatusEl.className = 'cc-body-design-status';
+    this.bodyDesignStatusEl.dataset.ref = 'designStatus';
+    this.bodyDesignSavedHintEl = document.createElement('span');
+    this.bodyDesignSavedHintEl.className = 'cc-body-design-saved-hint';
+    this.bodyDesignSavedHintEl.dataset.ref = 'designSavedHint';
+    designMetaRow.append(this.bodyDesignStatusEl, this.bodyDesignSavedHintEl);
+
+    const buildDesignGroup = (side: CarDesignSide, headingText: string) => {
+      const groupEl = document.createElement('div');
+      groupEl.className = 'cc-body-design-group';
+      groupEl.dataset.side = side;
+
+      const labelEl = document.createElement('div');
+      labelEl.className = 'cc-body-design-label';
+      labelEl.textContent = headingText;
+
+      const rowEl = document.createElement('div');
+      rowEl.className = 'cc-body-design-options';
+      rowEl.setAttribute('role', 'radiogroup');
+      rowEl.setAttribute('aria-label', headingText);
+
+      const targetMap =
+        side === 'front' ? this.frontDesignOptionButtons : this.rearDesignOptionButtons;
+
+      for (const option of CAR_DESIGN_OPTIONS) {
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = 'cc-design-opt-btn';
+        optBtn.dataset.side = side;
+        optBtn.dataset.option = option;
+        optBtn.dataset.testid = `design-${side}-${option}`;
+        const label = CAR_DESIGN_OPTION_LABELS[option];
+        const tagline = CAR_DESIGN_OPTION_TAGLINES[side][option];
+        optBtn.title = `${label} ${side} — ${tagline}`;
+        optBtn.setAttribute('aria-label', `${label} ${side} design: ${tagline}`);
+        optBtn.setAttribute('aria-pressed', 'false');
+        optBtn.innerHTML = `
+          <span class="cc-design-opt-preview" data-ref="optPreview" aria-hidden="true"></span>
+          <span class="cc-design-opt-name">${escapeHtml(label)}</span>
+        `;
+        optBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        optBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.previewCarDesign = {...this.previewCarDesign, [side]: option};
+          this.refreshCarDesignPanelUI();
+          this.actions.onPreviewCarDesignOption?.(side, option);
+        });
+        targetMap.set(option, optBtn);
+        rowEl.appendChild(optBtn);
+      }
+
+      groupEl.append(labelEl, rowEl);
+      return groupEl;
+    };
+
+    const designGroupsWrap = document.createElement('div');
+    designGroupsWrap.className = 'cc-body-design-groups';
+    designGroupsWrap.append(
+      buildDesignGroup('front', 'FRONT DESIGN'),
+      buildDesignGroup('rear', 'REAR DESIGN')
+    );
+
+    const designFooter = document.createElement('div');
+    designFooter.className = 'cc-body-design-footer';
+    this.applyDesignBtn = document.createElement('button');
+    this.applyDesignBtn.type = 'button';
+    this.applyDesignBtn.className = 'cc-btn cc-btn-primary cc-apply-design-btn';
+    this.applyDesignBtn.dataset.testid = 'apply-design-btn';
+    this.applyDesignBtn.textContent = 'Apply Design';
+    this.applyDesignBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.applyDesignBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.actions.onApplyCarDesign?.();
+    });
+    designFooter.append(designMetaRow, this.applyDesignBtn);
+
+    bodyDesignCard.append(designGroupsWrap, designFooter);
+    this.bodyDesignCardEl = bodyDesignCard;
+
+    stageCol.append(spotlight, stageViewport, bodyDesignCard);
 
     // RIGHT COLUMN: SCENARIO + ATMOSPHERE + WEATHER + ACTIONS
     const configCol = document.createElement('div');
@@ -3114,6 +3229,76 @@ export class OverlayUI {
     this.dockHGateShifter?.setLayout(carShifterLayout);
     this.touchDriverCockpit?.setCar(car);
     this.setCabinGlance(this.cabinGlanceActive, car);
+    this.syncCarCustomizationState(
+      car.id,
+      this.actions.getCarDesignSelection?.(car.id) ?? getDefaultCarDesignSelection(car),
+      this.actions.getCarDesignSelection?.(car.id) ?? getDefaultCarDesignSelection(car)
+    );
+  }
+
+  syncCarCustomizationState(
+    carId: CarId,
+    previewDesign: CarBodyDesignSelection,
+    savedDesign: CarBodyDesignSelection
+  ): void {
+    if (carId !== this.currentCarId) return;
+    this.previewCarDesign = {...previewDesign};
+    this.savedCarDesign = {...savedDesign};
+    this.refreshCarDesignPanelUI();
+  }
+
+  private refreshCarDesignPanelUI(): void {
+    if (!this.bodyDesignCardEl) return;
+    const car = CAR_PRESETS[this.currentCarId] ?? DEFAULT_CAR;
+
+    if (this.designPreviewCarId !== car.id) {
+      this.designPreviewCarId = car.id;
+      for (const option of CAR_DESIGN_OPTIONS) {
+        const fBtn = this.frontDesignOptionButtons.get(option);
+        const fPrev = fBtn?.querySelector<HTMLElement>('[data-ref="optPreview"]');
+        if (fPrev) fPrev.innerHTML = buildDesignOptionPreviewSvg(car, 'front', option);
+
+        const rBtn = this.rearDesignOptionButtons.get(option);
+        const rPrev = rBtn?.querySelector<HTMLElement>('[data-ref="optPreview"]');
+        if (rPrev) rPrev.innerHTML = buildDesignOptionPreviewSvg(car, 'rear', option);
+      }
+    }
+
+    for (const option of CAR_DESIGN_OPTIONS) {
+      const fBtn = this.frontDesignOptionButtons.get(option);
+      if (fBtn) {
+        const active = this.previewCarDesign.front === option;
+        fBtn.classList.toggle('is-active', active);
+        fBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      const rBtn = this.rearDesignOptionButtons.get(option);
+      if (rBtn) {
+        const active = this.previewCarDesign.rear === option;
+        rBtn.classList.toggle('is-active', active);
+        rBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    }
+
+    const fLabel = CAR_DESIGN_OPTION_LABELS[this.previewCarDesign.front];
+    const rLabel = CAR_DESIGN_OPTION_LABELS[this.previewCarDesign.rear];
+    const isSaved = designsEqual(this.previewCarDesign, this.savedCarDesign);
+
+    if (this.bodyDesignStatusEl) {
+      this.bodyDesignStatusEl.textContent = `${fLabel} Front · ${rLabel} Rear`;
+    }
+    if (this.bodyDesignSavedHintEl) {
+      this.bodyDesignSavedHintEl.textContent = isSaved
+        ? `Saved for ${car.shortName}`
+        : 'Previewing · Tap Apply Design to save';
+      this.bodyDesignSavedHintEl.classList.toggle('is-unsaved', !isSaved);
+    }
+    if (this.applyDesignBtn) {
+      this.applyDesignBtn.classList.toggle('is-dirty', !isSaved);
+      this.applyDesignBtn.setAttribute(
+        'aria-label',
+        `Apply ${fLabel} front and ${rLabel} rear design to ${car.shortName}`
+      );
+    }
   }
 
   private refreshHudContextPill(): void {
@@ -4930,7 +5115,12 @@ export class OverlayUI {
     return this.thumbnailRenderer;
   }
 
-  private renderThumbnailIntoEl(el: HTMLElement, car: CarPreset, dataUrl: string | null): void {
+  private renderThumbnailIntoEl(
+    el: HTMLElement,
+    car: CarPreset,
+    dataUrl: string | null,
+    spec?: ReturnType<typeof getShowroomSpecForCar>
+  ): void {
     if (dataUrl) {
       const existing = el.querySelector('img.cc-car-img') as HTMLImageElement | null;
       if (existing) {
@@ -4945,13 +5135,14 @@ export class OverlayUI {
       }
       return;
     }
-    el.innerHTML = buildSpecSyncedCarSvg(car);
+    el.innerHTML = buildSpecSyncedCarSvg(car, spec ?? getShowroomSpecForCar(car));
   }
 
   private enqueueCarThumbnail(id: CarId, prioritize = false): void {
     const car = CAR_PRESETS[id];
     if (!car) return;
-    const sig = computeCarDesignSignature(car);
+    const design = this.actions.getCarDesignSelection?.(id);
+    const sig = computeCarDesignSignature(car, getShowroomSpecForCar(car, design));
     if (this.titleCarRenderedSigs.get(id) === sig) return;
 
     const existingIdx = this.thumbnailQueue.indexOf(id);
@@ -4986,10 +5177,15 @@ export class OverlayUI {
    * Synchronizes a vehicle's garage card (picture, paint swatch, specs) and stage
    * spotlight preview with its latest 3D design specification.
    */
-  syncCarDesign(id: CarId, renderImmediately = true): void {
+  syncCarDesign(
+    id: CarId,
+    renderImmediately = true,
+    customDesignOverride?: CarBodyDesignSelection
+  ): void {
     const car = CAR_PRESETS[id];
     if (!car) return;
-    const spec = getShowroomSpecForCar(car);
+    const customDesign = customDesignOverride ?? this.actions.getCarDesignSelection?.(id);
+    const spec = getShowroomSpecForCar(car, customDesign);
     const sig = computeCarDesignSignature(car, spec);
     const paintCss = `#${car.paintHex.toString(16).padStart(6, '0')}`;
 
@@ -5010,12 +5206,12 @@ export class OverlayUI {
 
     const renderer = this.getThumbnailRenderer();
     const cardPreviewEl = this.titleCarPreviews.get(id);
-    const cachedUrl = renderer.getCachedIfValid(car);
+    const cachedUrl = renderer.getCachedIfValid(car, customDesign);
     if (this.titleCarRenderedSigs.get(id) !== sig) {
       renderer.invalidate(id);
-      const dataUrl = renderImmediately ? renderer.renderCar(car) : cachedUrl;
+      const dataUrl = renderImmediately ? renderer.renderCar(car, customDesign) : cachedUrl;
       if (cardPreviewEl) {
-        this.renderThumbnailIntoEl(cardPreviewEl, car, dataUrl);
+        this.renderThumbnailIntoEl(cardPreviewEl, car, dataUrl, spec);
       }
       if (dataUrl) {
         this.titleCarRenderedSigs.set(id, sig);
@@ -5028,8 +5224,10 @@ export class OverlayUI {
     }
 
     if (id === this.currentCarId && this.spotPreviewEl && this.spotPreviewRenderedSig !== sig) {
-      const spotUrl = renderer.getCachedIfValid(car) ?? (renderImmediately ? renderer.renderCar(car) : null);
-      this.renderThumbnailIntoEl(this.spotPreviewEl, car, spotUrl);
+      const spotUrl =
+        renderer.getCachedIfValid(car, customDesign) ??
+        (renderImmediately ? renderer.renderCar(car, customDesign) : null);
+      this.renderThumbnailIntoEl(this.spotPreviewEl, car, spotUrl, spec);
       this.spotPreviewRenderedSig = sig;
     }
   }
@@ -5044,12 +5242,14 @@ export class OverlayUI {
     for (const id of CAR_ORDER) {
       if (id === activeCar) continue;
       const car = CAR_PRESETS[id];
-      const sig = computeCarDesignSignature(car);
+      const design = this.actions.getCarDesignSelection?.(id);
+      const spec = getShowroomSpecForCar(car, design);
+      const sig = computeCarDesignSignature(car, spec);
       if (this.titleCarRenderedSigs.get(id) !== sig) {
         const previewEl = this.titleCarPreviews.get(id);
-        const cached = this.thumbnailRenderer?.getCachedIfValid(car) ?? null;
+        const cached = this.thumbnailRenderer?.getCachedIfValid(car, design) ?? null;
         if (previewEl) {
-          this.renderThumbnailIntoEl(previewEl, car, cached);
+          this.renderThumbnailIntoEl(previewEl, car, cached, spec);
         }
         if (cached) {
           this.titleCarRenderedSigs.set(id, sig);
