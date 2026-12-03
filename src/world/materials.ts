@@ -10,6 +10,10 @@ import {
   SHIFTER_ROW_TOP,
 } from './cockpitSpecs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import type {
+  ShowroomBackgroundSpec,
+  ShowroomFloorKind,
+} from '../sim/carCustomization';
 
 export function detectSoftwareWebGL(): boolean {
   try {
@@ -3698,6 +3702,284 @@ export function createStudioCycloramaEnvMap(
     rimKick.addColorStop(1.0, 'rgba(148, 192, 248, 0.0)');
     ctx.fillStyle = rimKick;
     ctx.fillRect(36, 10, 192, 165);
+
+    const equirect = new THREE.CanvasTexture(canvas);
+    equirect.colorSpace = THREE.SRGBColorSpace;
+    equirect.mapping = THREE.EquirectangularReflectionMapping;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envTex = pmrem.fromEquirectangular(equirect).texture;
+    scene.environment = envTex;
+    equirect.dispose();
+    pmrem.dispose();
+    return envTex;
+  } catch {
+    return null;
+  }
+}
+
+function hexToRgbTuple(hex: number): [number, number, number] {
+  return [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
+}
+
+function rgbaStr(hex: number, alpha: number): string {
+  const [r, g, b] = hexToRgbTuple(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+}
+
+function rgbStr(hex: number): string {
+  const [r, g, b] = hexToRgbTuple(hex);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+const showroomFloorTexCache = new Map<ShowroomFloorKind, THREE.CanvasTexture>();
+
+export function createShowroomFloorTexture(
+  kind: ShowroomFloorKind,
+  maxAnisotropy = 4
+): THREE.CanvasTexture | null {
+  const existing = showroomFloorTexCache.get(kind);
+  if (existing) return existing;
+  if (typeof document === 'undefined') return null;
+
+  try {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    if (kind === 'marble') {
+      ctx.fillStyle = '#c8c3bd';
+      ctx.fillRect(0, 0, size, size);
+      // Subtle veined travertine / dark marble tiles
+      ctx.strokeStyle = 'rgba(255, 250, 236, 0.28)';
+      ctx.lineWidth = 2.2;
+      for (let v = 0; v < 7; v++) {
+        ctx.beginPath();
+        let x = (v * 39) % size;
+        let y = 0;
+        ctx.moveTo(x, y);
+        for (let step = 1; step <= 8; step++) {
+          x += Math.sin(v * 2.1 + step * 1.4) * 26;
+          y = (step / 8) * size;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(30, 24, 20, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, size - 2, size - 2);
+      ctx.beginPath();
+      ctx.moveTo(size * 0.5, 0);
+      ctx.lineTo(size * 0.5, size);
+      ctx.moveTo(0, size * 0.5);
+      ctx.lineTo(size, size * 0.5);
+      ctx.stroke();
+    } else if (kind === 'coastal_deck') {
+      ctx.fillStyle = '#d2c2a8';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 8; i++) {
+        const y = i * 32;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(60,42,24,0.08)';
+        ctx.fillRect(0, y, size, 30);
+        ctx.fillStyle = 'rgba(40,30,18,0.22)';
+        ctx.fillRect(0, y + 30, size, 2);
+      }
+    } else if (kind === 'paddock_asphalt' || kind === 'industrial_slab') {
+      ctx.fillStyle = kind === 'paddock_asphalt' ? '#9aa3b2' : '#aba69e';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 1600; i++) {
+        const px = (i * 73) % size;
+        const py = (i * 137) % size;
+        const shade = (i % 5) * 14 + 120;
+        ctx.fillStyle = `rgba(${shade}, ${shade}, ${shade + 4}, 0.24)`;
+        ctx.fillRect(px, py, 2, 2);
+      }
+      if (kind === 'industrial_slab') {
+        ctx.strokeStyle = 'rgba(20, 18, 16, 0.28)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
+      }
+    } else if (kind === 'wet_resin') {
+      ctx.fillStyle = '#aeb9c9';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 10; i++) {
+        const rx = ((i * 67) % 190) + 32;
+        const ry = ((i * 97) % 190) + 32;
+        const grad = ctx.createRadialGradient(rx, ry, 4, rx, ry, 48);
+        grad.addColorStop(0, 'rgba(255,255,255,0.24)');
+        grad.addColorStop(1, 'rgba(255,255,255,0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+      }
+    } else if (kind === 'snow_stone' || kind === 'forest_slate') {
+      ctx.fillStyle = kind === 'snow_stone' ? '#dce6f2' : '#9aa69e';
+      ctx.fillRect(0, 0, size, size);
+      ctx.strokeStyle =
+        kind === 'snow_stone' ? 'rgba(148, 163, 184, 0.28)' : 'rgba(24, 34, 28, 0.28)';
+      ctx.lineWidth = 2.5;
+      for (let r = 0; r < 4; r++) {
+        const y = r * 64;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size, y);
+        ctx.stroke();
+        const offset = (r % 2) * 32;
+        ctx.beginPath();
+        ctx.moveTo((offset + 64) % size, y);
+        ctx.lineTo((offset + 64) % size, y + 64);
+        ctx.moveTo((offset + 192) % size, y);
+        ctx.lineTo((offset + 192) % size, y + 64);
+        ctx.stroke();
+      }
+    } else {
+      // concrete / obsidian architectural joint grid
+      ctx.fillStyle = kind === 'obsidian' ? '#b0bac8' : '#c4ccd6';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 900; i++) {
+        const px = (i * 89) % size;
+        const py = (i * 53) % size;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)';
+        ctx.fillRect(px, py, 2, 2);
+      }
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, size - 2, size - 2);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(9, 9);
+    tex.anisotropy = Math.min(8, maxAnisotropy);
+    tex.needsUpdate = true;
+    showroomFloorTexCache.set(kind, tex);
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds a tailored equirectangular PMREM reflection texture matched to the selected
+ * showroom background so car bodywork clearcoat, windows, chrome, and rims reflect
+ * the exact sky/ceiling softboxes, neon tubes, horizon lights, and ground bounce.
+ */
+export function createShowroomBackgroundEnvMap(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  spec: ShowroomBackgroundSpec
+): THREE.Texture | null {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+
+    // Base equirectangular gradient: sky ceiling -> horizon -> ground bounce
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, 256);
+    bgGrad.addColorStop(0.0, rgbStr(spec.skyTopHex));
+    bgGrad.addColorStop(0.46, rgbStr(spec.skyHorizonHex));
+    bgGrad.addColorStop(0.51, rgbStr(spec.wallColorHex));
+    bgGrad.addColorStop(0.56, rgbStr(spec.floorColorHex));
+    bgGrad.addColorStop(1.0, rgbStr(spec.groundHex));
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Overhead light reflections tuned to interior vs outdoor environments
+    if (
+      spec.environmentKind === 'cyclorama' ||
+      spec.environmentKind === 'architectural_bay' ||
+      spec.environmentKind === 'racing_paddock' ||
+      spec.environmentKind === 'industrial_loft'
+    ) {
+      const stripAlpha = spec.id === 'dark_garage' ? 0.88 : 0.94;
+      const bandColor = spec.id === 'luxury_garage' ? 0xfff3db : spec.accentGlowHex;
+      for (const [yTop, yBot, aScale] of [
+        [16, 46, stripAlpha],
+        [62, 82, stripAlpha * 0.72],
+      ] as const) {
+        const box = ctx.createLinearGradient(0, yTop, 0, yBot);
+        box.addColorStop(0.0, rgbaStr(bandColor, 0));
+        box.addColorStop(0.3, rgbaStr(bandColor, aScale));
+        box.addColorStop(0.7, rgbaStr(spec.keyLightHex, aScale * 0.88));
+        box.addColorStop(1.0, rgbaStr(bandColor, 0));
+        ctx.fillStyle = box;
+        ctx.fillRect(32, yTop, 448, yBot - yTop);
+      }
+
+      if (spec.id === 'neon_garage') {
+        // Bold left cyan + right magenta neon reflection ribbons
+        const leftNeon = ctx.createLinearGradient(40, 20, 210, 128);
+        leftNeon.addColorStop(0.0, rgbaStr(spec.accentGlowHex, 0.96));
+        leftNeon.addColorStop(1.0, rgbaStr(spec.accentGlowHex, 0.0));
+        ctx.fillStyle = leftNeon;
+        ctx.fillRect(36, 48, 170, 74);
+
+        const rightNeon = ctx.createLinearGradient(470, 20, 290, 128);
+        rightNeon.addColorStop(0.0, rgbaStr(spec.secondaryGlowHex, 0.96));
+        rightNeon.addColorStop(1.0, rgbaStr(spec.secondaryGlowHex, 0.0));
+        ctx.fillStyle = rightNeon;
+        ctx.fillRect(298, 48, 178, 74);
+      }
+    } else {
+      // Open-air horizon glow, sun/moon reflection spot, and scenic bands
+      const [sx, sy, sz] = spec.sunDirection;
+      const az = Math.atan2(sx, sz);
+      const uSun = (((az / (Math.PI * 2)) + 0.5) % 1) * 512;
+      const vSun = Math.max(26, Math.min(118, (0.5 - Math.asin(Math.max(-0.95, Math.min(0.95, sy))) / Math.PI) * 256));
+      const sunRadius = spec.id === 'sunset_garage' ? 92 : 66;
+      const sunSpot = ctx.createRadialGradient(uSun, vSun, 4, uSun, vSun, sunRadius);
+      sunSpot.addColorStop(0.0, rgbaStr(spec.keyLightHex, spec.nightFactor > 0.6 ? 0.72 : 0.98));
+      sunSpot.addColorStop(0.35, rgbaStr(spec.accentGlowHex, 0.45));
+      sunSpot.addColorStop(1.0, rgbaStr(spec.skyHorizonHex, 0));
+      ctx.fillStyle = sunSpot;
+      ctx.fillRect(Math.max(0, uSun - sunRadius), Math.max(0, vSun - sunRadius), sunRadius * 2, sunRadius * 2);
+
+      // Subtle architectural canopy overhead strips for terrace overhang
+      const canopy = ctx.createLinearGradient(0, 16, 0, 52);
+      canopy.addColorStop(0.0, rgbaStr(spec.keyLightHex, 0.0));
+      canopy.addColorStop(0.5, rgbaStr(spec.keyLightHex, spec.isBrightExterior ? 0.55 : 0.72));
+      canopy.addColorStop(1.0, rgbaStr(spec.keyLightHex, 0.0));
+      ctx.fillStyle = canopy;
+      ctx.fillRect(96, 16, 320, 36);
+    }
+
+    // Horizon rim reflection band framing door creases & wheel arches
+    const rimBand = ctx.createLinearGradient(0, 104, 0, 136);
+    rimBand.addColorStop(0.0, rgbaStr(spec.rimLeftHex, 0));
+    rimBand.addColorStop(0.42, rgbaStr(spec.rimLeftHex, 0.72));
+    rimBand.addColorStop(0.65, rgbaStr(spec.rimRightHex, 0.48));
+    rimBand.addColorStop(1.0, rgbaStr(spec.rimRightHex, 0));
+    ctx.fillStyle = rimBand;
+    ctx.fillRect(0, 104, 512, 32);
+
+    // Night city skyscraper window glints across the horizon
+    if (spec.outdoorScenery === 'city_skyline') {
+      for (let i = 0; i < 42; i++) {
+        const bx = (i * 12.2) % 512;
+        const bh = 16 + ((i * 19) % 34);
+        ctx.fillStyle = '#091122';
+        ctx.fillRect(bx, 128 - bh, 9, bh);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(253, 224, 71, 0.8)' : 'rgba(147, 197, 253, 0.8)';
+        for (let wy = 128 - bh + 4; wy < 124; wy += 6) {
+          ctx.fillRect(bx + 2, wy, 2, 2);
+          ctx.fillRect(bx + 5, wy, 2, 2);
+        }
+      }
+    }
+
+    // Glossy wet / marble ground bounce
+    const bounceStrength = spec.floorEnvIntensity >= 1.0 ? 0.45 : 0.25;
+    const floorBounce = ctx.createLinearGradient(0, 144, 0, 214);
+    floorBounce.addColorStop(0.0, rgbaStr(spec.accentGlowHex, bounceStrength));
+    floorBounce.addColorStop(1.0, rgbaStr(spec.groundHex, 0));
+    ctx.fillStyle = floorBounce;
+    ctx.fillRect(0, 144, 512, 70);
 
     const equirect = new THREE.CanvasTexture(canvas);
     equirect.colorSpace = THREE.SRGBColorSpace;

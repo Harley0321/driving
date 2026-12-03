@@ -17,6 +17,7 @@ import {
   buildWheelArchetype,
   computeWheelMountHalfTrack,
   getAxleWheelDimensions,
+  getMountedWheelRadiusM,
   type CarVisualArchetype,
   type TrafficBodyGeometrySet,
   type TrafficBodyStyle,
@@ -24,17 +25,25 @@ import {
 } from './trafficCars';
 import type {CarId, CarPreset} from '../types';
 import {
+  TIRE_TYPE_SPECS,
   getCarPaintFinishSpec,
   getDefaultCarPaintSelection,
+  getDefaultShowroomBackgroundSelection,
   normalizePaintHex,
+  resolveRimMaterialSpec,
+  resolveShowroomBackgroundSpec,
   type CarBodyDesignSelection,
   type CarPaintFinish,
   type CarPaintSelection,
+  type CarShowroomBackgroundSelection,
+  type CarWheelSelection,
+  type ShowroomBackgroundSpec,
 } from '../sim/carCustomization';
 import {getAcousticSpecForCar, resolveCarEngineSoundType} from '../sim/engineAcoustics';
 import {getFrontDesignSignature, resolveFrontDesignProfile} from './frontDesignProfiles';
 import {getRearDesignSignature, resolveRearDesignProfile} from './rearDesignProfiles';
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
+import {ShowroomEnvironmentRig} from './showroomBackgrounds';
 
 const WINGED_CAR_IDS = new Set<CarId>([
   'veltari_solen',
@@ -228,7 +237,8 @@ const CAR_DIMENSION_OVERRIDES: Partial<
  */
 export function getShowroomSpecForCar(
   car: CarPreset,
-  customDesign?: Partial<CarBodyDesignSelection>
+  customDesign?: Partial<CarBodyDesignSelection>,
+  customWheels?: Partial<CarWheelSelection>
 ): TrafficCarSpec {
   const accentHexNum = Number.parseInt(car.accentHex.replace('#', ''), 16);
   const caliperHex = Number.isFinite(accentHexNum) ? accentHexNum : 0x38bdf8;
@@ -293,7 +303,9 @@ export function getShowroomSpecForCar(
     brandId: car.brandId,
     style,
     archetype: CAR_ARCHETYPE_MAP[car.id] ?? 'hyper_solen',
-    wheelStyle: ov.wheelStyle,
+    wheelStyle: customWheels?.style ?? ov.wheelStyle,
+    tireType: customWheels?.tireType,
+    rimSize: customWheels?.rimSize,
     wingStyle,
     cabinPhilosophy:
       car.category === 'Hypercar'
@@ -350,6 +362,8 @@ export function computeCarGeometrySignature(
     spec.frontVariant ?? 'stock',
     spec.rearVariant ?? 'stock',
     spec.wheelStyle ?? '',
+    spec.tireType ?? '',
+    spec.rimSize ?? '',
     spec.wingStyle ?? '',
     spec.cabinPhilosophy ?? '',
     spec.cabinShiftZ ?? 0,
@@ -381,15 +395,21 @@ export function computeCarGeometrySignature(
 export function computeCarDesignSignature(
   car: CarPreset,
   spec: TrafficCarSpec = getShowroomSpecForCar(car),
-  customPaint?: Partial<CarPaintSelection>
+  customPaint?: Partial<CarPaintSelection>,
+  customWheels?: Partial<CarWheelSelection>
 ): string {
   const defaultPaint = getDefaultCarPaintSelection(car);
   const resolvedHex = normalizePaintHex(customPaint?.colorHex, defaultPaint.colorHex);
   const resolvedFinish = customPaint?.finish ?? defaultPaint.finish;
+  const wheelRimColorSig =
+    customWheels?.rimColorPreset || customWheels?.rimColorHex !== undefined
+      ? `${customWheels?.rimColorPreset ?? 'custom'}:${normalizePaintHex(customWheels?.rimColorHex, 0xdbe2ea).toString(16).padStart(6, '0')}`
+      : '';
   return [
     computeCarGeometrySignature(car, spec),
     resolvedHex.toString(16).padStart(6, '0'),
     resolvedFinish,
+    wheelRimColorSig,
   ].join('|');
 }
 
@@ -573,6 +593,13 @@ export class ShowroomCarStage extends THREE.Group {
   private turntable = new THREE.Group();
   private carMount = new THREE.Group();
   private ringMat!: THREE.MeshStandardMaterial;
+  private plinthBaseMat!: THREE.MeshStandardMaterial;
+  private plinthDeckMat!: THREE.MeshStandardMaterial;
+  private cycloramaMeshMat!: THREE.MeshStandardMaterial;
+  private cycloramaFloorMat!: THREE.MeshStandardMaterial;
+  private softboxMat!: THREE.MeshStandardMaterial;
+  private softboxGroup = new THREE.Group();
+  private hemiLight!: THREE.HemisphereLight;
   private studioKeyLight!: THREE.DirectionalLight;
   private studioRimLight!: THREE.PointLight;
   private rearRightRimLight!: THREE.PointLight;
@@ -645,6 +672,8 @@ export class ShowroomCarStage extends THREE.Group {
   private highBeamsEnabled = false;
   private activeTier: 'low' | 'medium' | 'high' = 'high';
   private activeBodyMat: THREE.Material | null = null;
+  private activeRimMat: THREE.Material | null = null;
+  private activeTireMat: THREE.MeshStandardMaterial | null = null;
   private wheelShadowMeshes: THREE.Mesh[] = [];
   private activeHeadMat: THREE.MeshStandardMaterial | null = null;
   private headBeamConeMat: THREE.MeshBasicMaterial | null = null;
@@ -656,6 +685,12 @@ export class ShowroomCarStage extends THREE.Group {
   private orangePeelNormalTex: THREE.DataTexture | null = null;
   private carWeatherUniforms: CarWeatherSurfaceUniforms = createCarWeatherUniforms();
   private cycloramaGroup = new THREE.Group();
+  private environmentRig = new ShowroomEnvironmentRig();
+  private backgroundSelection: CarShowroomBackgroundSelection =
+    getDefaultShowroomBackgroundSelection();
+  private activeBackgroundSpec: ShowroomBackgroundSpec = resolveShowroomBackgroundSpec(
+    getDefaultShowroomBackgroundSelection()
+  );
 
   private cachedGeos = new Map<
     CarId,
@@ -690,9 +725,12 @@ export class ShowroomCarStage extends THREE.Group {
     this.buildOverheadVolumetricSpotlight();
 
     this.add(this.cycloramaGroup);
+    this.add(this.environmentRig);
     this.add(this.turntable);
     this.turntable.add(this.carMount);
     this.turntable.rotation.y = this.turntableAngle;
+
+    this.setShowroomBackground(this.backgroundSelection);
   }
 
   private trackStaticGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -728,7 +766,7 @@ export class ShowroomCarStage extends THREE.Group {
     pts.push(new THREE.Vector2(flatRadius + 2.5, 15.0));
 
     const cycGeo = this.trackStaticGeo(new THREE.LatheGeometry(pts, 72));
-    const cycMat = this.trackStaticMat(
+    this.cycloramaMeshMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x0a0e16,
         roughness: 0.72,
@@ -737,14 +775,14 @@ export class ShowroomCarStage extends THREE.Group {
         side: THREE.DoubleSide,
       })
     );
-    const cycMesh = new THREE.Mesh(cycGeo, cycMat);
+    const cycMesh = new THREE.Mesh(cycGeo, this.cycloramaMeshMat);
     cycMesh.receiveShadow = true;
     this.cycloramaGroup.add(cycMesh);
 
     // Subtle satin obsidian studio floor pad immediately around the turntable
     const studioFloorGeo = this.trackStaticGeo(new THREE.CircleGeometry(15.8, 72));
     studioFloorGeo.rotateX(-Math.PI / 2);
-    const studioFloorMat = this.trackStaticMat(
+    this.cycloramaFloorMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x0c111b,
         roughness: 0.58,
@@ -752,7 +790,7 @@ export class ShowroomCarStage extends THREE.Group {
         envMapIntensity: 0.45,
       })
     );
-    const studioFloor = new THREE.Mesh(studioFloorGeo, studioFloorMat);
+    const studioFloor = new THREE.Mesh(studioFloorGeo, this.cycloramaFloorMat);
     studioFloor.position.y = -0.036;
     studioFloor.receiveShadow = true;
     this.cycloramaGroup.add(studioFloor);
@@ -760,7 +798,7 @@ export class ShowroomCarStage extends THREE.Group {
 
   private buildTurntablePlinth(): void {
     const baseGeo = this.trackStaticGeo(new THREE.CylinderGeometry(3.08, 3.24, 0.088, 72));
-    const baseMat = this.trackStaticMat(
+    this.plinthBaseMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x0b1019,
         roughness: 0.44,
@@ -768,14 +806,14 @@ export class ShowroomCarStage extends THREE.Group {
         envMapIntensity: 0.72,
       })
     );
-    const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+    const baseMesh = new THREE.Mesh(baseGeo, this.plinthBaseMat);
     baseMesh.position.y = 0.044;
     baseMesh.castShadow = true;
     baseMesh.receiveShadow = true;
     this.turntable.add(baseMesh);
 
     const deckGeo = this.trackStaticGeo(new THREE.CylinderGeometry(2.96, 2.96, 0.02, 72));
-    const deckMat = this.trackStaticMat(
+    this.plinthDeckMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0x162033,
         roughness: 0.36,
@@ -783,7 +821,7 @@ export class ShowroomCarStage extends THREE.Group {
         envMapIntensity: 0.82,
       })
     );
-    const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+    const deckMesh = new THREE.Mesh(deckGeo, this.plinthDeckMat);
     deckMesh.position.y = 0.096;
     deckMesh.receiveShadow = true;
     this.turntable.add(deckMesh);
@@ -847,6 +885,9 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   private buildStudioLighting(): void {
+    this.hemiLight = new THREE.HemisphereLight(0x1e293b, 0x05070c, 0.35);
+    this.add(this.hemiLight);
+
     this.studioKeyLight = new THREE.DirectionalLight(0xf8fafc, 1.55);
     this.studioKeyLight.target.position.set(0, 0.45, 0);
     this.add(this.studioKeyLight, this.studioKeyLight.target);
@@ -877,7 +918,7 @@ export class ShowroomCarStage extends THREE.Group {
 
     // Architectural overhead softbox diffuser bank (high at y=4.45..4.65 outside camera FOV for pure bodywork reflections)
     const softboxGeo = this.trackStaticGeo(new THREE.BoxGeometry(3.8, 0.03, 0.62));
-    const softboxMat = this.trackStaticMat(
+    this.softboxMat = this.trackStaticMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(0xf1f5f9),
@@ -885,16 +926,17 @@ export class ShowroomCarStage extends THREE.Group {
         roughness: 0.22,
       })
     );
-    const centerSoftbox = new THREE.Mesh(softboxGeo, softboxMat);
+    const centerSoftbox = new THREE.Mesh(softboxGeo, this.softboxMat);
     centerSoftbox.position.set(0, 4.65, 0.05);
-    this.add(centerSoftbox);
+    this.softboxGroup.add(centerSoftbox);
 
     for (const side of [-1, 1]) {
-      const strip = new THREE.Mesh(softboxGeo, softboxMat);
+      const strip = new THREE.Mesh(softboxGeo, this.softboxMat);
       strip.position.set(side * 2.15, 4.45, 0.15);
       strip.rotation.z = side * -0.22;
-      this.add(strip);
+      this.softboxGroup.add(strip);
     }
+    this.add(this.softboxGroup);
 
     if (typeof document !== 'undefined') {
       this.rotorTex = createBrakeRotorTexture();
@@ -1053,9 +1095,10 @@ export class ShowroomCarStage extends THREE.Group {
   applyCar(
     car: CarPreset,
     customDesign?: Partial<CarBodyDesignSelection>,
-    customPaint?: Partial<CarPaintSelection>
+    customPaint?: Partial<CarPaintSelection>,
+    customWheels?: Partial<CarWheelSelection>
   ): void {
-    const spec = getShowroomSpecForCar(car, customDesign);
+    const spec = getShowroomSpecForCar(car, customDesign, customWheels);
     const lightProfile = computeShowroomLightingProfile(car, spec);
     const defaultPaint = getDefaultCarPaintSelection(car);
     const resolvedPaint: CarPaintSelection = {
@@ -1095,6 +1138,7 @@ export class ShowroomCarStage extends THREE.Group {
       this.carMount.children.length > 0
     ) {
       this.setPaintPreview(car, resolvedPaint, false);
+      this.setWheelMaterialPreview(car, spec, customWheels);
       return;
     }
     this.activeCarId = car.id;
@@ -1115,8 +1159,22 @@ export class ShowroomCarStage extends THREE.Group {
       const showroomGeos = buildShowroomCarGeometries(spec);
       const frontDim = getAxleWheelDimensions(spec, 'front');
       const rearDim = getAxleWheelDimensions(spec, 'rear');
-      const frontWheelGeos = buildWheelArchetype(frontDim.radiusM, frontDim.widthM, spec.wheelStyle);
-      const rearWheelGeos = buildWheelArchetype(rearDim.radiusM, rearDim.widthM, spec.wheelStyle);
+      const wheelOpts =
+        spec.tireType || spec.rimSize
+          ? {tireType: spec.tireType, rimSize: spec.rimSize}
+          : undefined;
+      const frontWheelGeos = buildWheelArchetype(
+        frontDim.radiusM,
+        frontDim.widthM,
+        spec.wheelStyle,
+        wheelOpts
+      );
+      const rearWheelGeos = buildWheelArchetype(
+        rearDim.radiusM,
+        rearDim.widthM,
+        spec.wheelStyle,
+        wheelOpts
+      );
       cached = {
         signature: geoSig,
         geoSet: showroomGeos.geoSet,
@@ -1236,26 +1294,39 @@ export class ShowroomCarStage extends THREE.Group {
       emissiveIntensity: 1.65,
       roughness: 0.15,
     });
+    const tireTypeSpec = spec.tireType ? TIRE_TYPE_SPECS[spec.tireType] : null;
     const tireMat = new THREE.MeshStandardMaterial({
       color: 0x181b22,
       map: this.tireTex,
       roughnessMap: this.tireTex,
       bumpMap: this.tireTex,
-      bumpScale: 0.008,
-      roughness: 0.86,
-      metalness: 0.04,
+      bumpScale: tireTypeSpec ? tireTypeSpec.bumpScale : 0.008,
+      roughness: tireTypeSpec ? tireTypeSpec.roughness : 0.86,
+      metalness: tireTypeSpec ? tireTypeSpec.metalness : 0.04,
     });
+    this.activeTireMat = tireMat;
     if (!this.isSoftwareGl && this.activeTier !== 'low') {
       applyCarSurfaceWeatheringShader(bodyMat, 'body', this.carWeatherUniforms);
       applyCarSurfaceWeatheringShader(trimMat, 'trim', this.carWeatherUniforms);
       applyCarSurfaceWeatheringShader(tireMat, 'tire', this.carWeatherUniforms);
     }
-    const rimMat = new THREE.MeshStandardMaterial({
-      color: isLumiere ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
-      roughness: isLumiere ? 0.16 : 0.14,
-      metalness: isLumiere ? 0.94 : 0.93,
-      envMapIntensity: isLumiere ? 1.65 : 1.45,
-    });
+    const rimSpec = this.resolveRimAppearance(car, spec, customWheels);
+    const rimMat = this.isSoftwareGl
+      ? new THREE.MeshStandardMaterial({
+          color: rimSpec.colorHex,
+          roughness: rimSpec.roughness,
+          metalness: rimSpec.metalness,
+          envMapIntensity: rimSpec.envMapIntensity,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: rimSpec.colorHex,
+          roughness: rimSpec.roughness,
+          metalness: rimSpec.metalness,
+          clearcoat: rimSpec.clearcoat,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: rimSpec.envMapIntensity,
+        });
+    this.activeRimMat = rimMat;
     const rotorMat = new THREE.MeshStandardMaterial({
       color: 0xb6c0cc,
       map: this.rotorTex,
@@ -1378,10 +1449,11 @@ export class ShowroomCarStage extends THREE.Group {
       for (const axle of ['front', 'rear'] as const) {
         const axleZ = axle === 'front' ? spec.frontAxleZ : spec.rearAxleZ;
         const wheelDim = getAxleWheelDimensions(spec, axle);
+        const mountedRadiusM = getMountedWheelRadiusM(wheelDim.radiusM, spec.rimSize);
         const wheelGeos = axle === 'front' ? frontWheelGeos : rearWheelGeos;
         const trackHalf = computeWheelMountHalfTrack(spec, axle);
         const wGroup = new THREE.Group();
-        wGroup.position.set(side * trackHalf, wheelDim.radiusM, axleZ);
+        wGroup.position.set(side * trackHalf, mountedRadiusM, axleZ);
         const tire = new THREE.Mesh(wheelGeos.tireGeo, tireMat);
         tire.castShadow = castWheelShadows;
         tire.receiveShadow = true;
@@ -1402,25 +1474,114 @@ export class ShowroomCarStage extends THREE.Group {
     this.carMount.add(carGroup);
   }
 
+  setShowroomBackground(
+    selection: CarShowroomBackgroundSelection,
+    maxAnisotropy = 4
+  ): void {
+    this.backgroundSelection = {
+      id: selection.id,
+      customHex: normalizePaintHex(selection.customHex, 0x1e3a5f),
+    };
+    const spec = resolveShowroomBackgroundSpec(this.backgroundSelection);
+    this.activeBackgroundSpec = spec;
+
+    this.environmentRig.applySpec(spec, maxAnisotropy);
+    const isCyclorama = spec.environmentKind === 'cyclorama';
+    this.cycloramaGroup.visible = isCyclorama;
+
+    if (isCyclorama) {
+      this.cycloramaMeshMat.color.setHex(spec.wallColorHex);
+      this.cycloramaFloorMat.color.setHex(spec.floorColorHex);
+      this.cycloramaFloorMat.roughness = spec.floorRoughness;
+      this.cycloramaFloorMat.metalness = spec.floorMetalness;
+      this.cycloramaFloorMat.envMapIntensity = spec.floorEnvIntensity;
+    }
+
+    this.plinthBaseMat.color.setHex(spec.plinthBaseHex);
+    this.plinthDeckMat.color.setHex(spec.plinthDeckHex);
+    this.ringMat.color.setHex(spec.accentGlowHex);
+    this.ringMat.emissive.setHex(spec.accentGlowHex);
+    this.ringMat.emissiveIntensity = spec.id === 'neon_garage' ? 1.15 : 0.72;
+
+    this.softboxGroup.visible = !spec.isBrightExterior;
+    this.softboxMat.emissive.setHex(spec.keyLightHex).lerp(
+      this._tmpPearlSheenColor.setHex(spec.accentGlowHex),
+      0.32
+    );
+
+    this.studioRimLight.color.setHex(spec.rimLeftHex);
+    this.studioRimLight.intensity = spec.rimLeftIntensity;
+    this.rearRightRimLight.color.setHex(spec.rimRightHex);
+    this.rearRightRimLight.intensity = spec.rimRightIntensity;
+    this.softFillLight.color.setHex(spec.fillHex);
+    this.softFillLight.intensity = spec.fillIntensity;
+    this.lowWheelFillLight.color.setHex(spec.fillHex);
+    this.lowFrontBounceLight.color.setHex(spec.accentGlowHex);
+
+    this.hemiLight.color.setHex(spec.hemiSkyHex);
+    this.hemiLight.groundColor.setHex(spec.hemiGroundHex);
+    this.hemiLight.intensity = spec.hemiIntensity;
+
+    this.overheadSpotLight.color.setHex(spec.keyLightHex);
+    this.baseSpotIntensity = 26 * spec.spotMultiplier;
+    this.baseBeamOpacity = 0.36 * spec.beamOpacityMultiplier;
+    this.overheadSpotLight.intensity = this.baseSpotIntensity;
+    this.volumetricMat.uniforms.uColor.value.setHex(spec.keyLightHex);
+    this.volumetricMat.uniforms.uAccentColor.value.setHex(spec.accentGlowHex);
+    this.volumetricMat.uniforms.uOpacity.value = this.baseBeamOpacity;
+    this.floorPoolMat.color.setHex(spec.accentGlowHex);
+    this.fixtureLensMat.emissive.setHex(spec.keyLightHex);
+
+    this.setShadowContext(spec.nightFactor, true, spec.keyLightHex);
+  }
+
+  getActiveSceneAtmosphere(): {
+    spec: ShowroomBackgroundSpec;
+    selection: CarShowroomBackgroundSelection;
+    envCacheKey: string;
+  } {
+    const customTag =
+      this.backgroundSelection.id === 'custom_background'
+        ? this.backgroundSelection.customHex.toString(16).padStart(6, '0')
+        : 'std';
+    return {
+      spec: this.activeBackgroundSpec,
+      selection: {...this.backgroundSelection},
+      envCacheKey: `${this.backgroundSelection.id}:${customTag}`,
+    };
+  }
+
   setShadowContext(
     nightFactor: number,
     isShowroomMode: boolean,
-    solarTintHex = 0xf8fafc
+    solarTintHex?: number
   ): void {
     if (!this.studioKeyLight) return;
+    const spec = this.activeBackgroundSpec;
     const cfg = computeShowroomKeyShadowConfig({
       nightFactor,
       isShowroomMode,
       isSoftwareGl: this.isSoftwareGl,
     });
-    this.studioKeyLight.position.set(cfg.position[0], cfg.position[1], cfg.position[2]);
+    if (isShowroomMode && spec.isBrightExterior) {
+      this.studioKeyLight.position.set(
+        spec.sunDirection[0] * 11,
+        Math.max(4.5, spec.sunDirection[1] * 11),
+        spec.sunDirection[2] * 11
+      );
+    } else {
+      this.studioKeyLight.position.set(cfg.position[0], cfg.position[1], cfg.position[2]);
+    }
     this.studioKeyLight.target.position.set(cfg.target[0], cfg.target[1], cfg.target[2]);
+    const tintHex = solarTintHex ?? spec.keyLightHex;
     this.studioKeyLight.color.setHex(0xf8fafc).lerp(
-      new THREE.Color(solarTintHex),
-      nightFactor >= 0.5 ? 0.22 : 0.42
+      this._tmpPearlSheenColor.setHex(tintHex),
+      nightFactor >= 0.5 ? 0.28 : 0.65
     );
     this.studioKeyLight.castShadow = cfg.castShadow;
-    this.studioKeyLight.intensity = cfg.castShadow ? 2.1 : 1.35;
+    this.studioKeyLight.intensity = cfg.castShadow
+      ? spec.keyIntensity
+      : Math.max(1.25, spec.keyIntensity * 0.72);
     this.studioKeyLight.shadow.mapSize.set(cfg.mapSize, cfg.mapSize);
     this.studioKeyLight.shadow.camera.left = -cfg.frustumHalfExtent;
     this.studioKeyLight.shadow.camera.right = cfg.frustumHalfExtent;
@@ -1508,6 +1669,59 @@ export class ShowroomCarStage extends THREE.Group {
     this.paintTransitionActive = true;
   }
 
+  private resolveRimAppearance(
+    car: CarPreset,
+    spec: TrafficCarSpec,
+    customWheels?: Partial<CarWheelSelection>
+  ): {
+    colorHex: number;
+    metalness: number;
+    roughness: number;
+    clearcoat: number;
+    envMapIntensity: number;
+  } {
+    if (customWheels?.rimColorPreset || customWheels?.rimColorHex !== undefined) {
+      return resolveRimMaterialSpec({
+        rimColorPreset: customWheels.rimColorPreset ?? 'custom',
+        rimColorHex: customWheels.rimColorHex ?? 0xdbe2ea,
+      });
+    }
+    const isLumiere = car.id === 'bellerive_lumiere';
+    return {
+      colorHex: isLumiere ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
+      roughness: isLumiere ? 0.16 : 0.14,
+      metalness: isLumiere ? 0.94 : 0.93,
+      clearcoat: 0.35,
+      envMapIntensity: isLumiere ? 1.65 : 1.45,
+    };
+  }
+
+  setWheelMaterialPreview(
+    car: CarPreset,
+    spec: TrafficCarSpec = getShowroomSpecForCar(car),
+    customWheels?: Partial<CarWheelSelection>
+  ): void {
+    const rimSpec = this.resolveRimAppearance(car, spec, customWheels);
+    if (this.activeRimMat instanceof THREE.MeshPhysicalMaterial) {
+      this.activeRimMat.color.setHex(rimSpec.colorHex);
+      this.activeRimMat.roughness = rimSpec.roughness;
+      this.activeRimMat.metalness = rimSpec.metalness;
+      this.activeRimMat.clearcoat = rimSpec.clearcoat;
+      this.activeRimMat.envMapIntensity = rimSpec.envMapIntensity;
+    } else if (this.activeRimMat instanceof THREE.MeshStandardMaterial) {
+      this.activeRimMat.color.setHex(rimSpec.colorHex);
+      this.activeRimMat.roughness = rimSpec.roughness;
+      this.activeRimMat.metalness = rimSpec.metalness;
+      this.activeRimMat.envMapIntensity = rimSpec.envMapIntensity;
+    }
+    if (this.activeTireMat) {
+      const tireSpec = spec.tireType ? TIRE_TYPE_SPECS[spec.tireType] : null;
+      this.activeTireMat.roughness = tireSpec ? tireSpec.roughness : 0.86;
+      this.activeTireMat.metalness = tireSpec ? tireSpec.metalness : 0.04;
+      this.activeTireMat.bumpScale = tireSpec ? tireSpec.bumpScale : 0.008;
+    }
+  }
+
   private computePearlSheenColor(colorHex: number): THREE.Color {
     return this._tmpPearlSheenColor
       .setHex(colorHex)
@@ -1582,6 +1796,7 @@ export class ShowroomCarStage extends THREE.Group {
     if (!this.visible) return;
 
     this.updatePaintTransition(dt);
+    this.environmentRig.update(dt);
 
     // Advance volumetric beam light-shaft drift and subtle studio spotlight breathing
     this.beamAnimTime += dt;
@@ -1589,7 +1804,7 @@ export class ShowroomCarStage extends THREE.Group {
     const breathe = 1.0 + Math.sin(this.beamAnimTime * 1.45) * 0.06;
     this.overheadSpotLight.intensity = this.baseSpotIntensity * breathe;
     this.volumetricMat.uniforms.uOpacity.value = this.baseBeamOpacity * (0.94 + 0.06 * breathe);
-    this.floorPoolMat.opacity = 0.22 + 0.04 * breathe;
+    this.floorPoolMat.opacity = (0.22 + 0.04 * breathe) * this.activeBackgroundSpec.beamOpacityMultiplier;
 
     if (this.targetTurntableAngle !== null) {
       // Shortest-angle damped turntable alignment for inspection views
@@ -1631,7 +1846,9 @@ export class ShowroomCarStage extends THREE.Group {
     if (this.softFillLight) this.softFillLight.visible = fullLights;
     if (this.lowFrontBounceLight) this.lowFrontBounceLight.visible = fullLights;
     if (this.rearRightRimLight) {
-      this.rearRightRimLight.intensity = fullLights ? 5.2 : 5.9;
+      this.rearRightRimLight.intensity = fullLights
+        ? this.activeBackgroundSpec.rimRightIntensity
+        : this.activeBackgroundSpec.rimRightIntensity * 1.12;
     }
     if (this.lowWheelFillLight) {
       this.lowWheelFillLight.intensity = fullLights ? 2.5 : 3.4;
@@ -1652,6 +1869,8 @@ export class ShowroomCarStage extends THREE.Group {
     this.activeHeadMat = null;
     this.headBeamConeMat = null;
     this.activeBodyMat = null;
+    this.activeRimMat = null;
+    this.activeTireMat = null;
     this.wheelShadowMeshes = [];
     this.carMount.clear();
     for (const mat of this.activeMaterials) {
@@ -1712,6 +1931,7 @@ export class ShowroomCarStage extends THREE.Group {
       this.disposeCachedGeoEntry(entry);
     }
     this.cachedGeos.clear();
+    this.environmentRig.dispose();
     for (const g of this.staticGeometries) g.dispose();
     for (const m of this.staticMaterials) m.dispose();
     this.carContactShadowTex?.dispose();

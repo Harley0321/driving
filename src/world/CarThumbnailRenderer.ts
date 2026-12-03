@@ -5,14 +5,20 @@ import {
   buildWheelArchetype,
   computeWheelMountHalfTrack,
   getAxleWheelDimensions,
+  getMountedWheelRadiusM,
   type TrafficCarSpec,
 } from './trafficCars';
 import {computeCarDesignSignature, getShowroomSpecForCar} from './ShowroomCarStage';
 import {
+  RIM_SIZE_SPECS,
+  TIRE_TYPE_SPECS,
   getCarPaintFinishSpec,
   normalizePaintHex,
+  paintHexToCss,
+  resolveRimMaterialSpec,
   type CarBodyDesignSelection,
   type CarPaintSelection,
+  type CarWheelSelection,
 } from '../sim/carCustomization';
 import {detectMobileOrTabletDevice} from '../sim/drivingSettings';
 import {
@@ -32,7 +38,8 @@ export {computeCarDesignSignature};
 export function buildSpecSyncedCarSvg(
   car: CarPreset,
   spec: TrafficCarSpec = getShowroomSpecForCar(car),
-  customPaint?: Partial<CarPaintSelection>
+  customPaint?: Partial<CarPaintSelection>,
+  customWheels?: Partial<CarWheelSelection>
 ): string {
   const paintHex = normalizePaintHex(customPaint?.colorHex, car.paintHex);
   const paint = `#${paintHex.toString(16).padStart(6, '0')}`;
@@ -46,10 +53,20 @@ export function buildSpecSyncedCarSvg(
   const toSvgX = (z: number) => 91 + (-z / halfL) * 69;
   const rx = Number(Math.max(30, Math.min(54, toSvgX(spec.rearAxleZ))).toFixed(1));
   const fx = Number(Math.max(126, Math.min(150, toSvgX(spec.frontAxleZ))).toFixed(1));
-  const frontR = spec.frontWheelRadiusM ?? spec.wheelRadiusM;
-  const rearR = spec.rearWheelRadiusM ?? spec.wheelRadiusM;
-  const wrFront = Number(Math.max(9.5, Math.min(13.2, frontR * 31.5)).toFixed(1));
-  const wrRear = Number(Math.max(9.5, Math.min(13.2, rearR * 31.5)).toFixed(1));
+  const rimSizeSpec = spec.rimSize ? RIM_SIZE_SPECS[spec.rimSize] : null;
+  const frontR = (spec.frontWheelRadiusM ?? spec.wheelRadiusM) * (rimSizeSpec?.outerRadiusScale ?? 1);
+  const rearR = (spec.rearWheelRadiusM ?? spec.wheelRadiusM) * (rimSizeSpec?.outerRadiusScale ?? 1);
+  const wrFront = Number(Math.max(9.5, Math.min(13.8, frontR * 31.5)).toFixed(1));
+  const wrRear = Number(Math.max(9.5, Math.min(13.8, rearR * 31.5)).toFixed(1));
+  const rimRatio = rimSizeSpec ? rimSizeSpec.rimRadiusRatio : 0.68;
+  const rimColorSpec =
+    customWheels?.rimColorPreset || customWheels?.rimColorHex !== undefined
+      ? resolveRimMaterialSpec({
+          rimColorPreset: customWheels.rimColorPreset ?? 'custom',
+          rimColorHex: customWheels.rimColorHex ?? 0xdbe2ea,
+        })
+      : null;
+  const rimCss = rimColorSpec ? paintHexToCss(rimColorSpec.colorHex) : '#e2e8f0';
   const wy = spec.style === 'suv' ? 45.8 : 46.6;
 
   let bodyPath = '';
@@ -126,36 +143,51 @@ export function buildSpecSyncedCarSvg(
       wingPath = '';
   }
 
-  const drawSpokes = (wr: number) => {
+  const drawSpokes = (rimR: number) => {
     switch (spec.wheelStyle) {
       case 'monolith_disc':
-        return `<circle r="${(wr * 0.56).toFixed(1)}" fill="#cbd5e1" fill-opacity="0.28" stroke="#e2e8f0" stroke-width="0.9"/><circle r="${(wr * 0.25).toFixed(1)}" fill="#0f172a" stroke="#e2e8f0" stroke-width="0.8"/>`;
+      case 'luxury':
+        return `<circle r="${(rimR * 0.84).toFixed(1)}" fill="${rimCss}" fill-opacity="0.28" stroke="${rimCss}" stroke-width="0.9"/><circle r="${(rimR * 0.36).toFixed(1)}" fill="#0f172a" stroke="${rimCss}" stroke-width="0.8"/>`;
       case 'aero_blade':
-        return `<circle r="${(wr * 0.52).toFixed(1)}" fill="#0f172a" fill-opacity="0.65" stroke="#94a3b8" stroke-width="0.8"/><path d="M0,-${(wr * 0.6).toFixed(1)} L${(wr * 0.25).toFixed(1)},0 L0,${(wr * 0.6).toFixed(1)} L-${(wr * 0.25).toFixed(1)},0 Z" fill="#cbd5e1" fill-opacity="0.55"/>`;
+      case 'race':
+        return `<circle r="${(rimR * 0.82).toFixed(1)}" fill="#0f172a" fill-opacity="0.65" stroke="${rimCss}" stroke-width="0.9"/><path d="M0,-${(rimR * 0.9).toFixed(1)} L${(rimR * 0.36).toFixed(1)},0 L0,${(rimR * 0.9).toFixed(1)} L-${(rimR * 0.36).toFixed(1)},0 Z" fill="${rimCss}" fill-opacity="0.68"/>`;
       case 'forged_6':
-        return `<path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} M-${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)}" stroke="#e2e8f0" stroke-width="1.25" stroke-opacity="0.86"/>`;
+      case 'jdm':
+      case 'offroad':
+        return `<path d="M0,-${(rimR * 0.9).toFixed(1)} L0,${(rimR * 0.9).toFixed(1)} M-${(rimR * 0.78).toFixed(1)},-${(rimR * 0.45).toFixed(1)} L${(rimR * 0.78).toFixed(1)},${(rimR * 0.45).toFixed(1)} M-${(rimR * 0.78).toFixed(1)},${(rimR * 0.45).toFixed(1)} L${(rimR * 0.78).toFixed(1)},-${(rimR * 0.45).toFixed(1)}" stroke="${rimCss}" stroke-width="${spec.wheelStyle === 'offroad' ? '1.6' : '1.25'}" stroke-opacity="0.88"/>`;
       case 'drift_dish_5':
-        return `<circle r="${(wr * 0.58).toFixed(1)}" fill="none" stroke="#e2e8f0" stroke-width="1.15" stroke-opacity="0.62"/><path d="M0,-${(wr * 0.56).toFixed(1)} L0,0 M${(wr * 0.53).toFixed(1)},-${(wr * 0.17).toFixed(1)} L0,0 M${(wr * 0.33).toFixed(1)},${(wr * 0.45).toFixed(1)} L0,0 M-${(wr * 0.33).toFixed(1)},${(wr * 0.45).toFixed(1)} L0,0 M-${(wr * 0.53).toFixed(1)},-${(wr * 0.17).toFixed(1)} L0,0" stroke="#f8fafc" stroke-width="1.4" stroke-opacity="0.88"/>`;
+      case 'deep_dish':
+        return `<circle r="${(rimR * 0.84).toFixed(1)}" fill="none" stroke="${rimCss}" stroke-width="1.2" stroke-opacity="0.7"/><path d="M0,-${(rimR * 0.82).toFixed(1)} L0,0 M${(rimR * 0.78).toFixed(1)},-${(rimR * 0.25).toFixed(1)} L0,0 M${(rimR * 0.48).toFixed(1)},${(rimR * 0.66).toFixed(1)} L0,0 M-${(rimR * 0.48).toFixed(1)},${(rimR * 0.66).toFixed(1)} L0,0 M-${(rimR * 0.78).toFixed(1)},-${(rimR * 0.25).toFixed(1)} L0,0" stroke="${rimCss}" stroke-width="1.45" stroke-opacity="0.9"/>`;
       case 'rally_multi_12':
-        return `<circle r="${(wr * 0.58).toFixed(1)}" fill="none" stroke="#e2e8f0" stroke-opacity="0.6" stroke-width="0.9"/><path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.62).toFixed(1)},0 L${(wr * 0.62).toFixed(1)},0 M-${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} M-${(wr * 0.31).toFixed(1)},-${(wr * 0.54).toFixed(1)} L${(wr * 0.31).toFixed(1)},${(wr * 0.54).toFixed(1)} M-${(wr * 0.54).toFixed(1)},${(wr * 0.31).toFixed(1)} L${(wr * 0.54).toFixed(1)},-${(wr * 0.31).toFixed(1)} M-${(wr * 0.31).toFixed(1)},${(wr * 0.54).toFixed(1)} L${(wr * 0.31).toFixed(1)},-${(wr * 0.54).toFixed(1)}" stroke="#e2e8f0" stroke-width="0.7" stroke-opacity="0.8"/>`;
+      case 'multi_spoke':
+        return `<circle r="${(rimR * 0.86).toFixed(1)}" fill="none" stroke="${rimCss}" stroke-opacity="0.65" stroke-width="0.9"/><path d="M0,-${(rimR * 0.9).toFixed(1)} L0,${(rimR * 0.9).toFixed(1)} M-${(rimR * 0.9).toFixed(1)},0 L${(rimR * 0.9).toFixed(1)},0 M-${(rimR * 0.78).toFixed(1)},-${(rimR * 0.45).toFixed(1)} L${(rimR * 0.78).toFixed(1)},${(rimR * 0.45).toFixed(1)} M-${(rimR * 0.45).toFixed(1)},-${(rimR * 0.78).toFixed(1)} L${(rimR * 0.45).toFixed(1)},${(rimR * 0.78).toFixed(1)} M-${(rimR * 0.78).toFixed(1)},${(rimR * 0.45).toFixed(1)} L${(rimR * 0.78).toFixed(1)},-${(rimR * 0.45).toFixed(1)} M-${(rimR * 0.45).toFixed(1)},${(rimR * 0.78).toFixed(1)} L${(rimR * 0.45).toFixed(1)},-${(rimR * 0.78).toFixed(1)}" stroke="${rimCss}" stroke-width="0.75" stroke-opacity="0.86"/>`;
       case 'mesh_14':
       case 'helix_10':
-        return `<circle r="${(wr * 0.52).toFixed(1)}" fill="none" stroke="#cbd5e1" stroke-opacity="0.5" stroke-width="0.7" stroke-dasharray="1.8 1.5"/><path d="M0,-${(wr * 0.62).toFixed(1)} L0,${(wr * 0.62).toFixed(1)} M-${(wr * 0.62).toFixed(1)},0 L${(wr * 0.62).toFixed(1)},0 M-${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} M-${(wr * 0.44).toFixed(1)},${(wr * 0.44).toFixed(1)} L${(wr * 0.44).toFixed(1)},-${(wr * 0.44).toFixed(1)}" stroke="#cbd5e1" stroke-width="0.75" stroke-opacity="0.72"/>`;
+      case 'mesh':
+      case 'classic':
+        return `<circle r="${(rimR * 0.76).toFixed(1)}" fill="none" stroke="${rimCss}" stroke-opacity="0.55" stroke-width="0.75" stroke-dasharray="1.8 1.5"/><path d="M0,-${(rimR * 0.9).toFixed(1)} L0,${(rimR * 0.9).toFixed(1)} M-${(rimR * 0.9).toFixed(1)},0 L${(rimR * 0.9).toFixed(1)},0 M-${(rimR * 0.64).toFixed(1)},-${(rimR * 0.64).toFixed(1)} L${(rimR * 0.64).toFixed(1)},${(rimR * 0.64).toFixed(1)} M-${(rimR * 0.64).toFixed(1)},${(rimR * 0.64).toFixed(1)} L${(rimR * 0.64).toFixed(1)},-${(rimR * 0.64).toFixed(1)}" stroke="${rimCss}" stroke-width="0.8" stroke-opacity="0.78"/>`;
+      case 'sport':
+        return `<path d="M0,-${(rimR * 0.92).toFixed(1)} L${(rimR * 0.2).toFixed(1)},-${(rimR * 0.85).toFixed(1)} M0,0 L0,-${(rimR * 0.9).toFixed(1)} M${(rimR * 0.85).toFixed(1)},-${(rimR * 0.28).toFixed(1)} L0,0 M${(rimR * 0.52).toFixed(1)},${(rimR * 0.73).toFixed(1)} L0,0 M-${(rimR * 0.52).toFixed(1)},${(rimR * 0.73).toFixed(1)} L0,0 M-${(rimR * 0.85).toFixed(1)},-${(rimR * 0.28).toFixed(1)} L0,0" stroke="${rimCss}" stroke-width="1.2" stroke-opacity="0.88"/>`;
       case 'prism_5':
+      case 'five_spoke':
       default:
-        return `<path d="M0,-${(wr * 0.62).toFixed(1)} L0,0 M${(wr * 0.58).toFixed(1)},-${(wr * 0.19).toFixed(1)} L0,0 M${(wr * 0.36).toFixed(1)},${(wr * 0.5).toFixed(1)} L0,0 M-${(wr * 0.36).toFixed(1)},${(wr * 0.5).toFixed(1)} L0,0 M-${(wr * 0.58).toFixed(1)},-${(wr * 0.19).toFixed(1)} L0,0" stroke="#e2e8f0" stroke-width="1.05" stroke-opacity="0.82"/>`;
+        return `<path d="M0,-${(rimR * 0.9).toFixed(1)} L0,0 M${(rimR * 0.85).toFixed(1)},-${(rimR * 0.28).toFixed(1)} L0,0 M${(rimR * 0.52).toFixed(1)},${(rimR * 0.73).toFixed(1)} L0,0 M-${(rimR * 0.52).toFixed(1)},${(rimR * 0.73).toFixed(1)} L0,0 M-${(rimR * 0.85).toFixed(1)},-${(rimR * 0.28).toFixed(1)} L0,0" stroke="${rimCss}" stroke-width="1.15" stroke-opacity="0.88"/>`;
     }
   };
 
-  const drawWheel = (cx: number, wr: number) => `
+  const drawWheel = (cx: number, wr: number) => {
+    const rimR = wr * rimRatio;
+    const offroadDash = spec.tireType === 'offroad' ? ' stroke-dasharray="2.6 1.5"' : '';
+    return `
     <g transform="translate(${cx}, ${wy})">
-      <circle r="${wr}" fill="#0b111c" stroke="#1e293b" stroke-width="1.2"/>
-      <circle r="${(wr * 0.68).toFixed(1)}" fill="#cbd5e1" fill-opacity="0.14" stroke="#94a3b8" stroke-width="1.15"/>
-      ${drawSpokes(wr)}
+      <circle r="${wr}" fill="#0b111c" stroke="#1e293b" stroke-width="1.2"${offroadDash}/>
+      <circle r="${rimR.toFixed(1)}" fill="${rimCss}" fill-opacity="0.14" stroke="${rimCss}" stroke-width="1.15"/>
+      ${drawSpokes(rimR)}
       <path d="M-3,1 A4.5,4.5 0 0 1 1,-4" stroke="${caliper}" stroke-width="2.1" stroke-linecap="round" fill="none"/>
-      <circle r="2.1" fill="#e2e8f0"/>
+      <circle r="2.1" fill="${rimCss}"/>
     </g>
   `;
+  };
 
   return `
     <svg class="cc-car-svg" viewBox="0 0 180 62" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -228,10 +260,11 @@ export class CarThumbnailRenderer {
   getCachedIfValid(
     car: CarPreset,
     customDesign?: Partial<CarBodyDesignSelection>,
-    customPaint?: Partial<CarPaintSelection>
+    customPaint?: Partial<CarPaintSelection>,
+    customWheels?: Partial<CarWheelSelection>
   ): string | null {
-    const spec = getShowroomSpecForCar(car, customDesign);
-    const sig = computeCarDesignSignature(car, spec, customPaint);
+    const spec = getShowroomSpecForCar(car, customDesign, customWheels);
+    const sig = computeCarDesignSignature(car, spec, customPaint, customWheels);
     const hit = this.cache.get(car.id);
     return hit && hit.signature === sig ? hit.dataUrl : null;
   }
@@ -247,10 +280,11 @@ export class CarThumbnailRenderer {
   renderCar(
     car: CarPreset,
     customDesign?: Partial<CarBodyDesignSelection>,
-    customPaint?: Partial<CarPaintSelection>
+    customPaint?: Partial<CarPaintSelection>,
+    customWheels?: Partial<CarWheelSelection>
   ): string | null {
-    const spec = getShowroomSpecForCar(car, customDesign);
-    const sig = computeCarDesignSignature(car, spec, customPaint);
+    const spec = getShowroomSpecForCar(car, customDesign, customWheels);
+    const sig = computeCarDesignSignature(car, spec, customPaint, customWheels);
     const hit = this.cache.get(car.id);
     if (hit && hit.signature === sig) {
       return hit.dataUrl;
@@ -263,15 +297,21 @@ export class CarThumbnailRenderer {
     const {geoSet, forgedCarbonGeo, brushedAluminumGeo} = buildShowroomCarGeometries(spec);
     const frontDim = getAxleWheelDimensions(spec, 'front');
     const rearDim = getAxleWheelDimensions(spec, 'rear');
+    const wheelOpts =
+      spec.tireType || spec.rimSize
+        ? {tireType: spec.tireType, rimSize: spec.rimSize}
+        : undefined;
     const frontWheelGeos = buildWheelArchetype(
       frontDim.radiusM,
       frontDim.widthM,
-      spec.wheelStyle
+      spec.wheelStyle,
+      wheelOpts
     );
     const rearWheelGeos = buildWheelArchetype(
       rearDim.radiusM,
       rearDim.widthM,
-      spec.wheelStyle
+      spec.wheelStyle,
+      wheelOpts
     );
 
     const isLumiere = car.id === 'bellerive_lumiere';
@@ -335,21 +375,38 @@ export class CarThumbnailRenderer {
       emissiveIntensity: 1.75,
       roughness: 0.15,
     });
+    const tireTypeSpec = spec.tireType ? TIRE_TYPE_SPECS[spec.tireType] : null;
     const tireMat = new THREE.MeshStandardMaterial({
       color: 0x181b22,
       map: this.tireTex,
       roughnessMap: this.tireTex,
       bumpMap: this.tireTex,
-      bumpScale: 0.008,
-      roughness: 0.84,
-      metalness: 0.05,
+      bumpScale: tireTypeSpec ? tireTypeSpec.bumpScale : 0.008,
+      roughness: tireTypeSpec ? tireTypeSpec.roughness : 0.84,
+      metalness: tireTypeSpec ? tireTypeSpec.metalness : 0.05,
     });
-    const rimMat = new THREE.MeshStandardMaterial({
-      color: isLumiere ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
-      roughness: 0.15,
-      metalness: 0.94,
-      envMapIntensity: 1.55,
-    });
+    const rimSpec =
+      customWheels?.rimColorPreset || customWheels?.rimColorHex !== undefined
+        ? resolveRimMaterialSpec({
+            rimColorPreset: customWheels.rimColorPreset ?? 'custom',
+            rimColorHex: customWheels.rimColorHex ?? 0xdbe2ea,
+          })
+        : null;
+    const rimMat = rimSpec
+      ? new THREE.MeshPhysicalMaterial({
+          color: rimSpec.colorHex,
+          roughness: rimSpec.roughness,
+          metalness: rimSpec.metalness,
+          clearcoat: rimSpec.clearcoat,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: rimSpec.envMapIntensity,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: isLumiere ? 0xc2ccd9 : spec.darkChrome ? 0x94a3b8 : 0xdbe2ea,
+          roughness: 0.15,
+          metalness: 0.94,
+          envMapIntensity: 1.55,
+        });
     const rotorMat = new THREE.MeshStandardMaterial({
       color: 0xb6c0cc,
       map: this.rotorTex,

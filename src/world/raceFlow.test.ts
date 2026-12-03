@@ -159,3 +159,271 @@ test('race finish recognizes an AI opponent as P1 winner when AI finishes first'
   assert.ok(playerRow && playerRow.position >= 2);
   assert.ok(playerRow.gapSec > 0);
 });
+
+test('Last Car Standing and Elimination eliminate trailing drivers until 1 survivor wins', () => {
+  // Last Car Standing: 5 AI opponents + player = 6 cars
+  const lcs = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'last_car_standing',
+    difficulty: 'pro',
+  });
+  assert.equal(lcs.opponents.length, 5);
+  assert.equal(lcs.gates.length, 5);
+  lcs.raceStarted = true;
+  lcs.countdownSec = 0;
+
+  // Player leads past every KO gate while all AI opponents trail behind
+  const L = lcs.loopLengthM;
+  for (let i = 0; i < lcs.gates.length; i++) {
+    const targetDist = lcs.gates[i].distanceM + 5;
+    for (const ai of lcs.opponents) {
+      if (!ai.eliminated) {
+        ai.totalProgressM = targetDist - 2 - ai.id * 15;
+        ai.s = ai.totalProgressM % L;
+      }
+    }
+    stepRaceFlow(lcs, {s: targetDist, lateral: 0, speedMs: 75}, 0.1);
+  }
+  assert.equal(lcs.raceFinished, true);
+  assert.equal(lcs.winnerIsPlayer, true);
+  assert.equal(lcs.opponents.filter((o) => o.eliminated).length, 5);
+
+  // Elimination: 4 AI + player, lap-by-lap KO
+  const elim = createRaceState('monza', 'mixed', 'veltari_rubino', undefined, undefined, {
+    modeId: 'elimination',
+    difficulty: 'rookie',
+  });
+  assert.equal(elim.opponents.length, 4);
+  assert.equal(elim.totalLaps, 4);
+  elim.raceStarted = true;
+  elim.countdownSec = 0;
+
+  // Player falls behind all opponents across Lap 1 -> player gets eliminated
+  for (const ai of elim.opponents) {
+    ai.totalProgressM = elim.loopLengthM + 20;
+    ai.s = 20;
+  }
+  stepRaceFlow(elim, {s: 120, lateral: 0, speedMs: 15}, 0.1);
+  assert.equal(elim.raceFinished, true);
+  assert.equal(elim.raceFailed, true);
+  assert.equal(elim.winnerIsPlayer, false);
+});
+
+test('Speed Trap ranks drivers by speed through final radar trap', () => {
+  const race = createRaceState('monza', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'speed_trap',
+    difficulty: 'rookie',
+  });
+  assert.equal(race.gates.length, 4);
+  race.raceStarted = true;
+  race.countdownSec = 0;
+
+  // Give AI traps slightly lower final speed
+  for (const ai of race.opponents) {
+    ai.finalTrapSpeedKmh = 210;
+    ai.peakTrapSpeedKmh = 210;
+  }
+
+  let s = 0;
+  for (let i = 0; i < race.gates.length; i++) {
+    s = race.gates[i].distanceM + 2;
+    stepRaceFlow(race, {s, lateral: 0, speedMs: 88}, 0.1); // 316.8 km/h
+  }
+
+  assert.equal(race.raceFinished, true);
+  assert.equal(race.winnerIsPlayer, true);
+  assert.ok((race.finalTrapSpeedKmh ?? 0) > 300);
+  const snap = buildRaceTelemetrySnapshot(race, s);
+  assert.equal(snap.standings[0].isPlayer, true);
+  assert.ok((snap.standings[0].finalTrapSpeedKmh ?? 0) > 300);
+});
+
+test('Checkpoint Rush grants bonus seconds and fails when timer expires', () => {
+  const rushWin = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'checkpoint_rush',
+    difficulty: 'pro',
+  });
+  rushWin.raceStarted = true;
+  rushWin.countdownSec = 0;
+  const startTime = rushWin.timeRemainingSec!;
+  assert.equal(rushWin.gates.length, 6);
+
+  // Clear first checkpoint -> time increases by bonus (> startTime - 0.1)
+  const cp1 = rushWin.gates[0].distanceM + 2;
+  stepRaceFlow(rushWin, {s: cp1, lateral: 0, speedMs: 70}, 0.1);
+  assert.equal(rushWin.checkpointsCleared, 1);
+  assert.ok(rushWin.timeRemainingSec! > startTime);
+
+  // Clear remaining gates cleanly -> victory
+  for (let g = 1; g < rushWin.gates.length; g++) {
+    stepRaceFlow(rushWin, {s: rushWin.gates[g].distanceM + 2, lateral: 0, speedMs: 75}, 0.1);
+  }
+  assert.equal(rushWin.raceFinished, true);
+  assert.equal(rushWin.raceFailed, false);
+  assert.equal(rushWin.winnerIsPlayer, true);
+
+  // Time out fail test
+  const rushFail = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'checkpoint_rush',
+    difficulty: 'pro',
+  });
+  rushFail.raceStarted = true;
+  rushFail.timeRemainingSec = 0.05;
+  stepRaceFlow(rushFail, {s: 5, lateral: 0, speedMs: 5}, 0.1);
+  assert.equal(rushFail.raceFinished, true);
+  assert.equal(rushFail.raceFailed, true);
+});
+
+test('Drift King scores physics drift angle, speed, and combo multiplier', () => {
+  const race = createRaceState('suzuka', 'JDM', 'asagiri_hayate_drift', undefined, undefined, {
+    modeId: 'drift_king',
+    difficulty: 'rookie',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+  // Slow AI drift accumulation for deterministic win assertion
+  for (const ai of race.opponents) ai.driftRateBias = 0.05;
+
+  // Slide cleanly at 80 km/h with 28 deg sideslip angle
+  for (let i = 0; i < 40; i++) {
+    stepRaceFlow(
+      race,
+      {s: i * 4, lateral: 0, speedMs: 22.5, driftAngleDeg: 28, isDrifting: true},
+      0.1
+    );
+  }
+  assert.equal(race.driftActive, true);
+  assert.ok(race.driftLivePoints > 1000);
+  assert.ok(race.driftCombo > 1);
+
+  // Straighten out to bank points, then expire timer
+  for (let i = 0; i < 8; i++) {
+    stepRaceFlow(race, {s: 160 + i * 2, lateral: 0, speedMs: 22, driftAngleDeg: 0, isDrifting: false}, 0.1);
+  }
+  assert.ok(race.driftScore > 1000);
+  race.timeRemainingSec = 0.05;
+  stepRaceFlow(race, {s: 180, lateral: 0, speedMs: 20}, 0.1);
+  assert.equal(race.raceFinished, true);
+  assert.equal(race.winnerIsPlayer, true);
+});
+
+test('Pursuit Escape succeeds on timer survival and fails when pinned by pursuers', () => {
+  const evade = createRaceState('interlagos', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'pursuit_escape',
+    difficulty: 'pro',
+  });
+  assert.ok(evade.opponents.every((ai) => ai.role === 'pursuer'));
+  evade.raceStarted = true;
+  evade.timeRemainingSec = 0.05;
+  // Player far ahead of pursuers
+  stepRaceFlow(evade, {s: 500, lateral: 0, speedMs: 70}, 0.1);
+  assert.equal(evade.raceFinished, true);
+  assert.equal(evade.raceFailed, false);
+  assert.equal(evade.winnerIsPlayer, true);
+
+  const busted = createRaceState('interlagos', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'pursuit_escape',
+    difficulty: 'legend',
+  });
+  busted.raceStarted = true;
+  // Pin player at near-zero speed right next to pursuers
+  for (const ai of busted.opponents) {
+    ai.totalProgressM = 10;
+    ai.s = 10;
+    ai.laneX = 0;
+  }
+  for (let i = 0; i < 30 && !busted.raceFinished; i++) {
+    stepRaceFlow(busted, {s: 10, lateral: 0, speedMs: 0}, 0.1);
+  }
+  assert.equal(busted.raceFinished, true);
+  assert.equal(busted.raceFailed, true);
+  assert.equal(busted.winnerIsPlayer, false);
+});
+
+test('Time Attack runs solo and Sprint / Drag finish at single-stage target with Drag launch & shift metrics', () => {
+  const ta = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'time_attack',
+  });
+  assert.equal(ta.opponents.length, 0);
+
+  const sprint = createRaceState('bathurst', 'Supercar', 'veltari_rubino', undefined, undefined, {
+    modeId: 'sprint',
+  });
+  sprint.raceStarted = true;
+  sprint.countdownSec = 0;
+  const dist = sprint.totalRaceDistM;
+  for (let frac = 0.1; frac <= 1.05; frac += 0.1) {
+    stepRaceFlow(sprint, {s: dist * frac, lateral: 0, speedMs: 85}, 0.1);
+  }
+  assert.equal(sprint.raceFinished, true);
+  assert.equal(sprint.winnerIsPlayer, true);
+
+  const drag = createRaceState('monza', 'Hypercar', 'veltari_solen', undefined, undefined, {
+    modeId: 'drag',
+    difficulty: 'pro',
+  });
+  assert.equal(drag.opponents.length, 1);
+  assert.equal(drag.totalRaceDistM, 600);
+  drag.raceStarted = true;
+  drag.countdownSec = 0;
+  stepRaceFlow(drag, {s: 5, lateral: -2.4, speedMs: 25, gear: 1, lastShiftQuality: 'none'}, 0.1);
+  assert.ok(drag.dragReactionSec !== null && drag.dragReactionSec <= 0.25);
+  assert.equal(drag.dragLaunchGrade, 'PERFECT LAUNCH');
+  stepRaceFlow(drag, {s: 120, lateral: -2.4, speedMs: 55, gear: 2, lastShiftQuality: 'perfect'}, 0.1);
+  assert.equal(drag.dragShiftBonusCount, 1);
+  for (let s = 200; s <= 610; s += 80) {
+    stepRaceFlow(drag, {s, lateral: -2.4, speedMs: 92, gear: 4}, 0.1);
+  }
+  assert.equal(drag.raceFinished, true);
+  assert.equal(drag.winnerIsPlayer, true);
+});
+
+test('1v1 Showdown and Tournament Mode track multi-round advancement and championship victory', () => {
+  const sdR1 = createRaceState('suzuka', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'showdown_1v1',
+    seriesRound: 1,
+    seriesTotalRounds: 3,
+  });
+  assert.equal(sdR1.opponents.length, 1);
+  sdR1.raceStarted = true;
+  for (let k = 1; k <= 5; k++) {
+    stepRaceFlow(sdR1, {s: sdR1.loopLengthM * (k * 0.21), lateral: 0, speedMs: 90}, 2.0);
+  }
+  assert.equal(sdR1.raceFinished, true);
+  assert.equal(sdR1.winnerIsPlayer, true);
+  assert.equal(sdR1.seriesCanAdvance, true);
+  assert.equal(sdR1.seriesChampion, false);
+
+  const sdFinal = createRaceState('suzuka', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'showdown_1v1',
+    seriesRound: 3,
+    seriesTotalRounds: 3,
+  });
+  sdFinal.raceStarted = true;
+  for (let k = 1; k <= 5; k++) {
+    stepRaceFlow(sdFinal, {s: sdFinal.loopLengthM * (k * 0.21), lateral: 0, speedMs: 95}, 2.0);
+  }
+  assert.equal(sdFinal.raceFinished, true);
+  assert.equal(sdFinal.seriesCanAdvance, false);
+  assert.equal(sdFinal.seriesChampion, true);
+
+  const tourFail = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'tournament',
+    seriesRound: 1,
+    seriesTotalRounds: 3,
+    seriesPoints: 0,
+  });
+  tourFail.raceStarted = true;
+  // Let all 5 AIs cross finish first so player finishes P6 (fails Top 3 cutoff)
+  for (const ai of tourFail.opponents) {
+    ai.totalProgressM = tourFail.totalRaceDistM + 10;
+    ai.finishTimeSec = 0.2 + ai.id * 0.05;
+  }
+  const tDist = tourFail.totalRaceDistM;
+  for (let k = 1; k <= 12; k++) {
+    stepRaceFlow(tourFail, {s: tDist * (k / 11), lateral: 0, speedMs: 40}, 0.1);
+  }
+  assert.equal(tourFail.raceFinished, true);
+  assert.equal(tourFail.seriesCanAdvance, false);
+  assert.equal(tourFail.raceFailed, true);
+});
+

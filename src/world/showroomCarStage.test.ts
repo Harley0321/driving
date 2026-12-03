@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
+import {SHOWROOM_BACKGROUNDS} from '../sim/carCustomization';
 import {
   ShowroomCarStage,
   computeShowroomLightingProfile,
@@ -427,6 +428,23 @@ test('car orange-peel normal map and procedural weathering/dirt/scratch shaders 
   assert.ok(trimMat.customProgramCacheKey().endsWith('_ccCarWear_trim'));
   bodyMat.dispose();
   trimMat.dispose();
+});
+
+test('ShowroomCarStage applies all 16 showroom garage backgrounds cleanly with matched scene atmosphere', () => {
+  const stage = new ShowroomCarStage(false);
+  stage.applyCar(CAR_PRESETS.veltari_solen);
+
+  const sceneBgs = new Set<number>();
+  for (const bgId of SHOWROOM_BACKGROUNDS) {
+    stage.setShowroomBackground({id: bgId, customHex: 0x0ea5e9});
+    stage.update(0.032);
+    const atm = stage.getActiveSceneAtmosphere();
+    assert.equal(atm.selection.id, bgId);
+    sceneBgs.add(atm.spec.sceneBgHex);
+  }
+  assert.ok(sceneBgs.size >= 14, 'Expected distinct scene background atmospheres across presets');
+
+  stage.dispose();
 });
 
 

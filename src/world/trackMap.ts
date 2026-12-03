@@ -1,4 +1,4 @@
-import type {RaceTrackId, ScenarioId} from '../types';
+import type {RaceModeId, RaceTrackId, ScenarioId} from '../types';
 import {DEFAULT_RACE_TRACK_ID, evaluateRaceTrackOutline} from './raceTracks';
 import {TRAFFIC_LOOP_LENGTH_M, wrapLoopS} from './trafficFlow';
 
@@ -17,17 +17,27 @@ export interface TrackTrafficMarker {
   laneX: number;
   direction: 1 | -1;
   category?: 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM';
+  role?: 'racer' | 'pursuer';
+  eliminated?: boolean;
+}
+
+export interface TrackCheckpointMarker {
+  s: number;
+  kind: 'checkpoint' | 'speed_trap' | 'drift' | 'finish' | 'knockout';
+  cleared: boolean;
 }
 
 export interface TrackMapSnapshot {
   scenarioId: ScenarioId;
   raceTrackId?: RaceTrackId;
+  raceModeId?: RaceModeId;
   loopLengthM: number;
   playerS: number;
   playerLateral: number;
   playerYaw: number;
   trafficSignals: TrackSignalMarker[];
   stopSignSList: number[];
+  checkpointMarkers?: TrackCheckpointMarker[];
   trafficCars: TrackTrafficMarker[];
 }
 
@@ -49,9 +59,19 @@ export interface TrackPoint2D {
 export function evaluateTrackCenterline(
   tNorm: number,
   scenarioId: ScenarioId,
-  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID,
+  raceModeId?: RaceModeId
 ): {x: number; y: number; dx: number; dy: number} {
   if (scenarioId === 'race') {
+    if (raceModeId === 'drag') {
+      const clamped = Math.max(0, Math.min(1, tNorm));
+      return {
+        x: 24 + clamped * 212,
+        y: TRACK_MAP_VIEWBOX_HEIGHT * 0.5,
+        dx: 212,
+        dy: 0,
+      };
+    }
     return evaluateRaceTrackOutline(tNorm, raceTrackId);
   }
 
@@ -121,12 +141,13 @@ export function sampleTrackCircuitPoint(
   yawRad: number,
   scenarioId: ScenarioId,
   loopLengthM = TRAFFIC_LOOP_LENGTH_M,
-  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID,
+  raceModeId?: RaceModeId
 ): TrackPoint2D {
   const safeLoop = Math.max(1, loopLengthM);
   const wrappedS = wrapLoopS(sMeters, safeLoop);
   const tNorm = wrappedS / safeLoop;
-  const {x, y, dx, dy} = evaluateTrackCenterline(tNorm, scenarioId, raceTrackId);
+  const {x, y, dx, dy} = evaluateTrackCenterline(tNorm, scenarioId, raceTrackId, raceModeId);
 
   const len = Math.hypot(dx, dy) || 1;
   const tx = dx / len;
@@ -156,18 +177,23 @@ export function sampleTrackCircuitPoint(
 }
 
 /**
- * Builds a closed SVG path ("M x y L ... Z") describing the track centerline.
+ * Builds an SVG path ("M x y L ... Z") describing the track centerline.
  */
 export function buildTrackOutlineSvgPath(
   scenarioId: ScenarioId,
   segments = 96,
-  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID,
+  raceModeId?: RaceModeId
 ): string {
+  if (scenarioId === 'race' && raceModeId === 'drag') {
+    const cy = (TRACK_MAP_VIEWBOX_HEIGHT * 0.5).toFixed(1);
+    return `M24.0 ${cy} L236.0 ${cy}`;
+  }
   const count = Math.max(24, segments);
   const parts: string[] = [];
   for (let i = 0; i < count; i++) {
     const t = i / count;
-    const pt = evaluateTrackCenterline(t, scenarioId, raceTrackId);
+    const pt = evaluateTrackCenterline(t, scenarioId, raceTrackId, raceModeId);
     const cmd = i === 0 ? 'M' : 'L';
     parts.push(`${cmd}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`);
   }
@@ -332,7 +358,8 @@ export function formatTrackMapViewBox(vb: TrackMapViewBox): string {
  */
 export function getTrackStartLineSegment(
   scenarioId: ScenarioId,
-  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID
+  raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID,
+  raceModeId?: RaceModeId
 ): {
   x1: number;
   y1: number;
@@ -345,7 +372,8 @@ export function getTrackStartLineSegment(
     0,
     scenarioId,
     TRAFFIC_LOOP_LENGTH_M,
-    raceTrackId
+    raceTrackId,
+    raceModeId
   );
   const halfSpan = TRACK_MAP_ROAD_VISUAL_HALF_WIDTH_PX + 2.5;
   return {

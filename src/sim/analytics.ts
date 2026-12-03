@@ -4,6 +4,8 @@ import type {
   DrivetrainState,
   DrivingEventLog,
   Gear,
+  RaceDifficulty,
+  RaceModeId,
   RaceStandingEntry,
   ScenarioId,
   SessionReport,
@@ -45,6 +47,9 @@ export class SessionAnalytics {
   private lapTelemetry = new LapTelemetryRecorder();
   private raceSummary: {
     trackName: string;
+    modeId?: RaceModeId;
+    modeName?: string;
+    difficulty?: RaceDifficulty;
     position: number;
     totalCars: number;
     bestLapSec: number | null;
@@ -52,8 +57,21 @@ export class SessionAnalytics {
     winnerName?: string | null;
     winnerCarName?: string | null;
     winnerIsPlayer?: boolean;
+    raceFailed?: boolean;
+    failReason?: string | null;
     totalRaceTimeSec?: number;
     standings?: RaceStandingEntry[];
+    rewardsCredits?: number;
+    trophyEarned?: boolean;
+    isNewRecord?: boolean;
+    driftScore?: number;
+    peakTrapSpeedKmh?: number;
+    dragReactionSec?: number | null;
+    dragLaunchGrade?: string | null;
+    seriesRound?: number;
+    seriesTotalRounds?: number;
+    seriesPoints?: number;
+    seriesChampion?: boolean;
   } | null = null;
 
   reset(scenarioId: ScenarioId, weatherId: WeatherId, carId: CarId = this.carId): void {
@@ -93,6 +111,9 @@ export class SessionAnalytics {
   setRaceSummary(
     summary: {
       trackName: string;
+      modeId?: RaceModeId;
+      modeName?: string;
+      difficulty?: RaceDifficulty;
       position: number;
       totalCars: number;
       bestLapSec: number | null;
@@ -100,8 +121,21 @@ export class SessionAnalytics {
       winnerName?: string | null;
       winnerCarName?: string | null;
       winnerIsPlayer?: boolean;
+      raceFailed?: boolean;
+      failReason?: string | null;
       totalRaceTimeSec?: number;
       standings?: RaceStandingEntry[];
+      rewardsCredits?: number;
+      trophyEarned?: boolean;
+      isNewRecord?: boolean;
+      driftScore?: number;
+      peakTrapSpeedKmh?: number;
+      dragReactionSec?: number | null;
+      dragLaunchGrade?: string | null;
+      seriesRound?: number;
+      seriesTotalRounds?: number;
+      seriesPoints?: number;
+      seriesChampion?: boolean;
     } | null
   ): void {
     this.raceSummary = summary;
@@ -416,6 +450,9 @@ export class SessionAnalytics {
       ...(this.scenarioId === 'race' && this.raceSummary
         ? {
             raceTrackName: this.raceSummary.trackName,
+            raceModeId: this.raceSummary.modeId,
+            raceModeName: this.raceSummary.modeName,
+            raceDifficulty: this.raceSummary.difficulty,
             racePosition: this.raceSummary.position,
             raceTotalCars: this.raceSummary.totalCars,
             raceBestLapSec: this.raceSummary.bestLapSec,
@@ -423,8 +460,21 @@ export class SessionAnalytics {
             raceWinnerName: this.raceSummary.winnerName ?? undefined,
             raceWinnerCarName: this.raceSummary.winnerCarName ?? undefined,
             raceWinnerIsPlayer: this.raceSummary.winnerIsPlayer,
+            raceFailed: this.raceSummary.raceFailed,
+            raceFailReason: this.raceSummary.failReason,
             raceTotalTimeSec: this.raceSummary.totalRaceTimeSec,
             raceStandings: this.raceSummary.standings,
+            raceRewardsCredits: this.raceSummary.rewardsCredits,
+            raceTrophyEarned: this.raceSummary.trophyEarned,
+            raceIsNewRecord: this.raceSummary.isNewRecord,
+            raceDriftScore: this.raceSummary.driftScore,
+            racePeakTrapSpeedKmh: this.raceSummary.peakTrapSpeedKmh,
+            raceDragReactionSec: this.raceSummary.dragReactionSec,
+            raceDragLaunchGrade: this.raceSummary.dragLaunchGrade,
+            raceSeriesRound: this.raceSummary.seriesRound,
+            raceSeriesTotalRounds: this.raceSummary.seriesTotalRounds,
+            raceSeriesPoints: this.raceSummary.seriesPoints,
+            raceSeriesChampion: this.raceSummary.seriesChampion,
           }
         : {}),
       lapTelemetry: this.lapTelemetry.buildSeries(),

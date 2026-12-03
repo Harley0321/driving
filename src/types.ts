@@ -16,6 +16,77 @@ export type RaceTrackId =
 
 export type RaceOpponentClass = 'mixed' | 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM';
 
+export type RaceModeId =
+  | 'last_car_standing'
+  | 'speed_trap'
+  | 'checkpoint_rush'
+  | 'showdown_1v1'
+  | 'drift_king'
+  | 'pursuit_escape'
+  | 'time_attack'
+  | 'circuit'
+  | 'sprint'
+  | 'drag'
+  | 'elimination'
+  | 'tournament';
+
+export type RaceDifficulty = 'rookie' | 'pro' | 'legend';
+
+export interface RaceModeSpec {
+  id: RaceModeId;
+  name: string;
+  shortLabel: string;
+  formatTag: string;
+  rules: string;
+  lapsLabel: string;
+  hasTimer: boolean;
+  defaultTimerSec: number;
+  defaultLaps: number;
+  gridOpponents: number;
+  baseRewardCredits: number;
+  winRewardCredits: number;
+  championTrophy: boolean;
+  isStraightStrip?: boolean;
+  usesCheckpoints?: boolean;
+  isSeries?: boolean;
+  totalRounds?: number;
+}
+
+export interface RaceRewardSummary {
+  creditsEarned: number;
+  trophyEarned: boolean;
+  isNewBestTime: boolean;
+  isNewBestDrift: boolean;
+  isNewBestSpeed: boolean;
+  winRecorded: boolean;
+  championCrowned: boolean;
+  breakdown: string[];
+}
+
+export interface TournamentProgressState {
+  active: boolean;
+  round: number;
+  totalRounds: number;
+  points: number;
+  trackOrder: RaceTrackId[];
+}
+
+export interface RaceProgressionState {
+  credits: number;
+  trophies: number;
+  winsTotal: number;
+  racesCompleted: number;
+  winsByMode: Partial<Record<RaceModeId, number>>;
+  bestLapByTrackCar: Record<string, number>;
+  bestTimeByModeTrack: Record<string, number>;
+  bestDriftScoreByTrack: Record<string, number>;
+  bestDriftScoreOverall: number;
+  bestSpeedTrapKmh: number;
+  bestDragTimeSec: number | null;
+  showdownRound: number;
+  tournament: TournamentProgressState;
+}
+
 export interface RaceTrackPreset {
   id: RaceTrackId;
   name: string;
@@ -41,14 +112,24 @@ export interface RaceStandingEntry {
   finishTimeSec: number;
   gapSec: number;
   totalProgressM: number;
+  eliminated?: boolean;
+  eliminatedOrder?: number;
+  driftScore?: number;
+  finalTrapSpeedKmh?: number;
+  peakTrapSpeedKmh?: number;
+  seriesPoints?: number;
 }
 
 export interface RaceTelemetrySnapshot {
+  modeId: RaceModeId;
+  modeName: string;
+  difficulty: RaceDifficulty;
   trackId: RaceTrackId;
   trackName: string;
   opponentClass: RaceOpponentClass;
   position: number;
   totalRacers: number;
+  activeRacers: number;
   lap: number;
   totalLaps: number;
   lapTimeSec: number;
@@ -63,12 +144,52 @@ export interface RaceTelemetrySnapshot {
   countdownActive: boolean;
   goBannerTimerSec: number;
   raceFinished: boolean;
+  raceFailed: boolean;
+  failReason: string | null;
   winnerName: string | null;
   winnerCarName: string | null;
   winnerIsPlayer: boolean;
   standings: RaceStandingEntry[];
   nextCornerName: string;
   nextCornerAdvisory: string;
+  // Mode-specific telemetry
+  timeRemainingSec: number | null;
+  checkpointsCleared: number;
+  totalCheckpoints: number;
+  nextCheckpointDistM: number | null;
+  recentCallout: string | null;
+  // Speed Trap
+  latestTrapSpeedKmh: number | null;
+  finalTrapSpeedKmh: number | null;
+  peakTrapSpeedKmh: number | null;
+  leaderTrapSpeedKmh: number | null;
+  // Drift King
+  driftScore: number;
+  driftLivePoints: number;
+  driftCombo: number;
+  driftActive: boolean;
+  leaderDriftScore: number;
+  // Pursuit Escape
+  pursuitCapturePct: number;
+  nearestPursuerDistM: number | null;
+  pursuerCount: number;
+  // Drag Race
+  dragReactionSec: number | null;
+  dragLaunchGrade: string | null;
+  dragShiftBonusCount: number;
+  dragStripLengthM: number;
+  // Series (1v1 Showdown & Tournament)
+  seriesRound: number;
+  seriesTotalRounds: number;
+  seriesPoints: number;
+  seriesCanAdvance: boolean;
+  seriesAdvanced: boolean;
+  seriesChampion: boolean;
+  seriesAdvancementRule: string | null;
+  // Target & Reward preview
+  rewardCredits: number;
+  trophyEarned: boolean;
+  isNewRecord: boolean;
 }
 
 export type WeatherId = 'clear' | 'rain' | 'snow' | 'fog';
@@ -544,6 +665,9 @@ export interface SessionReport {
   avgFuelL100Km: number;
   maxSpeedKmh: number;
   raceTrackName?: string;
+  raceModeId?: RaceModeId;
+  raceModeName?: string;
+  raceDifficulty?: RaceDifficulty;
   racePosition?: number;
   raceTotalCars?: number;
   raceBestLapSec?: number | null;
@@ -551,8 +675,21 @@ export interface SessionReport {
   raceWinnerName?: string;
   raceWinnerCarName?: string;
   raceWinnerIsPlayer?: boolean;
+  raceFailed?: boolean;
+  raceFailReason?: string | null;
   raceTotalTimeSec?: number;
   raceStandings?: RaceStandingEntry[];
+  raceRewardsCredits?: number;
+  raceTrophyEarned?: boolean;
+  raceIsNewRecord?: boolean;
+  raceDriftScore?: number;
+  racePeakTrapSpeedKmh?: number;
+  raceDragReactionSec?: number | null;
+  raceDragLaunchGrade?: string | null;
+  raceSeriesRound?: number;
+  raceSeriesTotalRounds?: number;
+  raceSeriesPoints?: number;
+  raceSeriesChampion?: boolean;
   lapTelemetry: LapTelemetrySeries[];
   coachingTips: string[];
   recentEvents: DrivingEventLog[];

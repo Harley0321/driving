@@ -56,7 +56,10 @@ import type {
   DrivetrainState,
   GameState,
   Gear,
+  RaceDifficulty,
+  RaceModeId,
   RaceOpponentClass,
+  RaceProgressionState,
   RaceTelemetrySnapshot,
   RaceTrackId,
   ScenarioId,
@@ -94,6 +97,18 @@ import {
 } from '../world/trackMap';
 import type {ShowroomCameraPreset} from '../world/showroomCamera';
 import {getRaceEnvironmentSpec} from '../world/raceEnvironments';
+import {
+  DEFAULT_RACE_DIFFICULTY,
+  DEFAULT_RACE_MODE_ID,
+  RACE_DIFFICULTIES,
+  RACE_DIFFICULTY_SPECS,
+  RACE_MODE_ORDER,
+  RACE_MODE_SPECS,
+  createDefaultRaceProgression,
+  getBestLapKey,
+  getBestModeTrackKey,
+  getRaceModeSpec,
+} from '../world/raceModes';
 import type {HGateContext} from '../sim/hGateShifter';
 import {
   CAR_DESIGN_OPTIONS,
@@ -101,21 +116,50 @@ import {
   CAR_DESIGN_OPTION_TAGLINES,
   CAR_PAINT_FINISHES,
   CAR_PAINT_FINISH_SPECS,
+  DEFAULT_CUSTOM_SHOWROOM_BG_HEX,
+  RIM_COLOR_PRESETS,
+  RIM_COLOR_SPECS,
+  RIM_SIZES,
+  RIM_SIZE_SPECS,
+  SHOWROOM_BACKGROUNDS,
+  SHOWROOM_BACKGROUND_SPECS,
+  TIRE_TYPES,
+  TIRE_TYPE_SPECS,
+  WHEEL_STYLES,
+  WHEEL_STYLE_SPECS,
   designsEqual,
   formatPaintSelectionLabel,
+  formatShowroomBackgroundSummary,
+  formatWheelSelectionSummary,
   getDefaultCarDesignSelection,
   getDefaultCarPaintSelection,
+  getDefaultCarWheelSelection,
   hslToPaintHex,
+  loadShowroomBackgroundState,
   normalizePaintHex,
   paintHexToCss,
   paintHexToHsl,
+  resolveShowroomBackgroundForCar,
   type CarBodyDesignSelection,
   type CarDesignOption,
   type CarDesignSide,
   type CarPaintFinish,
   type CarPaintSelection,
+  type CarShowroomBackgroundSelection,
+  type CarWheelSelection,
+  type RimColorPresetId,
+  type RimSizeId,
+  type ShowroomBackgroundId,
+  type ShowroomBackgroundScope,
+  type ShowroomBackgroundStorageState,
+  type TireTypeId,
+  type WheelStyleId,
 } from '../sim/carCustomization';
-import {buildDesignOptionPreviewSvg} from './carDesignPreviews';
+import {
+  buildDesignOptionPreviewSvg,
+  buildShowroomBackgroundPreviewSvg,
+  buildWheelStylePreviewSvg,
+} from './carDesignPreviews';
 import {renderLapTelemetryCharts} from './LapTelemetryChart';
 import {HGateShifterWidget, TouchDriverCockpit} from './TouchCockpit';
 
@@ -128,6 +172,9 @@ export interface OverlayActions {
   onSelectScenario: (id: ScenarioId) => void;
   onSelectRaceTrack: (id: RaceTrackId) => void;
   onSelectRaceOpponentClass: (cls: RaceOpponentClass) => void;
+  onSelectRaceMode: (modeId: RaceModeId) => void;
+  onSelectRaceDifficulty: (difficulty: RaceDifficulty) => void;
+  onAdvanceRaceSeries: () => void;
   onSelectWeather: (id: WeatherId) => void;
   onSelectBackground: (id: BackgroundId) => void;
   onSelectTimeOfDay: (id: TimeOfDayId) => void;
@@ -175,6 +222,11 @@ export interface OverlayActions {
   getCarDesignSelection?: (id: CarId) => CarBodyDesignSelection;
   onSelectCarPaint?: (paint: CarPaintSelection) => void;
   getCarPaintSelection?: (id: CarId) => CarPaintSelection;
+  onSelectCarWheels?: (wheels: CarWheelSelection) => void;
+  getCarWheelSelection?: (id: CarId) => CarWheelSelection;
+  onSelectShowroomBackground?: (selection: CarShowroomBackgroundSelection) => void;
+  onSelectShowroomBackgroundScope?: (scope: ShowroomBackgroundScope) => void;
+  getShowroomBackgroundState?: () => ShowroomBackgroundStorageState;
   onRequestImmersiveLandscape?: () => void;
   onToggleFullscreen?: () => void;
   onDismissPortraitPrompt?: () => void;
@@ -196,6 +248,11 @@ export class OverlayUI {
   private titleScenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
   private titleRaceTrackButtons = new Map<RaceTrackId, HTMLButtonElement>();
   private titleRaceClassButtons = new Map<RaceOpponentClass, HTMLButtonElement>();
+  private titleRaceModeButtons = new Map<RaceModeId, HTMLButtonElement>();
+  private titleRaceDifficultyButtons = new Map<RaceDifficulty, HTMLButtonElement>();
+  private raceModeBriefEl!: HTMLElement;
+  private raceCareerBarEl!: HTMLElement;
+  private raceClassBarEl!: HTMLElement;
   private titleWeatherButtons = new Map<WeatherId, HTMLButtonElement>();
   private titleBackgroundButtons = new Map<BackgroundId, HTMLButtonElement>();
   private titleTimeButtons = new Map<TimeOfDayId, HTMLButtonElement>();
@@ -260,8 +317,11 @@ export class OverlayUI {
   private customizerBodyEl!: HTMLElement;
   private customizerCollapseBtn!: HTMLButtonElement;
   private customizerCollapsed = false;
-  private customizerTabButtons = new Map<'paint' | 'design', HTMLButtonElement>();
-  private activeCustomizerTab: 'paint' | 'design' = 'paint';
+  private customizerTabButtons = new Map<
+    'paint' | 'wheels' | 'design' | 'background',
+    HTMLButtonElement
+  >();
+  private activeCustomizerTab: 'paint' | 'wheels' | 'design' | 'background' = 'paint';
   private paintCardEl!: HTMLElement;
   private paintFinishButtons = new Map<CarPaintFinish, HTMLButtonElement>();
   private customColorBoxEl!: HTMLElement;
@@ -277,6 +337,34 @@ export class OverlayUI {
   private customHueDeg = 210;
   private customSatPct = 82;
   private customLightPct = 50;
+  private wheelCardEl!: HTMLElement;
+  private wheelStyleButtons = new Map<WheelStyleId, HTMLButtonElement>();
+  private rimColorPresetButtons = new Map<
+    Exclude<RimColorPresetId, 'custom'>,
+    HTMLButtonElement
+  >();
+  private rimCustomPickerWrapEl!: HTMLLabelElement;
+  private rimNativeInputEl!: HTMLInputElement;
+  private rimHexBadgeEl!: HTMLElement;
+  private tireTypeButtons = new Map<TireTypeId, HTMLButtonElement>();
+  private rimSizeButtons = new Map<RimSizeId, HTMLButtonElement>();
+  private wheelStatusEl!: HTMLElement;
+  private wheelSavedHintEl!: HTMLElement;
+  private previewCarWheels: CarWheelSelection = getDefaultCarWheelSelection(DEFAULT_CAR);
+  private savedCarWheels: CarWheelSelection = getDefaultCarWheelSelection(DEFAULT_CAR);
+  private wheelPreviewCarId: CarId | null = null;
+  private wheelPreviewRimHex = -1;
+  private showroomBgCardEl!: HTMLElement;
+  private showroomBgButtons = new Map<ShowroomBackgroundId, HTMLButtonElement>();
+  private showroomBgScopeButtons = new Map<ShowroomBackgroundScope, HTMLButtonElement>();
+  private showroomBgCustomBarEl!: HTMLElement;
+  private showroomBgNativeInputEl!: HTMLInputElement;
+  private showroomBgHexBadgeEl!: HTMLElement;
+  private showroomBgPresetChipButtons: Array<{hex: number; btn: HTMLButtonElement}> = [];
+  private showroomBgStatusEl!: HTMLElement;
+  private showroomBgSavedHintEl!: HTMLElement;
+  private showroomBgState: ShowroomBackgroundStorageState = loadShowroomBackgroundState();
+  private showroomBgCustomSvgHex = -1;
   private bodyDesignCardEl!: HTMLElement;
   private bodyDesignStatusEl!: HTMLElement;
   private bodyDesignSavedHintEl!: HTMLElement;
@@ -297,6 +385,8 @@ export class OverlayUI {
   private hudBgSelectEl!: HTMLSelectElement;
   private hudBgSyncBtnEl!: HTMLButtonElement;
   private hudRaceSettingsEl!: HTMLElement;
+  private hudRaceModeSelectEl!: HTMLSelectElement;
+  private hudRaceDifficultySelectEl!: HTMLSelectElement;
   private hudRaceTrackSelectEl!: HTMLSelectElement;
   private hudRaceClassSelectEl!: HTMLSelectElement;
   private hudTrafficRowEl!: HTMLElement;
@@ -304,6 +394,9 @@ export class OverlayUI {
   private currentScenarioId: ScenarioId = 'tutorial';
   private currentRaceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private currentRaceOpponentClass: RaceOpponentClass = 'mixed';
+  private currentRaceModeId: RaceModeId = DEFAULT_RACE_MODE_ID;
+  private currentRaceDifficulty: RaceDifficulty = DEFAULT_RACE_DIFFICULTY;
+  private currentRaceProgression: RaceProgressionState = createDefaultRaceProgression();
   private currentWeatherId: WeatherId = 'clear';
   private currentTimeOfDayId: TimeOfDayId = 'auto';
   private currentSolarClockLabel = '09:15';
@@ -507,10 +600,8 @@ export class OverlayUI {
   private raceCountdownBadgeEl!: HTMLElement;
   private raceTrackNameEl!: HTMLElement;
   private raceClassPillEl!: HTMLElement;
-  private racePosEl!: HTMLElement;
-  private raceLapEl!: HTMLElement;
-  private raceLapTimeEl!: HTMLElement;
-  private raceBestLapEl!: HTMLElement;
+  private raceMetricLabelEls: HTMLElement[] = [];
+  private raceMetricValueEls: HTMLElement[] = [];
   private raceCornerNameEl!: HTMLElement;
   private raceCornerAdvEl!: HTMLElement;
 
@@ -519,9 +610,12 @@ export class OverlayUI {
   private raceCelebrationHeroEl!: HTMLElement;
   private raceCelebrationWinnerEl!: HTMLElement;
   private raceCelebrationSubEl!: HTMLElement;
+  private raceCelebrationRewardsEl!: HTMLElement;
   private raceCelebrationPodiumEl!: HTMLElement;
+  private raceCelebrationAdvanceBtn!: HTMLButtonElement;
   private celebrationDismissed = false;
   private renderedCelebrationKey: string | null = null;
+  private renderedMapModeId: RaceModeId = DEFAULT_RACE_MODE_ID;
 
   // Modals
   private pauseEl!: HTMLElement;
@@ -1333,7 +1427,397 @@ export class OverlayUI {
     paintCard.append(this.customColorBoxEl, finishRowWrap);
     this.paintCardEl = paintCard;
 
-    // Slim tabbed + collapsible customizer dock housing Prev/Next, Paint Color & Front/Rear Design
+    // Wheel & Rim Customization Panel (10 styles with SVG previews, 11 rim colors + custom picker, 6 tire types, 4 rim sizes)
+    const wheelCard = document.createElement('div');
+    wheelCard.className = 'cc-wheels-card';
+    wheelCard.setAttribute('data-testid', 'car-wheel-panel');
+    wheelCard.setAttribute('role', 'region');
+    wheelCard.setAttribute('aria-label', 'Wheel, rim, tire, and size customization');
+    wheelCard.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    const applyWheelChange = (patch: Partial<CarWheelSelection>) => {
+      const next: CarWheelSelection = {
+        ...this.previewCarWheels,
+        ...patch,
+      };
+      this.previewCarWheels = next;
+      this.savedCarWheels = {...next};
+      this.refreshCarWheelPanelUI();
+      this.actions.onSelectCarWheels?.({...next});
+    };
+
+    const styleSection = document.createElement('div');
+    styleSection.className = 'cc-wheel-section';
+    const styleHead = document.createElement('div');
+    styleHead.className = 'cc-wheel-section-head';
+    styleHead.innerHTML = `<span class="cc-body-design-label">WHEEL STYLE</span><span class="cc-wheel-section-hint">Preview &amp; tap to apply</span>`;
+    const styleGrid = document.createElement('div');
+    styleGrid.className = 'cc-wheel-style-grid';
+    styleGrid.setAttribute('role', 'radiogroup');
+    styleGrid.setAttribute('aria-label', 'Wheel style');
+
+    for (const styleId of WHEEL_STYLES) {
+      const wSpec = WHEEL_STYLE_SPECS[styleId];
+      const wBtn = document.createElement('button');
+      wBtn.type = 'button';
+      wBtn.className = 'cc-wheel-opt-btn';
+      wBtn.dataset.wheelStyle = styleId;
+      wBtn.dataset.testid = `wheel-style-${styleId}`;
+      wBtn.title = `${wSpec.label} Wheels — ${wSpec.description}`;
+      wBtn.setAttribute('role', 'radio');
+      wBtn.setAttribute('aria-label', `${wSpec.label} wheels: ${wSpec.description}`);
+      wBtn.setAttribute('aria-checked', 'false');
+      wBtn.innerHTML = `
+        <span class="cc-wheel-opt-preview" data-ref="wheelPreview" aria-hidden="true"></span>
+        <span class="cc-wheel-opt-name">${escapeHtml(wSpec.shortLabel)}</span>
+      `;
+      wBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      wBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        applyWheelChange({style: styleId});
+      });
+      this.wheelStyleButtons.set(styleId, wBtn);
+      styleGrid.appendChild(wBtn);
+    }
+    styleSection.append(styleHead, styleGrid);
+
+    const rimColorSection = document.createElement('div');
+    rimColorSection.className = 'cc-wheel-section';
+    const rimColorHead = document.createElement('div');
+    rimColorHead.className = 'cc-wheel-section-head';
+    const rimHeadLabel = document.createElement('span');
+    rimHeadLabel.className = 'cc-body-design-label';
+    rimHeadLabel.textContent = 'RIM COLOR';
+    this.rimHexBadgeEl = document.createElement('span');
+    this.rimHexBadgeEl.className = 'cc-paint-hex-badge cc-rim-hex-badge';
+    this.rimHexBadgeEl.dataset.testid = 'rim-hex-badge';
+    this.rimHexBadgeEl.textContent = '#DBE2EA';
+    rimColorHead.append(rimHeadLabel, this.rimHexBadgeEl);
+
+    const rimColorRow = document.createElement('div');
+    rimColorRow.className = 'cc-rim-color-row';
+    rimColorRow.setAttribute('role', 'radiogroup');
+    rimColorRow.setAttribute('aria-label', 'Rim color');
+
+    for (const colorId of RIM_COLOR_PRESETS) {
+      const cSpec = RIM_COLOR_SPECS[colorId];
+      const cBtn = document.createElement('button');
+      cBtn.type = 'button';
+      cBtn.className = 'cc-rim-swatch-btn';
+      cBtn.dataset.rimColor = colorId;
+      cBtn.dataset.testid = `rim-color-${colorId}`;
+      cBtn.title = `${cSpec.label} Rim`;
+      cBtn.setAttribute('role', 'radio');
+      cBtn.setAttribute('aria-label', `${cSpec.label} rim color`);
+      cBtn.setAttribute('aria-checked', 'false');
+      cBtn.innerHTML = `
+        <span class="cc-rim-swatch-dot" style="background: ${escapeHtml(cSpec.swatchCss)}" aria-hidden="true"></span>
+        <span class="cc-rim-swatch-label">${escapeHtml(cSpec.label)}</span>
+      `;
+      cBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      cBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        applyWheelChange({
+          rimColorPreset: colorId,
+          rimColorHex: cSpec.colorHex,
+        });
+      });
+      this.rimColorPresetButtons.set(colorId, cBtn);
+      rimColorRow.appendChild(cBtn);
+    }
+
+    this.rimCustomPickerWrapEl = document.createElement('label');
+    this.rimCustomPickerWrapEl.className = 'cc-rim-custom-picker';
+    this.rimCustomPickerWrapEl.dataset.testid = 'rim-color-custom';
+    this.rimCustomPickerWrapEl.title = 'Custom rim color picker';
+    this.rimCustomPickerWrapEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    this.rimNativeInputEl = document.createElement('input');
+    this.rimNativeInputEl.type = 'color';
+    this.rimNativeInputEl.className = 'cc-rim-native-input';
+    this.rimNativeInputEl.dataset.testid = 'rim-color-input';
+    this.rimNativeInputEl.setAttribute('aria-label', 'Custom rim color picker');
+    this.rimNativeInputEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.rimNativeInputEl.addEventListener('input', (ev) => {
+      ev.stopPropagation();
+      const rimColorHex = normalizePaintHex(
+        this.rimNativeInputEl.value,
+        this.previewCarWheels.rimColorHex
+      );
+      applyWheelChange({
+        rimColorPreset: 'custom',
+        rimColorHex,
+      });
+    });
+
+    const customPickerText = document.createElement('span');
+    customPickerText.className = 'cc-rim-swatch-label';
+    customPickerText.textContent = 'Custom';
+    this.rimCustomPickerWrapEl.append(this.rimNativeInputEl, customPickerText);
+    rimColorRow.appendChild(this.rimCustomPickerWrapEl);
+
+    rimColorSection.append(rimColorHead, rimColorRow);
+
+    const wheelSpecsGrid = document.createElement('div');
+    wheelSpecsGrid.className = 'cc-wheel-specs-grid';
+
+    const tireGroup = document.createElement('div');
+    tireGroup.className = 'cc-wheel-section';
+    const tireLabel = document.createElement('div');
+    tireLabel.className = 'cc-body-design-label';
+    tireLabel.textContent = 'TIRE TYPE';
+    const tireRow = document.createElement('div');
+    tireRow.className = 'cc-tire-type-grid';
+    tireRow.setAttribute('role', 'radiogroup');
+    tireRow.setAttribute('aria-label', 'Tire type');
+
+    for (const tireId of TIRE_TYPES) {
+      const tSpec = TIRE_TYPE_SPECS[tireId];
+      const tBtn = document.createElement('button');
+      tBtn.type = 'button';
+      tBtn.className = 'cc-wheel-spec-btn';
+      tBtn.dataset.tireType = tireId;
+      tBtn.dataset.testid = `tire-type-${tireId}`;
+      tBtn.title = `${tSpec.label} Tires — ${tSpec.description}`;
+      tBtn.setAttribute('role', 'radio');
+      tBtn.setAttribute('aria-label', `${tSpec.label} tires: ${tSpec.description}`);
+      tBtn.setAttribute('aria-checked', 'false');
+      tBtn.textContent = tSpec.shortLabel;
+      tBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      tBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        applyWheelChange({tireType: tireId});
+      });
+      this.tireTypeButtons.set(tireId, tBtn);
+      tireRow.appendChild(tBtn);
+    }
+    tireGroup.append(tireLabel, tireRow);
+
+    const sizeGroup = document.createElement('div');
+    sizeGroup.className = 'cc-wheel-section';
+    const sizeLabel = document.createElement('div');
+    sizeLabel.className = 'cc-body-design-label';
+    sizeLabel.textContent = 'RIM SIZE';
+    const sizeRow = document.createElement('div');
+    sizeRow.className = 'cc-rim-size-grid';
+    sizeRow.setAttribute('role', 'radiogroup');
+    sizeRow.setAttribute('aria-label', 'Rim size');
+
+    for (const sizeId of RIM_SIZES) {
+      const sSpec = RIM_SIZE_SPECS[sizeId];
+      const sBtn = document.createElement('button');
+      sBtn.type = 'button';
+      sBtn.className = 'cc-wheel-spec-btn cc-rim-size-btn';
+      sBtn.dataset.rimSize = sizeId;
+      sBtn.dataset.testid = `rim-size-${sizeId}`;
+      sBtn.title = `${sSpec.label} (${sSpec.inchLabel})`;
+      sBtn.setAttribute('role', 'radio');
+      sBtn.setAttribute('aria-label', `${sSpec.label} rim size (${sSpec.inchLabel})`);
+      sBtn.setAttribute('aria-checked', 'false');
+      sBtn.innerHTML = `<span class="cc-rim-size-name">${escapeHtml(sSpec.label)}</span><span class="cc-rim-size-inch">${escapeHtml(sSpec.inchLabel)}</span>`;
+      sBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      sBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        applyWheelChange({rimSize: sizeId});
+      });
+      this.rimSizeButtons.set(sizeId, sBtn);
+      sizeRow.appendChild(sBtn);
+    }
+    sizeGroup.append(sizeLabel, sizeRow);
+
+    wheelSpecsGrid.append(tireGroup, sizeGroup);
+
+    const wheelFooter = document.createElement('div');
+    wheelFooter.className = 'cc-wheels-footer';
+    this.wheelStatusEl = document.createElement('span');
+    this.wheelStatusEl.className = 'cc-body-design-status';
+    this.wheelStatusEl.dataset.ref = 'wheelStatus';
+    this.wheelSavedHintEl = document.createElement('span');
+    this.wheelSavedHintEl.className = 'cc-body-design-saved-hint';
+    this.wheelSavedHintEl.dataset.ref = 'wheelSavedHint';
+    wheelFooter.append(this.wheelStatusEl, this.wheelSavedHintEl);
+
+    wheelCard.append(styleSection, rimColorSection, wheelSpecsGrid, wheelFooter);
+    wheelCard.hidden = true;
+    this.wheelCardEl = wheelCard;
+
+    // Showroom Garage Background Selector (16 distinct scenes + custom picker + whole-garage / per-car save scope)
+    const showroomBgCard = document.createElement('div');
+    showroomBgCard.className = 'cc-showroom-bg-card';
+    showroomBgCard.setAttribute('data-testid', 'showroom-bg-panel');
+    showroomBgCard.setAttribute('role', 'region');
+    showroomBgCard.setAttribute('aria-label', 'Showroom garage background selector');
+    showroomBgCard.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    const bgHead = document.createElement('div');
+    bgHead.className = 'cc-showroom-bg-head';
+    const bgTitleEl = document.createElement('span');
+    bgTitleEl.className = 'cc-body-design-label';
+    bgTitleEl.textContent = 'SHOWROOM BACKGROUND';
+
+    const bgScopeBar = document.createElement('div');
+    bgScopeBar.className = 'cc-showroom-bg-scope-bar';
+    bgScopeBar.setAttribute('role', 'radiogroup');
+    bgScopeBar.setAttribute('aria-label', 'Save background for');
+
+    for (const [scopeId, scopeLabel] of [
+      ['garage', 'Whole Garage'],
+      ['car', 'This Car'],
+    ] as const) {
+      const sBtn = document.createElement('button');
+      sBtn.type = 'button';
+      sBtn.className = 'cc-showroom-bg-scope-btn';
+      sBtn.dataset.bgScope = scopeId;
+      sBtn.dataset.testid = `showroom-bg-scope-${scopeId}`;
+      sBtn.setAttribute('role', 'radio');
+      sBtn.setAttribute('aria-checked', scopeId === 'garage' ? 'true' : 'false');
+      sBtn.textContent = scopeLabel;
+      sBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      sBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.actions.onSelectShowroomBackgroundScope?.(scopeId);
+      });
+      this.showroomBgScopeButtons.set(scopeId, sBtn);
+      bgScopeBar.appendChild(sBtn);
+    }
+    bgHead.append(bgTitleEl, bgScopeBar);
+
+    const bgOptionsGrid = document.createElement('div');
+    bgOptionsGrid.className = 'cc-showroom-bg-grid';
+    bgOptionsGrid.setAttribute('role', 'radiogroup');
+    bgOptionsGrid.setAttribute('aria-label', 'Showroom garage background');
+
+    const getActiveCustomHex = (): number => {
+      const active = resolveShowroomBackgroundForCar(this.currentCarId, this.showroomBgState);
+      return normalizePaintHex(active.customHex, DEFAULT_CUSTOM_SHOWROOM_BG_HEX);
+    };
+
+    const emitShowroomBackground = (selection: CarShowroomBackgroundSelection) => {
+      const normalized: CarShowroomBackgroundSelection = {
+        id: selection.id,
+        customHex: normalizePaintHex(selection.customHex, DEFAULT_CUSTOM_SHOWROOM_BG_HEX),
+      };
+      this.showroomBgState = {
+        ...this.showroomBgState,
+        global:
+          this.showroomBgState.scope === 'garage'
+            ? normalized
+            : this.showroomBgState.global,
+        perCar:
+          this.showroomBgState.scope === 'car'
+            ? {...this.showroomBgState.perCar, [this.currentCarId]: normalized}
+            : {},
+      };
+      this.refreshShowroomBackgroundUI();
+      this.actions.onSelectShowroomBackground?.(normalized);
+    };
+
+    for (const bgId of SHOWROOM_BACKGROUNDS) {
+      const bSpec = SHOWROOM_BACKGROUND_SPECS[bgId];
+      const bBtn = document.createElement('button');
+      bBtn.type = 'button';
+      bBtn.className = 'cc-showroom-bg-btn';
+      bBtn.dataset.showroomBg = bgId;
+      bBtn.dataset.testid = `showroom-bg-${bgId}`;
+      bBtn.title = `${bSpec.label} — ${bSpec.description}`;
+      bBtn.setAttribute('role', 'radio');
+      bBtn.setAttribute('aria-label', `${bSpec.label}: ${bSpec.description}`);
+      bBtn.setAttribute('aria-checked', 'false');
+      bBtn.innerHTML = `
+        <span class="cc-showroom-bg-preview" data-ref="bgPreview" aria-hidden="true">${buildShowroomBackgroundPreviewSvg(bgId)}</span>
+        <span class="cc-showroom-bg-name">${escapeHtml(bSpec.shortLabel)}</span>
+      `;
+      bBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      bBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        emitShowroomBackground({
+          id: bgId,
+          customHex: getActiveCustomHex(),
+        });
+      });
+      this.showroomBgButtons.set(bgId, bBtn);
+      bgOptionsGrid.appendChild(bBtn);
+    }
+
+    // Custom background tint controls (quick ambient chips + native color picker)
+    this.showroomBgCustomBarEl = document.createElement('div');
+    this.showroomBgCustomBarEl.className = 'cc-showroom-bg-custom-bar';
+    this.showroomBgCustomBarEl.dataset.testid = 'showroom-bg-custom-bar';
+    this.showroomBgCustomBarEl.hidden = true;
+
+    const bgCustomLabel = document.createElement('span');
+    bgCustomLabel.className = 'cc-body-design-label';
+    bgCustomLabel.textContent = 'CUSTOM TONE';
+
+    const customChipsWrap = document.createElement('div');
+    customChipsWrap.className = 'cc-showroom-bg-chips';
+    for (const [label, hex] of [
+      ['Midnight', 0x1e3a5f],
+      ['Emerald', 0x134e4a],
+      ['Ultraviolet', 0x3b1d5e],
+      ['Amber', 0x6b3a16],
+      ['Crimson', 0x5f1924],
+      ['Slate', 0x283548],
+    ] as const) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'cc-showroom-bg-chip';
+      chip.title = `${label} studio tone`;
+      chip.setAttribute('aria-label', `${label} custom background tone`);
+      chip.style.background = paintHexToCss(hex);
+      chip.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      chip.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        emitShowroomBackground({id: 'custom_background', customHex: hex});
+      });
+      this.showroomBgPresetChipButtons.push({hex, btn: chip});
+      customChipsWrap.appendChild(chip);
+    }
+
+    const bgColorPickerLabel = document.createElement('label');
+    bgColorPickerLabel.className = 'cc-showroom-bg-picker-wrap';
+    bgColorPickerLabel.title = 'Choose custom garage background color';
+    bgColorPickerLabel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+    this.showroomBgNativeInputEl = document.createElement('input');
+    this.showroomBgNativeInputEl.type = 'color';
+    this.showroomBgNativeInputEl.className = 'cc-showroom-bg-native-input';
+    this.showroomBgNativeInputEl.dataset.testid = 'showroom-bg-color-input';
+    this.showroomBgNativeInputEl.setAttribute('aria-label', 'Custom showroom background color');
+    this.showroomBgNativeInputEl.value = paintHexToCss(DEFAULT_CUSTOM_SHOWROOM_BG_HEX);
+    this.showroomBgNativeInputEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.showroomBgNativeInputEl.addEventListener('input', (ev) => {
+      ev.stopPropagation();
+      const customHex = normalizePaintHex(
+        this.showroomBgNativeInputEl.value,
+        getActiveCustomHex()
+      );
+      emitShowroomBackground({id: 'custom_background', customHex});
+    });
+
+    this.showroomBgHexBadgeEl = document.createElement('span');
+    this.showroomBgHexBadgeEl.className = 'cc-paint-hex-badge cc-showroom-bg-hex-badge';
+    this.showroomBgHexBadgeEl.dataset.testid = 'showroom-bg-hex-badge';
+    this.showroomBgHexBadgeEl.textContent = paintHexToCss(DEFAULT_CUSTOM_SHOWROOM_BG_HEX).toUpperCase();
+
+    bgColorPickerLabel.append(this.showroomBgNativeInputEl, this.showroomBgHexBadgeEl);
+    this.showroomBgCustomBarEl.append(bgCustomLabel, customChipsWrap, bgColorPickerLabel);
+
+    const bgFooter = document.createElement('div');
+    bgFooter.className = 'cc-showroom-bg-footer';
+    this.showroomBgStatusEl = document.createElement('span');
+    this.showroomBgStatusEl.className = 'cc-body-design-status';
+    this.showroomBgStatusEl.dataset.ref = 'showroomBgStatus';
+    this.showroomBgSavedHintEl = document.createElement('span');
+    this.showroomBgSavedHintEl.className = 'cc-body-design-saved-hint';
+    this.showroomBgSavedHintEl.dataset.ref = 'showroomBgSavedHint';
+    bgFooter.append(this.showroomBgStatusEl, this.showroomBgSavedHintEl);
+
+    showroomBgCard.append(bgHead, bgOptionsGrid, this.showroomBgCustomBarEl, bgFooter);
+    showroomBgCard.hidden = true;
+    this.showroomBgCardEl = showroomBgCard;
+
+    // Slim tabbed + collapsible customizer dock housing Prev/Next, Paint, Wheels, Design & Background
     const customizerDock = document.createElement('div');
     customizerDock.className = 'cc-stage-customizer-dock';
     customizerDock.dataset.testid = 'stage-customizer-dock';
@@ -1379,11 +1863,13 @@ export class OverlayUI {
       setCustomizerCollapsed(!this.customizerCollapsed);
     });
 
-    const setCustomizerTab = (tab: 'paint' | 'design') => {
+    const setCustomizerTab = (tab: 'paint' | 'wheels' | 'design' | 'background') => {
       this.activeCustomizerTab = tab;
       customizerDock.dataset.activeTab = tab;
       this.paintCardEl.hidden = tab !== 'paint';
+      this.wheelCardEl.hidden = tab !== 'wheels';
       this.bodyDesignCardEl.hidden = tab !== 'design';
+      this.showroomBgCardEl.hidden = tab !== 'background';
       for (const [k, b] of this.customizerTabButtons.entries()) {
         const active = k === tab;
         b.classList.toggle('is-active', active);
@@ -1393,7 +1879,9 @@ export class OverlayUI {
 
     for (const [tabId, tabLabel] of [
       ['paint', 'Paint Color'],
-      ['design', 'Front & Rear Design'],
+      ['wheels', 'Wheels & Tires'],
+      ['design', 'Front & Rear'],
+      ['background', 'Background'],
     ] as const) {
       const tabBtn = document.createElement('button');
       tabBtn.type = 'button';
@@ -1421,7 +1909,7 @@ export class OverlayUI {
       this.customizerCollapseBtn,
       this.stageNextBtn
     );
-    customizerBody.append(paintCard, bodyDesignCard);
+    customizerBody.append(paintCard, wheelCard, bodyDesignCard, showroomBgCard);
     customizerDock.append(customizerHeader, customizerBody);
     this.customizerDockEl = customizerDock;
     setCustomizerTab('paint');
@@ -1466,7 +1954,7 @@ export class OverlayUI {
     });
     scenSection.appendChild(scenGrid);
 
-    // 10 Real-World Race Circuits & AI Class Selector (shown when Race Circuit is active)
+    // 12 Race Competition Modes, Difficulty, Rules, Rewards & 10 Circuits
     this.raceConfigPanelEl = document.createElement('div');
     this.raceConfigPanelEl.className = 'cc-race-config-panel';
     this.raceConfigPanelEl.dataset.testid = 'race-config-panel';
@@ -1475,14 +1963,60 @@ export class OverlayUI {
     const raceHead = document.createElement('div');
     raceHead.className = 'cc-section-head';
     raceHead.innerHTML = `
-      <span class="cc-section-label">10 World Race Circuits</span>
-      <span class="cc-garage-count">AI Grid · 8 Cars</span>
+      <span class="cc-section-label">Race Competition</span>
+      <span class="cc-race-career-summary" data-ref="raceCareerBar">0 Cr · 0 Wins · 0 Trophies</span>
     `;
+    this.raceCareerBarEl = raceHead.querySelector('[data-ref="raceCareerBar"]')!;
+
+    const diffBar = document.createElement('div');
+    diffBar.className = 'cc-segmented cc-race-diff-bar';
+    diffBar.setAttribute('role', 'group');
+    diffBar.setAttribute('aria-label', 'Race difficulty');
+    RACE_DIFFICULTIES.forEach((diff) => {
+      const spec = RACE_DIFFICULTY_SPECS[diff];
+      const dbtn = document.createElement('button');
+      dbtn.type = 'button';
+      dbtn.className = `cc-seg-btn${diff === DEFAULT_RACE_DIFFICULTY ? ' is-active' : ''}`;
+      dbtn.dataset.raceDifficulty = diff;
+      dbtn.textContent = `${spec.label} (${spec.rewardMultiplier.toFixed(2).replace(/\.00$/, '')}x)`;
+      dbtn.setAttribute('aria-pressed', diff === DEFAULT_RACE_DIFFICULTY ? 'true' : 'false');
+      dbtn.addEventListener('click', () => this.actions.onSelectRaceDifficulty(diff));
+      diffBar.appendChild(dbtn);
+      this.titleRaceDifficultyButtons.set(diff, dbtn);
+    });
+
+    const modeGrid = document.createElement('div');
+    modeGrid.className = 'cc-race-mode-grid';
+    modeGrid.setAttribute('data-testid', 'race-mode-grid');
+    RACE_MODE_ORDER.forEach((modeId) => {
+      const m = RACE_MODE_SPECS[modeId];
+      const mbtn = document.createElement('button');
+      mbtn.type = 'button';
+      mbtn.className = `cc-mode-card${modeId === DEFAULT_RACE_MODE_ID ? ' is-active' : ''}`;
+      mbtn.dataset.raceMode = modeId;
+      mbtn.setAttribute('aria-pressed', modeId === DEFAULT_RACE_MODE_ID ? 'true' : 'false');
+      mbtn.innerHTML = `
+        <div class="cc-mode-card-top">
+          <span class="cc-mode-card-name">${escapeHtml(m.name)}</span>
+          <span class="cc-mode-card-wins" data-ref="modeWins"></span>
+        </div>
+        <div class="cc-mode-card-meta">${escapeHtml(m.formatTag)}</div>
+      `;
+      mbtn.title = `${m.name}: ${m.rules}`;
+      mbtn.addEventListener('click', () => this.actions.onSelectRaceMode(modeId));
+      modeGrid.appendChild(mbtn);
+      this.titleRaceModeButtons.set(modeId, mbtn);
+    });
+
+    this.raceModeBriefEl = document.createElement('div');
+    this.raceModeBriefEl.className = 'cc-race-mode-brief';
+    this.raceModeBriefEl.setAttribute('data-testid', 'race-mode-brief');
 
     const classBar = document.createElement('div');
     classBar.className = 'cc-segmented cc-race-class-bar';
     classBar.setAttribute('role', 'group');
     classBar.setAttribute('aria-label', 'AI opponent class');
+    this.raceClassBarEl = classBar;
     const classDefs: Array<{key: RaceOpponentClass; label: string}> = [
       {key: 'mixed', label: 'Mixed All'},
       {key: 'Hypercar', label: 'Hypercars'},
@@ -1531,7 +2065,14 @@ export class OverlayUI {
       this.titleRaceTrackButtons.set(trackId, tbtn);
     });
 
-    this.raceConfigPanelEl.append(raceHead, classBar, trackGrid);
+    this.raceConfigPanelEl.append(
+      raceHead,
+      diffBar,
+      modeGrid,
+      this.raceModeBriefEl,
+      classBar,
+      trackGrid
+    );
     scenSection.appendChild(this.raceConfigPanelEl);
     configCol.appendChild(scenSection);
 
@@ -2097,10 +2638,10 @@ export class OverlayUI {
         </div>
       </div>
       <div class="cc-race-metrics">
-        <div class="cc-race-stat"><span>POS</span><strong data-ref="racePos">P9 / 9</strong></div>
-        <div class="cc-race-stat"><span>LAP</span><strong data-ref="raceLap">1 / 3</strong></div>
-        <div class="cc-race-stat"><span>TIME</span><strong data-ref="raceLapTime">0:00.0</strong></div>
-        <div class="cc-race-stat"><span>BEST</span><strong data-ref="raceBestLap">--:--.-</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM0Lbl">POS</span><strong data-ref="raceM0Val">P9 / 9</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM1Lbl">LAP</span><strong data-ref="raceM1Val">1 / 3</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM2Lbl">TIME</span><strong data-ref="raceM2Val">0:00.0</strong></div>
+        <div class="cc-race-stat"><span data-ref="raceM3Lbl">BEST</span><strong data-ref="raceM3Val">--:--.-</strong></div>
       </div>
       <div class="cc-race-sector">
         <strong data-ref="raceCorner">La Source</strong>
@@ -2111,15 +2652,17 @@ export class OverlayUI {
     this.raceCountdownBadgeEl = this.raceBannerEl.querySelector('[data-ref="raceCountdown"]')!;
     this.raceTrackNameEl = this.raceBannerEl.querySelector('[data-ref="raceTrack"]')!;
     this.raceClassPillEl = this.raceBannerEl.querySelector('[data-ref="raceClassPill"]')!;
-    this.racePosEl = this.raceBannerEl.querySelector('[data-ref="racePos"]')!;
-    this.raceLapEl = this.raceBannerEl.querySelector('[data-ref="raceLap"]')!;
-    this.raceLapTimeEl = this.raceBannerEl.querySelector('[data-ref="raceLapTime"]')!;
-    this.raceBestLapEl = this.raceBannerEl.querySelector('[data-ref="raceBestLap"]')!;
+    this.raceMetricLabelEls = [0, 1, 2, 3].map(
+      (i) => this.raceBannerEl.querySelector(`[data-ref="raceM${i}Lbl"]`)!
+    );
+    this.raceMetricValueEls = [0, 1, 2, 3].map(
+      (i) => this.raceBannerEl.querySelector(`[data-ref="raceM${i}Val"]`)!
+    );
     this.raceCornerNameEl = this.raceBannerEl.querySelector('[data-ref="raceCorner"]')!;
     this.raceCornerAdvEl = this.raceBannerEl.querySelector('[data-ref="raceCornerAdv"]')!;
     hud.appendChild(this.raceBannerEl);
 
-    // Race Winner & Podium Celebration Overlay (shown on checkered flag)
+    // Race Winner, Round Advance & Failure Celebration Overlay
     this.raceCelebrationEl = document.createElement('div');
     this.raceCelebrationEl.className = 'cc-race-celebration';
     this.raceCelebrationEl.setAttribute('data-testid', 'race-celebration');
@@ -2138,16 +2681,24 @@ export class OverlayUI {
           <div class="cc-cel-sub" data-ref="celSub">Circuit · Total Time</div>
         </div>
       </div>
+      <div class="cc-cel-rewards" data-ref="celRewards"></div>
       <div class="cc-cel-podium" data-ref="celPodium"></div>
       <div class="cc-cel-actions">
-        <button type="button" class="cc-btn cc-btn-primary" data-action="report">View Race Report &amp; D3 Charts</button>
+        <button type="button" class="cc-btn cc-btn-primary" data-action="advance" hidden>Next Round</button>
+        <button type="button" class="cc-btn cc-btn-primary" data-action="report">Race Report</button>
         <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Race Again</button>
       </div>
     `;
     this.raceCelebrationHeroEl = this.raceCelebrationEl.querySelector('[data-ref="celHero"]')!;
     this.raceCelebrationWinnerEl = this.raceCelebrationEl.querySelector('[data-ref="celWinner"]')!;
     this.raceCelebrationSubEl = this.raceCelebrationEl.querySelector('[data-ref="celSub"]')!;
+    this.raceCelebrationRewardsEl = this.raceCelebrationEl.querySelector('[data-ref="celRewards"]')!;
     this.raceCelebrationPodiumEl = this.raceCelebrationEl.querySelector('[data-ref="celPodium"]')!;
+    this.raceCelebrationAdvanceBtn = this.raceCelebrationEl.querySelector('[data-action="advance"]')!;
+    this.raceCelebrationAdvanceBtn.addEventListener('click', () => {
+      this.celebrationDismissed = false;
+      this.actions.onAdvanceRaceSeries();
+    });
     this.raceCelebrationEl
       .querySelector('[data-action="report"]')!
       .addEventListener('click', () => this.actions.onEndSession());
@@ -2501,11 +3052,25 @@ export class OverlayUI {
     const raceSettingsRow = document.createElement('div');
     raceSettingsRow.className = 'cc-race-settings-row';
     raceSettingsRow.hidden = true;
+    const modeOptionsHtml = RACE_MODE_ORDER.map((id) => {
+      const m = RACE_MODE_SPECS[id];
+      return `<option value="${id}">${escapeHtml(m.name)}</option>`;
+    }).join('');
+    const diffOptionsHtml = RACE_DIFFICULTIES.map((d) => {
+      const ds = RACE_DIFFICULTY_SPECS[d];
+      return `<option value="${d}">${escapeHtml(ds.label)} AI</option>`;
+    }).join('');
     const trackOptionsHtml = RACE_TRACK_ORDER.map((id, i) => {
       const t = RACE_TRACK_PRESETS[id];
       return `<option value="${id}">${i + 1}. ${escapeHtml(t.shortName)} (${t.country})</option>`;
     }).join('');
     raceSettingsRow.innerHTML = `
+      <select class="cc-bg-select" data-ref="hudRaceModeSelect" aria-label="Select race competition mode">
+        ${modeOptionsHtml}
+      </select>
+      <select class="cc-bg-select" data-ref="hudRaceDifficultySelect" aria-label="Select race difficulty">
+        ${diffOptionsHtml}
+      </select>
       <select class="cc-bg-select" data-ref="hudRaceTrackSelect" aria-label="Select race circuit">
         ${trackOptionsHtml}
       </select>
@@ -2518,8 +3083,20 @@ export class OverlayUI {
       </select>
     `;
     this.hudRaceSettingsEl = raceSettingsRow;
+    this.hudRaceModeSelectEl = raceSettingsRow.querySelector('[data-ref="hudRaceModeSelect"]')!;
+    this.hudRaceDifficultySelectEl = raceSettingsRow.querySelector('[data-ref="hudRaceDifficultySelect"]')!;
     this.hudRaceTrackSelectEl = raceSettingsRow.querySelector('[data-ref="hudRaceTrackSelect"]')!;
     this.hudRaceClassSelectEl = raceSettingsRow.querySelector('[data-ref="hudRaceClassSelect"]')!;
+    this.hudRaceModeSelectEl.addEventListener('change', () => {
+      this.actions.onSelectRaceMode(this.hudRaceModeSelectEl.value as RaceModeId);
+      this.hudRaceModeSelectEl.blur();
+    });
+    this.hudRaceDifficultySelectEl.addEventListener('change', () => {
+      this.actions.onSelectRaceDifficulty(
+        this.hudRaceDifficultySelectEl.value as RaceDifficulty
+      );
+      this.hudRaceDifficultySelectEl.blur();
+    });
     this.hudRaceTrackSelectEl.addEventListener('change', () => {
       this.actions.onSelectRaceTrack(this.hudRaceTrackSelectEl.value as RaceTrackId);
       this.hudRaceTrackSelectEl.blur();
@@ -3500,13 +4077,20 @@ export class OverlayUI {
     this.touchDriverCockpit?.setCar(car);
     this.setCabinGlance(this.cabinGlanceActive, car);
     const activePaint = this.actions.getCarPaintSelection?.(car.id) ?? getDefaultCarPaintSelection(car);
+    const activeWheels = this.actions.getCarWheelSelection?.(car.id) ?? getDefaultCarWheelSelection(car);
+    const activeBgState = this.actions.getShowroomBackgroundState?.() ?? this.showroomBgState;
+    this.showroomBgState = activeBgState;
     this.syncCarCustomizationState(
       car.id,
       this.actions.getCarDesignSelection?.(car.id) ?? getDefaultCarDesignSelection(car),
       this.actions.getCarDesignSelection?.(car.id) ?? getDefaultCarDesignSelection(car),
       activePaint,
-      activePaint
+      activePaint,
+      activeWheels,
+      activeWheels
     );
+    this.refreshShowroomBackgroundUI();
+    this.refreshRaceModeBrief();
   }
 
   syncCarCustomizationState(
@@ -3514,21 +4098,41 @@ export class OverlayUI {
     previewDesign: CarBodyDesignSelection,
     savedDesign: CarBodyDesignSelection,
     previewPaint?: CarPaintSelection,
-    savedPaint?: CarPaintSelection
+    savedPaint?: CarPaintSelection,
+    previewWheels?: CarWheelSelection,
+    savedWheels?: CarWheelSelection
   ): void {
     if (carId !== this.currentCarId) return;
     const car = CAR_PRESETS[carId] ?? DEFAULT_CAR;
     const defaultPaint = getDefaultCarPaintSelection(car);
+    const defaultWheels = getDefaultCarWheelSelection(car);
     this.previewCarDesign = {...previewDesign};
     this.savedCarDesign = {...savedDesign};
     this.previewCarPaint = previewPaint ? {...previewPaint} : {...defaultPaint};
     this.savedCarPaint = savedPaint ? {...savedPaint} : {...defaultPaint};
+    this.previewCarWheels = previewWheels ? {...previewWheels} : {...defaultWheels};
+    this.savedCarWheels = savedWheels ? {...savedWheels} : {...defaultWheels};
     const hsl = paintHexToHsl(this.previewCarPaint.colorHex);
     this.customHueDeg = hsl.h;
     this.customSatPct = hsl.s;
     this.customLightPct = Math.max(4, Math.min(96, hsl.l));
     this.refreshCarPaintPanelUI();
+    this.refreshCarWheelPanelUI();
     this.refreshCarDesignPanelUI();
+  }
+
+  syncShowroomBackgroundState(
+    carId: CarId,
+    state: ShowroomBackgroundStorageState
+  ): void {
+    this.showroomBgState = {
+      scope: state.scope,
+      global: {...state.global},
+      perCar: {...state.perCar},
+    };
+    if (carId === this.currentCarId) {
+      this.refreshShowroomBackgroundUI();
+    }
   }
 
   private refreshCarPaintPanelUI(): void {
@@ -3649,6 +4253,149 @@ export class OverlayUI {
     }
   }
 
+  private refreshCarWheelPanelUI(): void {
+    if (!this.wheelCardEl) return;
+    const car = CAR_PRESETS[this.currentCarId] ?? DEFAULT_CAR;
+    const activeRimHex = normalizePaintHex(this.previewCarWheels.rimColorHex, 0xdbe2ea);
+    const activeRimCss = paintHexToCss(activeRimHex);
+
+    if (this.wheelPreviewCarId !== car.id || this.wheelPreviewRimHex !== activeRimHex) {
+      this.wheelPreviewCarId = car.id;
+      this.wheelPreviewRimHex = activeRimHex;
+      for (const styleId of WHEEL_STYLES) {
+        const wBtn = this.wheelStyleButtons.get(styleId);
+        const prevEl = wBtn?.querySelector<HTMLElement>('[data-ref="wheelPreview"]');
+        if (prevEl) {
+          prevEl.innerHTML = buildWheelStylePreviewSvg(
+            styleId,
+            activeRimHex,
+            car.accentHex || '#38bdf8'
+          );
+        }
+      }
+    }
+
+    for (const styleId of WHEEL_STYLES) {
+      const btn = this.wheelStyleButtons.get(styleId);
+      if (!btn) continue;
+      const active = this.previewCarWheels.style === styleId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    }
+
+    for (const colorId of RIM_COLOR_PRESETS) {
+      const btn = this.rimColorPresetButtons.get(colorId);
+      if (!btn) continue;
+      const active = this.previewCarWheels.rimColorPreset === colorId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    }
+
+    if (this.rimCustomPickerWrapEl) {
+      const isCustom = this.previewCarWheels.rimColorPreset === 'custom';
+      this.rimCustomPickerWrapEl.classList.toggle('is-active', isCustom);
+      this.rimCustomPickerWrapEl.style.setProperty('--cc-custom-rim', activeRimCss);
+    }
+    if (
+      this.rimNativeInputEl &&
+      this.rimNativeInputEl.value.toLowerCase() !== activeRimCss.toLowerCase()
+    ) {
+      this.rimNativeInputEl.value = activeRimCss;
+    }
+    if (this.rimHexBadgeEl) {
+      const colorLabel =
+        this.previewCarWheels.rimColorPreset === 'custom'
+          ? `Custom ${activeRimCss.toUpperCase()}`
+          : `${RIM_COLOR_SPECS[this.previewCarWheels.rimColorPreset].label} · ${activeRimCss.toUpperCase()}`;
+      this.rimHexBadgeEl.textContent = colorLabel;
+    }
+
+    for (const tireId of TIRE_TYPES) {
+      const btn = this.tireTypeButtons.get(tireId);
+      if (!btn) continue;
+      const active = this.previewCarWheels.tireType === tireId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    }
+
+    for (const sizeId of RIM_SIZES) {
+      const btn = this.rimSizeButtons.get(sizeId);
+      if (!btn) continue;
+      const active = this.previewCarWheels.rimSize === sizeId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    }
+
+    if (this.wheelStatusEl) {
+      this.wheelStatusEl.textContent = formatWheelSelectionSummary(this.previewCarWheels);
+    }
+    if (this.wheelSavedHintEl) {
+      this.wheelSavedHintEl.textContent = `Applied & saved for ${car.shortName}`;
+      this.wheelSavedHintEl.classList.remove('is-unsaved');
+    }
+  }
+
+  private refreshShowroomBackgroundUI(): void {
+    if (!this.showroomBgCardEl) return;
+    const car = CAR_PRESETS[this.currentCarId] ?? DEFAULT_CAR;
+    const active = resolveShowroomBackgroundForCar(this.currentCarId, this.showroomBgState);
+    const activeHex = normalizePaintHex(active.customHex, DEFAULT_CUSTOM_SHOWROOM_BG_HEX);
+    const hexCss = paintHexToCss(activeHex);
+
+    if (this.showroomBgCustomSvgHex !== activeHex) {
+      this.showroomBgCustomSvgHex = activeHex;
+      const customBtn = this.showroomBgButtons.get('custom_background');
+      const prevEl = customBtn?.querySelector<HTMLElement>('[data-ref="bgPreview"]');
+      if (prevEl) {
+        prevEl.innerHTML = buildShowroomBackgroundPreviewSvg('custom_background', activeHex);
+      }
+    }
+
+    for (const bgId of SHOWROOM_BACKGROUNDS) {
+      const btn = this.showroomBgButtons.get(bgId);
+      if (!btn) continue;
+      const isSelected = active.id === bgId;
+      btn.classList.toggle('is-active', isSelected);
+      btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+    }
+
+    for (const [scopeId, sBtn] of this.showroomBgScopeButtons.entries()) {
+      const activeScope = this.showroomBgState.scope === scopeId;
+      sBtn.classList.toggle('is-active', activeScope);
+      sBtn.setAttribute('aria-checked', activeScope ? 'true' : 'false');
+    }
+
+    if (this.showroomBgCustomBarEl) {
+      this.showroomBgCustomBarEl.hidden = active.id !== 'custom_background';
+    }
+    if (
+      this.showroomBgNativeInputEl &&
+      this.showroomBgNativeInputEl.value.toLowerCase() !== hexCss.toLowerCase()
+    ) {
+      this.showroomBgNativeInputEl.value = hexCss;
+    }
+    if (this.showroomBgHexBadgeEl) {
+      this.showroomBgHexBadgeEl.textContent = hexCss.toUpperCase();
+    }
+    for (const chip of this.showroomBgPresetChipButtons) {
+      chip.btn.classList.toggle(
+        'is-active',
+        active.id === 'custom_background' && chip.hex === activeHex
+      );
+    }
+
+    if (this.showroomBgStatusEl) {
+      this.showroomBgStatusEl.textContent = formatShowroomBackgroundSummary(active);
+    }
+    if (this.showroomBgSavedHintEl) {
+      this.showroomBgSavedHintEl.textContent =
+        this.showroomBgState.scope === 'car'
+          ? `Saved for ${car.shortName}`
+          : 'Saved for whole garage';
+      this.showroomBgSavedHintEl.classList.remove('is-unsaved');
+    }
+  }
+
   private refreshHudContextPill(): void {
     if (!this.hudContextPillEl) return;
     const scenarioNames: Record<ScenarioId, string> = {
@@ -3704,7 +4451,8 @@ export class OverlayUI {
       this.lapTimerCardEl.hidden = true;
     }
     this.refreshHudContextPill();
-    this.renderTrackMapGeometry(id, this.currentRaceTrackId);
+    this.refreshRaceModeBrief();
+    this.renderTrackMapGeometry(id, this.currentRaceTrackId, this.currentRaceModeId);
   }
 
   setSelectedRaceTrack(trackId: RaceTrackId): void {
@@ -3718,7 +4466,8 @@ export class OverlayUI {
       this.hudRaceTrackSelectEl.value = trackId;
     }
     this.refreshHudContextPill();
-    this.renderTrackMapGeometry(this.currentScenarioId, trackId);
+    this.refreshRaceModeBrief();
+    this.renderTrackMapGeometry(this.currentScenarioId, trackId, this.currentRaceModeId);
   }
 
   setSelectedRaceOpponentClass(cls: RaceOpponentClass): void {
@@ -3731,6 +4480,107 @@ export class OverlayUI {
     if (this.hudRaceClassSelectEl) {
       this.hudRaceClassSelectEl.value = cls;
     }
+    this.refreshRaceModeBrief();
+  }
+
+  setRaceCompetitionState(
+    modeId: RaceModeId,
+    difficulty: RaceDifficulty,
+    progression: RaceProgressionState
+  ): void {
+    this.currentRaceModeId = modeId;
+    this.currentRaceDifficulty = difficulty;
+    this.currentRaceProgression = progression;
+
+    for (const [k, btn] of this.titleRaceModeButtons.entries()) {
+      const active = k === modeId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      const winCount = progression.winsByMode?.[k] ?? 0;
+      const winEl = btn.querySelector<HTMLElement>('[data-ref="modeWins"]');
+      if (winEl) {
+        winEl.textContent = winCount > 0 ? `${winCount}W` : '';
+      }
+    }
+
+    for (const [k, btn] of this.titleRaceDifficultyButtons.entries()) {
+      const active = k === difficulty;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+
+    if (this.hudRaceModeSelectEl) {
+      this.hudRaceModeSelectEl.value = modeId;
+    }
+    if (this.hudRaceDifficultySelectEl) {
+      this.hudRaceDifficultySelectEl.value = difficulty;
+    }
+    if (this.raceClassBarEl) {
+      this.raceClassBarEl.hidden = modeId === 'time_attack';
+    }
+    if (this.raceCareerBarEl) {
+      this.raceCareerBarEl.textContent = `${progression.credits} Cr · ${progression.winsTotal} Wins · ${progression.trophies} Trophies`;
+    }
+
+    this.refreshRaceModeBrief();
+    this.renderTrackMapGeometry(this.currentScenarioId, this.currentRaceTrackId, modeId);
+  }
+
+  private refreshRaceModeBrief(): void {
+    if (!this.raceModeBriefEl) return;
+    const mode = getRaceModeSpec(this.currentRaceModeId);
+    const diff = RACE_DIFFICULTY_SPECS[this.currentRaceDifficulty] ?? RACE_DIFFICULTY_SPECS.pro;
+    const track = RACE_TRACK_PRESETS[this.currentRaceTrackId] ?? RACE_TRACK_PRESETS.spa;
+    const car = CAR_PRESETS[this.currentCarId] ?? DEFAULT_CAR;
+    const prog = this.currentRaceProgression;
+
+    const winPayout = Math.round(mode.winRewardCredits * diff.rewardMultiplier);
+    const basePayout = Math.round(mode.baseRewardCredits * diff.rewardMultiplier);
+
+    const bestLapKey = getBestLapKey(track.id, car.id);
+    const savedLap = prog.bestLapByTrackCar[bestLapKey];
+    const modeTimeKey = getBestModeTrackKey(mode.id, track.id);
+    const savedModeTime = prog.bestTimeByModeTrack[modeTimeKey];
+    const savedDrift = prog.bestDriftScoreByTrack[track.id] ?? 0;
+
+    let recordPill = '';
+    if (mode.id === 'drift_king') {
+      recordPill = `Track Drift PB: ${savedDrift > 0 ? `${savedDrift} pts` : 'None'}`;
+    } else if (mode.id === 'speed_trap') {
+      recordPill = `Best Radar: ${prog.bestSpeedTrapKmh > 0 ? `${prog.bestSpeedTrapKmh} km/h` : 'None'}`;
+    } else if (mode.id === 'drag') {
+      recordPill = `Best 600m: ${prog.bestDragTimeSec !== null ? formatLapTime(prog.bestDragTimeSec) : '--:--.-'}`;
+    } else if (mode.id === 'time_attack' || mode.id === 'circuit') {
+      recordPill = `${track.shortName} (${car.shortName}) PB: ${savedLap ? formatLapTime(savedLap) : '--:--.-'}`;
+    } else if (mode.id === 'showdown_1v1') {
+      recordPill = `Current Bracket: Round ${prog.showdownRound} / 3`;
+    } else if (mode.id === 'tournament') {
+      recordPill = prog.tournament.active
+        ? `Series Active: Rd ${prog.tournament.round}/3 · ${prog.tournament.points} pts`
+        : '3-Race Championship Ready';
+    } else {
+      recordPill = `Best ${mode.shortLabel}: ${savedModeTime ? formatLapTime(savedModeTime) : '--:--.-'}`;
+    }
+
+    const modeWins = prog.winsByMode[mode.id] ?? 0;
+    const opponentsText =
+      mode.gridOpponents === 0
+        ? 'Solo Run'
+        : mode.id === 'pursuit_escape'
+          ? `${mode.gridOpponents} Pursuers`
+          : `${mode.gridOpponents} AI Rivals`;
+
+    this.raceModeBriefEl.innerHTML = `
+      <div class="cc-rmb-top">
+        <strong>${escapeHtml(mode.name)}</strong>
+        <span class="cc-rmb-tag">${escapeHtml(mode.lapsLabel)} · ${escapeHtml(opponentsText)}</span>
+      </div>
+      <div class="cc-rmb-rules">${escapeHtml(mode.rules)}</div>
+      <div class="cc-rmb-meta">
+        <span>Rewards: <strong>+${winPayout} Cr</strong> Win / +${basePayout} Finish${mode.championTrophy ? ' · Trophy' : ''}</span>
+        <span>${escapeHtml(recordPill)} · ${modeWins} Wins</span>
+      </div>
+    `;
   }
 
   setSelectedWeather(id: WeatherId): void {
@@ -4825,15 +5675,27 @@ export class OverlayUI {
     } else if (scenarioId === 'race' && raceTelemetry) {
       this.tutorialBoxEl.hidden = true;
       this.raceBannerEl.hidden = false;
-      this.setTextCached('raceTrack', this.raceTrackNameEl, raceTelemetry.trackName);
-      const clsLabelMap: Record<RaceOpponentClass, string> = {
-        mixed: 'Mixed Grid',
-        Hypercar: 'Hypercar Class',
-        Supercar: 'Supercar Class',
-        Luxury: 'Luxury GT Class',
-        JDM: 'JDM Legends Class',
+      this.setTextCached(
+        'raceTrack',
+        this.raceTrackNameEl,
+        `${raceTelemetry.trackName} · ${getRaceModeSpec(raceTelemetry.modeId).shortLabel}`
+      );
+      const diffSpec = RACE_DIFFICULTY_SPECS[raceTelemetry.difficulty] ?? RACE_DIFFICULTY_SPECS.pro;
+      const clsShortMap: Record<RaceOpponentClass, string> = {
+        mixed: 'Mixed',
+        Hypercar: 'Hypercar',
+        Supercar: 'Supercar',
+        Luxury: 'Luxury GT',
+        JDM: 'JDM',
       };
-      this.setTextCached('raceClass', this.raceClassPillEl, clsLabelMap[raceTelemetry.opponentClass]);
+      const classPillText =
+        raceTelemetry.modeId === 'showdown_1v1' || raceTelemetry.modeId === 'tournament'
+          ? `Rd ${raceTelemetry.seriesRound}/${raceTelemetry.seriesTotalRounds} · ${diffSpec.label}`
+          : raceTelemetry.modeId === 'time_attack'
+            ? `Solo · ${diffSpec.label}`
+            : `${diffSpec.label} · ${clsShortMap[raceTelemetry.opponentClass]}`;
+      this.setTextCached('raceClass', this.raceClassPillEl, classPillText);
+
       for (let i = 0; i < this.raceLightEls.length; i++) {
         const bulb = this.raceLightEls[i];
         const isLit = raceTelemetry.countdownActive && i < raceTelemetry.lightsLit;
@@ -4841,8 +5703,17 @@ export class OverlayUI {
         this.setClassCached(`raceLightR${i}`, bulb, 'is-red', isLit);
         this.setClassCached(`raceLightG${i}`, bulb, 'is-go', isGo);
       }
-      if (raceTelemetry.raceFinished) {
-        this.setTextCached('raceCd', this.raceCountdownBadgeEl, `CHECKERED · P${raceTelemetry.position}`);
+
+      if (raceTelemetry.raceFailed) {
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, 'FAILED');
+        this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'red');
+      } else if (raceTelemetry.raceFinished) {
+        const finishLabel = raceTelemetry.seriesChampion
+          ? 'CHAMPION'
+          : raceTelemetry.seriesCanAdvance
+            ? 'ADVANCE'
+            : `FINISH P${raceTelemetry.position}`;
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, finishLabel);
         this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'go');
       } else if (raceTelemetry.goBannerTimerSec > 0) {
         this.setTextCached('raceCd', this.raceCountdownBadgeEl, 'LIGHTS OUT — GO!');
@@ -4850,38 +5721,193 @@ export class OverlayUI {
       } else if (raceTelemetry.countdownActive) {
         this.setTextCached('raceCd', this.raceCountdownBadgeEl, `LIGHTS ${raceTelemetry.lightsLit}/5`);
         this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'red');
+      } else if (raceTelemetry.modeId === 'pursuit_escape') {
+        const pin = raceTelemetry.pursuitCapturePct;
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, pin >= 45 ? `PIN ${pin}%` : 'EVADE');
+        this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', pin >= 45 ? 'red' : 'live');
+      } else if (raceTelemetry.modeId === 'drift_king' && raceTelemetry.driftActive) {
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, `DRIFT ${raceTelemetry.driftCombo.toFixed(1)}x`);
+        this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'go');
       } else {
-        this.setTextCached('raceCd', this.raceCountdownBadgeEl, 'RACING');
+        this.setTextCached('raceCd', this.raceCountdownBadgeEl, 'LIVE');
         this.setDatasetCached('raceCd', this.raceCountdownBadgeEl, 'tone', 'live');
       }
-      this.setTextCached('racePos', this.racePosEl, `P${raceTelemetry.position} / ${raceTelemetry.totalRacers}`);
-      this.setTextCached('raceLap', this.raceLapEl, `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`);
-      this.setTextCached('raceLapT', this.raceLapTimeEl, formatLapTime(raceTelemetry.lapTimeSec));
-      this.setTextCached(
-        'raceBestT',
-        this.raceBestLapEl,
-        raceTelemetry.bestLapTimeSec !== null
-          ? formatLapTime(raceTelemetry.bestLapTimeSec)
-          : '--:--.-'
-      );
-      this.setTextCached('raceCornerN', this.raceCornerNameEl, raceTelemetry.nextCornerName);
-      this.setTextCached('raceCornerA', this.raceCornerAdvEl, raceTelemetry.nextCornerAdvisory);
+
+      this.setDatasetCached('raceFail', this.raceBannerEl, 'fail', raceTelemetry.raceFailed ? '1' : '0');
+
+      const m: Array<[string, string]> = [];
+      switch (raceTelemetry.modeId) {
+        case 'speed_trap':
+          m.push(
+            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
+            ['TRAP', `${raceTelemetry.checkpointsCleared}/${raceTelemetry.totalCheckpoints}`],
+            ['PEAK', raceTelemetry.peakTrapSpeedKmh ? `${Math.round(raceTelemetry.peakTrapSpeedKmh)} km/h` : '--'],
+            ['LEAD', raceTelemetry.leaderTrapSpeedKmh ? `${Math.round(raceTelemetry.leaderTrapSpeedKmh)} km/h` : '--']
+          );
+          break;
+        case 'checkpoint_rush':
+          m.push(
+            ['TIMER', `${(raceTelemetry.timeRemainingSec ?? 0).toFixed(1)}s`],
+            ['CP', `${raceTelemetry.checkpointsCleared}/${raceTelemetry.totalCheckpoints}`],
+            ['NEXT', raceTelemetry.nextCheckpointDistM !== null ? `${raceTelemetry.nextCheckpointDistM} m` : 'FIN'],
+            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`]
+          );
+          break;
+        case 'drift_king':
+          m.push(
+            ['TIMER', `${(raceTelemetry.timeRemainingSec ?? 0).toFixed(1)}s`],
+            ['SCORE', `${raceTelemetry.driftScore + raceTelemetry.driftLivePoints}`],
+            ['COMBO', `${raceTelemetry.driftCombo.toFixed(1)}x`],
+            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`]
+          );
+          break;
+        case 'pursuit_escape':
+          m.push(
+            ['ESCAPE', `${(raceTelemetry.timeRemainingSec ?? 0).toFixed(1)}s`],
+            ['CAPTURE', `${raceTelemetry.pursuitCapturePct}%`],
+            ['CLOSEST', raceTelemetry.nearestPursuerDistM !== null ? `${Math.round(raceTelemetry.nearestPursuerDistM)} m` : 'CLEAR'],
+            ['UNITS', `${raceTelemetry.pursuerCount} AI`]
+          );
+          break;
+        case 'drag':
+          m.push(
+            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
+            ['STRIP', `${Math.min(raceTelemetry.dragStripLengthM, Math.round(state.distanceM))}/${raceTelemetry.dragStripLengthM}m`],
+            ['LAUNCH RT', raceTelemetry.dragReactionSec !== null ? `${raceTelemetry.dragReactionSec.toFixed(2)}s` : '--'],
+            ['SHIFTS', `+${raceTelemetry.dragShiftBonusCount}`]
+          );
+          break;
+        case 'last_car_standing':
+        case 'elimination':
+          m.push(
+            ['POS', `P${raceTelemetry.position}/${raceTelemetry.activeRacers}`],
+            ['ALIVE', `${raceTelemetry.activeRacers}/${raceTelemetry.totalRacers}`],
+            [
+              raceTelemetry.modeId === 'last_car_standing' ? 'KO CP' : 'LAP',
+              raceTelemetry.modeId === 'last_car_standing'
+                ? `${raceTelemetry.checkpointsCleared}/${raceTelemetry.totalCheckpoints}`
+                : `${raceTelemetry.lap}/${raceTelemetry.totalLaps}`,
+            ],
+            ['TIME', formatLapTime(raceTelemetry.totalRaceTimeSec)]
+          );
+          break;
+        case 'showdown_1v1':
+        case 'tournament':
+          m.push(
+            ['ROUND', `${raceTelemetry.seriesRound}/${raceTelemetry.seriesTotalRounds}`],
+            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
+            ['LAP', `${raceTelemetry.lap}/${raceTelemetry.totalLaps}`],
+            [
+              raceTelemetry.modeId === 'tournament' ? 'PTS' : 'TIME',
+              raceTelemetry.modeId === 'tournament'
+                ? `${raceTelemetry.seriesPoints}`
+                : formatLapTime(raceTelemetry.lapTimeSec),
+            ]
+          );
+          break;
+        case 'time_attack':
+          m.push(
+            ['MODE', 'SOLO'],
+            ['LAP', `${raceTelemetry.lap}/${raceTelemetry.totalLaps}`],
+            ['TIME', formatLapTime(raceTelemetry.lapTimeSec)],
+            ['BEST', raceTelemetry.bestLapTimeSec !== null ? formatLapTime(raceTelemetry.bestLapTimeSec) : '--:--.-']
+          );
+          break;
+        case 'sprint':
+          m.push(
+            ['POS', `P${raceTelemetry.position}/${raceTelemetry.totalRacers}`],
+            ['STAGE', `${raceTelemetry.checkpointsCleared}/1`],
+            ['TO FIN', raceTelemetry.nextCheckpointDistM !== null ? `${raceTelemetry.nextCheckpointDistM} m` : '0 m'],
+            ['TIME', formatLapTime(raceTelemetry.totalRaceTimeSec)]
+          );
+          break;
+        case 'circuit':
+        default:
+          m.push(
+            ['POS', `P${raceTelemetry.position} / ${raceTelemetry.totalRacers}`],
+            ['LAP', `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`],
+            ['TIME', formatLapTime(raceTelemetry.lapTimeSec)],
+            ['BEST', raceTelemetry.bestLapTimeSec !== null ? formatLapTime(raceTelemetry.bestLapTimeSec) : '--:--.-']
+          );
+          break;
+      }
+
+      for (let i = 0; i < 4; i++) {
+        this.setTextCached(`raceM${i}L`, this.raceMetricLabelEls[i], m[i][0]);
+        this.setTextCached(`raceM${i}V`, this.raceMetricValueEls[i], m[i][1]);
+      }
+
+      if (raceTelemetry.recentCallout) {
+        this.setDatasetCached('raceCallout', this.raceBannerEl, 'callout', '1');
+        this.setTextCached('raceCornerN', this.raceCornerNameEl, raceTelemetry.recentCallout);
+        this.setTextCached(
+          'raceCornerA',
+          this.raceCornerAdvEl,
+          raceTelemetry.seriesAdvancementRule ?? raceTelemetry.nextCornerName
+        );
+      } else {
+        this.setDatasetCached('raceCallout', this.raceBannerEl, 'callout', '0');
+        this.setTextCached('raceCornerN', this.raceCornerNameEl, raceTelemetry.nextCornerName);
+        this.setTextCached('raceCornerA', this.raceCornerAdvEl, raceTelemetry.nextCornerAdvisory);
+      }
 
       if (raceTelemetry.raceFinished && !this.celebrationDismissed) {
-        const celKey = `${raceTelemetry.trackId}:${raceTelemetry.winnerName ?? ''}:${raceTelemetry.position}:${raceTelemetry.totalRaceTimeSec.toFixed(1)}`;
+        const celKey = `${raceTelemetry.modeId}:${raceTelemetry.trackId}:${raceTelemetry.winnerName ?? ''}:${raceTelemetry.position}:${raceTelemetry.raceFailed ? 'F' : 'W'}:${raceTelemetry.totalRaceTimeSec.toFixed(1)}`;
         if (this.renderedCelebrationKey !== celKey) {
           this.renderedCelebrationKey = celKey;
-          this.raceCelebrationEl.dataset.winner = raceTelemetry.winnerIsPlayer
-            ? 'player'
-            : 'ai';
-          this.raceCelebrationHeroEl.textContent = raceTelemetry.winnerIsPlayer
-            ? 'P1 VICTORY · CIRCUIT CHAMPION'
-            : `CHECKERED FLAG · YOU FINISHED P${raceTelemetry.position}`;
-          const winnerName = raceTelemetry.winnerName ?? 'Circuit Winner';
-          const winnerCar = raceTelemetry.winnerCarName ?? '';
-          this.raceCelebrationWinnerEl.textContent = `${winnerName} Wins!${winnerCar ? ` · ${winnerCar}` : ''}`;
+          const winnerTone = raceTelemetry.raceFailed
+            ? 'fail'
+            : raceTelemetry.winnerIsPlayer || raceTelemetry.seriesCanAdvance || raceTelemetry.seriesChampion
+              ? 'player'
+              : 'ai';
+          this.raceCelebrationEl.dataset.winner = winnerTone;
+
+          const modeSpec = getRaceModeSpec(raceTelemetry.modeId);
+          if (raceTelemetry.raceFailed) {
+            this.raceCelebrationHeroEl.textContent = `${modeSpec.shortLabel.toUpperCase()} FAILED`;
+            this.raceCelebrationWinnerEl.textContent =
+              raceTelemetry.failReason ?? 'Challenge not completed.';
+          } else if (raceTelemetry.seriesChampion) {
+            this.raceCelebrationHeroEl.textContent = `${modeSpec.shortLabel.toUpperCase()} CHAMPION!`;
+            this.raceCelebrationWinnerEl.textContent = `Trophy Unlocked · ${modeSpec.name} Winner!`;
+          } else if (raceTelemetry.seriesCanAdvance) {
+            this.raceCelebrationHeroEl.textContent = `ROUND ${raceTelemetry.seriesRound}/${raceTelemetry.seriesTotalRounds} CLEARED`;
+            this.raceCelebrationWinnerEl.textContent = `Advance to Round ${raceTelemetry.seriesRound + 1}!`;
+          } else if (raceTelemetry.winnerIsPlayer) {
+            this.raceCelebrationHeroEl.textContent = `P1 VICTORY · ${modeSpec.shortLabel.toUpperCase()}`;
+            this.raceCelebrationWinnerEl.textContent = `${raceTelemetry.winnerName ?? 'You'} Wins!`;
+          } else {
+            this.raceCelebrationHeroEl.textContent = `FINISHED P${raceTelemetry.position} · ${modeSpec.shortLabel.toUpperCase()}`;
+            const winnerName = raceTelemetry.winnerName ?? 'Race Winner';
+            const winnerCar = raceTelemetry.winnerCarName ?? '';
+            this.raceCelebrationWinnerEl.textContent = `${winnerName} Wins${winnerCar ? ` · ${winnerCar}` : ''}`;
+          }
+
           const envSpec = getRaceEnvironmentSpec(raceTelemetry.trackId);
-          this.raceCelebrationSubEl.textContent = `${raceTelemetry.trackName} (${envSpec.locationLabel}) · ${formatLapTime(raceTelemetry.totalRaceTimeSec)} total`;
+          let subLine = `${raceTelemetry.trackName} (${envSpec.locationLabel}) · ${formatLapTime(raceTelemetry.totalRaceTimeSec)} total`;
+          if (raceTelemetry.modeId === 'drift_king') {
+            subLine = `${raceTelemetry.trackName} · Your Drift Score: ${raceTelemetry.driftScore} pts`;
+          } else if (raceTelemetry.modeId === 'speed_trap') {
+            subLine = `${raceTelemetry.trackName} · Final Trap: ${Math.round(raceTelemetry.finalTrapSpeedKmh ?? raceTelemetry.peakTrapSpeedKmh ?? 0)} km/h`;
+          } else if (raceTelemetry.modeId === 'drag') {
+            subLine = `${raceTelemetry.trackName} · ${raceTelemetry.dragLaunchGrade ?? 'Launch'} · +${raceTelemetry.dragShiftBonusCount} Clean Shifts`;
+          }
+          this.raceCelebrationSubEl.textContent = subLine;
+
+          const rewardParts: string[] = [`+${raceTelemetry.rewardCredits} Cr`];
+          if (raceTelemetry.trophyEarned) rewardParts.push('🏆 Trophy Earned');
+          if (raceTelemetry.seriesChampion) rewardParts.push(`Series Pts: ${raceTelemetry.seriesPoints}`);
+          else if (raceTelemetry.seriesCanAdvance && raceTelemetry.seriesAdvancementRule) {
+            rewardParts.push(raceTelemetry.seriesAdvancementRule);
+          }
+          this.raceCelebrationRewardsEl.innerHTML = rewardParts
+            .map((part) => `<span class="cc-cel-reward-chip">${escapeHtml(part)}</span>`)
+            .join('');
+
+          this.raceCelebrationAdvanceBtn.hidden = !raceTelemetry.seriesCanAdvance;
+          if (raceTelemetry.seriesCanAdvance) {
+            this.raceCelebrationAdvanceBtn.textContent = `Advance to Round ${raceTelemetry.seriesRound + 1}`;
+          }
 
           const topRows = raceTelemetry.standings.slice(0, 3);
           const playerRow = raceTelemetry.standings.find((s) => s.isPlayer);
@@ -4892,22 +5918,30 @@ export class OverlayUI {
 
           this.raceCelebrationPodiumEl.innerHTML = displayRows
             .map((entry, idx) => {
-              const medal =
-                entry.position === 1
+              const medal = entry.eliminated
+                ? 'KO'
+                : entry.position === 1
                   ? '1ST'
                   : entry.position === 2
                     ? '2ND'
                     : entry.position === 3
                       ? '3RD'
                       : `P${entry.position}`;
-              const gapText =
-                entry.position === 1
-                  ? formatLapTime(entry.finishTimeSec)
-                  : `+${entry.gapSec.toFixed(2)}s`;
+              const valueText =
+                raceTelemetry.modeId === 'drift_king'
+                  ? `${Math.round(entry.driftScore ?? 0)} pts`
+                  : raceTelemetry.modeId === 'speed_trap'
+                    ? `${Math.round(entry.finalTrapSpeedKmh ?? entry.peakTrapSpeedKmh ?? 0)} km/h`
+                    : entry.eliminated
+                      ? `KO #${entry.eliminatedOrder ?? '-'}`
+                      : entry.position === 1
+                        ? formatLapTime(entry.finishTimeSec)
+                        : `+${entry.gapSec.toFixed(2)}s`;
               const cls = [
                 'cc-cel-row',
-                entry.position === 1 ? 'is-winner' : '',
+                entry.position === 1 && !entry.eliminated ? 'is-winner' : '',
                 entry.isPlayer ? 'is-player' : '',
+                entry.eliminated ? 'is-elim' : '',
                 idx === 3 ? 'is-player-split' : '',
               ]
                 .filter(Boolean)
@@ -4917,7 +5951,7 @@ export class OverlayUI {
                   <span class="cc-cel-pos">${medal}</span>
                   <span class="cc-cel-driver">${escapeHtml(entry.racerName)}</span>
                   <span class="cc-cel-car">${escapeHtml(entry.carName)}</span>
-                  <span class="cc-cel-time">${gapText}</span>
+                  <span class="cc-cel-time">${valueText}</span>
                 </div>
               `;
             })
@@ -4964,19 +5998,22 @@ export class OverlayUI {
 
   private renderTrackMapGeometry(
     scenarioId: ScenarioId,
-    raceTrackId: RaceTrackId = this.currentRaceTrackId
+    raceTrackId: RaceTrackId = this.currentRaceTrackId,
+    raceModeId: RaceModeId = this.currentRaceModeId
   ): void {
-    const mapKey = `${scenarioId}:${scenarioId === 'race' ? raceTrackId : ''}`;
+    const modeKey = scenarioId === 'race' ? raceModeId : '';
+    const mapKey = `${scenarioId}:${scenarioId === 'race' ? raceTrackId : ''}:${modeKey}`;
     if (this.renderedMapKey === mapKey || !this.hudMapTrackRoadEl) return;
     this.renderedMapKey = mapKey;
     this.renderedMapScenario = scenarioId;
     this.renderedMapTrackId = raceTrackId;
-    const d = buildTrackOutlineSvgPath(scenarioId, 96, raceTrackId);
+    this.renderedMapModeId = raceModeId;
+    const d = buildTrackOutlineSvgPath(scenarioId, 96, raceTrackId, raceModeId);
     this.hudMapTrackShoulderEl.setAttribute('d', d);
     this.hudMapTrackRoadEl.setAttribute('d', d);
     this.hudMapTrackCenterEl.setAttribute('d', d);
 
-    const startLine = getTrackStartLineSegment(scenarioId, raceTrackId);
+    const startLine = getTrackStartLineSegment(scenarioId, raceTrackId, raceModeId);
     this.hudMapStartLineEl.setAttribute('x1', startLine.x1.toFixed(1));
     this.hudMapStartLineEl.setAttribute('y1', startLine.y1.toFixed(1));
     this.hudMapStartLineEl.setAttribute('x2', startLine.x2.toFixed(1));
@@ -5021,7 +6058,8 @@ export class OverlayUI {
         0,
         this.renderedMapScenario,
         undefined,
-        this.renderedMapTrackId
+        this.renderedMapTrackId,
+        this.renderedMapModeId
       );
       const transform = computeTrackMapTransform(
         this.mapZoomMode,
@@ -5061,7 +6099,8 @@ export class OverlayUI {
     this.lastTrackMapSnapshot = snapshot;
     if (!this.hudMapPlayerEl || !this.mapVisible) return;
     const trackId = snapshot.raceTrackId ?? this.currentRaceTrackId;
-    this.renderTrackMapGeometry(snapshot.scenarioId, trackId);
+    const modeId = snapshot.raceModeId ?? this.currentRaceModeId;
+    this.renderTrackMapGeometry(snapshot.scenarioId, trackId, modeId);
 
     const isProx = this.mapZoomMode === 'proximity';
     const playerPt = sampleTrackCircuitPoint(
@@ -5070,7 +6109,8 @@ export class OverlayUI {
       snapshot.playerYaw,
       snapshot.scenarioId,
       snapshot.loopLengthM,
-      trackId
+      trackId,
+      modeId
     );
     const transform = computeTrackMapTransform(
       this.mapZoomMode,
@@ -5108,9 +6148,10 @@ export class OverlayUI {
     const displayS = normalizedS >= lapLoopM - 2 ? 0 : Math.floor(normalizedS);
     this.setTextCached('mapProgress', this.hudMapProgressEl, `${displayS} / ${lapLoopM} m`);
 
-    // Landmark markers: traffic signals & stop signs
+    // Landmark markers: traffic signals, stop signs, and race checkpoint/trap/KO gates
+    const cpMarkers = snapshot.checkpointMarkers ?? [];
     const landmarkTotal =
-      snapshot.trafficSignals.length + snapshot.stopSignSList.length;
+      snapshot.trafficSignals.length + snapshot.stopSignSList.length + cpMarkers.length;
     while (this.mapSignalNodes.length < landmarkTotal) {
       const node = document.createElementNS(SVG_NS, 'circle');
       node.setAttribute('class', 'cc-map-landmark');
@@ -5128,7 +6169,8 @@ export class OverlayUI {
         0,
         snapshot.scenarioId,
         snapshot.loopLengthM,
-        trackId
+        trackId,
+        modeId
       );
       const node = this.mapSignalNodes[sigCursor++];
       this.setAttrCached(node, 'cx', pt.x.toFixed(1));
@@ -5148,7 +6190,8 @@ export class OverlayUI {
         0,
         snapshot.scenarioId,
         snapshot.loopLengthM,
-        trackId
+        trackId,
+        modeId
       );
       const node = this.mapSignalNodes[sigCursor++];
       this.setAttrCached(node, 'cx', pt.x.toFixed(1));
@@ -5157,13 +6200,41 @@ export class OverlayUI {
       this.setAttrCached(node, 'fill', '#f97316');
       if (node.style.display !== '') node.style.display = '';
     }
+    for (const cp of cpMarkers) {
+      const pt = sampleTrackCircuitPoint(
+        cp.s,
+        0,
+        0,
+        snapshot.scenarioId,
+        snapshot.loopLengthM,
+        trackId,
+        modeId
+      );
+      const node = this.mapSignalNodes[sigCursor++];
+      this.setAttrCached(node, 'cx', pt.x.toFixed(1));
+      this.setAttrCached(node, 'cy', pt.y.toFixed(1));
+      this.setAttrCached(node, 'r', cp.kind === 'finish' ? (isProx ? '2.2' : '3.8') : (isProx ? '1.8' : '3.1'));
+      const cpFill = cp.cleared
+        ? '#64748b'
+        : cp.kind === 'speed_trap'
+          ? '#f59e0b'
+          : cp.kind === 'knockout'
+            ? '#f97316'
+            : cp.kind === 'drift'
+              ? '#e879f9'
+              : cp.kind === 'finish'
+                ? '#10b981'
+                : '#22d3ee';
+      this.setAttrCached(node, 'fill', cpFill);
+      if (node.style.display !== '') node.style.display = '';
+    }
     for (let i = sigCursor; i < this.mapSignalNodes.length; i++) {
       if (this.mapSignalNodes[i].style.display !== 'none') {
         this.mapSignalNodes[i].style.display = 'none';
       }
     }
 
-    // Nearby AI traffic or race competitor blips
+    // Nearby AI traffic or race competitor/pursuer blips
     while (this.mapTrafficNodes.length < snapshot.trafficCars.length) {
       const dot = document.createElementNS(SVG_NS, 'circle');
       dot.setAttribute('class', 'cc-map-traffic-dot');
@@ -5173,20 +6244,26 @@ export class OverlayUI {
     const trafficRadius = isProx ? '1.45' : '2.4';
     for (let i = 0; i < snapshot.trafficCars.length; i++) {
       const tc = snapshot.trafficCars[i];
+      const dot = this.mapTrafficNodes[i];
+      if (tc.eliminated) {
+        if (dot.style.display !== 'none') dot.style.display = 'none';
+        continue;
+      }
       const pt = sampleTrackCircuitPoint(
         tc.s,
         tc.laneX,
         0,
         snapshot.scenarioId,
         snapshot.loopLengthM,
-        trackId
+        trackId,
+        modeId
       );
-      const dot = this.mapTrafficNodes[i];
       this.setAttrCached(dot, 'cx', pt.x.toFixed(1));
       this.setAttrCached(dot, 'cy', pt.y.toFixed(1));
-      this.setAttrCached(dot, 'r', trafficRadius);
+      this.setAttrCached(dot, 'r', tc.role === 'pursuer' ? (isProx ? '1.8' : '3.0') : trafficRadius);
       this.setAttrCached(dot, 'data-dir', tc.direction > 0 ? 'fwd' : 'rev');
       this.setAttrCached(dot, 'data-cat', tc.category || null);
+      this.setAttrCached(dot, 'data-role', tc.role || null);
       if (dot.style.display !== '') dot.style.display = '';
     }
     for (let i = snapshot.trafficCars.length; i < this.mapTrafficNodes.length; i++) {
@@ -5231,38 +6308,69 @@ export class OverlayUI {
       standingsRows.length > 0
         ? `
           <div class="cc-report-standings" data-testid="report-race-standings">
-            <div class="cc-rs-title">Official Classification</div>
+            <div class="cc-rs-title">Official Classification${report.raceModeName ? ` · ${escapeHtml(report.raceModeName)}` : ''}</div>
             <div class="cc-rs-rows">
               ${standingsRows
-                .map(
-                  (entry) => `
-                  <div class="cc-rs-row${entry.position === 1 ? ' is-winner' : ''}${entry.isPlayer ? ' is-player' : ''}">
-                    <span class="cc-rs-pos">P${entry.position}</span>
+                .map((entry) => {
+                  const valText =
+                    report.raceModeId === 'drift_king'
+                      ? `${Math.round(entry.driftScore ?? 0)} pts`
+                      : report.raceModeId === 'speed_trap'
+                        ? `${Math.round(entry.finalTrapSpeedKmh ?? entry.peakTrapSpeedKmh ?? 0)} km/h`
+                        : entry.eliminated
+                          ? `KO #${entry.eliminatedOrder ?? '-'}`
+                          : entry.position === 1
+                            ? formatLapTime(entry.finishTimeSec)
+                            : `+${entry.gapSec.toFixed(2)}s`;
+                  return `
+                  <div class="cc-rs-row${entry.position === 1 && !entry.eliminated ? ' is-winner' : ''}${entry.isPlayer ? ' is-player' : ''}${entry.eliminated ? ' is-elim' : ''}">
+                    <span class="cc-rs-pos">${entry.eliminated ? 'KO' : `P${entry.position}`}</span>
                     <span class="cc-rs-driver">${escapeHtml(entry.racerName)}</span>
                     <span class="cc-rs-car">${escapeHtml(entry.carName)}</span>
-                    <span class="cc-rs-gap">${entry.position === 1 ? formatLapTime(entry.finishTimeSec) : `+${entry.gapSec.toFixed(2)}s`}</span>
+                    <span class="cc-rs-gap">${valText}</span>
                   </div>
-                `
-                )
+                `;
+                })
                 .join('')}
             </div>
           </div>
         `
         : '';
 
-    const winnerDisplay = report.raceWinnerName
-      ? `${report.raceWinnerName}${report.raceWinnerCarName ? ` · ${report.raceWinnerCarName}` : ''}`
-      : 'Race In Progress';
+    const winnerDisplay = report.raceFailed
+      ? report.raceFailReason || 'Failed'
+      : report.raceWinnerName
+        ? `${report.raceWinnerName}${report.raceWinnerCarName ? ` · ${report.raceWinnerCarName}` : ''}`
+        : 'In Progress';
+
+    const modeExtraCell =
+      report.raceModeId === 'drift_king'
+        ? `<div class="cc-stat"><span>Drift Score</span><strong>${report.raceDriftScore ?? 0} pts</strong></div>`
+        : report.raceModeId === 'speed_trap'
+          ? `<div class="cc-stat"><span>Peak Trap Speed</span><strong>${report.racePeakTrapSpeedKmh ?? 0} km/h</strong></div>`
+          : report.raceModeId === 'drag'
+            ? `<div class="cc-stat"><span>Drag Launch</span><strong>${report.raceDragReactionSec !== null && report.raceDragReactionSec !== undefined ? `${report.raceDragReactionSec.toFixed(2)}s RT` : report.raceDragLaunchGrade ?? 'Recorded'}</strong></div>`
+            : report.raceModeId === 'tournament' || report.raceModeId === 'showdown_1v1'
+              ? `<div class="cc-stat"><span>Series Progress</span><strong>Rd ${report.raceSeriesRound ?? 1}/${report.raceSeriesTotalRounds ?? 3}${report.raceSeriesPoints ? ` · ${report.raceSeriesPoints} pts` : ''}</strong></div>`
+              : `<div class="cc-stat"><span>Best Lap</span><strong>${report.raceBestLapSec ? formatLapTime(report.raceBestLapSec) : '--:--.-'}</strong></div>`;
+
+    const outcomeLabel = report.raceFailed
+      ? 'FAILED'
+      : report.raceSeriesChampion
+        ? 'SERIES CHAMPION'
+        : report.raceWinnerIsPlayer
+          ? 'P1 VICTORY'
+          : `P${report.racePosition ?? '-'} / ${report.raceTotalCars ?? '-'}`;
 
     const raceSummaryHtml =
       report.raceTrackName
         ? `
           <div class="cc-report-race-summary" data-testid="report-race-summary">
-            <div class="cc-stat"><span>Circuit</span><strong>${escapeHtml(report.raceTrackName)}</strong></div>
-            <div class="cc-stat"><span>Winner (P1)</span><strong>${escapeHtml(winnerDisplay)}</strong></div>
-            <div class="cc-stat"><span>Your Finish</span><strong>P${report.racePosition ?? '-'} / ${report.raceTotalCars ?? '-'}</strong></div>
-            <div class="cc-stat"><span>Laps Completed</span><strong>${report.raceLapsCompleted ?? 0}</strong></div>
-            <div class="cc-stat"><span>Best Lap</span><strong>${report.raceBestLapSec ? formatLapTime(report.raceBestLapSec) : '--:--.-'}</strong></div>
+            <div class="cc-stat"><span>Event</span><strong>${escapeHtml(report.raceModeName ?? 'Circuit Race')} · ${escapeHtml(report.raceTrackName)}</strong></div>
+            <div class="cc-stat"><span>Outcome (${escapeHtml((report.raceDifficulty ?? 'pro').toUpperCase())})</span><strong>${escapeHtml(outcomeLabel)}</strong></div>
+            <div class="cc-stat"><span>${report.raceFailed ? 'Status' : 'Winner (P1)'}</span><strong>${escapeHtml(winnerDisplay)}</strong></div>
+            ${modeExtraCell}
+            <div class="cc-stat"><span>Rewards</span><strong>+${report.raceRewardsCredits ?? 0} Cr${report.raceTrophyEarned ? ' · 🏆 Trophy' : ''}${report.raceIsNewRecord ? ' · PB!' : ''}</strong></div>
           </div>
           ${standingsHtml}
         `
@@ -5272,7 +6380,7 @@ export class OverlayUI {
       <div class="cc-modal-card cc-report-card">
         <div class="cc-report-header">
           <div>
-            <div class="cc-report-meta">${escapeHtml(report.carName)} · ${escapeHtml(scenarioName)} · ${escapeHtml(weatherName)}</div>
+            <div class="cc-report-meta">${escapeHtml(report.carName)} · ${escapeHtml(scenarioName)}${report.raceModeName ? ` (${escapeHtml(report.raceModeName)})` : ''} · ${escapeHtml(weatherName)}</div>
             <h2>Driving Performance Debrief</h2>
           </div>
           <div class="cc-grade-badge" data-grade="${report.grade}">
@@ -5463,7 +6571,8 @@ export class OverlayUI {
     car: CarPreset,
     dataUrl: string | null,
     spec?: ReturnType<typeof getShowroomSpecForCar>,
-    customPaint?: Partial<CarPaintSelection>
+    customPaint?: Partial<CarPaintSelection>,
+    customWheels?: Partial<CarWheelSelection>
   ): void {
     if (dataUrl) {
       const existing = el.querySelector('img.cc-car-img') as HTMLImageElement | null;
@@ -5482,7 +6591,8 @@ export class OverlayUI {
     el.innerHTML = buildSpecSyncedCarSvg(
       car,
       spec ?? getShowroomSpecForCar(car),
-      customPaint
+      customPaint,
+      customWheels
     );
   }
 
@@ -5491,7 +6601,13 @@ export class OverlayUI {
     if (!car) return;
     const design = this.actions.getCarDesignSelection?.(id);
     const paint = this.actions.getCarPaintSelection?.(id);
-    const sig = computeCarDesignSignature(car, getShowroomSpecForCar(car, design), paint);
+    const wheels = this.actions.getCarWheelSelection?.(id);
+    const sig = computeCarDesignSignature(
+      car,
+      getShowroomSpecForCar(car, design, wheels),
+      paint,
+      wheels
+    );
     if (this.titleCarRenderedSigs.get(id) === sig) return;
 
     const existingIdx = this.thumbnailQueue.indexOf(id);
@@ -5524,20 +6640,22 @@ export class OverlayUI {
 
   /**
    * Synchronizes a vehicle's garage card (picture, specs) and stage spotlight
-   * preview with its latest 3D design and custom paint specification.
+   * preview with its latest 3D design, custom paint, and wheel specification.
    */
   syncCarDesign(
     id: CarId,
     renderImmediately = true,
     customDesignOverride?: CarBodyDesignSelection,
-    customPaintOverride?: CarPaintSelection
+    customPaintOverride?: CarPaintSelection,
+    customWheelsOverride?: CarWheelSelection
   ): void {
     const car = CAR_PRESETS[id];
     if (!car) return;
     const customDesign = customDesignOverride ?? this.actions.getCarDesignSelection?.(id);
     const customPaint = customPaintOverride ?? this.actions.getCarPaintSelection?.(id);
-    const spec = getShowroomSpecForCar(car, customDesign);
-    const sig = computeCarDesignSignature(car, spec, customPaint);
+    const customWheels = customWheelsOverride ?? this.actions.getCarWheelSelection?.(id);
+    const spec = getShowroomSpecForCar(car, customDesign, customWheels);
+    const sig = computeCarDesignSignature(car, spec, customPaint, customWheels);
     const paintCss = paintHexToCss(normalizePaintHex(customPaint?.colorHex, car.paintHex));
 
     const btn = this.titleCarButtons.get(id);
@@ -5557,14 +6675,14 @@ export class OverlayUI {
 
     const renderer = this.getThumbnailRenderer();
     const cardPreviewEl = this.titleCarPreviews.get(id);
-    const cachedUrl = renderer.getCachedIfValid(car, customDesign, customPaint);
+    const cachedUrl = renderer.getCachedIfValid(car, customDesign, customPaint, customWheels);
     if (this.titleCarRenderedSigs.get(id) !== sig) {
       renderer.invalidate(id);
       const dataUrl = renderImmediately
-        ? renderer.renderCar(car, customDesign, customPaint)
+        ? renderer.renderCar(car, customDesign, customPaint, customWheels)
         : cachedUrl;
       if (cardPreviewEl) {
-        this.renderThumbnailIntoEl(cardPreviewEl, car, dataUrl, spec, customPaint);
+        this.renderThumbnailIntoEl(cardPreviewEl, car, dataUrl, spec, customPaint, customWheels);
       }
       if (dataUrl) {
         this.titleCarRenderedSigs.set(id, sig);
@@ -5578,15 +6696,15 @@ export class OverlayUI {
 
     if (id === this.currentCarId && this.spotPreviewEl && this.spotPreviewRenderedSig !== sig) {
       const spotUrl =
-        renderer.getCachedIfValid(car, customDesign, customPaint) ??
-        (renderImmediately ? renderer.renderCar(car, customDesign, customPaint) : null);
-      this.renderThumbnailIntoEl(this.spotPreviewEl, car, spotUrl, spec, customPaint);
+        renderer.getCachedIfValid(car, customDesign, customPaint, customWheels) ??
+        (renderImmediately ? renderer.renderCar(car, customDesign, customPaint, customWheels) : null);
+      this.renderThumbnailIntoEl(this.spotPreviewEl, car, spotUrl, spec, customPaint, customWheels);
       this.spotPreviewRenderedSig = sig;
     }
   }
 
   /**
-   * Re-checks all 44 garage cards against their latest 3D design & paint signatures and
+   * Re-checks all 44 garage cards against their latest 3D design, paint & wheel signatures and
    * updates any card whose modified customization has not yet been rendered.
    */
   syncAllGarageThumbnails(prioritizeVisible = false): void {
@@ -5597,13 +6715,15 @@ export class OverlayUI {
       const car = CAR_PRESETS[id];
       const design = this.actions.getCarDesignSelection?.(id);
       const paint = this.actions.getCarPaintSelection?.(id);
-      const spec = getShowroomSpecForCar(car, design);
-      const sig = computeCarDesignSignature(car, spec, paint);
+      const wheels = this.actions.getCarWheelSelection?.(id);
+      const spec = getShowroomSpecForCar(car, design, wheels);
+      const sig = computeCarDesignSignature(car, spec, paint, wheels);
       if (this.titleCarRenderedSigs.get(id) !== sig) {
         const previewEl = this.titleCarPreviews.get(id);
-        const cached = this.thumbnailRenderer?.getCachedIfValid(car, design, paint) ?? null;
+        const cached =
+          this.thumbnailRenderer?.getCachedIfValid(car, design, paint, wheels) ?? null;
         if (previewEl) {
-          this.renderThumbnailIntoEl(previewEl, car, cached, spec, paint);
+          this.renderThumbnailIntoEl(previewEl, car, cached, spec, paint, wheels);
         }
         if (cached) {
           this.titleCarRenderedSigs.set(id, sig);

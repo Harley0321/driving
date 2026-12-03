@@ -30,6 +30,8 @@ import type {
   DriveModeId,
   DrivetrainState,
   HandlingPresetId,
+  RaceDifficulty,
+  RaceModeId,
   RaceOpponentClass,
   RaceTelemetrySnapshot,
   RaceTrackId,
@@ -37,6 +39,10 @@ import type {
   TimeOfDayId,
   WeatherId,
 } from '../types';
+import {
+  DEFAULT_RACE_DIFFICULTY,
+  DEFAULT_RACE_MODE_ID,
+} from './raceModes';
 import {
   BACKGROUND_PRESETS,
   computeEffectiveAtmosphere,
@@ -136,6 +142,7 @@ import {
   buildRaceTelemetrySnapshot,
   createRaceState,
   stepRaceFlow,
+  type RaceModeOptions,
   type RaceState,
 } from './raceFlow';
 import {getShowroomSpecForCar} from './ShowroomCarStage';
@@ -301,6 +308,11 @@ export class RoadWorld extends THREE.Group {
   private timeOfDayId: TimeOfDayId = 'auto';
   private raceTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
   private raceOpponentClass: RaceOpponentClass = 'mixed';
+  private raceModeId: RaceModeId = DEFAULT_RACE_MODE_ID;
+  private raceDifficulty: RaceDifficulty = DEFAULT_RACE_DIFFICULTY;
+  private raceSeriesRound = 1;
+  private raceSeriesTotalRounds = 1;
+  private raceSeriesPoints = 0;
   private playerCarId: CarId = DEFAULT_CAR_ID;
   private activeDriveMode: DriveModeId = getVehicleTechProfile(DEFAULT_CAR_ID).defaultDriveMode;
   private handlingPreset: HandlingPresetId = 'baseline';
@@ -546,6 +558,12 @@ export class RoadWorld extends THREE.Group {
   private raceStartGantry = new THREE.Group();
   private raceCheckeredLine!: THREE.Mesh;
   private raceLightMats: THREE.MeshBasicMaterial[] = [];
+  private raceGateGroup = new THREE.Group();
+  private raceGatePool: Array<{
+    group: THREE.Group;
+    bannerMat: THREE.MeshBasicMaterial;
+    beaconMats: THREE.MeshBasicMaterial[];
+  }> = [];
   private raceCars: Array<{
     group: THREE.Group;
     car: CarPreset;
@@ -561,6 +579,8 @@ export class RoadWorld extends THREE.Group {
     wheelRadius: number;
     prevLaneX: number;
     collisionCooldown: number;
+    pursuerRedMat?: THREE.MeshBasicMaterial;
+    pursuerBlueMat?: THREE.MeshBasicMaterial;
   }> = [];
   private raceGeoCache = new Map<
     CarId,
@@ -704,8 +724,10 @@ export class RoadWorld extends THREE.Group {
   };
   private lastPlayerSpeedMs = 0;
   private tireVfxWasActive = false;
+  private trackMapCheckpointsScratch: NonNullable<TrackMapSnapshot['checkpointMarkers']> = [];
   private raceLutBaseS = Number.NaN;
   private raceLutTrackId: RaceTrackId = DEFAULT_RACE_TRACK_ID;
+  private raceLutStraight = false;
   private readonly RACE_LUT_MIN_S = -96;
   private readonly RACE_LUT_MAX_S = 400;
   private readonly RACE_LUT_STEP = 2;
@@ -797,6 +819,7 @@ export class RoadWorld extends THREE.Group {
       const opps = this.raceState.opponents;
       for (let i = 0; i < opps.length; i++) {
         const agent = opps[i];
+        if (agent.eliminated) continue;
         const relS = signedWrappedDelta(agent.s, wrappedS, loopLen);
         const relLateralM = agent.laneX - this.carLateral;
         const dist = Math.hypot(relS, relLateralM);
@@ -916,17 +939,29 @@ export class RoadWorld extends THREE.Group {
     return out;
   }
 
+  private isStraightRaceMode(): boolean {
+    return this.scenarioId === 'race' && this.raceModeId === 'drag';
+  }
+
   setRaceConfig(
     trackId: RaceTrackId,
     opponentClass: RaceOpponentClass,
     playerCarId: CarId = this.playerCarId,
-    totalLapsOverride?: number
+    totalLapsOverride?: number,
+    modeOptions?: RaceModeOptions
   ): void {
     this.raceTrackId = trackId;
     this.raceOpponentClass = opponentClass;
     this.playerCarId = playerCarId;
     if (totalLapsOverride !== undefined) {
       this.raceLapsOverride = totalLapsOverride;
+    }
+    if (modeOptions) {
+      if (modeOptions.modeId !== undefined) this.raceModeId = modeOptions.modeId;
+      if (modeOptions.difficulty !== undefined) this.raceDifficulty = modeOptions.difficulty;
+      this.raceSeriesRound = modeOptions.seriesRound ?? 1;
+      this.raceSeriesTotalRounds = modeOptions.seriesTotalRounds ?? 1;
+      this.raceSeriesPoints = modeOptions.seriesPoints ?? 0;
     }
     if (this.scenarioId === 'race') {
       this.applyScenario('race');
@@ -944,6 +979,7 @@ export class RoadWorld extends THREE.Group {
       const wrappedS = wrapLoopS(this.carS, this.raceState.loopLengthM);
       snap.scenarioId = 'race';
       snap.raceTrackId = this.raceTrackId;
+      snap.raceModeId = this.raceState.modeId;
       snap.loopLengthM = this.raceState.loopLengthM;
       snap.playerS = wrappedS;
       snap.playerLateral = this.carLateral;
@@ -951,19 +987,45 @@ export class RoadWorld extends THREE.Group {
       signalsOut.length = 0;
       stopsOut.length = 0;
 
+      const gates = this.raceState.gates;
+      const cpOut = this.trackMapCheckpointsScratch;
+      cpOut.length = gates.length;
+      for (let gi = 0; gi < gates.length; gi++) {
+        const g = gates[gi];
+        let cSlot = cpOut[gi];
+        if (!cSlot) {
+          cSlot = {s: g.wrappedS, kind: g.kind, cleared: g.cleared};
+          cpOut[gi] = cSlot;
+        } else {
+          cSlot.s = g.wrappedS;
+          cSlot.kind = g.kind;
+          cSlot.cleared = g.cleared;
+        }
+      }
+      snap.checkpointMarkers = cpOut;
+
       const opps = this.raceState.opponents;
       carsOut.length = opps.length;
       for (let i = 0; i < opps.length; i++) {
         const ai = opps[i];
         let slot = carsOut[i];
         if (!slot) {
-          slot = {s: ai.s, laneX: ai.laneX, direction: 1, category: ai.car.category};
+          slot = {
+            s: ai.s,
+            laneX: ai.laneX,
+            direction: 1,
+            category: ai.car.category,
+            role: ai.role,
+            eliminated: ai.eliminated,
+          };
           carsOut[i] = slot;
         } else {
           slot.s = ai.s;
           slot.laneX = ai.laneX;
           slot.direction = 1;
           slot.category = ai.car.category;
+          slot.role = ai.role;
+          slot.eliminated = ai.eliminated;
         }
       }
       snap.trafficSignals = signalsOut;
@@ -980,6 +1042,8 @@ export class RoadWorld extends THREE.Group {
 
     snap.scenarioId = this.scenarioId;
     snap.raceTrackId = undefined;
+    snap.raceModeId = undefined;
+    snap.checkpointMarkers = undefined;
     snap.loopLengthM = LOOP_LENGTH_M;
     snap.playerS = wrappedS;
     snap.playerLateral = this.carLateral;
@@ -1796,7 +1860,7 @@ export class RoadWorld extends THREE.Group {
 
   public roadHeightAt(s: number): number {
     if (this.scenarioId === 'race') {
-      return evaluateRaceTrackElevation(s, this.raceTrackId);
+      return this.isStraightRaceMode() ? 0 : evaluateRaceTrackElevation(s, this.raceTrackId);
     }
     if (this.scenarioId === 'hills') {
       const phase = (s / LOOP_LENGTH_M) * Math.PI * 2;
@@ -2435,6 +2499,40 @@ export class RoadWorld extends THREE.Group {
     this.raceGridGroup.name = 'AI Race Grid';
     this.raceGridGroup.visible = false;
     this.worldRoot.add(this.raceGridGroup);
+
+    // Pooled 3D mode gate arches (Checkpoints, Speed Traps, Knockout Gates, Drift Zones, Sprint/Drag Finish)
+    const gatePillarGeo = this.trackGeo(new THREE.BoxGeometry(0.32, 4.9, 0.32));
+    const gateCrossGeo = this.trackGeo(new THREE.BoxGeometry(RACE_ROAD_HALF_WIDTH_M * 2 + 1.4, 0.48, 0.36));
+    const gateBeaconGeo = this.trackGeo(new THREE.BoxGeometry(0.55, 0.42, 0.44));
+    this.raceGatePool = [];
+    for (let i = 0; i < 6; i++) {
+      const gGroup = new THREE.Group();
+      const bannerMat = this.trackMat(new THREE.MeshBasicMaterial({color: 0x38bdf8}));
+      const leftBeaconMat = this.trackMat(new THREE.MeshBasicMaterial({color: 0x38bdf8}));
+      const rightBeaconMat = this.trackMat(new THREE.MeshBasicMaterial({color: 0x38bdf8}));
+
+      const lPillar = new THREE.Mesh(gatePillarGeo, steelMat);
+      lPillar.position.set(-RACE_ROAD_HALF_WIDTH_M - 0.6, 2.45, 0);
+      const rPillar = new THREE.Mesh(gatePillarGeo, steelMat);
+      rPillar.position.set(RACE_ROAD_HALF_WIDTH_M + 0.6, 2.45, 0);
+      const cross = new THREE.Mesh(gateCrossGeo, bannerMat);
+      cross.position.set(0, 4.95, 0);
+      const lBeacon = new THREE.Mesh(gateBeaconGeo, leftBeaconMat);
+      lBeacon.position.set(-RACE_ROAD_HALF_WIDTH_M - 0.6, 5.0, 0);
+      const rBeacon = new THREE.Mesh(gateBeaconGeo, rightBeaconMat);
+      rBeacon.position.set(RACE_ROAD_HALF_WIDTH_M + 0.6, 5.0, 0);
+
+      gGroup.add(lPillar, rPillar, cross, lBeacon, rBeacon);
+      gGroup.visible = false;
+      this.raceGateGroup.add(gGroup);
+      this.raceGatePool.push({
+        group: gGroup,
+        bannerMat,
+        beaconMats: [leftBeaconMat, rightBeaconMat],
+      });
+    }
+    this.raceGateGroup.visible = false;
+    this.worldRoot.add(this.raceGateGroup);
   }
 
   private initRaceSharedResources(): void {
@@ -2752,6 +2850,22 @@ export class RoadWorld extends THREE.Group {
         group.add(calMesh);
       }
 
+      let pursuerRedMat: THREE.MeshBasicMaterial | undefined;
+      let pursuerBlueMat: THREE.MeshBasicMaterial | undefined;
+      if (opponent.role === 'pursuer') {
+        const barBaseGeo = this.trackGeo(new THREE.BoxGeometry(1.1, 0.08, 0.24));
+        const barPodGeo = this.trackGeo(new THREE.BoxGeometry(0.42, 0.11, 0.22));
+        const barBase = new THREE.Mesh(barBaseGeo, mats.trimMat);
+        barBase.position.set(0, spec.heightM + 0.04, -0.05);
+        pursuerRedMat = new THREE.MeshBasicMaterial({color: 0xef4444});
+        pursuerBlueMat = new THREE.MeshBasicMaterial({color: 0x3b82f6});
+        const redPod = new THREE.Mesh(barPodGeo, pursuerRedMat);
+        redPod.position.set(-0.32, spec.heightM + 0.09, -0.05);
+        const bluePod = new THREE.Mesh(barPodGeo, pursuerBlueMat);
+        bluePod.position.set(0.32, spec.heightM + 0.09, -0.05);
+        group.add(barBase, redPod, bluePod);
+      }
+
       this.raceGridGroup.add(group);
       this.raceCars.push({
         group,
@@ -2768,20 +2882,39 @@ export class RoadWorld extends THREE.Group {
         wheelRadius: spec.wheelRadiusM,
         prevLaneX: opponent.laneX,
         collisionCooldown: 0,
+        pursuerRedMat,
+        pursuerBlueMat,
       });
     }
   }
 
   private buildRaceCurveLut(baseS: number): void {
-    if (this.raceLutBaseS === baseS && this.raceLutTrackId === this.raceTrackId) {
+    const straight = this.isStraightRaceMode();
+    if (
+      this.raceLutBaseS === baseS &&
+      this.raceLutTrackId === this.raceTrackId &&
+      this.raceLutStraight === straight
+    ) {
       return;
     }
     this.raceLutBaseS = baseS;
     this.raceLutTrackId = this.raceTrackId;
+    this.raceLutStraight = straight;
     const zeroIdx = Math.round((0 - this.RACE_LUT_MIN_S) / this.RACE_LUT_STEP); // 48
     this.raceLutX[zeroIdx] = 0;
     this.raceLutZ[zeroIdx] = 0;
     this.raceLutYaw[zeroIdx] = 0;
+
+    if (straight) {
+      const ds = this.RACE_LUT_STEP;
+      for (let i = 0; i < this.raceLutX.length; i++) {
+        const rel = (i - zeroIdx) * ds;
+        this.raceLutX[i] = 0;
+        this.raceLutZ[i] = -rel;
+        this.raceLutYaw[i] = 0;
+      }
+      return;
+    }
 
     const ds = this.RACE_LUT_STEP;
     let x = 0;
@@ -2821,6 +2954,12 @@ export class RoadWorld extends THREE.Group {
     relS: number,
     baseS: number
   ): {x: number; z: number; yaw: number} {
+    if (this.isStraightRaceMode()) {
+      this._raceFrameTmp.x = 0;
+      this._raceFrameTmp.z = -relS;
+      this._raceFrameTmp.yaw = 0;
+      return this._raceFrameTmp;
+    }
     if (
       this.raceLutBaseS === baseS &&
       this.raceLutTrackId === this.raceTrackId &&
@@ -4304,6 +4443,7 @@ export class RoadWorld extends THREE.Group {
     this.raceGridGroup.visible = !this.showroomMode && isRace;
     this.raceStartGantry.visible = !this.showroomMode && isRace;
     this.raceCheckeredLine.visible = !this.showroomMode && isRace;
+    this.raceGateGroup.visible = !this.showroomMode && isRace;
     this.raceLandmarkGroup.visible = !this.showroomMode && isRace;
     this.raceCelebrationGroup.visible = false;
     this.celebrationClock = 0;
@@ -4337,19 +4477,27 @@ export class RoadWorld extends THREE.Group {
     }
 
     if (isRace) {
+      const lapsOverride = this.raceModeId === 'circuit' ? this.raceLapsOverride : undefined;
       this.raceState = createRaceState(
         this.raceTrackId,
         this.raceOpponentClass,
         this.playerCarId,
-        DEFAULT_RACE_GRID_COUNT,
-        this.raceLapsOverride
+        undefined,
+        lapsOverride,
+        {
+          modeId: this.raceModeId,
+          difficulty: this.raceDifficulty,
+          seriesRound: this.raceSeriesRound,
+          seriesTotalRounds: this.raceSeriesTotalRounds,
+          seriesPoints: this.raceSeriesPoints,
+        }
       );
       this.rebuildRaceGrid();
       this.rebuildRaceLandmarks(this.raceTrackId);
     }
 
     this.carS = 0;
-    this.carLateral = isRace ? 0 : LANE_OFFSET;
+    this.carLateral = isRace ? (this.raceModeId === 'drag' ? -2.4 : 0) : LANE_OFFSET;
     this.carYaw = 0;
     this.currentGradeRad = 0;
     this.raceLutBaseS = Number.NaN;
@@ -4681,6 +4829,7 @@ export class RoadWorld extends THREE.Group {
     this.raceGridGroup.visible = !enabled && isRace;
     this.raceStartGantry.visible = !enabled && isRace;
     this.raceCheckeredLine.visible = !enabled && isRace;
+    this.raceGateGroup.visible = !enabled && isRace;
     this.raceLandmarkGroup.visible = !enabled && isRace;
     if (enabled || !isRace || !this.raceState.raceFinished) {
       this.raceCelebrationGroup.visible = false;
@@ -5226,9 +5375,10 @@ export class RoadWorld extends THREE.Group {
           -0.82,
           0.82
         );
-        const trackCurv = isRace
-          ? evaluateRaceTrackCurvature(this.carS, this.raceTrackId)
-          : 0;
+        const trackCurv =
+          isRace && !this.isStraightRaceMode()
+            ? evaluateRaceTrackCurvature(this.carS, this.raceTrackId)
+            : 0;
         if (
           Math.abs(steer) < 0.03 &&
           !this.vehicleDyn.isDrifting &&
@@ -5618,6 +5768,10 @@ export class RoadWorld extends THREE.Group {
             s: this.carS,
             lateral: this.carLateral,
             speedMs,
+            driftAngleDeg: drivetrain?.driftAngleDeg,
+            isDrifting: drivetrain?.isDrifting,
+            lastShiftQuality: drivetrain?.lastShiftQuality,
+            gear: drivetrain?.gear,
           },
           dt
         );
@@ -5676,6 +5830,39 @@ export class RoadWorld extends THREE.Group {
         }
       }
 
+      // Position pooled 3D mode gate arches (checkpoints, speed traps, KO gates, drift zones, finish line)
+      const activeGates = this.raceState.gates;
+      for (let gi = 0; gi < this.raceGatePool.length; gi++) {
+        const slot = this.raceGatePool[gi];
+        const gData = activeGates[gi];
+        if (!gData || (gData.cleared && gData.kind !== 'drift' && gData.kind !== 'finish')) {
+          slot.group.visible = false;
+          continue;
+        }
+        const rel = signedWrappedDelta(gData.wrappedS, wrappedS, loopLen);
+        const visible = rel >= -20 && rel <= maxLandmarkAheadM;
+        slot.group.visible = visible;
+        if (!visible) continue;
+        const gFrame = this.evaluateRaceCurveFrame(rel, wrappedS);
+        const worldS = wrappedS + rel;
+        slot.group.position.set(gFrame.x, this.roadHeightAt(worldS), -wrappedS + gFrame.z);
+        slot.group.rotation.y = -gFrame.yaw;
+        const colorHex =
+          gData.kind === 'speed_trap'
+            ? 0xf59e0b
+            : gData.kind === 'drift'
+              ? 0xe879f9
+              : gData.kind === 'knockout'
+                ? 0xf97316
+                : gData.kind === 'finish'
+                  ? 0x10b981
+                  : 0x38bdf8;
+        slot.bannerMat.color.setHex(colorHex);
+        const pulse = Math.floor(this.skyClock * 6 + gi) % 2 === 0;
+        slot.beaconMats[0].color.setHex(pulse ? colorHex : 0xffffff);
+        slot.beaconMats[1].color.setHex(pulse ? 0xffffff : colorHex);
+      }
+
       // Animate 3D checkered-flag confetti & trackside pyrotechnic sparks upon race finish
       this.raceCelebrationGroup.visible = celebrateOnFinish;
       if (celebrateOnFinish) {
@@ -5731,7 +5918,7 @@ export class RoadWorld extends THREE.Group {
       const raceCount = this.raceCars.length;
       for (let i = 0; i < raceCount; i++) {
         const agent = this.raceState.opponents[i];
-        if (!agent) {
+        if (!agent || agent.eliminated) {
           this.carShadowDistScratch[i] = Infinity;
           continue;
         }
@@ -5746,14 +5933,20 @@ export class RoadWorld extends THREE.Group {
       this.assignClosestCarShadows(raceCount, this.maxShadowCastingCars);
 
       // Position & animate each AI race competitor with distance LOD & shadow culling
+      const sirenPhase = Math.floor(this.skyClock * 9) % 2 === 0;
       for (let i = 0; i < raceCount; i++) {
         const rc = this.raceCars[i];
         const agent = this.raceState.opponents[i];
-        if (!agent) {
+        if (!agent || agent.eliminated) {
           rc.group.visible = false;
           continue;
         }
         rc.collisionCooldown = Math.max(0, rc.collisionCooldown - dt);
+
+        if (rc.pursuerRedMat && rc.pursuerBlueMat) {
+          rc.pursuerRedMat.color.setHex(sirenPhase ? 0xef4444 : 0x3b0d0d);
+          rc.pursuerBlueMat.color.setHex(sirenPhase ? 0x0f1f4a : 0x3b82f6);
+        }
 
         const renderRel = this.carShadowRelScratch[i];
         const carLod = evaluateObjectLod({
@@ -5826,6 +6019,7 @@ export class RoadWorld extends THREE.Group {
       }
     } else {
       this.raceCelebrationGroup.visible = false;
+      this.raceGateGroup.visible = false;
     }
 
     // 3. Update Traffic Signals

@@ -2,11 +2,20 @@ import {CAR_ORDER, CAR_PRESETS} from '../constants';
 import type {
   CarId,
   CarPreset,
+  RaceDifficulty,
+  RaceModeId,
   RaceOpponentClass,
   RaceStandingEntry,
   RaceTelemetrySnapshot,
   RaceTrackId,
 } from '../types';
+import {
+  DEFAULT_RACE_DIFFICULTY,
+  DEFAULT_RACE_MODE_ID,
+  RACE_DIFFICULTY_SPECS,
+  getRaceModeSpec,
+  getTimeAttackGoldTargetSec,
+} from './raceModes';
 import {
   RACE_TRACK_PRESETS,
   evaluateRaceTrackCurvature,
@@ -17,6 +26,8 @@ import {wrapLoopS, wrappedForwardDistance} from './trafficFlow';
 export const RACE_ROAD_HALF_WIDTH_M = 6.2;
 export const RACE_LANES_X = [-3.6, 0, 3.6] as const;
 export const DEFAULT_RACE_GRID_COUNT = 8;
+export const DRAG_STRIP_DISTANCE_M = 600;
+export const DRAG_STRIP_LOOP_M = 900;
 const LAP_SPLIT_BUCKETS = 100;
 
 function createEmptyLapSplits(): number[] {
@@ -85,10 +96,27 @@ const AI_DRIVER_NAMES = [
   'N. Sato',
 ] as const;
 
+const PURSUER_UNIT_NAMES = [
+  'Interceptor-01',
+  'Interceptor-02',
+  'Enforcer-03',
+  'Enforcer-04',
+  'Vanguard-05',
+] as const;
+
+export interface RaceGateMarker {
+  index: number;
+  distanceM: number;
+  wrappedS: number;
+  kind: 'checkpoint' | 'speed_trap' | 'drift' | 'finish' | 'knockout';
+  cleared: boolean;
+}
+
 export interface RaceOpponentAgent {
   id: number;
   racerName: string;
   car: CarPreset;
+  role: 'racer' | 'pursuer';
   /** Wrapped lap distance along loop [0 .. loopLengthM) */
   s: number;
   /** Monotonic total progress distance from race start (m), used for live standings */
@@ -105,21 +133,41 @@ export interface RaceOpponentAgent {
   launchDelaySec: number;
   /** Elapsed race time when this opponent crossed the finish line */
   finishTimeSec: number | null;
+  eliminated: boolean;
+  eliminatedOrder: number;
+  driftScore: number;
+  driftRateBias: number;
+  trapSpeedsKmh: number[];
+  finalTrapSpeedKmh: number | null;
+  peakTrapSpeedKmh: number;
+}
+
+export interface RaceModeOptions {
+  modeId?: RaceModeId;
+  difficulty?: RaceDifficulty;
+  seriesRound?: number;
+  seriesTotalRounds?: number;
+  seriesPoints?: number;
 }
 
 export interface RaceState {
+  modeId: RaceModeId;
+  difficulty: RaceDifficulty;
   trackId: RaceTrackId;
   opponentClass: RaceOpponentClass;
   playerCarId: CarId;
   playerCarName: string;
   playerCarCategory: CarPreset['category'];
   loopLengthM: number;
+  totalRaceDistM: number;
   totalLaps: number;
   countdownSec: number;
   lightsLit: number;
   goBannerTimerSec: number;
   raceStarted: boolean;
   raceFinished: boolean;
+  raceFailed: boolean;
+  failReason: string | null;
   raceElapsedSec: number;
   playerPrevWrappedS: number;
   playerProgressM: number;
@@ -139,12 +187,48 @@ export interface RaceState {
   winnerCarName: string | null;
   winnerIsPlayer: boolean;
   opponents: RaceOpponentAgent[];
+  // Mode extensions
+  timeRemainingSec: number | null;
+  gates: RaceGateMarker[];
+  checkpointsCleared: number;
+  nextGateIndex: number;
+  eliminationCount: number;
+  nextEliminationIdx: number;
+  latestTrapSpeedKmh: number | null;
+  finalTrapSpeedKmh: number | null;
+  peakTrapSpeedKmh: number;
+  driftScore: number;
+  driftLivePoints: number;
+  driftCombo: number;
+  driftComboClock: number;
+  driftPauseClock: number;
+  driftActive: boolean;
+  pursuitCapturePct: number;
+  nearestPursuerDistM: number | null;
+  dragReactionSec: number | null;
+  dragMovedAfterGreen: boolean;
+  dragJumpStart: boolean;
+  dragLaunchGrade: string | null;
+  dragShiftBonusCount: number;
+  lastObservedShiftQuality: 'none' | 'perfect' | 'good' | 'rough' | 'grind';
+  seriesRound: number;
+  seriesTotalRounds: number;
+  seriesPoints: number;
+  seriesCanAdvance: boolean;
+  seriesAdvanced: boolean;
+  seriesChampion: boolean;
+  calloutText: string | null;
+  calloutTimerSec: number;
 }
 
 export interface RacePlayerInput {
   s: number;
   lateral: number;
   speedMs: number;
+  driftAngleDeg?: number;
+  isDrifting?: boolean;
+  lastShiftQuality?: 'none' | 'perfect' | 'good' | 'rough' | 'grind';
+  gear?: number;
 }
 
 /**
@@ -156,6 +240,7 @@ export function selectRaceRoster(
   playerCarId: CarId,
   count = DEFAULT_RACE_GRID_COUNT
 ): CarPreset[] {
+  if (count <= 0) return [];
   const hypercars = CAR_ORDER.map((id) => CAR_PRESETS[id]).filter(
     (c) => c.category === 'Hypercar' && c.id !== playerCarId
   );
@@ -195,7 +280,6 @@ export function selectRaceRoster(
     return roster;
   }
 
-  // Mixed grid: cycle Hypercar -> Supercar -> JDM -> Luxury so all four classes pack the grid
   let h = 0;
   let s = 0;
   let j = 0;
@@ -219,32 +303,150 @@ export function selectRaceRoster(
   return roster;
 }
 
+function buildGatesForMode(
+  modeId: RaceModeId,
+  loopLengthM: number,
+  totalRaceDistM: number,
+  opponentCount: number
+): RaceGateMarker[] {
+  const gates: RaceGateMarker[] = [];
+  if (modeId === 'checkpoint_rush') {
+    const count = 6;
+    for (let i = 1; i <= count; i++) {
+      const dist = Math.round((totalRaceDistM * i) / count);
+      gates.push({
+        index: i - 1,
+        distanceM: dist,
+        wrappedS: wrapLoopS(dist, loopLengthM),
+        kind: i === count ? 'finish' : 'checkpoint',
+        cleared: false,
+      });
+    }
+  } else if (modeId === 'speed_trap') {
+    const fractions = [0.24, 0.5, 0.76, 1.0];
+    fractions.forEach((f, idx) => {
+      const dist = Math.round(totalRaceDistM * f);
+      gates.push({
+        index: idx,
+        distanceM: dist,
+        wrappedS: wrapLoopS(dist, loopLengthM),
+        kind: 'speed_trap',
+        cleared: false,
+      });
+    });
+  } else if (modeId === 'last_car_standing') {
+    const sectors = Math.max(1, opponentCount);
+    for (let i = 1; i <= sectors; i++) {
+      const dist = Math.round((totalRaceDistM * i) / sectors);
+      gates.push({
+        index: i - 1,
+        distanceM: dist,
+        wrappedS: wrapLoopS(dist, loopLengthM),
+        kind: i === sectors ? 'finish' : 'knockout',
+        cleared: false,
+      });
+    }
+  } else if (modeId === 'drift_king') {
+    const fracs = [0.22, 0.52, 0.82];
+    fracs.forEach((f, idx) => {
+      const dist = Math.round(loopLengthM * f);
+      gates.push({
+        index: idx,
+        distanceM: dist,
+        wrappedS: wrapLoopS(dist, loopLengthM),
+        kind: 'drift',
+        cleared: false,
+      });
+    });
+  } else if (modeId === 'sprint' || modeId === 'drag') {
+    gates.push({
+      index: 0,
+      distanceM: totalRaceDistM,
+      wrappedS: wrapLoopS(totalRaceDistM, loopLengthM),
+      kind: 'finish',
+      cleared: false,
+    });
+  }
+  return gates;
+}
+
 /**
- * Creates a fresh race grid state with staggered 2-wide starting slots ahead of player.
- * Player starts on back-of-grid slot s=0, rivals staged ahead at +10m .. +52m.
+ * Creates a fresh race grid state supporting all 12 competition modes while staying
+ * backward-compatible with standard Circuit Race defaults.
  */
 export function createRaceState(
   trackId: RaceTrackId,
   opponentClass: RaceOpponentClass,
   playerCarId: CarId,
-  count = DEFAULT_RACE_GRID_COUNT,
-  totalLapsOverride?: number
+  count?: number,
+  totalLapsOverride?: number,
+  modeOptions: RaceModeOptions = {}
 ): RaceState {
+  const modeId: RaceModeId = modeOptions.modeId ?? DEFAULT_RACE_MODE_ID;
+  const difficulty: RaceDifficulty = modeOptions.difficulty ?? DEFAULT_RACE_DIFFICULTY;
+  const modeSpec = getRaceModeSpec(modeId);
+  const diffSpec = RACE_DIFFICULTY_SPECS[difficulty];
   const track = RACE_TRACK_PRESETS[trackId];
   const playerCar = CAR_PRESETS[playerCarId];
-  const roster = selectRaceRoster(opponentClass, playerCarId, count);
-  const totalLaps =
+
+  const isDrag = modeId === 'drag';
+  const loopLengthM = isDrag ? DRAG_STRIP_LOOP_M : track.simLengthM;
+  const opponentCount =
+    count !== undefined
+      ? Math.max(0, count)
+      : modeId === 'circuit'
+        ? DEFAULT_RACE_GRID_COUNT
+        : modeSpec.gridOpponents;
+
+  let totalLaps =
     totalLapsOverride && Number.isFinite(totalLapsOverride) && totalLapsOverride >= 1
       ? Math.min(10, Math.round(totalLapsOverride))
-      : track.defaultLaps;
+      : modeId === 'circuit'
+        ? track.defaultLaps
+        : modeSpec.defaultLaps;
+
+  if (modeId === 'elimination') {
+    totalLaps = Math.max(1, opponentCount);
+  } else if (modeId === 'sprint' || modeId === 'drag' || modeId === 'checkpoint_rush' || modeId === 'speed_trap' || modeId === 'showdown_1v1') {
+    totalLaps = 1;
+  }
+
+  let totalRaceDistM = loopLengthM * totalLaps;
+  if (isDrag) {
+    totalRaceDistM = DRAG_STRIP_DISTANCE_M;
+  } else if (modeId === 'last_car_standing') {
+    totalRaceDistM = Math.round(loopLengthM * 1.25);
+    totalLaps = 2;
+  }
+
+  const seriesRound = Math.max(1, modeOptions.seriesRound ?? 1);
+  const seriesTotalRounds = modeOptions.seriesTotalRounds ?? (modeSpec.totalRounds ?? 1);
+  const seriesPoints = Math.max(0, modeOptions.seriesPoints ?? 0);
+
+  // For 1v1 Showdown / Drag, match opponent class cleanly around player's category if mixed
+  const roster = selectRaceRoster(opponentClass, playerCarId, opponentCount);
+  const seriesRoundBoost =
+    modeId === 'showdown_1v1' || modeId === 'tournament'
+      ? 1 + (seriesRound - 1) * 0.055
+      : 1;
 
   const opponents: RaceOpponentAgent[] = roster.map((car, index) => {
-    const row = Math.floor(index / 2);
-    const col = index % 2;
-    const gridS = 10 + row * 11 + (col === 1 ? 4.5 : 0);
-    const laneX = col === 0 ? -2.7 : 2.7;
+    let gridS = 10 + Math.floor(index / 2) * 11 + (index % 2 === 1 ? 4.5 : 0);
+    let laneX = index % 2 === 0 ? -2.7 : 2.7;
 
-    // Class-tiered pace so Hypercars battle up front, Supercars & JDM mid-pack, Luxury grand-tourer pace
+    if (isDrag) {
+      gridS = 0;
+      laneX = 2.4;
+    } else if (modeId === 'showdown_1v1') {
+      gridS = 4;
+      laneX = 2.6;
+    } else if (modeId === 'pursuit_escape') {
+      const pursuitOffsets = [-22, 22, -38, 44, -54];
+      const offset = pursuitOffsets[index % pursuitOffsets.length];
+      gridS = offset;
+      laneX = index % 2 === 0 ? -2.8 : 2.8;
+    }
+
     const classFactor =
       car.category === 'Hypercar'
         ? 0.92
@@ -254,8 +456,17 @@ export function createRaceState(
             ? 0.86
             : 0.75;
     const skillOffset = ((index * 17) % 10) * 0.012;
-    const topSpeedMs = Math.min(96, Math.max(46, (car.topSpeedKmh / 3.6) * classFactor * (0.9 + skillOffset)));
-    const accelMps2 =
+    const baseTopMs = (car.topSpeedKmh / 3.6) * classFactor * (0.9 + skillOffset);
+    const playerBaseTopMs = (playerCar.topSpeedKmh / 3.6) * 0.9;
+
+    // Match drag/1v1 rival reasonably to player's car pace scaled by difficulty
+    const targetPaceMs =
+      isDrag || modeId === 'showdown_1v1'
+        ? (baseTopMs * 0.45 + playerBaseTopMs * 0.55) * diffSpec.aiSpeedScale * seriesRoundBoost
+        : baseTopMs * diffSpec.aiSpeedScale * seriesRoundBoost;
+
+    const topSpeedMs = Math.min(106, Math.max(44, targetPaceMs));
+    const baseAccel =
       car.category === 'Hypercar'
         ? 11.2 + (index % 3) * 0.8
         : car.category === 'Supercar'
@@ -263,20 +474,29 @@ export function createRaceState(
           : car.category === 'JDM'
             ? 9.1 + (index % 3) * 0.55
             : 7.4 + (index % 3) * 0.5;
+    const accelMps2 =
+      (isDrag ? Math.max(baseAccel, playerCar.powerHp / 42) : baseAccel) *
+      diffSpec.aiAccelScale *
+      seriesRoundBoost;
+
     const cornerSkill =
-      car.category === 'Hypercar'
+      (car.category === 'Hypercar'
         ? 1.15
         : car.category === 'Supercar'
           ? 1.05
           : car.category === 'JDM'
             ? 1.07
-            : 0.92;
+            : 0.92) * diffSpec.aiSkillScale;
 
     return {
       id: index,
-      racerName: AI_DRIVER_NAMES[index % AI_DRIVER_NAMES.length],
+      racerName:
+        modeId === 'pursuit_escape'
+          ? PURSUER_UNIT_NAMES[index % PURSUER_UNIT_NAMES.length]
+          : AI_DRIVER_NAMES[index % AI_DRIVER_NAMES.length],
       car,
-      s: wrapLoopS(gridS, track.simLengthM),
+      role: modeId === 'pursuit_escape' ? 'pursuer' : 'racer',
+      s: wrapLoopS(gridS, loopLengthM),
       totalProgressM: gridS,
       laneX,
       targetLaneX: laneX,
@@ -286,24 +506,46 @@ export function createRaceState(
       cornerSkill,
       braking: false,
       overtakeCooldownSec: 0,
-      launchDelaySec: 0.08 + (index % 4) * 0.07,
+      launchDelaySec: isDrag
+        ? 0.14 + (difficulty === 'rookie' ? 0.14 : difficulty === 'pro' ? 0.06 : 0)
+        : 0.08 + (index % 4) * 0.07,
       finishTimeSec: null,
+      eliminated: false,
+      eliminatedOrder: 0,
+      driftScore: 0,
+      driftRateBias: (0.85 + ((index * 13) % 7) * 0.05) * diffSpec.aiSpeedScale,
+      trapSpeedsKmh: [],
+      finalTrapSpeedKmh: null,
+      peakTrapSpeedKmh: 0,
     };
   });
 
+  const timeRemainingSec = modeSpec.hasTimer
+    ? modeId === 'checkpoint_rush'
+      ? Math.round(modeSpec.defaultTimerSec * diffSpec.timerBonusFactor)
+      : modeSpec.defaultTimerSec
+    : null;
+
+  const gates = buildGatesForMode(modeId, loopLengthM, totalRaceDistM, opponentCount);
+
   return {
+    modeId,
+    difficulty,
     trackId,
     opponentClass,
     playerCarId,
     playerCarName: playerCar.shortName,
     playerCarCategory: playerCar.category,
-    loopLengthM: track.simLengthM,
+    loopLengthM,
+    totalRaceDistM,
     totalLaps,
     countdownSec: 3.2,
     lightsLit: 1,
     goBannerTimerSec: 0,
     raceStarted: false,
     raceFinished: false,
+    raceFailed: false,
+    failReason: null,
     raceElapsedSec: 0,
     playerPrevWrappedS: 0,
     playerProgressM: 0,
@@ -317,17 +559,90 @@ export function createRaceState(
     lastLapDeltaSec: null,
     lapTimesSec: [],
     playerFinishTimeSec: null,
-    playerPosition: count + 1,
+    playerPosition: opponents.length + 1,
     standings: [],
     winnerName: null,
     winnerCarName: null,
     winnerIsPlayer: false,
     opponents,
+    timeRemainingSec,
+    gates,
+    checkpointsCleared: 0,
+    nextGateIndex: 0,
+    eliminationCount: 0,
+    nextEliminationIdx: 0,
+    latestTrapSpeedKmh: null,
+    finalTrapSpeedKmh: null,
+    peakTrapSpeedKmh: 0,
+    driftScore: 0,
+    driftLivePoints: 0,
+    driftCombo: 1,
+    driftComboClock: 0,
+    driftPauseClock: 0,
+    driftActive: false,
+    pursuitCapturePct: 0,
+    nearestPursuerDistM: modeId === 'pursuit_escape' ? 22 : null,
+    dragReactionSec: null,
+    dragMovedAfterGreen: false,
+    dragJumpStart: false,
+    dragLaunchGrade: null,
+    dragShiftBonusCount: 0,
+    lastObservedShiftQuality: 'none',
+    seriesRound,
+    seriesTotalRounds,
+    seriesPoints,
+    seriesCanAdvance: false,
+    seriesAdvanced: false,
+    seriesChampion: false,
+    calloutText: null,
+    calloutTimerSec: 0,
   };
 }
 
+function setCallout(race: RaceState, text: string, durationSec = 2.6): void {
+  race.calloutText = text;
+  race.calloutTimerSec = durationSec;
+}
+
+function computeSeriesOutcome(race: RaceState): void {
+  if (race.modeId === 'showdown_1v1') {
+    const wonRound = !race.raceFailed && race.winnerIsPlayer;
+    if (wonRound && race.seriesRound < race.seriesTotalRounds) {
+      race.seriesCanAdvance = true;
+      race.seriesChampion = false;
+    } else if (wonRound && race.seriesRound >= race.seriesTotalRounds) {
+      race.seriesCanAdvance = false;
+      race.seriesChampion = true;
+    } else {
+      race.seriesCanAdvance = false;
+      race.seriesChampion = false;
+    }
+  } else if (race.modeId === 'tournament') {
+    const ptsTable = [10, 8, 6, 4, 2, 1];
+    const roundPts = !race.raceFailed ? (ptsTable[race.playerPosition - 1] ?? 1) : 0;
+    race.seriesPoints += roundPts;
+    const minPos = race.seriesRound === 1 ? 3 : 2;
+    const qualified = !race.raceFailed && race.playerPosition <= minPos;
+    if (race.seriesRound < race.seriesTotalRounds) {
+      race.seriesCanAdvance = qualified;
+      race.seriesChampion = false;
+      if (!qualified) {
+        race.raceFailed = true;
+        race.failReason = `Finished P${race.playerPosition} — needed Top ${minPos} to advance.`;
+      }
+    } else {
+      // Finale: Champion if P1 in Finale or top cumulative tournament points
+      race.seriesCanAdvance = false;
+      race.seriesChampion = !race.raceFailed && race.playerPosition <= 2;
+      if (race.playerPosition === 1) {
+        race.seriesChampion = true;
+      }
+    }
+  }
+}
+
 function finalizeStandings(race: RaceState): void {
-  const totalDistM = race.loopLengthM * race.totalLaps;
+  const totalDistM = race.totalRaceDistM;
   const playerFinishSec =
     race.playerFinishTimeSec ?? Math.max(0.1, race.raceElapsedSec);
 
@@ -340,7 +655,28 @@ function finalizeStandings(race: RaceState): void {
     finished: boolean;
     finishTimeSec: number;
     totalProgressM: number;
+    eliminated: boolean;
+    eliminatedOrder: number;
+    driftScore: number;
+    finalTrapSpeedKmh: number;
+    peakTrapSpeedKmh: number;
   }
+
+  // Ensure every AI has a final trap speed evaluated on finish in speed_trap mode
+  if (race.modeId === 'speed_trap') {
+    for (const ai of race.opponents) {
+      if (ai.finalTrapSpeedKmh === null) {
+        const estKmh = Math.round(
+          Math.max(ai.peakTrapSpeedKmh, ai.topSpeedMs * 3.6 * 0.92) * 10
+        ) / 10;
+        ai.finalTrapSpeedKmh = estKmh;
+        ai.peakTrapSpeedKmh = Math.max(ai.peakTrapSpeedKmh, estKmh);
+      }
+    }
+  }
+
+  const playerFinalTrap =
+    race.finalTrapSpeedKmh ?? (race.peakTrapSpeedKmh > 0 ? race.peakTrapSpeedKmh : 0);
 
   const raw: RawStanding[] = [
     {
@@ -349,9 +685,17 @@ function finalizeStandings(race: RaceState): void {
       carName: race.playerCarName,
       category: race.playerCarCategory,
       isPlayer: true,
-      finished: true,
+      finished: !race.raceFailed && race.playerFinishTimeSec !== null,
       finishTimeSec: playerFinishSec,
-      totalProgressM: totalDistM,
+      totalProgressM: race.playerProgressM,
+      eliminated: race.raceFailed && (race.modeId === 'last_car_standing' || race.modeId === 'elimination'),
+      eliminatedOrder:
+        race.raceFailed && (race.modeId === 'last_car_standing' || race.modeId === 'elimination')
+          ? race.eliminationCount
+          : 999,
+      driftScore: Math.round(race.driftScore),
+      finalTrapSpeedKmh: playerFinalTrap,
+      peakTrapSpeedKmh: Math.round(race.peakTrapSpeedKmh * 10) / 10,
     },
     ...race.opponents.map((ai) => {
       const aiFinished = ai.finishTimeSec !== null;
@@ -368,19 +712,45 @@ function finalizeStandings(race: RaceState): void {
         finished: aiFinished,
         finishTimeSec: projectedSec,
         totalProgressM: ai.totalProgressM,
+        eliminated: ai.eliminated,
+        eliminatedOrder: ai.eliminated ? ai.eliminatedOrder : 999,
+        driftScore: Math.round(ai.driftScore),
+        finalTrapSpeedKmh: ai.finalTrapSpeedKmh ?? ai.peakTrapSpeedKmh,
+        peakTrapSpeedKmh: Math.round(ai.peakTrapSpeedKmh * 10) / 10,
       };
     }),
   ];
 
-  raw.sort((a, b) => {
-    if (a.finished && b.finished) {
-      return a.finishTimeSec - b.finishTimeSec;
-    }
-    if (a.finished !== b.finished) {
-      return a.finished ? -1 : 1;
-    }
-    return b.totalProgressM - a.totalProgressM;
-  });
+  if (race.modeId === 'drift_king') {
+    raw.sort((a, b) => b.driftScore - a.driftScore);
+  } else if (race.modeId === 'speed_trap') {
+    raw.sort((a, b) => {
+      const trapDiff = b.finalTrapSpeedKmh - a.finalTrapSpeedKmh;
+      if (Math.abs(trapDiff) > 0.05) return trapDiff;
+      return b.peakTrapSpeedKmh - a.peakTrapSpeedKmh;
+    });
+  } else if (race.modeId === 'pursuit_escape') {
+    // Player P1 if escaped, else ranked behind top interceptor
+    raw.sort((a, b) => {
+      if (a.isPlayer !== b.isPlayer) {
+        if (!race.raceFailed) return a.isPlayer ? -1 : 1;
+        return a.isPlayer ? 1 : -1;
+      }
+      return b.totalProgressM - a.totalProgressM;
+    });
+  } else if (race.modeId === 'last_car_standing' || race.modeId === 'elimination') {
+    raw.sort((a, b) => {
+      if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+      if (a.eliminated && b.eliminated) return b.eliminatedOrder - a.eliminatedOrder;
+      return b.totalProgressM - a.totalProgressM;
+    });
+  } else {
+    raw.sort((a, b) => {
+      if (a.finished && b.finished) return a.finishTimeSec - b.finishTimeSec;
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      return b.totalProgressM - a.totalProgressM;
+    });
+  }
 
   const leaderTimeSec = raw[0]?.finishTimeSec ?? playerFinishSec;
   race.standings = raw.map((entry, idx) => ({
@@ -393,23 +763,107 @@ function finalizeStandings(race: RaceState): void {
     finishTimeSec: Math.round(entry.finishTimeSec * 100) / 100,
     gapSec: idx === 0 ? 0 : Math.round(Math.max(0.01, entry.finishTimeSec - leaderTimeSec) * 100) / 100,
     totalProgressM: Math.round(entry.totalProgressM),
+    eliminated: entry.eliminated,
+    eliminatedOrder: entry.eliminated ? entry.eliminatedOrder : undefined,
+    driftScore: race.modeId === 'drift_king' ? entry.driftScore : undefined,
+    finalTrapSpeedKmh: race.modeId === 'speed_trap' ? entry.finalTrapSpeedKmh : undefined,
+    peakTrapSpeedKmh: race.modeId === 'speed_trap' ? entry.peakTrapSpeedKmh : undefined,
   }));
 
   const winner = race.standings[0];
   if (winner) {
     race.winnerName = winner.racerName;
     race.winnerCarName = winner.carName;
-    race.winnerIsPlayer = winner.isPlayer;
+    race.winnerIsPlayer = !race.raceFailed && winner.isPlayer;
   }
   const playerStanding = race.standings.find((s) => s.isPlayer);
   if (playerStanding) {
     race.playerPosition = playerStanding.position;
   }
+
+  computeSeriesOutcome(race);
+}
+
+function updateLivePosition(race: RaceState): void {
+  if (race.modeId === 'drift_king') {
+    let ahead = 0;
+    const playerTotal = race.driftScore + race.driftLivePoints;
+    for (const ai of race.opponents) {
+      if (ai.driftScore > playerTotal) ahead += 1;
+    }
+    race.playerPosition = ahead + 1;
+    return;
+  }
+  if (race.modeId === 'speed_trap') {
+    const playerTrap = race.finalTrapSpeedKmh ?? race.peakTrapSpeedKmh;
+    let ahead = 0;
+    for (const ai of race.opponents) {
+      const aiTrap = ai.finalTrapSpeedKmh ?? ai.peakTrapSpeedKmh;
+      if (aiTrap > playerTrap) ahead += 1;
+    }
+    race.playerPosition = ahead + 1;
+    return;
+  }
+  if (race.modeId === 'pursuit_escape') {
+    race.playerPosition = race.raceFailed ? race.opponents.length + 1 : 1;
+    return;
+  }
+  let aheadCount = 0;
+  for (const ai of race.opponents) {
+    if (ai.eliminated) continue;
+    if (ai.totalProgressM > race.playerProgressM) {
+      aheadCount += 1;
+    }
+  }
+  race.playerPosition = aheadCount + 1;
+}
+
+function triggerLastPlaceElimination(race: RaceState, gateLabel: string): void {
+  const activeRivals = race.opponents.filter((ai) => !ai.eliminated);
+  if (activeRivals.length === 0) return;
+
+  // Find lowest totalProgressM among active participants (player + active AIs)
+  let lowestIsPlayer = true;
+  let lowestProgress = race.playerProgressM;
+  let lowestAi: RaceOpponentAgent | null = null;
+
+  for (const ai of activeRivals) {
+    if (ai.totalProgressM < lowestProgress) {
+      lowestProgress = ai.totalProgressM;
+      lowestIsPlayer = false;
+      lowestAi = ai;
+    }
+  }
+
+  race.eliminationCount += 1;
+  if (lowestIsPlayer) {
+    race.raceFailed = true;
+    race.failReason = `Eliminated in last place at ${gateLabel}!`;
+    race.raceFinished = true;
+    race.winnerIsPlayer = false;
+    setCallout(race, `ELIMINATED · ${gateLabel}`, 4.0);
+    return;
+  }
+
+  if (lowestAi) {
+    lowestAi.eliminated = true;
+    lowestAi.eliminatedOrder = race.eliminationCount;
+    lowestAi.currentSpeedMs = 0;
+    setCallout(race, `${lowestAi.racerName} ELIMINATED (${gateLabel})`, 2.8);
+  }
+
+  const remainingAfter = race.opponents.filter((ai) => !ai.eliminated).length;
+  if (remainingAfter === 0) {
+    race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+    race.raceFinished = true;
+    race.winnerIsPlayer = true;
+    setCallout(race, 'LAST CAR STANDING · VICTORY!', 4.0);
+  }
 }
 
 /**
- * Advances race countdown lights, AI hypercar/supercar/luxury pace & overtaking,
- * lap crossings, and live/final standings.
+ * Advances race countdown lights, all 12 competition modes, AI racers & pursuers,
+ * lap/checkpoint crossings, drift scoring, speed traps, drag timing, and standings.
  */
 export function stepRaceFlow(
   race: RaceState,
@@ -418,12 +872,19 @@ export function stepRaceFlow(
 ): void {
   const safeDt = Math.min(Math.max(dt, 0), 0.1);
   const L = race.loopLengthM;
-  const totalRaceDistM = L * race.totalLaps;
+  const totalRaceDistM = race.totalRaceDistM;
+  const isStraight = race.modeId === 'drag';
+
+  if (race.calloutTimerSec > 0) {
+    race.calloutTimerSec = Math.max(0, race.calloutTimerSec - safeDt);
+    if (race.calloutTimerSec <= 0) {
+      race.calloutText = null;
+    }
+  }
 
   // 1. FIA 5-light start countdown
   if (!race.raceStarted) {
     race.countdownSec = Math.max(0, race.countdownSec - safeDt);
-    // Light up 1..5 over 3.2 -> 0.4s, then all out (GO!) at 0
     const elapsed = 3.2 - race.countdownSec;
     race.lightsLit = Math.min(5, Math.max(1, Math.floor(elapsed / 0.56) + 1));
     if (race.countdownSec <= 0) {
@@ -433,9 +894,12 @@ export function stepRaceFlow(
     }
   } else {
     race.goBannerTimerSec = Math.max(0, race.goBannerTimerSec - safeDt);
-    race.raceElapsedSec += safeDt;
     if (!race.raceFinished) {
+      race.raceElapsedSec += safeDt;
       race.lapTimeSec += safeDt;
+      if (race.timeRemainingSec !== null) {
+        race.timeRemainingSec = Math.max(0, race.timeRemainingSec - safeDt);
+      }
     }
   }
 
@@ -446,57 +910,199 @@ export function stepRaceFlow(
   if (deltaS < -L * 0.5) deltaS += L;
   if (deltaS > L * 0.5) deltaS -= L;
 
-  // Check if player started early before green lights -> immediately start race clock if moving fast
+  // Early jump-start detection
   if (!race.raceStarted && Math.abs(player.speedMs) > 2.0) {
     race.raceStarted = true;
     race.lightsLit = 0;
     race.goBannerTimerSec = 1.6;
+    if (race.modeId === 'drag') {
+      race.dragJumpStart = true;
+      race.dragReactionSec = 0;
+      race.dragLaunchGrade = 'JUMP START';
+      setCallout(race, 'FALSE START! Wait for lights out!', 2.6);
+    }
   }
 
   race.playerPrevWrappedS = currS;
   race.playerProgressM += deltaS;
 
-  if (!race.raceFinished && race.raceStarted) {
-    const lapBaseM = (race.playerLap - 1) * L;
-    const lapFraction = (race.playerProgressM - lapBaseM) / L;
-    recordLapSplitProgress(race.currentLapSplits, lapFraction, race.lapTimeSec);
-  }
-
-  const newLap = Math.max(1, Math.floor(race.playerProgressM / L) + 1);
-  if (!race.raceFinished && newLap > race.playerLap && race.playerProgressM > L * 0.85) {
-    if (race.lapTimeSec > 4) {
-      const priorBest = race.bestLapTimeSec;
-      race.previousLapTimeSec = race.lapTimeSec;
-      race.lapTimesSec.push(Math.round(race.lapTimeSec * 100) / 100);
-      race.lastLapDeltaSec = priorBest !== null ? priorBest - race.lapTimeSec : null;
-      if (priorBest === null || race.lapTimeSec < priorBest) {
-        race.bestLapTimeSec = race.lapTimeSec;
-        race.bestLapSplits = finalizeLapSplits(race.currentLapSplits, race.lapTimeSec);
+  // Drag Reaction Time & Launch + Shift Bonus tracking
+  if (race.modeId === 'drag' && race.raceStarted && !race.raceFinished) {
+    if (!race.dragMovedAfterGreen && !race.dragJumpStart && (player.speedMs > 1.8 || race.playerProgressM > 0.35)) {
+      race.dragMovedAfterGreen = true;
+      const rt = Math.round(race.raceElapsedSec * 1000) / 1000;
+      race.dragReactionSec = rt;
+      if (rt <= 0.25) {
+        race.dragLaunchGrade = 'PERFECT LAUNCH';
+        setCallout(race, `PERFECT LAUNCH · ${rt.toFixed(2)}s RT`, 2.4);
+      } else if (rt <= 0.48) {
+        race.dragLaunchGrade = 'GOOD LAUNCH';
+        setCallout(race, `GOOD LAUNCH · ${rt.toFixed(2)}s RT`, 2.0);
+      } else {
+        race.dragLaunchGrade = 'SLOW LAUNCH';
       }
     }
-    race.currentLapSplits = createEmptyLapSplits();
-    race.lapTimeSec = 0;
-    race.playerLap = newLap;
-    if (race.playerLap > race.totalLaps) {
-      const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
-      const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
-      race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
-      race.raceFinished = true;
+    const shiftQ = player.lastShiftQuality ?? 'none';
+    if (shiftQ !== race.lastObservedShiftQuality) {
+      race.lastObservedShiftQuality = shiftQ;
+      if ((shiftQ === 'perfect' || shiftQ === 'good') && (player.gear ?? 0) >= 2) {
+        race.dragShiftBonusCount += 1;
+        setCallout(race, shiftQ === 'perfect' ? 'PERFECT SHIFT BOOST!' : 'CLEAN SHIFT!', 1.4);
+      }
     }
   }
 
-  if (!race.raceFinished && race.raceStarted && race.bestLapSplits !== null) {
-    const lapBaseM = (race.playerLap - 1) * L;
-    const lapFraction = (race.playerProgressM - lapBaseM) / L;
-    const expectedPbSec = interpolateLapSplits(race.bestLapSplits, lapFraction);
-    race.liveDeltaSec = expectedPbSec - race.lapTimeSec;
-  } else {
-    race.liveDeltaSec = null;
+  // Drift King live scoring from real physics drift angle + speed
+  if (race.modeId === 'drift_king' && race.raceStarted && !race.raceFinished) {
+    const absAngle = Math.abs(player.driftAngleDeg ?? 0);
+    const speedKmh = Math.abs(player.speedMs) * 3.6;
+    const activelyDrifting =
+      speedKmh >= 24 && (Boolean(player.isDrifting) || absAngle >= 6.5);
+
+    if (activelyDrifting) {
+      race.driftActive = true;
+      race.driftPauseClock = 0;
+      race.driftComboClock += safeDt;
+      race.driftCombo = Math.min(5, 1 + Math.floor(race.driftComboClock / 2.2) * 0.5);
+      const angleFactor = Math.min(55, Math.max(6.5, absAngle));
+      const speedFactor = Math.min(3.2, speedKmh / 48);
+      const ptsPerSec = angleFactor * speedFactor * 16 * race.driftCombo;
+      race.driftLivePoints += ptsPerSec * safeDt;
+    } else {
+      race.driftActive = false;
+      race.driftPauseClock += safeDt;
+      if (race.driftPauseClock >= 0.65 && race.driftLivePoints > 0) {
+        race.driftScore += Math.round(race.driftLivePoints);
+        race.driftLivePoints = 0;
+        race.driftComboClock = 0;
+        race.driftCombo = 1;
+      }
+    }
   }
 
-  // 3. Step AI rivals
+  // Gate checks (Checkpoint Rush, Speed Trap, Last Car Standing, Drift Zones, Sprint, Drag)
+  if (!race.raceFinished && race.raceStarted && race.gates.length > 0) {
+    const playerSpeedKmh = Math.round(Math.abs(player.speedMs) * 3.6 * 10) / 10;
+
+    if (race.modeId === 'checkpoint_rush') {
+      const nextGate = race.gates[race.nextGateIndex];
+      if (nextGate && !nextGate.cleared && race.playerProgressM >= nextGate.distanceM) {
+        nextGate.cleared = true;
+        race.checkpointsCleared += 1;
+        race.nextGateIndex += 1;
+        if (nextGate.kind === 'finish' || race.checkpointsCleared >= race.gates.length) {
+          race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+          race.raceFinished = true;
+          race.winnerIsPlayer = true;
+          setCallout(race, 'ROUTE COMPLETE · VICTORY!', 3.2);
+        } else if (race.timeRemainingSec !== null) {
+          const bonus = Math.round(7.5 * RACE_DIFFICULTY_SPECS[race.difficulty].timerBonusFactor * 10) / 10;
+          race.timeRemainingSec += bonus;
+          setCallout(race, `CP ${race.checkpointsCleared}/${race.gates.length} · +${bonus.toFixed(1)}s`, 2.2);
+        }
+      }
+    } else if (race.modeId === 'speed_trap') {
+      const nextGate = race.gates[race.nextGateIndex];
+      if (nextGate && !nextGate.cleared && race.playerProgressM >= nextGate.distanceM) {
+        nextGate.cleared = true;
+        race.checkpointsCleared += 1;
+        race.nextGateIndex += 1;
+        race.latestTrapSpeedKmh = playerSpeedKmh;
+        race.peakTrapSpeedKmh = Math.max(race.peakTrapSpeedKmh, playerSpeedKmh);
+        if (race.nextGateIndex >= race.gates.length) {
+          race.finalTrapSpeedKmh = playerSpeedKmh;
+          race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+          race.raceFinished = true;
+          setCallout(race, `FINAL TRAP ${Math.round(playerSpeedKmh)} km/h!`, 3.2);
+        } else {
+          setCallout(race, `TRAP ${race.checkpointsCleared}: ${Math.round(playerSpeedKmh)} km/h`, 2.2);
+        }
+      }
+    } else if (race.modeId === 'sprint' || race.modeId === 'drag') {
+      if (race.playerProgressM >= totalRaceDistM) {
+        const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
+        const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
+        race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
+        race.raceFinished = true;
+        race.gates[0].cleared = true;
+        race.checkpointsCleared = 1;
+      }
+    }
+  }
+
+  // Lap-based splits & completions (Circuit, Time Attack, 1v1 Showdown, Tournament, Elimination)
+  const usesLaps =
+    race.modeId === 'circuit' ||
+    race.modeId === 'time_attack' ||
+    race.modeId === 'showdown_1v1' ||
+    race.modeId === 'tournament' ||
+    race.modeId === 'elimination' ||
+    race.modeId === 'drift_king';
+
+  if (usesLaps) {
+    if (!race.raceFinished && race.raceStarted) {
+      const lapBaseM = (race.playerLap - 1) * L;
+      const lapFraction = (race.playerProgressM - lapBaseM) / L;
+      recordLapSplitProgress(race.currentLapSplits, lapFraction, race.lapTimeSec);
+    }
+
+    const newLap = Math.max(1, Math.floor(race.playerProgressM / L) + 1);
+    if (!race.raceFinished && newLap > race.playerLap && race.playerProgressM > L * 0.85) {
+      if (race.lapTimeSec > 4) {
+        const priorBest = race.bestLapTimeSec;
+        race.previousLapTimeSec = race.lapTimeSec;
+        race.lapTimesSec.push(Math.round(race.lapTimeSec * 100) / 100);
+        race.lastLapDeltaSec = priorBest !== null ? priorBest - race.lapTimeSec : null;
+        if (priorBest === null || race.lapTimeSec < priorBest) {
+          race.bestLapTimeSec = race.lapTimeSec;
+          race.bestLapSplits = finalizeLapSplits(race.currentLapSplits, race.lapTimeSec);
+        }
+      }
+      race.currentLapSplits = createEmptyLapSplits();
+      race.lapTimeSec = 0;
+      race.playerLap = newLap;
+
+      if (race.modeId !== 'drift_king' && race.modeId !== 'elimination' && race.playerLap > race.totalLaps) {
+        const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
+        const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
+        race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
+        race.raceFinished = true;
+        if (race.modeId === 'time_attack') {
+          const goldSec = getTimeAttackGoldTargetSec(race.trackId, race.difficulty);
+          const pb = race.bestLapTimeSec ?? race.playerFinishTimeSec;
+          race.winnerIsPlayer = true;
+          setCallout(
+            race,
+            pb <= goldSec ? `GOLD TARGET BEATEN! ${pb.toFixed(2)}s` : `SESSION COMPLETE · PB ${pb.toFixed(2)}s`,
+            3.5
+          );
+        }
+      }
+    }
+
+    if (!race.raceFinished && race.raceStarted && race.bestLapSplits !== null) {
+      const lapBaseM = (race.playerLap - 1) * L;
+      const lapFraction = (race.playerProgressM - lapBaseM) / L;
+      const expectedPbSec = interpolateLapSplits(race.bestLapSplits, lapFraction);
+      race.liveDeltaSec = expectedPbSec - race.lapTimeSec;
+    } else {
+      race.liveDeltaSec = null;
+    }
+  }
+
+  // 3. Step AI rivals & pursuers
+  let minPursuerDist = Infinity;
+  let closePursuersCount = 0;
+  const diffSpec = RACE_DIFFICULTY_SPECS[race.difficulty];
+
   for (let i = 0; i < race.opponents.length; i++) {
     const ai = race.opponents[i];
+    if (ai.eliminated) {
+      ai.currentSpeedMs = 0;
+      ai.braking = false;
+      continue;
+    }
+
     ai.overtakeCooldownSec = Math.max(0, ai.overtakeCooldownSec - safeDt);
 
     if (!race.raceStarted) {
@@ -512,80 +1118,114 @@ export function stepRaceFlow(
       continue;
     }
 
-    // Look ahead for upcoming corner curvature to brake realistically
-    const look1 = Math.abs(evaluateRaceTrackCurvature(ai.s + 24, race.trackId));
-    const look2 = Math.abs(evaluateRaceTrackCurvature(ai.s + 58, race.trackId));
+    // Look ahead for upcoming corner curvature to brake realistically (0 curvature on drag strip)
+    const look1 = isStraight ? 0 : Math.abs(evaluateRaceTrackCurvature(ai.s + 24, race.trackId));
+    const look2 = isStraight ? 0 : Math.abs(evaluateRaceTrackCurvature(ai.s + 58, race.trackId));
     const maxCurv = Math.max(look1, look2);
 
-    // Lateral acceleration budget v^2 * curv <= a_lat -> v_corner = sqrt(a_lat / curv)
     const latGrip = 15.5 * ai.cornerSkill;
     const cornerLimitMs = maxCurv > 0.0025 ? Math.sqrt(latGrip / maxCurv) : ai.topSpeedMs;
     let targetSpeedMs = Math.min(ai.topSpeedMs, Math.max(18, cornerLimitMs));
 
-    // Check closest car directly ahead in same lane (other AI or player)
-    let minGapAhead = Infinity;
-    let leadSpeedMs = targetSpeedMs;
+    if (ai.role === 'pursuer') {
+      // Pursuers dynamically close gap to player's longitudinal & lateral position
+      const relSigned = race.playerProgressM - ai.totalProgressM; // + means player is ahead
+      const absRel = Math.abs(relSigned);
+      if (absRel < minPursuerDist) minPursuerDist = absRel;
 
-    for (let j = 0; j < race.opponents.length; j++) {
-      if (i === j) continue;
-      const other = race.opponents[j];
-      if (Math.abs(other.laneX - ai.laneX) > 2.2) continue;
-      const gap = wrappedForwardDistance(ai.s, other.s, 1, L);
-      if (gap > 0.5 && gap < 34 && gap < minGapAhead) {
-        minGapAhead = gap;
-        leadSpeedMs = other.currentSpeedMs;
+      const rawPlayerSpd = Math.abs(player.speedMs);
+      const latDist = Math.abs(ai.laneX - player.lateral);
+      const isCloseBox = absRel < 6.5 && latDist < 3.0;
+      const chaseFloor = isCloseBox ? rawPlayerSpd : Math.max(12, rawPlayerSpd);
+      if (relSigned > 5) {
+        // Behind player: surge ahead to intercept
+        const surge = Math.min(28, diffSpec.pursuerSpeedBoostMs + relSigned * 0.35);
+        targetSpeedMs = Math.min(ai.topSpeedMs * 1.16, Math.min(cornerLimitMs * 1.1, chaseFloor + surge));
+      } else if (relSigned < -6) {
+        // Ahead of player: slow down / box in front of player's lane
+        const brakeDelta = Math.min(26, Math.abs(relSigned) * 0.45);
+        targetSpeedMs = Math.max(isCloseBox ? 0 : 8, chaseFloor - brakeDelta);
+      } else if (isCloseBox && rawPlayerSpd < 10) {
+        // Boxed in next to slow/stopped player: hold speed to keep player pinned
+        targetSpeedMs = Math.max(0, rawPlayerSpd * 0.9);
+      } else {
+        // Side-by-side or tailing close: match & squeeze
+        targetSpeedMs = Math.max(10, chaseFloor + 1.5);
       }
-    }
 
-    if (Math.abs(player.lateral - ai.laneX) < 2.3) {
-      const playerGap = wrappedForwardDistance(ai.s, currS, 1, L);
-      if (playerGap > 0.5 && playerGap < 34 && playerGap < minGapAhead) {
-        minGapAhead = playerGap;
-        leadSpeedMs = Math.max(0, player.speedMs);
+      // Steer pursuers to flank & box player
+      const flankOffset = i % 2 === 0 ? 0 : i % 4 === 1 ? -1.8 : 1.8;
+      ai.targetLaneX = Math.max(-4.5, Math.min(4.5, player.lateral + flankOffset * 0.8));
+
+      if (absRel < 5.6 && latDist < 2.25) {
+        closePursuersCount += 1;
       }
-    }
+    } else if (!isStraight) {
+      // Standard racing overtaking & lane safety
+      let minGapAhead = Infinity;
+      let leadSpeedMs = targetSpeedMs;
 
-    // Attempt clean overtake if blocked by slower car ahead
-    if (minGapAhead < 22 && ai.overtakeCooldownSec <= 0) {
-      const candidateLanes = RACE_LANES_X.filter((lx) => Math.abs(lx - ai.laneX) > 1.5);
-      for (const candidate of candidateLanes) {
-        let clear = true;
-        for (let j = 0; j < race.opponents.length; j++) {
-          if (i === j) continue;
-          const other = race.opponents[j];
-          if (Math.abs(other.laneX - candidate) < 2.2) {
-            const dAhead = wrappedForwardDistance(ai.s, other.s, 1, L);
-            const dBehind = wrappedForwardDistance(other.s, ai.s, 1, L);
-            if (dAhead < 18 || dBehind < 12) {
-              clear = false;
-              break;
+      for (let j = 0; j < race.opponents.length; j++) {
+        if (i === j) continue;
+        const other = race.opponents[j];
+        if (other.eliminated) continue;
+        if (Math.abs(other.laneX - ai.laneX) > 2.2) continue;
+        const gap = wrappedForwardDistance(ai.s, other.s, 1, L);
+        if (gap > 0.5 && gap < 34 && gap < minGapAhead) {
+          minGapAhead = gap;
+          leadSpeedMs = other.currentSpeedMs;
+        }
+      }
+
+      if (Math.abs(player.lateral - ai.laneX) < 2.3) {
+        const playerGap = wrappedForwardDistance(ai.s, currS, 1, L);
+        if (playerGap > 0.5 && playerGap < 34 && playerGap < minGapAhead) {
+          minGapAhead = playerGap;
+          leadSpeedMs = Math.max(0, player.speedMs);
+        }
+      }
+
+      if (minGapAhead < 22 && ai.overtakeCooldownSec <= 0) {
+        const candidateLanes = RACE_LANES_X.filter((lx) => Math.abs(lx - ai.laneX) > 1.5);
+        for (const candidate of candidateLanes) {
+          let clear = true;
+          for (let j = 0; j < race.opponents.length; j++) {
+            if (i === j) continue;
+            const other = race.opponents[j];
+            if (other.eliminated) continue;
+            if (Math.abs(other.laneX - candidate) < 2.2) {
+              const dAhead = wrappedForwardDistance(ai.s, other.s, 1, L);
+              const dBehind = wrappedForwardDistance(other.s, ai.s, 1, L);
+              if (dAhead < 18 || dBehind < 12) {
+                clear = false;
+                break;
+              }
             }
           }
-        }
-        if (clear && Math.abs(player.lateral - candidate) < 2.2) {
-          const pAhead = wrappedForwardDistance(ai.s, currS, 1, L);
-          const pBehind = wrappedForwardDistance(currS, ai.s, 1, L);
-          if (pAhead < 14 || pBehind < 10) clear = false;
-        }
-        if (clear) {
-          ai.targetLaneX = candidate;
-          ai.overtakeCooldownSec = 3.2;
-          break;
+          if (clear && Math.abs(player.lateral - candidate) < 2.2) {
+            const pAhead = wrappedForwardDistance(ai.s, currS, 1, L);
+            const pBehind = wrappedForwardDistance(currS, ai.s, 1, L);
+            if (pAhead < 14 || pBehind < 10) clear = false;
+          }
+          if (clear) {
+            ai.targetLaneX = candidate;
+            ai.overtakeCooldownSec = 3.2;
+            break;
+          }
         }
       }
-    }
 
-    // Longitudinal spacing safety
-    if (minGapAhead < 9) {
-      targetSpeedMs = Math.min(targetSpeedMs, Math.max(4, leadSpeedMs * 0.72));
-    } else if (minGapAhead < 18) {
-      targetSpeedMs = Math.min(targetSpeedMs, Math.max(8, leadSpeedMs * 0.94));
+      if (minGapAhead < 9) {
+        targetSpeedMs = Math.min(targetSpeedMs, Math.max(4, leadSpeedMs * 0.72));
+      } else if (minGapAhead < 18) {
+        targetSpeedMs = Math.min(targetSpeedMs, Math.max(8, leadSpeedMs * 0.94));
+      }
     }
 
     // Smoothly steer into targetLaneX
     const laneDiff = ai.targetLaneX - ai.laneX;
     if (Math.abs(laneDiff) > 0.02) {
-      const step = Math.sign(laneDiff) * Math.min(Math.abs(laneDiff), 3.4 * safeDt);
+      const step = Math.sign(laneDiff) * Math.min(Math.abs(laneDiff), 3.6 * safeDt);
       ai.laneX += step;
     }
 
@@ -597,17 +1237,38 @@ export function stepRaceFlow(
       );
       ai.braking = false;
     } else {
-      const decel = minGapAhead < 12 ? 18.0 : 12.5;
+      const decel = ai.role === 'pursuer' ? 18.0 : 12.5;
       ai.currentSpeedMs = Math.max(
         targetSpeedMs,
         ai.currentSpeedMs - decel * safeDt
       );
-      ai.braking = prevSpeed - ai.currentSpeedMs > 0.12 || minGapAhead < 14;
+      ai.braking = prevSpeed - ai.currentSpeedMs > 0.12;
     }
 
     const advanceM = ai.currentSpeedMs * safeDt;
     ai.s = wrapLoopS(ai.s + advanceM, L);
     ai.totalProgressM += advanceM;
+
+    // Speed trap capture for AI
+    if (race.modeId === 'speed_trap') {
+      for (let g = 0; g < race.gates.length; g++) {
+        if (ai.trapSpeedsKmh.length <= g && ai.totalProgressM >= race.gates[g].distanceM) {
+          const kSpeed = Math.round(ai.currentSpeedMs * 3.6 * 10) / 10;
+          ai.trapSpeedsKmh.push(kSpeed);
+          ai.peakTrapSpeedKmh = Math.max(ai.peakTrapSpeedKmh, kSpeed);
+          if (g === race.gates.length - 1) {
+            ai.finalTrapSpeedKmh = kSpeed;
+          }
+        }
+      }
+    }
+
+    // Drift King simulated drift score accrual for AI rivals
+    if (race.modeId === 'drift_king' && !race.raceFinished) {
+      const cornerLoad = Math.min(1, maxCurv / 0.012);
+      const rate = (120 + cornerLoad * 620) * ai.driftRateBias;
+      ai.driftScore += rate * safeDt;
+    }
 
     if (ai.finishTimeSec === null && ai.totalProgressM >= totalRaceDistM) {
       const overshoot = ai.totalProgressM - totalRaceDistM;
@@ -616,19 +1277,94 @@ export function stepRaceFlow(
     }
   }
 
-  // 4. Compute live or finalized standings
+  // 4. Mode-specific timer / elimination / pursuit end checks
+  if (!race.raceFinished && race.raceStarted) {
+    if (race.modeId === 'pursuit_escape') {
+      race.nearestPursuerDistM = Number.isFinite(minPursuerDist) ? Math.round(minPursuerDist * 10) / 10 : null;
+      const playerKmh = Math.abs(player.speedMs) * 3.6;
+      if (closePursuersCount >= 2 || (closePursuersCount >= 1 && playerKmh < 65)) {
+        const gain = closePursuersCount >= 2 ? 46 : playerKmh < 30 ? 52 : 28;
+        race.pursuitCapturePct = Math.min(100, race.pursuitCapturePct + gain * safeDt);
+      } else {
+        race.pursuitCapturePct = Math.max(0, race.pursuitCapturePct - 20 * safeDt);
+      }
+
+      if (race.pursuitCapturePct >= 100) {
+        race.raceFinished = true;
+        race.raceFailed = true;
+        race.failReason = 'Intercepted & pinned by Pursuit units!';
+        race.winnerIsPlayer = false;
+        setCallout(race, 'BUSTED · PURSUIT CAPTURED!', 4.0);
+      } else if (race.timeRemainingSec !== null && race.timeRemainingSec <= 0) {
+        race.raceFinished = true;
+        race.raceFailed = false;
+        race.winnerIsPlayer = true;
+        race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+        setCallout(race, 'ESCAPED PURSUIT · VICTORY!', 4.0);
+      }
+    } else if (race.modeId === 'checkpoint_rush') {
+      if (race.timeRemainingSec !== null && race.timeRemainingSec <= 0) {
+        race.raceFinished = true;
+        race.raceFailed = true;
+        race.failReason = `Ran out of time (${race.checkpointsCleared}/${race.gates.length} checkpoints).`;
+        race.winnerIsPlayer = false;
+        setCallout(race, 'TIME EXPIRED · MISSION FAILED', 4.0);
+      }
+    } else if (race.modeId === 'drift_king') {
+      if (race.timeRemainingSec !== null && race.timeRemainingSec <= 0) {
+        if (race.driftLivePoints > 0) {
+          race.driftScore += Math.round(race.driftLivePoints);
+          race.driftLivePoints = 0;
+        }
+        race.driftActive = false;
+        race.raceFinished = true;
+        race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+      }
+    } else if (race.modeId === 'last_car_standing') {
+      // Eliminate last-place active car when (active - 1) cars clear knockout gate k
+      while (!race.raceFinished && race.nextEliminationIdx < race.gates.length) {
+        const gate = race.gates[race.nextEliminationIdx];
+        const activeAis = race.opponents.filter((ai) => !ai.eliminated);
+        const totalActive = activeAis.length + 1;
+        let clearedCount = race.playerProgressM >= gate.distanceM ? 1 : 0;
+        for (const ai of activeAis) {
+          if (ai.totalProgressM >= gate.distanceM) clearedCount += 1;
+        }
+        if (clearedCount >= Math.max(1, totalActive - 1)) {
+          gate.cleared = true;
+          race.checkpointsCleared += 1;
+          race.nextEliminationIdx += 1;
+          triggerLastPlaceElimination(race, `KO Gate ${race.nextEliminationIdx}`);
+        } else {
+          break;
+        }
+      }
+    } else if (race.modeId === 'elimination') {
+      while (!race.raceFinished && race.nextEliminationIdx < race.totalLaps) {
+        const lapDist = (race.nextEliminationIdx + 1) * L;
+        const activeAis = race.opponents.filter((ai) => !ai.eliminated);
+        const totalActive = activeAis.length + 1;
+        let clearedCount = race.playerProgressM >= lapDist ? 1 : 0;
+        for (const ai of activeAis) {
+          if (ai.totalProgressM >= lapDist) clearedCount += 1;
+        }
+        if (clearedCount >= Math.max(1, totalActive - 1)) {
+          race.nextEliminationIdx += 1;
+          triggerLastPlaceElimination(race, `Lap ${race.nextEliminationIdx}`);
+        } else {
+          break;
+        }
+      }
+    }
+  }
+
+  // 5. Compute live or finalized standings
   if (race.raceFinished) {
     if (race.standings.length === 0) {
       finalizeStandings(race);
     }
   } else {
-    let aheadCount = 0;
-    for (const ai of race.opponents) {
-      if (ai.totalProgressM > race.playerProgressM) {
-        aheadCount += 1;
-      }
-    }
-    race.playerPosition = aheadCount + 1;
+    updateLivePosition(race);
   }
 }
 
@@ -636,14 +1372,58 @@ export function buildRaceTelemetrySnapshot(
   race: RaceState,
   playerS: number
 ): RaceTelemetrySnapshot {
+  const modeSpec = getRaceModeSpec(race.modeId);
   const track = RACE_TRACK_PRESETS[race.trackId];
-  const sector = getRaceTrackSectorInfo(playerS, race.trackId);
+  const sector =
+    race.modeId === 'drag'
+      ? {
+          cornerName: 'Drag Strip · 600 m',
+          advisory: 'Flat-Out Launch & Crisp Manual Upshifts',
+        }
+      : getRaceTrackSectorInfo(playerS, race.trackId);
+
+  const activeOpponents = race.opponents.filter((ai) => !ai.eliminated).length;
+  const nextGate = race.gates[race.nextGateIndex];
+  const nextCheckpointDistM = nextGate
+    ? Math.max(0, Math.round(nextGate.distanceM - race.playerProgressM))
+    : null;
+
+  let leaderTrapSpeedKmh = race.finalTrapSpeedKmh ?? race.peakTrapSpeedKmh;
+  let leaderDriftScore = Math.round(race.driftScore + race.driftLivePoints);
+  for (const ai of race.opponents) {
+    const aiTrap = ai.finalTrapSpeedKmh ?? ai.peakTrapSpeedKmh;
+    if (aiTrap > leaderTrapSpeedKmh) leaderTrapSpeedKmh = aiTrap;
+    if (ai.driftScore > leaderDriftScore) leaderDriftScore = Math.round(ai.driftScore);
+  }
+
+  const seriesAdvancementRule =
+    race.modeId === 'showdown_1v1'
+      ? race.seriesRound < race.seriesTotalRounds
+        ? 'Win 1v1 to Advance'
+        : 'Win Final for Trophy'
+      : race.modeId === 'tournament'
+        ? race.seriesRound === 1
+          ? 'Finish Top 3 to Advance'
+          : race.seriesRound === 2
+            ? 'Finish Top 2 for Finale'
+            : 'Finale Championship Race'
+        : null;
+
+  const diffMult = RACE_DIFFICULTY_SPECS[race.difficulty].rewardMultiplier;
+  const previewCredits = Math.round(
+    (race.winnerIsPlayer ? modeSpec.winRewardCredits : modeSpec.baseRewardCredits) * diffMult
+  );
+
   return {
+    modeId: race.modeId,
+    modeName: modeSpec.name,
+    difficulty: race.difficulty,
     trackId: race.trackId,
-    trackName: track.shortName,
+    trackName: race.modeId === 'drag' ? `${track.shortName} Strip` : track.shortName,
     opponentClass: race.opponentClass,
     position: race.playerPosition,
     totalRacers: race.opponents.length + 1,
+    activeRacers: (race.raceFailed ? 0 : 1) + activeOpponents,
     lap: Math.min(race.totalLaps, race.playerLap),
     totalLaps: race.totalLaps,
     lapTimeSec: race.lapTimeSec,
@@ -658,12 +1438,44 @@ export function buildRaceTelemetrySnapshot(
     countdownActive: !race.raceStarted,
     goBannerTimerSec: race.goBannerTimerSec,
     raceFinished: race.raceFinished,
+    raceFailed: race.raceFailed,
+    failReason: race.failReason,
     winnerName: race.winnerName,
     winnerCarName: race.winnerCarName,
     winnerIsPlayer: race.winnerIsPlayer,
     standings: race.standings,
     nextCornerName: sector.cornerName,
     nextCornerAdvisory: sector.advisory,
+    timeRemainingSec: race.timeRemainingSec,
+    checkpointsCleared: race.checkpointsCleared,
+    totalCheckpoints: race.gates.length,
+    nextCheckpointDistM,
+    recentCallout: race.calloutText,
+    latestTrapSpeedKmh: race.latestTrapSpeedKmh,
+    finalTrapSpeedKmh: race.finalTrapSpeedKmh,
+    peakTrapSpeedKmh: race.peakTrapSpeedKmh > 0 ? Math.round(race.peakTrapSpeedKmh * 10) / 10 : null,
+    leaderTrapSpeedKmh: leaderTrapSpeedKmh > 0 ? Math.round(leaderTrapSpeedKmh * 10) / 10 : null,
+    driftScore: Math.round(race.driftScore),
+    driftLivePoints: Math.round(race.driftLivePoints),
+    driftCombo: race.driftCombo,
+    driftActive: race.driftActive,
+    leaderDriftScore,
+    pursuitCapturePct: Math.round(race.pursuitCapturePct),
+    nearestPursuerDistM: race.nearestPursuerDistM,
+    pursuerCount: race.modeId === 'pursuit_escape' ? race.opponents.length : 0,
+    dragReactionSec: race.dragReactionSec,
+    dragLaunchGrade: race.dragLaunchGrade,
+    dragShiftBonusCount: race.dragShiftBonusCount,
+    dragStripLengthM: DRAG_STRIP_DISTANCE_M,
+    seriesRound: race.seriesRound,
+    seriesTotalRounds: race.seriesTotalRounds,
+    seriesPoints: race.seriesPoints,
+    seriesCanAdvance: race.seriesCanAdvance,
+    seriesAdvanced: race.seriesAdvanced,
+    seriesChampion: race.seriesChampion,
+    seriesAdvancementRule,
+    rewardCredits: previewCredits,
+    trophyEarned: !race.raceFailed && race.winnerIsPlayer && (!modeSpec.isSeries || race.seriesChampion),
+    isNewRecord: false,
   };
 }
-
