@@ -186,10 +186,12 @@ import {
   signedWrappedDelta,
   stepTrafficFlow,
   wrapLoopS,
+  type PlayerBehaviorSnapshot,
   type PlayerStopSignTracker,
   type TrafficAgentState,
   type TrafficHornCadence,
   type TrafficReactionReason,
+  type TrafficStepRulesConfig,
 } from './trafficFlow';
 import {
   buildAllTreeArchetypes,
@@ -406,6 +408,19 @@ export class RoadWorld extends THREE.Group {
     surfaceGripMultiplier: 1,
     rollingResistanceMultiplier: 1,
     driftSpeedScrubForceN: 0,
+  };
+  private readonly trafficPlayerScratch: PlayerBehaviorSnapshot = {
+    s: 0,
+    lateral: 0,
+    speedMs: 0,
+    brakeLight: false,
+    turnSignal: 'none',
+    honking: false,
+  };
+  private readonly trafficRulesScratch: TrafficStepRulesConfig = {
+    scenarioId: 'tutorial',
+    hasTrafficLights: false,
+    hasStopSigns: false,
   };
   private readonly shadowOffsetScratch: [number, number, number] = [0, 0, 0];
   private raceLapsOverride: number | undefined = undefined;
@@ -7206,23 +7221,23 @@ export class RoadWorld extends THREE.Group {
           this.stopZonesScratch.push({s: s.tracker.s});
         }
       }
+      const trafficPlayer = this.trafficPlayerScratch;
+      trafficPlayer.s = wrappedS;
+      trafficPlayer.lateral = this.carLateral;
+      trafficPlayer.speedMs = playing ? speedMs : 0;
+      trafficPlayer.brakeLight = playerBrakeLight;
+      trafficPlayer.turnSignal = playerTurnSignal;
+      trafficPlayer.honking = playerHonking;
+      const trafficRules = this.trafficRulesScratch;
+      trafficRules.scenarioId = this.scenarioId;
+      trafficRules.hasTrafficLights = scenarioRules.hasTrafficLights;
+      trafficRules.hasStopSigns = scenarioRules.hasStopSigns;
       stepTrafficFlow(
         agents,
         this.trafficSignals,
         this.stopZonesScratch,
-        {
-          s: wrappedS,
-          lateral: this.carLateral,
-          speedMs: playing ? speedMs : 0,
-          brakeLight: playerBrakeLight,
-          turnSignal: playerTurnSignal,
-          honking: playerHonking,
-        },
-        {
-          scenarioId: this.scenarioId,
-          hasTrafficLights: scenarioRules.hasTrafficLights,
-          hasStopSigns: scenarioRules.hasStopSigns,
-        },
+        trafficPlayer,
+        trafficRules,
         dt
       );
 
