@@ -73,6 +73,18 @@ for (const source of models) {
   }
 }
 
-await cp(join(decoderRoot, 'draco'), outputDraco, {recursive: true, force: true});
-await cp(join(decoderRoot, 'basis'), outputBasis, {recursive: true, force: true});
+// DRACOLoader.setDecoderPath('/draco/') expects the decoder files directly
+// inside public/draco/, not nested under the source package's "gltf" folder.
+await cp(join(decoderRoot, 'draco', 'gltf'), outputDraco, {
+  recursive: true,
+  force: true,
+});
+
+// Copy only the Basis transcoder entry points, matching KTX2Loader's configured path.
+const basisRoot = join(decoderRoot, 'basis');
+for (const name of await readdir(basisRoot)) {
+  if (name.startsWith('basis_transcoder.')) {
+    await cp(join(basisRoot, name), join(outputBasis, name), {force: true});
+  }
+}
 console.log(`Optimized ${models.length} model(s) with Draco geometry and KTX2/Basis ETC1S textures.`);
