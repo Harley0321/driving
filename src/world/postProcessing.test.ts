@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {computeBloomProfile} from './postProcessing';
+import {canUseHdrBloom, computeBloomProfile} from './postProcessing';
 
 test('bloom profile disables post-processing on software WebGL and low tier', () => {
   const software = computeBloomProfile({
@@ -67,4 +67,11 @@ test('bloom profile scales subtly between showroom, daytime sun glare, and night
   assert.ok(night.strength > day.strength);
   assert.ok(fog.strength > day.strength);
   assert.ok(night.strength <= 0.45, 'Bloom strength must stay subtle');
+});
+
+test('HDR bloom requires WebGL 2 and a float color-buffer extension', () => {
+  assert.equal(canUseHdrBloom(true, true), true);
+  assert.equal(canUseHdrBloom(true, false), false);
+  assert.equal(canUseHdrBloom(false, true), false);
+  assert.equal(canUseHdrBloom(false, false), false);
 });

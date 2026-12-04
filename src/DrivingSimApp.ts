@@ -176,7 +176,7 @@ import {
   RollingPerfTracker,
   buildPerformanceMonitorSnapshot,
 } from './world/performanceLod';
-import {SimPostProcessing, computeBloomProfile} from './world/postProcessing';
+import {SimPostProcessing, canUseHdrBloom, computeBloomProfile} from './world/postProcessing';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
@@ -368,7 +368,11 @@ export class DrivingSimApp extends xb.Script {
       renderer.shadowMap.enabled = initialGfx.shadowsEnabled;
       renderer.shadowMap.type = THREE.PCFShadowMap;
 
-      if (!this.isSoftwareGl) {
+      const supportsHdrBloom = canUseHdrBloom(
+        renderer.capabilities.isWebGL2,
+        renderer.extensions.has('EXT_color_buffer_float')
+      );
+      if (!this.isSoftwareGl && supportsHdrBloom) {
         const initBloom = computeBloomProfile({
           isShowroom: true,
           nightFactor: 0,
@@ -426,7 +430,11 @@ export class DrivingSimApp extends xb.Script {
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
-        if (!this.isSoftwareGl) {
+        const supportsHdrBloom = canUseHdrBloom(
+          renderer.capabilities.isWebGL2,
+          renderer.extensions.has('EXT_color_buffer_float')
+        );
+        if (!this.isSoftwareGl && supportsHdrBloom) {
           this.postProcessing?.dispose();
           this.postProcessing = null;
           this.bloomActive = false;
