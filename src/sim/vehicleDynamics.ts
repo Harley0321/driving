@@ -862,27 +862,26 @@ export interface BarrierInteractionResult {
  * Resolves smooth glancing barrier deflection so hitting a guardrail aligns the chassis
  * along the barrier rather than wedging the nose into the wall or stalling forward travel.
  */
-export function resolveBarrierInteraction(params: {
-  carLateral: number;
-  lateralDx: number;
-  carYaw: number;
-  maxLateral: number;
-  dyn: VehicleDynamicsState;
-  speedMs?: number;
-  dt: number;
-}): BarrierInteractionResult {
-  const {carLateral, lateralDx, carYaw, maxLateral, dyn, speedMs = 0, dt} = params;
+export function resolveBarrierInteractionInto(
+  out: BarrierInteractionResult,
+  carLateral: number,
+  lateralDx: number,
+  carYaw: number,
+  maxLateral: number,
+  dyn: VehicleDynamicsState,
+  speedMs: number,
+  dt: number
+): BarrierInteractionResult {
   const safeDt = clamp(dt, 0.001, 0.05);
   const nextLateral = carLateral + lateralDx;
 
   if (Math.abs(nextLateral) <= maxLateral) {
-    return {
-      hitBarrier: false,
-      wallSign: 0,
-      carLateral: nextLateral,
-      carYaw,
-      speedScrubFactor: 1,
-    };
+    out.hitBarrier = false;
+    out.wallSign = 0;
+    out.carLateral = nextLateral;
+    out.carYaw = carYaw;
+    out.speedScrubFactor = 1;
+    return out;
   }
 
   const wallSign: -1 | 1 = nextLateral > maxLateral ? 1 : -1;
@@ -912,12 +911,32 @@ export function resolveBarrierInteraction(params: {
   }
 
   const scrubLoss = clamp(Math.max(0, noseIntoWall) * 0.55 * safeDt, 0, 0.035);
-  return {
-    hitBarrier: true,
-    wallSign,
-    carLateral: clampedLateral,
-    carYaw: clamp(nextYaw, -0.82, 0.82),
-    speedScrubFactor: 1 - scrubLoss,
-  };
+  out.hitBarrier = true;
+  out.wallSign = wallSign;
+  out.carLateral = clampedLateral;
+  out.carYaw = clamp(nextYaw, -0.82, 0.82);
+  out.speedScrubFactor = 1 - scrubLoss;
+  return out;
+}
+
+export function resolveBarrierInteraction(params: {
+  carLateral: number;
+  lateralDx: number;
+  carYaw: number;
+  maxLateral: number;
+  dyn: VehicleDynamicsState;
+  speedMs?: number;
+  dt: number;
+}): BarrierInteractionResult {
+  return resolveBarrierInteractionInto(
+    {hitBarrier: false, wallSign: 0, carLateral: 0, carYaw: 0, speedScrubFactor: 1},
+    params.carLateral,
+    params.lateralDx,
+    params.carYaw,
+    params.maxLateral,
+    params.dyn,
+    params.speedMs ?? 0,
+    params.dt
+  );
 }
 

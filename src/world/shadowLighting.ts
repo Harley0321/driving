@@ -189,10 +189,15 @@ export function computeTexelSnappedShadowOffset(params: {
   frustumHalfWidth: number;
   frustumHalfHeight: number;
   mapSize: number;
+  out?: [number, number, number];
 }): [number, number, number] {
   const {worldShiftX, worldShiftY, worldShiftZ, sunDirection, frustumHalfWidth, frustumHalfHeight, mapSize} = params;
+  const out = params.out ?? [0, 0, 0];
   if (mapSize <= 0 || frustumHalfWidth <= 0 || frustumHalfHeight <= 0) {
-    return [0, 0, 0];
+    out[0] = 0;
+    out[1] = 0;
+    out[2] = 0;
+    return out;
   }
   const len = Math.hypot(sunDirection[0], sunDirection[1], sunDirection[2]) || 1;
   // Forward vector of light camera points from light position toward target (-sunDirection)
@@ -233,9 +238,8 @@ export function computeTexelSnappedShadowOffset(params: {
   const remX = projX - Math.round(projX / texelX) * texelX;
   const remY = projY - Math.round(projY / texelY) * texelY;
 
-  return [
-    rx * remX + nux * remY,
-    ry * remX + nuy * remY,
-    rz * remX + nuz * remY,
-  ];
+  out[0] = rx * remX + nux * remY;
+  out[1] = ry * remX + nuy * remY;
+  out[2] = rz * remX + nuz * remY;
+  return out;
 }

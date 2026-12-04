@@ -41,6 +41,7 @@ import {
 import {
   computeShiftFeedbackProfile,
   createShiftShakeState,
+  type ShiftFeedbackParams,
   resetShiftShake,
   stepShiftShake,
   triggerShiftShake,
@@ -50,6 +51,7 @@ import {
   getActiveTutorialStep,
   getTutorialStepProgressInfo,
   updateTutorialProgress,
+  type TutorialStepOutcome,
 } from './sim/tutorial';
 import {getCarAcousticSpec} from './sim/engineAcoustics';
 import {
@@ -282,6 +284,21 @@ export class DrivingSimApp extends xb.Script {
     tireGripMultiplier: 1,
     rollingResistanceMultiplier: 1,
   };
+  private readonly tutorialOutcomeScratch: TutorialStepOutcome = {
+    advanced: false,
+    justCompletedTutorial: false,
+    biteHoldSuccessTriggered: false,
+  };
+  private readonly shiftFeedbackParamsScratch: ShiftFeedbackParams = {
+    fromGear: 0,
+    toGear: 0,
+    rpm: 0,
+    idleRpm: 0,
+    redlineRpm: 1,
+    engineRunning: false,
+    shiftQuality: 'none',
+  };
+  private lastBloomProfileKey = '';
   private cachedHudOverallScore = 100;
   private isSoftwareGl = false;
   private alertTimerSec = 0;
@@ -1973,6 +1990,16 @@ export class DrivingSimApp extends xb.Script {
       : (atm?.nightFactor ?? 0);
     const fogBlend = atm?.fogBlend ?? 0.08;
     const tier = this.activeGfxConfig?.tier ?? 'high';
+    const profileKey = [
+      isShowroom ? '1' : '0',
+      nightFactor.toFixed(3),
+      this.weatherId,
+      fogBlend.toFixed(3),
+      tier,
+      this.isSoftwareGl ? '1' : '0',
+    ].join('|');
+    if (profileKey === this.lastBloomProfileKey) return;
+    this.lastBloomProfileKey = profileKey;
     const profile = computeBloomProfile({
       isShowroom,
       nightFactor,
@@ -3070,16 +3097,16 @@ export class DrivingSimApp extends xb.Script {
 
       // 3. Emit RPM-scaled shift audio, haptic vibration, and subtle screen-shake on gear transitions
       if (!isRaceFinished) {
-        const shiftFeedback = computeShiftFeedbackProfile({
-          fromGear: this.prevGear,
-          toGear: this.drivetrain.gear,
-          rpm: this.drivetrain.rpm,
-          idleRpm: car.idleRpm,
-          redlineRpm: car.redlineRpm,
-          engineRunning: this.drivetrain.engineRunning,
-          shiftQuality: this.drivetrain.lastShiftQuality,
-          carId: car.id,
-        });
+        const shiftParams = this.shiftFeedbackParamsScratch;
+        shiftParams.fromGear = this.prevGear;
+        shiftParams.toGear = this.drivetrain.gear;
+        shiftParams.rpm = this.drivetrain.rpm;
+        shiftParams.idleRpm = car.idleRpm;
+        shiftParams.redlineRpm = car.redlineRpm;
+        shiftParams.engineRunning = this.drivetrain.engineRunning;
+        shiftParams.shiftQuality = this.drivetrain.lastShiftQuality;
+        shiftParams.carId = car.id;
+        const shiftFeedback = computeShiftFeedbackProfile(shiftParams);
         if (shiftFeedback) {
           if (this.drivetrain.lastShiftQuality === 'grind') {
             this.audio.playGearGrind();
@@ -3136,7 +3163,8 @@ export class DrivingSimApp extends xb.Script {
         const outcome = updateTutorialProgress(
           this.tutorialProgress,
           this.drivetrain,
-          dt
+          dt,
+          this.tutorialOutcomeScratch
         );
         if (outcome.biteHoldSuccessTriggered) {
           this.analytics.recordBiteHoldSuccess();
