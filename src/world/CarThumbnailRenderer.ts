@@ -412,8 +412,9 @@ export class CarThumbnailRenderer {
       color: 0xb6c0cc,
       map: this.rotorTex,
       roughnessMap: this.rotorTex,
-      roughness: 0.3,
-      metalness: 0.88,
+      roughness: 0.28,
+      metalness: 0.90,
+      envMapIntensity: 1.4,
     });
     const caliperMat = new THREE.MeshStandardMaterial({
       color: spec.caliperHex,

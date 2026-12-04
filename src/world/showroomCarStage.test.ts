@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
-import {SHOWROOM_BACKGROUNDS} from '../sim/carCustomization';
+import {getCarPaintFinishSpec, SHOWROOM_BACKGROUNDS} from '../sim/carCustomization';
 import {
   ShowroomCarStage,
   computeShowroomLightingProfile,
@@ -108,6 +108,18 @@ test('all 44 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
     assert.ok(geoSet.headlightGeo.getAttribute('position').count > 12);
     assert.ok(geoSet.taillightGeo.getAttribute('position').count > 12);
     assert.ok(wheelGeos.tireGeo.getAttribute('position').count > 20);
+    const tirePos = wheelGeos.tireGeo.getAttribute('position');
+    const sidewallRibX = frontDim.widthM * 0.5 * 0.84;
+    let moldedRibVertexCount = 0;
+    for (let i = 0; i < tirePos.count; i++) {
+      if (Math.abs(Math.abs(tirePos.getX(i)) - sidewallRibX) <= 0.004) {
+        moldedRibVertexCount++;
+      }
+    }
+    assert.ok(
+      moldedRibVertexCount >= 200,
+      `${car.id} tire must include merged molded sidewall bead/rim-guard ribs`
+    );
     assert.ok(wheelGeos.rimGeo.getAttribute('position').count > 20);
     assert.ok(wheelGeos.brakeGeo.getAttribute('position').count > 12);
     assert.ok(wheelGeos.caliperGeo.getAttribute('position').count > 12);
@@ -390,6 +402,44 @@ test('cars include recessed mechanical underbody assemblies and wing-mirror side
     assert.ok(hasLeftMirrorRepeater && hasRightMirrorRepeater, `${id} must include left and right wing-mirror repeater signals`);
     Object.values(geoSet).forEach((g) => g.dispose());
   }
+});
+
+test('showroom hero paint and glass keep thumbnail-matched environment reflections', () => {
+  const car = CAR_PRESETS.veltari_solen;
+  const stage = new ShowroomCarStage(false);
+  const internal = stage as unknown as {
+    activeBodyMat: THREE.Material | null;
+  };
+
+  stage.applyCar(car, undefined, {colorHex: 0x1d4ed8, finish: 'metallic'});
+  assert.ok(internal.activeBodyMat instanceof THREE.MeshPhysicalMaterial);
+  assert.equal(
+    internal.activeBodyMat.envMapIntensity,
+    getCarPaintFinishSpec('metallic').envMapIntensity,
+    'hero-car paint should use the same configured reflection strength as its thumbnail'
+  );
+
+  stage.setPaintPreview(car, {colorHex: 0x1d4ed8, finish: 'matte'}, true);
+  assert.ok(internal.activeBodyMat instanceof THREE.MeshPhysicalMaterial);
+  assert.equal(
+    internal.activeBodyMat.envMapIntensity,
+    getCarPaintFinishSpec('matte').envMapIntensity,
+    'live paint previews should not silently change reflection strength'
+  );
+
+  let glassReflectionStrength: number | null = null;
+  stage.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const material = obj.material;
+    if (
+      material instanceof THREE.MeshPhysicalMaterial &&
+      material.color.getHex() === 0x060b16
+    ) {
+      glassReflectionStrength = material.envMapIntensity;
+    }
+  });
+  assert.equal(glassReflectionStrength, 2.05, 'showroom glazing should retain clear studio reflections');
+  stage.dispose();
 });
 
 test('car orange-peel normal map and procedural weathering/dirt/scratch shaders configure cleanly', () => {
