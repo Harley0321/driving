@@ -537,6 +537,7 @@ export class RoadWorld extends THREE.Group {
   private activeTerrainVisualKind: HighDetailTerrainKind = 'grass';
   private activeMoundVisualKind: HighDetailTerrainKind = 'grass';
   private activeBeachVisualsEnabled = false;
+  private beachSandFallbackTex?: THREE.CanvasTexture;
   private startGantryTex!: THREE.CanvasTexture;
   private checkeredTex!: THREE.CanvasTexture;
   private grassTex!: THREE.CanvasTexture;
@@ -1489,11 +1490,14 @@ export class RoadWorld extends THREE.Group {
     }
 
     if (this.beachSandMat) {
+      if (this.activeBeachVisualsEnabled) {
+        this.beachSandFallbackTex ??= this.ensureTerrainTexture('beach_sand');
+      }
       const beachTexture =
         this.bundledVisualTexturesEnabled && this.activeBeachVisualsEnabled
           ? this.bundledVisualTextures.get('terrain-beach_sand')
           : undefined;
-      const nextBeach = beachTexture ?? this.ensureTerrainTexture('beach_sand');
+      const nextBeach = beachTexture ?? this.beachSandFallbackTex ?? this.grassTex;
       if (this.beachSandMat.map !== nextBeach) {
         this.beachSandMat.map = nextBeach;
         this.beachSandMat.needsUpdate = true;
@@ -6235,6 +6239,7 @@ export class RoadWorld extends THREE.Group {
     }
     if (profile.isCoastal) {
       const sandMap = this.ensureTerrainTexture('beach_sand');
+      this.beachSandFallbackTex = sandMap;
       if (this.beachSandMat.map !== sandMap) {
         this.beachSandMat.map = sandMap;
         this.beachSandMat.needsUpdate = true;
