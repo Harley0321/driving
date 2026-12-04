@@ -198,9 +198,13 @@ export function detectMobileDeviceTier(env?: {
     return 'low';
   }
 
+  // Only classify a phone as high-end when the browser exposes enough memory
+  // to support a sustained high-resolution 3D workload. Unknown memory is treated
+  // as mid-range rather than optimistically over-driving an unmeasured GPU.
   if (
-    (cores >= 8 && (memGb === undefined || memGb >= 6) && dpr >= 2.0) ||
-    (cores >= 6 && dpr >= 2.5 && (memGb === undefined || memGb >= 6))
+    memGb !== undefined &&
+    memGb >= 6 &&
+    ((cores >= 8 && dpr >= 2.0) || (cores >= 6 && dpr >= 2.5))
   ) {
     return 'high';
   }
@@ -475,89 +479,92 @@ export function resolveGraphicsConfig(
     case 'ultra':
       if (mobile) {
         if (mobileTier === 'low') {
+          // Mobile Ultra prioritizes the hero car, cockpit and nearby road. Distant
+          // scenery shadows and excess particles are trimmed to avoid GPU spikes.
           return {
             requested: quality,
             tier: 'ultra',
-            dprCap: Math.min(nativeDpr, 1.25),
+            dprCap: Math.min(nativeDpr, 1.0),
             shadowsEnabled: true,
-            sceneryShadowsEnabled: true,
+            sceneryShadowsEnabled: false,
             propShadowDetail: false,
             shadowMapSize: 1024,
-            grassCount: 520,
-            flowerCount: 90,
-            weatherParticleRatio: 0.85,
-            tireVfxRatio: 0.85,
+            grassCount: 400,
+            flowerCount: 64,
+            weatherParticleRatio: 0.66,
+            tireVfxRatio: 0.78,
             enableBumpMaps: true,
-            envSwayThrottleFrames: 2,
-            dashRedrawIntervalMs: 50,
-            shadowDistanceM: 38,
-            propLodDistanceM: 70,
-            trafficLodDistanceM: 72,
-            farCullDistanceM: 185,
+            envSwayThrottleFrames: 3,
+            dashRedrawIntervalMs: 58,
+            shadowDistanceM: 28,
+            propLodDistanceM: 62,
+            trafficLodDistanceM: 66,
+            farCullDistanceM: 170,
             skyCloudOctaves: 3,
             maxAnisotropyCap: 4,
             trafficUseClearcoat: true,
             cockpitLightBudget: 'full',
             cockpitDetailShadows: false,
-            maxShadowCastingCars: 4,
-            reflectionScale: 0.95,
+            maxShadowCastingCars: 2,
+            reflectionScale: 0.84,
           };
         }
         if (mobileTier === 'mid') {
           return {
             requested: quality,
             tier: 'ultra',
-            dprCap: Math.min(nativeDpr, 1.45),
+            dprCap: Math.min(nativeDpr, 1.2),
             shadowsEnabled: true,
-            sceneryShadowsEnabled: true,
-            propShadowDetail: true,
+            sceneryShadowsEnabled: false,
+            propShadowDetail: false,
             shadowMapSize: 1024,
-            grassCount: 740,
-            flowerCount: 150,
-            weatherParticleRatio: 0.95,
-            tireVfxRatio: 0.95,
+            grassCount: 620,
+            flowerCount: 110,
+            weatherParticleRatio: 0.76,
+            tireVfxRatio: 0.82,
             enableBumpMaps: true,
-            envSwayThrottleFrames: 1,
-            dashRedrawIntervalMs: 44,
-            shadowDistanceM: 36,
-            propLodDistanceM: 84,
-            trafficLodDistanceM: 80,
-            farCullDistanceM: 215,
-            skyCloudOctaves: 4,
-            maxAnisotropyCap: 8,
+            envSwayThrottleFrames: 2,
+            dashRedrawIntervalMs: 50,
+            shadowDistanceM: 32,
+            propLodDistanceM: 78,
+            trafficLodDistanceM: 76,
+            farCullDistanceM: 205,
+            skyCloudOctaves: 3,
+            maxAnisotropyCap: 6,
             trafficUseClearcoat: true,
             cockpitLightBudget: 'full',
             cockpitDetailShadows: false,
-            maxShadowCastingCars: 5,
-            reflectionScale: 1.0,
+            maxShadowCastingCars: 3,
+            reflectionScale: 0.94,
           };
         }
-        // Flagship phones/tablets on Ultra cap real-time shadows at 1024x1024 with a tight near-car frustum while unlocking max flora & 1.5x DPR
+        // Flagship mobile Ultra keeps the richest nearby geometry and materials,
+        // but caps the pixel workload and limits background shadow casting.
         return {
           requested: quality,
           tier: 'ultra',
-          dprCap: Math.min(nativeDpr, 1.5),
+          dprCap: Math.min(nativeDpr, 1.4),
           shadowsEnabled: true,
-          sceneryShadowsEnabled: true,
-          propShadowDetail: true,
+          sceneryShadowsEnabled: false,
+          propShadowDetail: false,
           shadowMapSize: 1024,
-          grassCount: 980,
-          flowerCount: 210,
-          weatherParticleRatio: 1.0,
-          tireVfxRatio: 1.0,
+          grassCount: 780,
+          flowerCount: 155,
+          weatherParticleRatio: 0.88,
+          tireVfxRatio: 0.9,
           enableBumpMaps: true,
-          envSwayThrottleFrames: 1,
-          dashRedrawIntervalMs: 36,
-          shadowDistanceM: 38,
-          propLodDistanceM: 94,
-          trafficLodDistanceM: 90,
-          farCullDistanceM: 250,
+          envSwayThrottleFrames: 2,
+          dashRedrawIntervalMs: 44,
+          shadowDistanceM: 34,
+          propLodDistanceM: 90,
+          trafficLodDistanceM: 85,
+          farCullDistanceM: 230,
           skyCloudOctaves: 4,
           maxAnisotropyCap: 8,
           trafficUseClearcoat: true,
           cockpitLightBudget: 'full',
           cockpitDetailShadows: false,
-          maxShadowCastingCars: 6,
+          maxShadowCastingCars: 4,
           reflectionScale: 1.0,
         };
       }
