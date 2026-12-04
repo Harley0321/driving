@@ -144,6 +144,8 @@ import {
   DEFAULT_RACE_TRACK_ID,
   evaluateRaceTrackCurvature,
   evaluateRaceTrackElevation,
+  rebaseRaceCurveFrame,
+  type RaceCurveFrame,
 } from './raceTracks';
 import {
   getRaceEnvironmentSpec,
@@ -162,6 +164,7 @@ import {
   createRaceState,
   stepRaceFlow,
   type RaceModeOptions,
+  type RacePlayerInput,
   type RaceState,
 } from './raceFlow';
 import {getShowroomSpecForCar} from './ShowroomCarStage';
@@ -223,6 +226,66 @@ import {
 const RACE_RIBBON_MIN_REL_M = -36;
 const RACE_RIBBON_STEP_M = 2;
 const RACE_RIBBON_RINGS = 149; // -36m .. +260m inclusive in 2m steps
+const RACE_LUT_REFRESH_DISTANCE_M = 2.0;
+const MOBILE_RACE_RENDER_BUDGETS: Record<
+  ResolvedGraphicsConfig['tier'],
+  {
+    shadowDistanceM: number;
+    propLodDistanceM: number;
+    trafficLodDistanceM: number;
+    farCullDistanceM: number;
+    maxShadowCastingCars: number;
+    grassCount: number;
+    flowerCount: number;
+    weatherParticleRatio: number;
+    tireVfxRatio: number;
+  }
+> = {
+  low: {
+    shadowDistanceM: 20,
+    propLodDistanceM: 44,
+    trafficLodDistanceM: 42,
+    farCullDistanceM: 120,
+    maxShadowCastingCars: 0,
+    grassCount: 240,
+    flowerCount: 60,
+    weatherParticleRatio: 0.42,
+    tireVfxRatio: 0.45,
+  },
+  medium: {
+    shadowDistanceM: 22,
+    propLodDistanceM: 56,
+    trafficLodDistanceM: 50,
+    farCullDistanceM: 155,
+    maxShadowCastingCars: 1,
+    grassCount: 420,
+    flowerCount: 90,
+    weatherParticleRatio: 0.65,
+    tireVfxRatio: 0.62,
+  },
+  high: {
+    shadowDistanceM: 26,
+    propLodDistanceM: 62,
+    trafficLodDistanceM: 58,
+    farCullDistanceM: 175,
+    maxShadowCastingCars: 2,
+    grassCount: 560,
+    flowerCount: 110,
+    weatherParticleRatio: 0.72,
+    tireVfxRatio: 0.72,
+  },
+  ultra: {
+    shadowDistanceM: 30,
+    propLodDistanceM: 70,
+    trafficLodDistanceM: 66,
+    farCullDistanceM: 195,
+    maxShadowCastingCars: 2,
+    grassCount: 680,
+    flowerCount: 135,
+    weatherParticleRatio: 0.82,
+    tireVfxRatio: 0.78,
+  },
+};
 
 const LOOP_LENGTH_M = TRAFFIC_LOOP_LENGTH_M;
 const ROAD_HALF_WIDTH = 4.2;
@@ -870,6 +933,11 @@ export class RoadWorld extends THREE.Group {
   private stopZonesScratch: Array<{s: number}> = [];
   private aiAudioScratch: AiAudioVehicleSnapshot[] = [];
   private aiPrevSpeeds = new Map<string, number>();
+  private readonly racePlayerInputScratch: RacePlayerInput = {
+    s: 0,
+    lateral: 0,
+    speedMs: 0,
+  };
   private carShadowRelScratch = new Float32Array(24);
   private carShadowDistScratch = new Float32Array(24);
   private carShadowAllowedScratch = new Uint8Array(24);
@@ -898,7 +966,11 @@ export class RoadWorld extends THREE.Group {
   private readonly raceLutX = new Float32Array(249);
   private readonly raceLutZ = new Float32Array(249);
   private readonly raceLutYaw = new Float32Array(249);
-  private readonly _raceFrameTmp = {x: 0, z: 0, yaw: 0};
+  private readonly _raceFrameTmp: RaceCurveFrame = {x: 0, z: 0, yaw: 0};
+  private readonly _raceFrameOriginTmp: RaceCurveFrame = {x: 0, z: 0, yaw: 0};
+  private readonly _raceFrameTargetTmp: RaceCurveFrame = {x: 0, z: 0, yaw: 0};
+  private lastRaceRibbonNormalsFrame = -100;
+  private lastGraphicsConfig: ResolvedGraphicsConfig | null = null;
   private disposableGeometries: THREE.BufferGeometry[] = [];
   private disposableMaterials: THREE.Material[] = [];
   private disposableInstancedMeshes: THREE.InstancedMesh[] = [];
@@ -2752,13 +2824,19 @@ export class RoadWorld extends THREE.Group {
     rbUv.needsUpdate = true;
     lwPos.needsUpdate = true;
     lwUv.needsUpdate = true;
-    this.writeRibbonGridNormals(lbPos, lbNorm, activeRings, 9);
-    this.writeRibbonGridNormals(rbPos, rbNorm, activeRings, 9);
-    this.writeRibbonGridNormals(lwPos, lwNorm, activeRings, 5);
-    if (showRightWing) {
-      rwPos.needsUpdate = true;
-      rwUv.needsUpdate = true;
-      this.writeRibbonGridNormals(rwPos, rwNorm, activeRings, 5);
+    // The moving ribbon positions still update every frame; expensive finite-difference
+    // normals refresh less often because the surface changes only slightly frame-to-frame.
+    const normalRefreshFrames = this.isMobileDevice ? 3 : 2;
+    if (this.frameCounter - this.lastRaceRibbonNormalsFrame >= normalRefreshFrames) {
+      this.writeRibbonGridNormals(lbPos, lbNorm, activeRings, 9);
+      this.writeRibbonGridNormals(rbPos, rbNorm, activeRings, 9);
+      this.writeRibbonGridNormals(lwPos, lwNorm, activeRings, 5);
+      if (showRightWing) {
+        rwPos.needsUpdate = true;
+        rwUv.needsUpdate = true;
+        this.writeRibbonGridNormals(rwPos, rwNorm, activeRings, 5);
+      }
+      this.lastRaceRibbonNormalsFrame = this.frameCounter;
     }
     if (showLake) {
       lakePos.needsUpdate = true;
@@ -3536,11 +3614,11 @@ export class RoadWorld extends THREE.Group {
 
   private buildRaceCurveLut(baseS: number): void {
     const straight = this.isStraightRaceMode();
-    if (
-      this.raceLutBaseS === baseS &&
-      this.raceLutTrackId === this.raceTrackId &&
-      this.raceLutStraight === straight
-    ) {
+    const sameTrack = this.raceLutTrackId === this.raceTrackId && this.raceLutStraight === straight;
+    const baseShift = Number.isFinite(this.raceLutBaseS)
+      ? signedWrappedDelta(baseS, this.raceLutBaseS, this.raceState.loopLengthM)
+      : Infinity;
+    if (sameTrack && Math.abs(baseShift) < RACE_LUT_REFRESH_DISTANCE_M) {
       return;
     }
     this.raceLutBaseS = baseS;
@@ -3596,31 +3674,47 @@ export class RoadWorld extends THREE.Group {
     }
   }
 
+  private sampleRaceCurveLutFrame(relS: number, out: RaceCurveFrame): RaceCurveFrame {
+    const fIdx = (relS - this.RACE_LUT_MIN_S) / this.RACE_LUT_STEP;
+    const i0 = Math.min(this.raceLutX.length - 2, Math.max(0, Math.floor(fIdx)));
+    const t = fIdx - i0;
+    const i1 = i0 + 1;
+    out.x = this.raceLutX[i0] + (this.raceLutX[i1] - this.raceLutX[i0]) * t;
+    out.z = this.raceLutZ[i0] + (this.raceLutZ[i1] - this.raceLutZ[i0]) * t;
+    out.yaw = this.raceLutYaw[i0] + (this.raceLutYaw[i1] - this.raceLutYaw[i0]) * t;
+    return out;
+  }
+
   private evaluateRaceCurveFrame(
     relS: number,
     baseS: number
-  ): {x: number; z: number; yaw: number} {
+  ): RaceCurveFrame {
     if (this.isStraightRaceMode()) {
       this._raceFrameTmp.x = 0;
       this._raceFrameTmp.z = -relS;
       this._raceFrameTmp.yaw = 0;
       return this._raceFrameTmp;
     }
-    if (
-      this.raceLutBaseS === baseS &&
-      this.raceLutTrackId === this.raceTrackId &&
-      relS >= this.RACE_LUT_MIN_S &&
-      relS <= this.RACE_LUT_MAX_S
-    ) {
-      const fIdx = (relS - this.RACE_LUT_MIN_S) / this.RACE_LUT_STEP;
-      const i0 = Math.min(this.raceLutX.length - 2, Math.max(0, Math.floor(fIdx)));
-      const t = fIdx - i0;
-      const i1 = i0 + 1;
-      this._raceFrameTmp.x = this.raceLutX[i0] + (this.raceLutX[i1] - this.raceLutX[i0]) * t;
-      this._raceFrameTmp.z = this.raceLutZ[i0] + (this.raceLutZ[i1] - this.raceLutZ[i0]) * t;
-      this._raceFrameTmp.yaw =
-        this.raceLutYaw[i0] + (this.raceLutYaw[i1] - this.raceLutYaw[i0]) * t;
-      return this._raceFrameTmp;
+
+    if (this.raceLutTrackId === this.raceTrackId && Number.isFinite(this.raceLutBaseS)) {
+      // Keep using the last LUT between 2m rebuilds. Rebase its sampled target frame
+      // into the current player frame so the road remains camera-relative and smooth.
+      const baseShift = signedWrappedDelta(baseS, this.raceLutBaseS, this.raceState.loopLengthM);
+      const targetRelS = baseShift + relS;
+      if (
+        baseShift >= this.RACE_LUT_MIN_S &&
+        baseShift <= this.RACE_LUT_MAX_S &&
+        targetRelS >= this.RACE_LUT_MIN_S &&
+        targetRelS <= this.RACE_LUT_MAX_S
+      ) {
+        this.sampleRaceCurveLutFrame(baseShift, this._raceFrameOriginTmp);
+        this.sampleRaceCurveLutFrame(targetRelS, this._raceFrameTargetTmp);
+        return rebaseRaceCurveFrame(
+          this._raceFrameTargetTmp,
+          this._raceFrameOriginTmp,
+          this._raceFrameTmp
+        );
+      }
     }
 
     const step = 10;
@@ -5244,6 +5338,7 @@ export class RoadWorld extends THREE.Group {
     this.lastRibbonUpdateS = Number.NaN;
     this.lastRibbonWrappedS = Number.NaN;
     this.lastWorldWrappedS = Number.NaN;
+    this.lastRaceRibbonNormalsFrame = -100;
     this.foliageMatrixDirty = true;
     this.lastGrassUpdateS = Number.NaN;
     this.lastBiomePropsUpdateS = Number.NaN;
@@ -5253,6 +5348,11 @@ export class RoadWorld extends THREE.Group {
     this.resetTireVfx();
 
     this.applyEnvironmentState();
+    // Reapply the stored profile so race-only mobile budgets are enabled/removed
+    // immediately when entering or leaving a race.
+    if (this.lastGraphicsConfig) {
+      this.applyGraphicsConfig(this.lastGraphicsConfig, true);
+    }
   }
 
   respawnOnTrack(): void {
@@ -5411,17 +5511,37 @@ export class RoadWorld extends THREE.Group {
   }
 
   applyGraphicsConfig(cfg: ResolvedGraphicsConfig, isRuntimeAdaptation = false): void {
+    this.lastGraphicsConfig = cfg;
+    const isMobileRace = this.isMobileDevice && this.scenarioId === 'race';
+    const raceBudget = isMobileRace ? MOBILE_RACE_RENDER_BUDGETS[cfg.tier] : null;
+    const sceneryShadowsEnabled = cfg.sceneryShadowsEnabled && !isMobileRace;
+
     this.activeGraphicsTier = cfg.tier;
     this.activeReflectionScale = clamp(cfg.reflectionScale ?? 1.0, 0.1, 1.0);
     this.shadowsEnabled = cfg.shadowsEnabled;
     this.shadowMapSizeOverride = cfg.shadowsEnabled ? cfg.shadowMapSize : 0;
-    this.shadowDistanceM = cfg.shadowDistanceM;
-    this.propLodDistanceM = cfg.propLodDistanceM;
-    this.trafficLodDistanceM = cfg.trafficLodDistanceM;
-    this.farCullDistanceM = cfg.farCullDistanceM;
+    this.shadowDistanceM = raceBudget
+      ? Math.min(cfg.shadowDistanceM, raceBudget.shadowDistanceM)
+      : cfg.shadowDistanceM;
+    this.propLodDistanceM = raceBudget
+      ? Math.min(cfg.propLodDistanceM, raceBudget.propLodDistanceM)
+      : cfg.propLodDistanceM;
+    this.trafficLodDistanceM = raceBudget
+      ? Math.min(cfg.trafficLodDistanceM, raceBudget.trafficLodDistanceM)
+      : cfg.trafficLodDistanceM;
+    this.farCullDistanceM = raceBudget
+      ? Math.min(cfg.farCullDistanceM, raceBudget.farCullDistanceM)
+      : cfg.farCullDistanceM;
     this.trafficUseClearcoat = cfg.trafficUseClearcoat;
-    this.maxShadowCastingCars = Math.max(0, cfg.maxShadowCastingCars ?? 4);
-    this.tireVfxRatio = clamp(cfg.tireVfxRatio ?? 1.0, 0.18, 1.0);
+    this.maxShadowCastingCars = Math.max(
+      0,
+      Math.min(cfg.maxShadowCastingCars ?? 4, raceBudget?.maxShadowCastingCars ?? Infinity)
+    );
+    this.tireVfxRatio = clamp(
+      Math.min(cfg.tireVfxRatio ?? 1.0, raceBudget?.tireVfxRatio ?? 1.0),
+      0.18,
+      1.0
+    );
     this.maxActiveSmokePuffs = Math.max(
       12,
       Math.round(NUM_TIRE_SMOKE_PUFFS * this.tireVfxRatio)
@@ -5444,15 +5564,27 @@ export class RoadWorld extends THREE.Group {
     }
 
     this.graphicsGrassCap =
-      cfg.grassCount <= 0 ? 0 : Math.min(this.grassPlacements.length, cfg.grassCount);
+      cfg.grassCount <= 0
+        ? 0
+        : Math.min(
+            this.grassPlacements.length,
+            cfg.grassCount,
+            raceBudget?.grassCount ?? Infinity
+          );
     this.graphicsFlowerCap =
-      cfg.flowerCount <= 0 ? 0 : Math.min(this.flowerPlacements.length, cfg.flowerCount);
+      cfg.flowerCount <= 0
+        ? 0
+        : Math.min(
+            this.flowerPlacements.length,
+            cfg.flowerCount,
+            raceBudget?.flowerCount ?? Infinity
+          );
     this.syncGrassFlowerCounts();
-    if (this.grassInstancedMesh && !isRuntimeAdaptation) {
+    if (this.grassInstancedMesh) {
       this.grassInstancedMesh.receiveShadow =
         (cfg.tier === 'high' || cfg.tier === 'ultra') &&
         cfg.shadowsEnabled &&
-        cfg.sceneryShadowsEnabled &&
+        sceneryShadowsEnabled &&
         cfg.shadowMapSize >= 1024;
     }
     if (this.flowerInstancedMesh) {
@@ -5461,13 +5593,19 @@ export class RoadWorld extends THREE.Group {
     if (this.rainMesh) {
       this.rainMesh.count = Math.max(
         1,
-        Math.round(NUM_RAIN_PARTICLES * clamp(cfg.weatherParticleRatio, 0.14, 1))
+        Math.round(
+          NUM_RAIN_PARTICLES *
+            clamp(Math.min(cfg.weatherParticleRatio, raceBudget?.weatherParticleRatio ?? 1), 0.14, 1)
+        )
       );
     }
     if (this.snowMesh) {
       this.snowMesh.count = Math.max(
         1,
-        Math.round(NUM_SNOW_PARTICLES * clamp(cfg.weatherParticleRatio, 0.14, 1))
+        Math.round(
+          NUM_SNOW_PARTICLES *
+            clamp(Math.min(cfg.weatherParticleRatio, raceBudget?.weatherParticleRatio ?? 1), 0.14, 1)
+        )
       );
     }
     if (this.tireSmokeMesh) {
@@ -5539,10 +5677,10 @@ export class RoadWorld extends THREE.Group {
 
     const isHighTier = cfg.tier === 'high' || cfg.tier === 'ultra';
     const highShadowDetail =
-      cfg.shadowsEnabled && isHighTier && cfg.sceneryShadowsEnabled && cfg.shadowMapSize >= 1024;
-    const sceneryShadowActive = cfg.shadowsEnabled && cfg.sceneryShadowsEnabled;
+      cfg.shadowsEnabled && isHighTier && sceneryShadowsEnabled && cfg.shadowMapSize >= 1024;
+    const sceneryShadowActive = cfg.shadowsEnabled && sceneryShadowsEnabled;
     const propShadowActive =
-      cfg.shadowsEnabled && cfg.propShadowDetail && cfg.shadowMapSize >= 1024;
+      cfg.shadowsEnabled && cfg.propShadowDetail && cfg.shadowMapSize >= 1024 && !isMobileRace;
     if (this.guardrailSteelInstanced) {
       this.guardrailSteelInstanced.castShadow = propShadowActive;
       if (!isRuntimeAdaptation) this.guardrailSteelInstanced.receiveShadow = cfg.shadowsEnabled;
@@ -6373,7 +6511,7 @@ export class RoadWorld extends THREE.Group {
       !Number.isFinite(this.lastWorldWrappedS) ||
       Math.abs(wrappedS - this.lastWorldWrappedS) > 0.5;
     this.lastWorldWrappedS = wrappedS;
-    if (isRace) {
+    if (isRace && !this.isStraightRaceMode()) {
       this.buildRaceCurveLut(wrappedS);
     }
     const carY = this.roadHeightAt(wrappedS);
@@ -6733,19 +6871,15 @@ export class RoadWorld extends THREE.Group {
     // 2B. Race Circuit Start Gantry, Checkered Line, & AI Hypercars / Supercars / Luxury Cars
     if (isRace && !this.showroomMode) {
       if (playing) {
-        stepRaceFlow(
-          this.raceState,
-          {
-            s: this.carS,
-            lateral: this.carLateral,
-            speedMs,
-            driftAngleDeg: drivetrain?.driftAngleDeg,
-            isDrifting: drivetrain?.isDrifting,
-            lastShiftQuality: drivetrain?.lastShiftQuality,
-            gear: drivetrain?.gear,
-          },
-          dt
-        );
+        const racePlayer = this.racePlayerInputScratch;
+        racePlayer.s = this.carS;
+        racePlayer.lateral = this.carLateral;
+        racePlayer.speedMs = speedMs;
+        racePlayer.driftAngleDeg = drivetrain?.driftAngleDeg;
+        racePlayer.isDrifting = drivetrain?.isDrifting;
+        racePlayer.lastShiftQuality = drivetrain?.lastShiftQuality;
+        racePlayer.gear = drivetrain?.gear;
+        stepRaceFlow(this.raceState, racePlayer, dt);
       }
 
       // Align Checkered Start/Finish line at s = 0 (exact lap & spawn boundary) and overhead 5-light gantry ahead
