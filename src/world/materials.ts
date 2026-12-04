@@ -21,7 +21,6 @@ import {
   prefilterEquirectangularHdrToScene,
   renderOutdoorSkyHdrImage,
   renderShowroomBackgroundHdrImage,
-  renderStudioCycloramaHdrImage,
 } from './hdriEnvironment';
 
 export {
@@ -48,25 +47,29 @@ export function detectSoftwareWebGL(): boolean {
   }
 }
 
+function createNeutralStudioEnvironment(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene
+): THREE.Texture | null {
+  let pmrem: THREE.PMREMGenerator | null = null;
+  try {
+    // Use a broad, neutral room reflection instead of the old high-contrast HDR softboxes.
+    pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    return envTex;
+  } catch {
+    return null;
+  } finally {
+    pmrem?.dispose();
+  }
+}
+
 export function applyStudioEnvironment(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene
 ): THREE.Texture | null {
-  try {
-    const hdrEnv = prefilterEquirectangularHdrToScene(
-      renderer,
-      scene,
-      renderStudioCycloramaHdrImage()
-    );
-    if (hdrEnv) return hdrEnv;
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    pmrem.dispose();
-    return envTex;
-  } catch {
-    return null;
-  }
+  return createNeutralStudioEnvironment(renderer, scene);
 }
 
 /**
@@ -4520,97 +4523,14 @@ export function createTurntableDeckTexture(maxAnisotropy = 4): THREE.DataTexture
 }
 
 /**
- * Generates a dark automotive design studio IBL equirectangular environment texture
- * featuring crisp overhead softbox light banks and horizontal rim-light reflection strips
- * that sharply trace sculpted bodywork creases, shoulder lines, and muscular haunches.
+ * Builds a soft, neutral studio reflection map without the bright HDR softbox
+ * and razor rim-light bands that caused excessive showroom contrast.
  */
 export function createStudioCycloramaEnvMap(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene
 ): THREE.Texture | null {
-  try {
-    const hdrEnv = prefilterEquirectangularHdrToScene(
-      renderer,
-      scene,
-      renderStudioCycloramaHdrImage()
-    );
-    if (hdrEnv) return hdrEnv;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d')!;
-
-    // Deep obsidian design studio vertical gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, 256);
-    bgGrad.addColorStop(0.0, '#0b101b');
-    bgGrad.addColorStop(0.32, '#090d16');
-    bgGrad.addColorStop(0.50, '#070a11');
-    bgGrad.addColorStop(0.54, '#05070c');
-    bgGrad.addColorStop(1.0, '#030408');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, 512, 256);
-
-    // Twin overhead studio softbox diffuser banks (crisp specular bands across hood, roof & haunches)
-    for (const [yTop, yBot, alpha] of [
-      [14, 50, 1.0],
-      [60, 86, 0.78],
-    ] as const) {
-      const softbox = ctx.createLinearGradient(0, yTop, 0, yBot);
-      softbox.addColorStop(0.0, 'rgba(245, 250, 255, 0.0)');
-      softbox.addColorStop(0.24, `rgba(252, 254, 255, ${alpha})`);
-      softbox.addColorStop(0.74, `rgba(228, 240, 255, ${alpha * 0.94})`);
-      softbox.addColorStop(1.0, 'rgba(200, 218, 245, 0.0)');
-      ctx.fillStyle = softbox;
-      ctx.fillRect(32, yTop, 448, yBot - yTop);
-    }
-
-    // Crisp dual rim-light horizon strips framing door creases, wheel arches & lower rocker edges
-    const rimBand = ctx.createLinearGradient(0, 98, 0, 134);
-    rimBand.addColorStop(0.0, 'rgba(220, 232, 250, 0.0)');
-    rimBand.addColorStop(0.36, 'rgba(240, 248, 255, 0.82)');
-    rimBand.addColorStop(0.54, 'rgba(176, 208, 248, 0.56)');
-    rimBand.addColorStop(0.84, 'rgba(120, 146, 184, 0.28)');
-    rimBand.addColorStop(1.0, 'rgba(120, 146, 184, 0.0)');
-    ctx.fillStyle = rimBand;
-    ctx.fillRect(0, 98, 512, 36);
-
-    // Subtle satin floor reflection sheen for under-rocker & lower-bumper bevel definition
-    const floorBounce = ctx.createLinearGradient(0, 144, 0, 212);
-    floorBounce.addColorStop(0.0, 'rgba(38, 52, 78, 0.34)');
-    floorBounce.addColorStop(1.0, 'rgba(3, 5, 10, 0.0)');
-    ctx.fillStyle = floorBounce;
-    ctx.fillRect(0, 144, 512, 68);
-
-    // Asymmetric high-contrast studio key softbox & cool slate rim accent for 3D sculptural depth
-    const keySpot = ctx.createRadialGradient(340, 70, 6, 340, 70, 96);
-    keySpot.addColorStop(0.0, 'rgba(255, 255, 255, 0.98)');
-    keySpot.addColorStop(0.42, 'rgba(228, 240, 255, 0.44)');
-    keySpot.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
-    ctx.fillStyle = keySpot;
-    ctx.fillRect(228, 0, 224, 176);
-
-    const rimKick = ctx.createRadialGradient(132, 92, 6, 132, 92, 86);
-    rimKick.addColorStop(0.0, 'rgba(204, 230, 255, 0.84)');
-    rimKick.addColorStop(0.48, 'rgba(148, 192, 248, 0.32)');
-    rimKick.addColorStop(1.0, 'rgba(148, 192, 248, 0.0)');
-    ctx.fillStyle = rimKick;
-    ctx.fillRect(36, 10, 192, 165);
-
-    const equirect = new THREE.CanvasTexture(canvas);
-    equirect.colorSpace = THREE.SRGBColorSpace;
-    equirect.mapping = THREE.EquirectangularReflectionMapping;
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
-    const envTex = pmrem.fromEquirectangular(equirect).texture;
-    scene.environment = envTex;
-    equirect.dispose();
-    pmrem.dispose();
-    return envTex;
-  } catch {
-    return null;
-  }
+  return createNeutralStudioEnvironment(renderer, scene);
 }
 
 function hexToRgbTuple(hex: number): [number, number, number] {
