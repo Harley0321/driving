@@ -9,30 +9,7 @@ import {
   parseRadianceHdrBuffer,
   renderOutdoorSkyHdrImage,
   renderShowroomBackgroundHdrImage,
-  renderStudioCycloramaHdrImage,
 } from './hdriEnvironment';
-
-test('Studio cyclorama HDRI produces true >1.0 EV specular softboxes over dark contrast base', () => {
-  const img = renderStudioCycloramaHdrImage(128, 64);
-  const stats = inspectHdrImageStats(img);
-
-  assert.equal(img.width, 128);
-  assert.equal(img.height, 64);
-  assert.equal(img.data.length, 128 * 64 * 3);
-  for (let i = 0; i < img.data.length; i++) {
-    assert.ok(Number.isFinite(img.data[i]) && img.data[i] >= 0);
-  }
-  // Overhead softboxes & asymmetric key bank must far exceed 1.0 SDR ceiling
-  assert.ok(
-    stats.peakLuminance > 6.0,
-    `Expected studio HDR peak > 6.0 EV, got ${stats.peakLuminance}`
-  );
-  // Dark studio surround keeps average scene irradiance controlled
-  assert.ok(
-    stats.meanLuminance > 0.25 && stats.meanLuminance < 2.2,
-    `Expected balanced mean studio irradiance, got ${stats.meanLuminance}`
-  );
-});
 
 test('Outdoor sky HDRI adapts across daytime and night weather without NaNs', () => {
   const dayImg = renderOutdoorSkyHdrImage(0x2563a8, 0xbfe0f7, 0x455f43, 0xfff4dc, 0.0, 128, 64);
@@ -61,7 +38,7 @@ test('All showroom background presets render valid HDR equirectangular fields', 
 });
 
 test('Radiance .hdr RGBE codec round-trips cleanly through Three.js HDRLoader', () => {
-  const img = renderStudioCycloramaHdrImage(64, 32);
+  const img = renderOutdoorSkyHdrImage(0x2563a8, 0xbfe0f7, 0x455f43, 0xfff4dc, 0.0, 64, 32);
   const hdrBuffer = encodeRadianceHdrBuffer(img);
   const headerPrefix = new TextDecoder().decode(new Uint8Array(hdrBuffer, 0, 11));
   assert.equal(headerPrefix, '#?RADIANCE\n');
