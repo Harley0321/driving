@@ -1158,7 +1158,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.fixtureLensMat.emissive.setHex(lightProfile.beamColorHex);
     this.volumetricMat.uniforms.uColor.value.setHex(lightProfile.beamColorHex);
     this.volumetricMat.uniforms.uAccentColor.value.setHex(lightProfile.accentColorHex);
-    this.volumetricMat.uniforms.uOpacity.value = lightProfile.beamOpacity;
+    this.volumetricMat.uniforms.uOpacity.value = this.baseBeamOpacity;
     this.volumetricConeMesh.scale.set(
       lightProfile.beamBottomScale,
       1,
@@ -1253,7 +1253,7 @@ export class ShowroomCarStage extends THREE.Group {
       iridescenceIOR: paintSpec.iridescenceIOR,
       sheen: paintSpec.sheen,
       sheenRoughness: paintSpec.sheenRoughness,
-      envMapIntensity: paintSpec.envMapIntensity * 0.88;
+      envMapIntensity: paintSpec.envMapIntensity * 0.88,
     };
     this.paintTargetParams = {...this.paintCurrentParams};
 
@@ -1264,7 +1264,7 @@ export class ShowroomCarStage extends THREE.Group {
           color: resolvedPaint.colorHex,
           roughness: paintSpec.softwareRoughness,
           metalness: paintSpec.softwareMetalness,
-          envMapIntensity: paintSpec.envMapIntensity * 0.88;
+          envMapIntensity: paintSpec.envMapIntensity * 0.88,
         })
       : new THREE.MeshPhysicalMaterial({
           color: resolvedPaint.colorHex,
@@ -1283,7 +1283,7 @@ export class ShowroomCarStage extends THREE.Group {
           sheen: paintSpec.sheen,
           sheenRoughness: paintSpec.sheenRoughness,
           sheenColor: sheenTint,
-          envMapIntensity: paintSpec.envMapIntensity * 0.88;
+          envMapIntensity: paintSpec.envMapIntensity * 0.88,
         });
     this.activeBodyMat = bodyMat;
     const glassMat = this.isSoftwareGl
@@ -1642,7 +1642,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.hemiLight.intensity = spec.hemiIntensity * 1.20;
 
     this.overheadSpotLight.color.setHex(spec.keyLightHex);
-    this.baseSpotIntensity = 26 * spec.spotMultiplier * 0.68;
+    this.baseSpotIntensity = 20.5 * spec.spotMultiplier * 0.68;
     this.baseBeamOpacity = 0.36 * spec.beamOpacityMultiplier * 0.82;
     this.overheadSpotLight.intensity = this.baseSpotIntensity;
     this.volumetricMat.uniforms.uColor.value.setHex(spec.keyLightHex);
