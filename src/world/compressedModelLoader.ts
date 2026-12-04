@@ -37,8 +37,7 @@ export function createCompressedModelLoader(
   return {
     loader,
     dispose(): void {
-      loader.setDRACOLoader(null);
-      loader.setKTX2Loader(null);
+      // The loader must not be used after disposal; its decoder workers are released here.
       draco.dispose();
       ktx2.dispose();
     },
