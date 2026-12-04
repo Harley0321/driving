@@ -2846,13 +2846,15 @@ export class DrivingSimApp extends xb.Script {
     const frameNow = performance.now();
     if (this.lastPerfFrameMs > 0) {
       const frameMs = frameNow - this.lastPerfFrameMs;
-      if (this.gameState === 'playing') {
+      // Track the visible showroom/title scene as well as live driving. Otherwise
+      // Ultra can stutter in the mobile showroom before adaptive graphics ever starts.
+      if (this.gameState !== 'paused') {
         this.perfTracker.recordFrame(frameMs);
       }
     }
     this.lastPerfFrameMs = frameNow;
     if (
-      this.gameState === 'playing' &&
+      this.gameState !== 'paused' &&
       this.adaptiveController &&
       frameNow - this.lastAdaptiveEvalMs >= 450
     ) {
