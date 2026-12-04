@@ -18,6 +18,7 @@ jobs:
   build-apk:
     name: Build ClutchCraft XR APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -246,22 +247,29 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Prepare APK file
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk ClutchCraft-XR.apk
+      - name: Prepare APK release assets (single file or GitHub-safe parts)
+        run: node scripts/package-apk-release.mjs prepare android/app/build/outputs/apk/debug/app-debug.apk release-assets
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ClutchCraft-XR-apk
-          path: ClutchCraft-XR.apk
+          name: ClutchCraft-XR-apk-${{ github.run_number }}
+          path: release-assets/*
+          compression-level: 0
+          retention-days: 30
           if-no-files-found: error
 
       - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         uses: softprops/action-gh-release@v3
-        continue-on-error: true
         with:
           tag_name: latest-apk
           name: Latest Android APK
-          body: Automated Android APK build of ClutchCraft XR for mobile and tablet installation.
+          body: |
+            Automated Android APK build of ClutchCraft XR for mobile and tablet installation.
+
+            Large APKs are automatically split into numbered parts, each kept below GitHub's per-asset limit. See REASSEMBLE.txt and verify SHA256SUMS.txt before installation.
           prerelease: true
-          files: ClutchCraft-XR.apk
+          files: release-assets/*
+          overwrite_files: true
+          fail_on_unmatched_files: true
