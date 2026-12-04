@@ -495,25 +495,16 @@ export function shapeAnalogSteering(params: {
  * Computes road-world vehicle bicycle steering angle and lateral-G-bounded yaw rate
  * so high-speed lane changes feel weighted, planted, and realistic.
  */
-export function computeRoadSteerKinematics(params: {
-  steer: number;
-  speedMs: number;
-  carId: CarId;
-  driveMode: DriveModeId;
-  isRace: boolean;
-  speedSensitiveEnabled?: boolean;
-  sensitivity?: number;
-}): RoadSteerKinematics {
-  const {
-    steer,
-    speedMs,
-    carId,
-    driveMode,
-    isRace,
-    speedSensitiveEnabled = true,
-    sensitivity = 1.0,
-  } = params;
-
+export function computeRoadSteerKinematicsInto(
+  out: RoadSteerKinematics,
+  steer: number,
+  speedMs: number,
+  carId: CarId,
+  driveMode: DriveModeId,
+  isRace: boolean,
+  speedSensitiveEnabled = true,
+  sensitivity = 1.0
+): RoadSteerKinematics {
   const tech = getVehicleTechProfile(carId);
   const modeCal = DRIVE_MODE_PRESETS[driveMode];
   const sensGain = clamp(0.75 + clamp(sensitivity, 0.5, 2.0) * 0.25, 0.85, 1.25);
@@ -550,10 +541,30 @@ export function computeRoadSteerKinematics(params: {
   const stabilityDampRate =
     0.48 + rwsNorm * 0.16 + clamp01(absSpeed / 65) * (speedSensitiveEnabled ? 0.48 : 0.08);
 
-  return {
-    maxSteerAngleRad,
-    steerAngleRad,
-    yawRateRadSec,
-    stabilityDampRate,
-  };
+  out.maxSteerAngleRad = maxSteerAngleRad;
+  out.steerAngleRad = steerAngleRad;
+  out.yawRateRadSec = yawRateRadSec;
+  out.stabilityDampRate = stabilityDampRate;
+  return out;
+}
+
+export function computeRoadSteerKinematics(params: {
+  steer: number;
+  speedMs: number;
+  carId: CarId;
+  driveMode: DriveModeId;
+  isRace: boolean;
+  speedSensitiveEnabled?: boolean;
+  sensitivity?: number;
+}): RoadSteerKinematics {
+  return computeRoadSteerKinematicsInto(
+    {maxSteerAngleRad: 0, steerAngleRad: 0, yawRateRadSec: 0, stabilityDampRate: 0},
+    params.steer,
+    params.speedMs,
+    params.carId,
+    params.driveMode,
+    params.isRace,
+    params.speedSensitiveEnabled ?? true,
+    params.sensitivity ?? 1.0
+  );
 }
