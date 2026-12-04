@@ -610,6 +610,25 @@ function setCallout(race: RaceState, text: string, durationSec = 2.6): void {
   race.calloutTimerSec = durationSec;
 }
 
+/**
+ * Computes the longitudinal track distance (meters) for the 5-light overhead start gantry
+ * so the entire starting grid pack sits behind the gantry lights before lights out.
+ */
+export function computeRaceStartGantryDistanceM(
+  modeId: RaceModeId,
+  opponents: ReadonlyArray<Pick<RaceOpponentAgent, 'totalProgressM'>>
+): number {
+  if (modeId === 'drag') return 14;
+  let maxAheadGridM = 0;
+  for (let i = 0; i < opponents.length; i++) {
+    const progress = opponents[i].totalProgressM;
+    if (progress > maxAheadGridM) {
+      maxAheadGridM = progress;
+    }
+  }
+  return maxAheadGridM > 11.5 ? maxAheadGridM + 6.5 : 18;
+}
+
 function computeSeriesOutcome(race: RaceState): void {
   if (race.modeId === 'showdown_1v1') {
     const wonRound = !race.raceFailed && race.winnerIsPlayer;
@@ -882,6 +901,7 @@ export function stepRaceFlow(
   const L = race.loopLengthM;
   const totalRaceDistM = race.totalRaceDistM;
   const isStraight = race.modeId === 'drag';
+  const wasAlreadyFinished = race.raceFinished;
 
   if (race.calloutTimerSec > 0) {
     race.calloutTimerSec = Math.max(0, race.calloutTimerSec - safeDt);
@@ -890,28 +910,30 @@ export function stepRaceFlow(
     }
   }
 
-  // 1. Race 5-light start countdown
-  if (!race.raceStarted) {
-    race.countdownSec = Math.max(0, race.countdownSec - safeDt);
-    const elapsed = 3.2 - race.countdownSec;
-    race.lightsLit = Math.min(5, Math.max(1, Math.floor(elapsed / 0.56) + 1));
-    if (race.countdownSec <= 0) {
-      race.raceStarted = true;
-      race.lightsLit = 0;
-      race.goBannerTimerSec = 2.0;
-    }
-  } else {
-    race.goBannerTimerSec = Math.max(0, race.goBannerTimerSec - safeDt);
-    if (!race.raceFinished) {
+  // 1. Race 5-light start countdown (freeze timers immediately on race finish)
+  if (!wasAlreadyFinished) {
+    if (!race.raceStarted) {
+      race.countdownSec = Math.max(0, race.countdownSec - safeDt);
+      const elapsed = 3.2 - race.countdownSec;
+      race.lightsLit = Math.min(5, Math.max(1, Math.floor(elapsed / 0.56) + 1));
+      if (race.countdownSec <= 0) {
+        race.raceStarted = true;
+        race.lightsLit = 0;
+        race.goBannerTimerSec = 2.0;
+      }
+    } else {
+      race.goBannerTimerSec = Math.max(0, race.goBannerTimerSec - safeDt);
       race.raceElapsedSec += safeDt;
       race.lapTimeSec += safeDt;
       if (race.timeRemainingSec !== null) {
         race.timeRemainingSec = Math.max(0, race.timeRemainingSec - safeDt);
       }
     }
+  } else {
+    race.goBannerTimerSec = 0;
   }
 
-  // 2. Track player monotonic progress & lap crossings
+  // 2. Track player monotonic progress & lap crossings (frozen once race is finished)
   const prevS = race.playerPrevWrappedS;
   const currS = wrapLoopS(player.s, L);
   let deltaS = currS - prevS;
@@ -919,7 +941,7 @@ export function stepRaceFlow(
   if (deltaS > L * 0.5) deltaS -= L;
 
   // Early jump-start detection
-  if (!race.raceStarted && Math.abs(player.speedMs) > 2.0) {
+  if (!wasAlreadyFinished && !race.raceStarted && Math.abs(player.speedMs) > 2.0) {
     race.raceStarted = true;
     race.lightsLit = 0;
     race.goBannerTimerSec = 1.6;
@@ -932,7 +954,9 @@ export function stepRaceFlow(
   }
 
   race.playerPrevWrappedS = currS;
-  race.playerProgressM += deltaS;
+  if (!wasAlreadyFinished) {
+    race.playerProgressM += deltaS;
+  }
 
   // Drag Reaction Time & Launch + Shift Bonus tracking
   if (race.modeId === 'drag' && race.raceStarted && !race.raceFinished) {
@@ -1050,7 +1074,7 @@ export function stepRaceFlow(
   if (usesLaps) {
     if (!race.raceFinished && race.raceStarted) {
       const lapBaseM = (race.playerLap - 1) * L;
-      const lapFraction = (race.playerProgressM - lapBaseM) / L;
+      const lapFraction = Math.max(0, Math.min(1, (race.playerProgressM - lapBaseM) / L));
       recordLapSplitProgress(race.currentLapSplits, lapFraction, race.lapTimeSec);
     }
 
@@ -1090,12 +1114,18 @@ export function stepRaceFlow(
 
     if (!race.raceFinished && race.raceStarted && race.bestLapSplits !== null) {
       const lapBaseM = (race.playerLap - 1) * L;
-      const lapFraction = (race.playerProgressM - lapBaseM) / L;
+      const lapFraction = Math.max(0, Math.min(1, (race.playerProgressM - lapBaseM) / L));
       const expectedPbSec = interpolateLapSplits(race.bestLapSplits, lapFraction);
       race.liveDeltaSec = expectedPbSec - race.lapTimeSec;
     } else {
       race.liveDeltaSec = null;
     }
+  }
+
+  // Finalize standings immediately on finish before braking AI vehicles down to rest
+  if (race.raceFinished && race.standings.length === 0) {
+    race.driftActive = false;
+    finalizeStandings(race);
   }
 
   // 3. Step AI rivals & pursuers
@@ -1108,6 +1138,19 @@ export function stepRaceFlow(
     if (ai.eliminated) {
       ai.currentSpeedMs = 0;
       ai.braking = false;
+      continue;
+    }
+
+    if (race.raceFinished) {
+      // Decelerate active AI cars smoothly to a complete safe stop after race end without mutating progress/standings
+      ai.currentSpeedMs = Math.max(0, ai.currentSpeedMs - 15.5 * safeDt);
+      if (ai.currentSpeedMs < 0.25) {
+        ai.currentSpeedMs = 0;
+      }
+      ai.braking = ai.currentSpeedMs > 0.35;
+      if (ai.currentSpeedMs > 0) {
+        ai.s = wrapLoopS(ai.s + ai.currentSpeedMs * safeDt, L);
+      }
       continue;
     }
 
@@ -1126,14 +1169,36 @@ export function stepRaceFlow(
       continue;
     }
 
-    // Look ahead for upcoming corner curvature to brake realistically (0 curvature on drag strip)
-    const look1 = isStraight ? 0 : Math.abs(evaluateRaceTrackCurvature(ai.s + 24, race.trackId));
-    const look2 = isStraight ? 0 : Math.abs(evaluateRaceTrackCurvature(ai.s + 58, race.trackId));
-    const maxCurv = Math.max(look1, look2);
+    // Progressive multi-distance corner braking lookahead (0 curvature on drag strip)
+    const latGrip = 16.5 * ai.cornerSkill;
+    const aiBraking = (ai.role === 'pursuer' ? 22.0 : 17.4) * (0.9 + 0.14 * ai.cornerSkill);
+    let cornerLimitMs = ai.topSpeedMs;
+    let maxCurv = 0;
+    if (!isStraight) {
+      const cImmediate = Math.abs(evaluateRaceTrackCurvature(ai.s + 6, race.trackId));
+      if (cImmediate > 0.0022) {
+        const vImmediate = Math.max(15, Math.sqrt(latGrip / cImmediate));
+        cornerLimitMs = Math.min(cornerLimitMs, vImmediate);
+        maxCurv = Math.max(maxCurv, cImmediate);
+      }
+      const probeDists = [20, 48, 86, 134, 190];
+      for (let pi = 0; pi < probeDists.length; pi++) {
+        const d = probeDists[pi];
+        const c = Math.abs(evaluateRaceTrackCurvature(ai.s + d, race.trackId));
+        if (c > 0.0022) {
+          const vCorner = Math.max(15, Math.sqrt(latGrip / c));
+          const maxSafeApproach = Math.sqrt(vCorner * vCorner + 2 * aiBraking * d);
+          if (maxSafeApproach < cornerLimitMs) {
+            cornerLimitMs = maxSafeApproach;
+          }
+          if (d <= 55 && c > maxCurv) {
+            maxCurv = c;
+          }
+        }
+      }
+    }
 
-    const latGrip = 15.5 * ai.cornerSkill;
-    const cornerLimitMs = maxCurv > 0.0025 ? Math.sqrt(latGrip / maxCurv) : ai.topSpeedMs;
-    let targetSpeedMs = Math.min(ai.topSpeedMs, Math.max(18, cornerLimitMs));
+    let targetSpeedMs = Math.min(ai.topSpeedMs, Math.max(15, cornerLimitMs));
 
     if (ai.role === 'pursuer') {
       // Pursuers dynamically close gap to player's longitudinal & lateral position
@@ -1234,6 +1299,35 @@ export function stepRaceFlow(
             break;
           }
         }
+      } else if (minGapAhead >= 22 && ai.overtakeCooldownSec <= 0) {
+        // Steer cleanly toward the inside corner apex when track ahead is open
+        const apexCurv = evaluateRaceTrackCurvature(ai.s + 36, race.trackId);
+        if (Math.abs(apexCurv) > 0.0032) {
+          const apexOffset = Math.min(3.6, Math.max(1.2, Math.abs(apexCurv) * 240));
+          const candidateApexX = Math.sign(apexCurv) * apexOffset;
+          let apexClear = true;
+          for (let j = 0; j < race.opponents.length; j++) {
+            if (i === j) continue;
+            const other = race.opponents[j];
+            if (other.eliminated) continue;
+            if (Math.abs(other.laneX - candidateApexX) < 2.2) {
+              const dAhead = wrappedForwardDistance(ai.s, other.s, 1, L);
+              const dBehind = wrappedForwardDistance(other.s, ai.s, 1, L);
+              if (dAhead < 14 || dBehind < 9) {
+                apexClear = false;
+                break;
+              }
+            }
+          }
+          if (apexClear && Math.abs(player.lateral - candidateApexX) < 2.2) {
+            const pAhead = wrappedForwardDistance(ai.s, currS, 1, L);
+            const pBehind = wrappedForwardDistance(currS, ai.s, 1, L);
+            if (pAhead < 12 || pBehind < 8) apexClear = false;
+          }
+          if (apexClear) {
+            ai.targetLaneX = candidateApexX;
+          }
+        }
       }
 
       if (minGapAhead < 9) {
@@ -1243,12 +1337,14 @@ export function stepRaceFlow(
       }
     }
 
-    // Smoothly steer into targetLaneX
+    // Clamp target & smoothly steer into targetLaneX within drivable tarmac bounds
+    ai.targetLaneX = Math.max(-4.8, Math.min(4.8, ai.targetLaneX));
     const laneDiff = ai.targetLaneX - ai.laneX;
     if (Math.abs(laneDiff) > 0.02) {
       const step = Math.sign(laneDiff) * Math.min(Math.abs(laneDiff), 3.6 * safeDt);
       ai.laneX += step;
     }
+    ai.laneX = Math.max(-4.8, Math.min(4.8, ai.laneX));
 
     const prevSpeed = ai.currentSpeedMs;
     if (ai.currentSpeedMs < targetSpeedMs) {
@@ -1258,7 +1354,7 @@ export function stepRaceFlow(
       );
       ai.braking = false;
     } else {
-      const decel = ai.role === 'pursuer' ? 18.0 : 12.5;
+      const decel = ai.role === 'pursuer' ? 22.0 : 18.0;
       ai.currentSpeedMs = Math.max(
         targetSpeedMs,
         ai.currentSpeedMs - decel * safeDt
@@ -1295,6 +1391,46 @@ export function stepRaceFlow(
       const overshoot = ai.totalProgressM - totalRaceDistM;
       const backSec = advanceM > 0.01 ? (overshoot / advanceM) * safeDt : 0;
       ai.finishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
+    }
+  }
+
+  // 3B. AI-to-AI collision avoidance & minimum spacing pass (prevents overlapping rivals)
+  if (race.raceStarted && !race.raceFinished && !isStraight) {
+    for (let i = 0; i < race.opponents.length; i++) {
+      const a = race.opponents[i];
+      if (a.eliminated) continue;
+      for (let j = i + 1; j < race.opponents.length; j++) {
+        const b = race.opponents[j];
+        if (b.eliminated) continue;
+        let ds = a.s - b.s;
+        if (ds > L * 0.5) ds -= L;
+        if (ds < -L * 0.5) ds += L;
+        const absDs = Math.abs(ds);
+        const dx = a.laneX - b.laneX;
+        const absDx = Math.abs(dx);
+        if (absDs >= 4.8 || absDx >= 2.15) continue;
+
+        if (absDs < 3.6 && absDx < 2.15) {
+          const dirX = dx >= 0 ? 1 : -1;
+          const pushHalf = Math.min(0.6, (2.15 - absDx) * 0.52);
+          a.laneX = Math.max(-4.8, Math.min(4.8, a.laneX + dirX * pushHalf));
+          b.laneX = Math.max(-4.8, Math.min(4.8, b.laneX - dirX * pushHalf));
+        }
+
+        if (Math.abs(a.laneX - b.laneX) < 1.9 && absDs < 4.6) {
+          const aAhead = ds >= 0;
+          const leader = aAhead ? a : b;
+          const trailer = aAhead ? b : a;
+          const nudge = Math.min(2.4, 4.6 - absDs);
+          trailer.s = wrapLoopS(trailer.s - nudge, L);
+          trailer.totalProgressM = Math.max(0, trailer.totalProgressM - nudge);
+          trailer.currentSpeedMs = Math.min(
+            trailer.currentSpeedMs,
+            Math.max(4, leader.currentSpeedMs * 0.88)
+          );
+          trailer.braking = true;
+        }
+      }
     }
   }
 

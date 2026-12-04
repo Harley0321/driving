@@ -778,3 +778,88 @@ test('Low, Medium, High, and Ultra presets + adaptive downscaling keep low-end, 
   });
 });
 
+test('RoadWorld circuit keeps road ribbons and scenery locked with zero lap-wrap teleport across Low and High graphics tiers', () => {
+  withMockCanvasDocument(() => {
+    const scene = new THREE.Scene();
+    const world = new RoadWorld(
+      {
+        onRedLightViolation: () => {},
+        onStopSignViolation: () => {},
+        onCollision: () => {},
+      },
+      4,
+      false,
+      false
+    );
+    world.attachToScene(scene);
+    world.setShowroomMode(false, true);
+    world.setRaceConfig('spa', 'mixed', 'veltari_solen', 3, {
+      modeId: 'circuit',
+      difficulty: 'pro',
+    }, false);
+    world.applyScenario('race');
+
+    const lowHint: GraphicsEnvironmentHint = {
+      isSoftwareGl: false,
+      isMobileOrTablet: true,
+      hardwareConcurrency: 2,
+      deviceMemoryGb: 2,
+      devicePixelRatio: 1.5,
+    };
+    world.applyGraphicsConfig(resolveGraphicsConfig('low', lowHint), false);
+
+    const internal = world as unknown as {
+      carS: number;
+      worldRoot: THREE.Group;
+      raceRoadRibbon: THREE.Mesh;
+      guardrailSteelInstanced: THREE.InstancedMesh;
+      cliffInstancedMesh: THREE.InstancedMesh;
+      raceState: {loopLengthM: number; raceStarted: boolean; countdownSec: number};
+    };
+    internal.raceState.raceStarted = true;
+    internal.raceState.countdownSec = 0;
+
+    // 1. Small step (~0.08m < 0.28m) on Low tier must keep road ribbon locked to worldRoot (no sliding)
+    internal.carS = 120;
+    world.updateWorld(0.016, 5, 0, true);
+    const roadPosAttr = internal.raceRoadRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const sampleRingIdx = 30 * 3 + 1; // center vertex of ring ~14m ahead of player
+    const zBeforeStep = internal.worldRoot.position.z + roadPosAttr.getZ(sampleRingIdx);
+
+    world.updateWorld(0.016, 5, 0, true); // advances ~0.08m
+    const zAfterStep = internal.worldRoot.position.z + roadPosAttr.getZ(sampleRingIdx);
+    assert.ok(
+      Math.abs(zAfterStep - zBeforeStep) < 0.25,
+      `Expected Low-tier road ribbon to stay locked to worldRoot, drifted by ${Math.abs(zAfterStep - zBeforeStep).toFixed(3)}m`
+    );
+
+    // 2. Crossing the lap finish line (1799.9 -> 1800.1m) must update ribbon & scenery so world Z never teleports by loopLengthM
+    const loopLen = internal.raceState.loopLengthM;
+    internal.carS = loopLen - 0.1;
+    world.updateWorld(0.016, 12, 0, true);
+    internal.carS = loopLen + 0.1; // +0.2m (< Low-tier 0.28m & biome 0.35m thresholds!), wrappedS wraps -1800m
+    world.updateWorld(0.016, 12, 0, true);
+
+    const ribbonWorldZ = internal.worldRoot.position.z + roadPosAttr.getZ(sampleRingIdx);
+    assert.ok(
+      ribbonWorldZ >= -40 && ribbonWorldZ <= 20,
+      `Expected road ribbon world Z near player after lap wrap, got ${ribbonWorldZ.toFixed(2)}m`
+    );
+
+    const railMat = new THREE.Matrix4();
+    let maxRailAbsWorldZ = 0;
+    for (let i = 0; i < internal.guardrailSteelInstanced.count; i++) {
+      internal.guardrailSteelInstanced.getMatrixAt(i, railMat);
+      const railWorldZ = internal.worldRoot.position.z + railMat.elements[14];
+      maxRailAbsWorldZ = Math.max(maxRailAbsWorldZ, Math.abs(railWorldZ));
+    }
+    assert.ok(
+      maxRailAbsWorldZ < 320,
+      `Expected guardrails near player corridor after lap wrap, found max |Z|=${maxRailAbsWorldZ.toFixed(1)}m`
+    );
+
+    world.dispose();
+  });
+});
+
+

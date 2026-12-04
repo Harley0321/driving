@@ -4271,6 +4271,25 @@ xb-blocks-loading-spinner {
   gap: 10px;
 }
 
+@media (max-width: 860px), (max-height: 620px) {
+  .cc-race-celebration {
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(490px, calc(100vw - 20px - var(--cc-gesture-left) - var(--cc-gesture-right)));
+    max-height: calc(100dvh - 16px - var(--cc-gesture-top) - var(--cc-gesture-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 11px 13px;
+    gap: 7px;
+    z-index: 65;
+  }
+
+  .cc-hud[data-race-finished='1'] .cc-race-celebration {
+    width: min(500px, calc(100vw - 20px - var(--cc-gesture-left) - var(--cc-gesture-right)));
+    max-height: calc(100dvh - 28px - var(--cc-gesture-top) - var(--cc-gesture-bottom));
+  }
+}
+
 .cc-race-celebration[data-winner='player'] {
   border-color: rgba(16, 185, 129, 0.72);
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62), 0 0 32px rgba(16, 185, 129, 0.22);
@@ -5800,6 +5819,17 @@ xb-blocks-loading-spinner {
 
 .cc-touch-cockpit[hidden] {
   display: none !important;
+}
+
+.cc-hud[data-race-finished='1'] .cc-touch-cockpit,
+.cc-hud[data-race-finished='1'] .cc-hud-dock {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.cc-hud[data-race-finished='1'] .cc-race-banner {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .cc-rotate-guard {
@@ -7961,8 +7991,17 @@ body[data-state='gameover'] .cc-report-modal {
 @media (max-width: 960px) {
   .cc-tutorial-banner,
   .cc-race-banner {
-    left: 248px;
-    right: 248px;
+    top: auto;
+    bottom: 14px;
+    left: 16px;
+    right: 16px;
+    width: auto;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+  .cc-hud[data-touch-cockpit='1'] .cc-tutorial-banner,
+  .cc-hud[data-touch-cockpit='1'] .cc-race-banner {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 224px);
   }
 }
 
@@ -8493,8 +8532,8 @@ body[data-state='gameover'] .cc-report-modal {
   }
   .cc-hud[data-touch-cockpit='1'] .cc-tutorial-banner,
   .cc-hud[data-touch-cockpit='1'] .cc-race-banner {
-    bottom: calc(var(--cc-gesture-bottom) + 216px);
-    padding: 5px 8px;
+    bottom: calc(var(--cc-gesture-bottom) + 250px);
+    padding: 4px 8px;
     gap: 3px;
   }
   .cc-tut-head {
@@ -9008,21 +9047,23 @@ body[data-state='gameover'] .cc-report-modal {
     gap: 2px 3px;
   }
   .cc-race-stat {
-    padding: 2px 4px;
+    padding: 1px 4px;
   }
   .cc-race-stat span {
-    font-size: 0.48rem;
+    font-size: 0.46rem;
+    line-height: 1.05;
   }
   .cc-race-stat strong {
-    font-size: 0.6rem;
+    font-size: 0.58rem;
+    line-height: 1.1;
   }
   .cc-race-sector {
-    font-size: 0.58rem;
+    font-size: 0.56rem;
     gap: 5px;
     padding-top: 2px;
   }
   .cc-race-sector strong {
-    font-size: 0.62rem;
+    font-size: 0.6rem;
   }
   .cc-touch-cockpit {
     bottom: 0;

@@ -384,6 +384,7 @@ export class DrivingSimApp extends xb.Script {
     this.input.onToggleTcs = () => this.toggleTcs();
     this.input.onToggleAutoRevMatch = () => this.toggleAutoRevMatch();
     this.input.onCycleHandlingPreset = () => this.cycleHandlingPreset();
+    this.input.onRespawnTrack = () => this.respawnPlayerOnTrack();
     this.input.onInvalidGear = (attemptedGear, maxForwardGear) => {
       const car = CAR_PRESETS[this.carId];
       this.audio.unlock();
@@ -452,12 +453,21 @@ export class DrivingSimApp extends xb.Script {
             this.showToast(msg, 'warn');
           }
         },
-        onCollision: () => {
+        onCollision: (detail) => {
           if (this.gameState !== 'playing') return;
           this.analytics.recordCollision();
-          this.haptics.triggerImpulse('collision');
-          this.drivetrain.speedMs *= 0.25;
-          this.showToast('Traffic contact! Maintain safe following distance.', 'warn');
+          const retain = detail?.speedRetainFactor ?? 0.25;
+          const severity = detail?.severity ?? 'traffic';
+          this.haptics.triggerImpulse(severity === 'scrape' ? 'shift' : 'collision');
+          this.drivetrain.speedMs *= retain;
+          const who = detail?.opponentName ?? (this.scenarioId === 'race' ? 'Rival car' : 'Traffic');
+          const msg =
+            severity === 'scrape'
+              ? `Wheel-to-wheel contact with ${who} — hold your racing line.`
+              : severity === 'bump'
+                ? `Bumper contact with ${who} — watch braking zones.`
+                : 'Traffic contact! Maintain safe following distance.';
+          this.showToast(msg, 'warn');
         },
       },
       maxAnisotropy,
@@ -501,6 +511,7 @@ export class DrivingSimApp extends xb.Script {
       },
       onResume: () => this.resumeSession(),
       onRestart: () => this.startSession(),
+      onRespawnTrack: () => this.respawnPlayerOnTrack(),
       onEndSession: () => this.finishSession(),
       onReturnToTitle: () => this.returnToTitle(),
       onPauseToggle: () => this.togglePause(),
@@ -1322,7 +1333,7 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private cycleDriveMode(): void {
-    if (this.gameState !== 'playing') return;
+    if (this.gameState !== 'playing' || this.world.isRaceFinished()) return;
     this.driveMode = getNextDriveMode(this.driveMode);
     this.drivetrain.driveMode = this.driveMode;
     const car = this.getActiveCar();
@@ -1340,7 +1351,7 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private toggleTcs(): void {
-    if (this.gameState !== 'playing') return;
+    if (this.gameState !== 'playing' || this.world.isRaceFinished()) return;
     this.tcsEnabled = !this.tcsEnabled;
     this.drivetrain.tcsEnabled = this.tcsEnabled;
     this.ui.syncVehicleTechControls(this.drivetrain, this.getActiveCar());
@@ -1353,7 +1364,7 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private toggleAutoRevMatch(): void {
-    if (this.gameState !== 'playing') return;
+    if (this.gameState !== 'playing' || this.world.isRaceFinished()) return;
     this.autoRevMatchEnabled = !this.autoRevMatchEnabled;
     this.drivetrain.autoRevMatchEnabled = this.autoRevMatchEnabled;
     this.ui.syncVehicleTechControls(this.drivetrain, this.getActiveCar());
@@ -1366,7 +1377,7 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private cycleHandlingPreset(): void {
-    if (this.gameState !== 'playing') return;
+    if (this.gameState !== 'playing' || this.world.isRaceFinished()) return;
     this.handlingPreset = getNextHandlingPreset(this.handlingPreset);
     this.drivetrain.handlingPreset = this.handlingPreset;
     this.world.setHandlingPreset(this.handlingPreset);
@@ -1391,11 +1402,11 @@ export class DrivingSimApp extends xb.Script {
       this.backgroundId = this.getScenarioMatchedBackground(id);
       this.ui.setSelectedBackground(this.backgroundId);
       if (this.gameState === 'title') {
-        this.world.applyBackground(this.backgroundId);
+        this.world.setEnvironmentConfig(this.backgroundId, this.timeOfDayId, this.weatherId, false);
       }
     }
     if (this.gameState === 'title') {
-      this.syncWorldRaceConfig();
+      this.syncWorldRaceConfig(false);
       this.world.applyScenario(id);
       this.refreshEnvironmentMap();
       this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
@@ -1428,13 +1439,14 @@ export class DrivingSimApp extends xb.Script {
     };
   }
 
-  private syncWorldRaceConfig(): void {
+  private syncWorldRaceConfig(applyNow = true): void {
     this.world.setRaceConfig(
       this.raceTrackId,
       this.raceOpponentClass,
       this.carId,
       this.raceLapsOverride,
-      this.getActiveRaceModeOptions()
+      this.getActiveRaceModeOptions(),
+      applyNow
     );
   }
 
@@ -1445,15 +1457,17 @@ export class DrivingSimApp extends xb.Script {
     this.activeSeriesPoints = 0;
     this.activeTournamentTracks = buildTournamentTrackSequence(this.raceTrackId);
     this.ui.setRaceCompetitionState(this.raceModeId, this.raceDifficulty, this.raceProgression);
-    this.syncWorldRaceConfig();
-    this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
-    if (this.gameState === 'playing' || this.gameState === 'paused') {
+    const activePlay = this.gameState === 'playing' || this.gameState === 'paused';
+    this.syncWorldRaceConfig(!activePlay);
+    if (activePlay) {
       this.resetSessionState();
       if (this.gameState === 'paused') {
         this.resumeSession();
       }
       attemptIgnition(this.drivetrain, 1.0, true, this.getActiveCar());
       this.showToast(`${getRaceModeSpec(modeId).name} ready!`, 'info');
+    } else {
+      this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
     }
   }
 
@@ -1461,15 +1475,17 @@ export class DrivingSimApp extends xb.Script {
     if (!isValidRaceDifficulty(difficulty)) return;
     this.raceDifficulty = difficulty;
     this.ui.setRaceCompetitionState(this.raceModeId, this.raceDifficulty, this.raceProgression);
-    this.syncWorldRaceConfig();
-    this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
-    if (this.gameState === 'playing' || this.gameState === 'paused') {
+    const activePlay = this.gameState === 'playing' || this.gameState === 'paused';
+    this.syncWorldRaceConfig(!activePlay);
+    if (activePlay) {
       this.resetSessionState();
       if (this.gameState === 'paused') {
         this.resumeSession();
       }
       attemptIgnition(this.drivetrain, 1.0, true, this.getActiveCar());
       this.showToast(`Difficulty set to ${RACE_DIFFICULTY_SPECS[difficulty].label}.`, 'info');
+    } else {
+      this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
     }
   }
 
@@ -1510,16 +1526,17 @@ export class DrivingSimApp extends xb.Script {
     this.raceTrackId = trackId;
     this.activeTournamentTracks = buildTournamentTrackSequence(trackId);
     this.ui.setSelectedRaceTrack(trackId);
+    const activePlay = this.gameState === 'playing' || this.gameState === 'paused';
     if (!this.backgroundLockedByUser && this.scenarioId === 'race') {
       this.backgroundId = RACE_TRACK_PRESETS[trackId].defaultBackgroundId;
       this.ui.setSelectedBackground(this.backgroundId);
-      this.world.applyBackground(this.backgroundId);
-      this.refreshEnvironmentMap();
+      if (!activePlay) {
+        this.world.setEnvironmentConfig(this.backgroundId, this.timeOfDayId, this.weatherId, false);
+      }
     }
     this.ui.setRaceCompetitionState(this.raceModeId, this.raceDifficulty, this.raceProgression);
-    this.syncWorldRaceConfig();
-    this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
-    if (this.gameState === 'playing' || this.gameState === 'paused') {
+    this.syncWorldRaceConfig(!activePlay);
+    if (activePlay) {
       this.resetSessionState();
       if (this.gameState === 'paused') {
         this.resumeSession();
@@ -1530,15 +1547,20 @@ export class DrivingSimApp extends xb.Script {
         `${preset.shortName} (${preset.realLengthKm.toFixed(2)} km) — Grid lined up!`,
         'info'
       );
+    } else {
+      if (!this.backgroundLockedByUser && this.scenarioId === 'race') {
+        this.refreshEnvironmentMap();
+      }
+      this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
     }
   }
 
   private selectRaceOpponentClass(cls: RaceOpponentClass): void {
     this.raceOpponentClass = cls;
     this.ui.setSelectedRaceOpponentClass(cls);
-    this.syncWorldRaceConfig();
-    this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
-    if (this.gameState === 'playing' || this.gameState === 'paused') {
+    const activePlay = this.gameState === 'playing' || this.gameState === 'paused';
+    this.syncWorldRaceConfig(!activePlay);
+    if (activePlay) {
       this.resetSessionState();
       if (this.gameState === 'paused') {
         this.resumeSession();
@@ -1546,6 +1568,8 @@ export class DrivingSimApp extends xb.Script {
       attemptIgnition(this.drivetrain, 1.0, true, this.getActiveCar());
       const clsLabel = cls === 'mixed' ? 'Mixed Grid (All Classes)' : cls;
       this.showToast(`AI Grid set to ${clsLabel} rivals.`, 'info');
+    } else {
+      this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
     }
   }
 
@@ -1932,8 +1956,7 @@ export class DrivingSimApp extends xb.Script {
     await this.yieldFrame();
     if (epoch !== this.transitionEpoch || this.isDisposed) return;
 
-    this.resetSessionState();
-    this.world.setShowroomMode(false);
+    this.resetSessionState(true);
     this.ui?.showTransitionLoader(car.shortName, 'Syncing audio & telemetry...', 0.9);
     await this.yieldFrame();
     if (epoch !== this.transitionEpoch || this.isDisposed) return;
@@ -1944,10 +1967,9 @@ export class DrivingSimApp extends xb.Script {
 
   private finishStartSessionSync(fromAutostart: boolean, customToast?: string): void {
     ++this.transitionEpoch;
-    this.resetSessionState();
     this.showroomStage.visible = false;
     this.showroomStage.releaseTransientCaches();
-    this.world.setShowroomMode(false);
+    this.resetSessionState(true);
     this.finalizeStartSessionPostReset(fromAutostart, customToast);
     this.ui?.hideTransitionLoader();
   }
@@ -1989,7 +2011,7 @@ export class DrivingSimApp extends xb.Script {
     }
   }
 
-  private resetSessionState(): void {
+  private resetSessionState(exitShowroom = false): void {
     this.perfTracker.reset();
     this.lastPerfFrameMs = 0;
     const engineStartsRunning = false;
@@ -2012,19 +2034,22 @@ export class DrivingSimApp extends xb.Script {
     this.driverLookYaw = 0;
     this.driverLookPitch = 0;
     this.input.setMaxForwardGear(getMaxForwardGear(car.id));
+    this.input.setDrivingLocked(false);
     this.input.resetControls();
+    this.ui?.setRaceFinishedLock(false);
     this.ui?.resetHudControls();
     this.ui?.setCabinGlance(false, car);
     this.ui?.syncVehicleTechControls(this.drivetrain, car);
     this.tutorialProgress = createTutorialProgress();
     this.analytics.reset(this.scenarioId, this.weatherId, this.carId);
+    if (exitShowroom) {
+      this.world.setShowroomMode(false, true);
+    }
     this.world.setVehicleTechState(car.id, this.driveMode);
     this.world.setHandlingPreset(this.handlingPreset);
-    this.syncWorldRaceConfig();
+    this.syncWorldRaceConfig(false);
+    this.world.setEnvironmentConfig(this.backgroundId, this.timeOfDayId, this.weatherId, false);
     this.world.applyScenario(this.scenarioId);
-    this.world.applyBackground(this.backgroundId);
-    this.world.applyTimeOfDay(this.timeOfDayId);
-    this.world.applyWeather(this.weatherId);
     this.refreshEnvironmentMap();
     this.ui.setSelectedTimeOfDay(this.timeOfDayId, this.world.getActiveAtmosphere());
     this.cockpit.applyCar(car, this.getSavedPaintForCar(car.id));
@@ -2054,6 +2079,16 @@ export class DrivingSimApp extends xb.Script {
       void this.displayManager.enterImmersiveLandscape();
     }
     this.input.setActive(true);
+  }
+
+  private respawnPlayerOnTrack(): void {
+    if (this.gameState !== 'playing' && this.gameState !== 'paused') return;
+    if (this.world.isRaceFinished()) return;
+    this.world.respawnOnTrack();
+    this.drivetrain.speedMs = Math.max(0, Math.min(this.drivetrain.speedMs, 18));
+    this.driverLookYaw = 0;
+    this.driverLookPitch = 0;
+    this.showToast('Vehicle centered cleanly back onto the track.', 'info');
   }
 
   private finishSession(): void {
@@ -2262,7 +2297,7 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private handleIgnition(): void {
-    if (this.gameState !== 'playing') return;
+    if (this.gameState !== 'playing' || this.world.isRaceFinished()) return;
     this.audio.unlock();
     const car = this.getActiveCar();
     const inputs = this.input.sample(0.016, this.drivetrain.speedKmh, car.topSpeedKmh);
@@ -2283,7 +2318,7 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private handleShifterGrind(reason: 'clutch' | 'direction' | 'overspeed'): void {
-    if (this.gameState !== 'playing') return;
+    if (this.gameState !== 'playing' || this.world.isRaceFinished()) return;
     this.audio.unlock();
     this.audio.playGearGrind();
     const car = this.getActiveCar();
@@ -2638,38 +2673,66 @@ export class DrivingSimApp extends xb.Script {
     const weather = WEATHER_PRESETS[this.weatherId];
     let inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
     let lastEffectiveClutch = inputs.clutchDepressed;
+    let lastAppliedInputs = inputs;
+    let forceFinishHud = false;
 
     for (let step = 0; step < subSteps; step++) {
       if (step > 0) {
         inputs = this.input.sample(dt, this.drivetrain.speedKmh, car.topSpeedKmh);
       }
 
-      // 2. Step realistic manual drivetrain physics (hold launch brake on race grid until lights out)
+      // 2. Step realistic manual drivetrain physics (hold launch brake on race grid until lights out,
+      // and apply progressive auto-brake to a complete halt once the race finishes)
       const surfaceMods = this.world.getSurfaceModifiers();
       const isRaceCountdown = this.world.isRaceCountdownActive();
-      const stepInputs = isRaceCountdown
-        ? this.copyInputs(this._stepInputsScratch, inputs)
-        : inputs;
+      const isRaceFinished = this.world.isRaceFinished();
+      const stepInputs =
+        isRaceCountdown || isRaceFinished
+          ? this.copyInputs(this._stepInputsScratch, inputs)
+          : inputs;
       if (isRaceCountdown) {
         stepInputs.brake = 1;
         stepInputs.handbrake = true;
+      } else if (isRaceFinished) {
+        stepInputs.throttle = 0;
+        stepInputs.steer = 0;
+        stepInputs.turnSignal = 'none';
+        stepInputs.clutchDepressed = 1.0;
+        const absSpdMs = Math.abs(this.drivetrain.speedMs);
+        if (absSpdMs > 3.5) {
+          stepInputs.brake = 0.78;
+          stepInputs.handbrake = false;
+          stepInputs.requestedGear = this.drivetrain.gear;
+        } else if (absSpdMs > 0.35) {
+          stepInputs.brake = 1.0;
+          stepInputs.handbrake = true;
+          stepInputs.requestedGear = this.drivetrain.gear;
+        } else {
+          stepInputs.brake = 1.0;
+          stepInputs.handbrake = true;
+          stepInputs.requestedGear = 0;
+        }
       }
-      const assistedClutch = stepClutchAssist(
-        this.clutchAssistTracker,
-        {
-          enabled: this.drivingSettings.clutchAssist,
-          engineRunning: this.drivetrain.engineRunning,
-          currentGear: this.drivetrain.gear,
-          requestedGear: stepInputs.requestedGear,
-          speedKmh: this.drivetrain.speedKmh,
-          rpm: this.drivetrain.rpm,
-          idleRpm: car.idleRpm,
-          throttle: stepInputs.throttle,
-          brake: stepInputs.brake,
-          isShifterDragging: this.ui.isShifterDragging(),
-        },
-        dt
-      );
+      lastAppliedInputs = stepInputs;
+
+      const assistedClutch = isRaceFinished
+        ? 0
+        : stepClutchAssist(
+            this.clutchAssistTracker,
+            {
+              enabled: this.drivingSettings.clutchAssist,
+              engineRunning: this.drivetrain.engineRunning,
+              currentGear: this.drivetrain.gear,
+              requestedGear: stepInputs.requestedGear,
+              speedKmh: this.drivetrain.speedKmh,
+              rpm: this.drivetrain.rpm,
+              idleRpm: car.idleRpm,
+              throttle: stepInputs.throttle,
+              brake: stepInputs.brake,
+              isShifterDragging: this.ui.isShifterDragging(),
+            },
+            dt
+          );
       const effectiveClutch = Math.max(stepInputs.clutchDepressed, assistedClutch);
       lastEffectiveClutch = effectiveClutch;
       const physicsInputs =
@@ -2679,7 +2742,8 @@ export class DrivingSimApp extends xb.Script {
       if (physicsInputs === this._physicsInputsScratch) {
         physicsInputs.clutchDepressed = effectiveClutch;
       }
-      const stepGradeRad = isRaceCountdown ? 0 : this.world.currentGradeRad;
+      const stepGradeRad =
+        isRaceCountdown || isRaceFinished ? 0 : this.world.currentGradeRad;
       const opts = this._drivetrainOptsScratch;
       opts.driveMode = this.driveMode;
       opts.handlingPreset = this.handlingPreset;
@@ -2698,74 +2762,76 @@ export class DrivingSimApp extends xb.Script {
         car,
         opts
       );
-      if (isRaceCountdown) {
+      if (isRaceCountdown || (isRaceFinished && Math.abs(this.drivetrain.speedMs) <= 0.35)) {
         this.drivetrain.speedMs = 0;
         this.drivetrain.speedKmh = 0;
       }
-      inputs.requestedGear = physicsInputs.requestedGear;
+      stepInputs.requestedGear = physicsInputs.requestedGear;
       // Sync requestedGear back if a grind rejected engagement
-      if (inputs.requestedGear !== this.input.getRequestedGear()) {
-        this.input.setGear(inputs.requestedGear);
+      if (!isRaceFinished && stepInputs.requestedGear !== this.input.getRequestedGear()) {
+        this.input.setGear(stepInputs.requestedGear);
       }
 
       // 3. Emit RPM-scaled shift audio, haptic vibration, and subtle screen-shake on gear transitions
-      const shiftFeedback = computeShiftFeedbackProfile({
-        fromGear: this.prevGear,
-        toGear: this.drivetrain.gear,
-        rpm: this.drivetrain.rpm,
-        idleRpm: car.idleRpm,
-        redlineRpm: car.redlineRpm,
-        engineRunning: this.drivetrain.engineRunning,
-        shiftQuality: this.drivetrain.lastShiftQuality,
-      });
-      if (shiftFeedback) {
-        if (this.drivetrain.lastShiftQuality === 'grind') {
-          this.audio.playGearGrind();
-          if (this.drivetrain.lastShiftBlockReason === 'direction') {
-            this.showToast(
-              'Slow below 5 km/h before switching between forward gears and Reverse!',
-              'warn'
-            );
-          } else if (this.drivetrain.lastShiftBlockReason === 'overspeed') {
-            this.showToast(
-              'Too fast for that gear — slow down first to avoid over-rev!',
-              'warn'
-            );
+      if (!isRaceFinished) {
+        const shiftFeedback = computeShiftFeedbackProfile({
+          fromGear: this.prevGear,
+          toGear: this.drivetrain.gear,
+          rpm: this.drivetrain.rpm,
+          idleRpm: car.idleRpm,
+          redlineRpm: car.redlineRpm,
+          engineRunning: this.drivetrain.engineRunning,
+          shiftQuality: this.drivetrain.lastShiftQuality,
+        });
+        if (shiftFeedback) {
+          if (this.drivetrain.lastShiftQuality === 'grind') {
+            this.audio.playGearGrind();
+            if (this.drivetrain.lastShiftBlockReason === 'direction') {
+              this.showToast(
+                'Slow below 5 km/h before switching between forward gears and Reverse!',
+                'warn'
+              );
+            } else if (this.drivetrain.lastShiftBlockReason === 'overspeed') {
+              this.showToast(
+                'Too fast for that gear — slow down first to avoid over-rev!',
+                'warn'
+              );
+            } else {
+              this.showToast(
+                'Hold Clutch [Shift/C] or click "Hold Clutch" first before shifting gear!',
+                'warn'
+              );
+            }
           } else {
-            this.showToast(
-              'Hold Clutch [Shift/C] or click "Hold Clutch" first before shifting gear!',
-              'warn'
-            );
+            this.audio.playGearChange(car, {
+              fromGear: this.prevGear,
+              toGear: this.drivetrain.gear,
+              rpm: this.drivetrain.rpm,
+              throttle: stepInputs.throttle,
+              shiftQuality: this.drivetrain.lastShiftQuality,
+              revMatchBlipActive: this.drivetrain.revMatchBlipActive,
+              speedKmh: this.drivetrain.speedKmh,
+            });
           }
-        } else {
-          this.audio.playGearChange(car, {
-            fromGear: this.prevGear,
-            toGear: this.drivetrain.gear,
-            rpm: this.drivetrain.rpm,
-            throttle: inputs.throttle,
-            shiftQuality: this.drivetrain.lastShiftQuality,
-            revMatchBlipActive: this.drivetrain.revMatchBlipActive,
-            speedKmh: this.drivetrain.speedKmh,
-          });
+
+          this.haptics.triggerShiftFeedback(shiftFeedback.haptic);
+          triggerShiftShake(this.shiftShake, shiftFeedback.shake);
+          this.cockpit.triggerShiftKick(
+            shiftFeedback.rpmIntensity,
+            this.drivetrain.lastShiftQuality
+          );
         }
 
-        this.haptics.triggerShiftFeedback(shiftFeedback.haptic);
-        triggerShiftShake(this.shiftShake, shiftFeedback.shake);
-        this.cockpit.triggerShiftKick(
-          shiftFeedback.rpmIntensity,
-          this.drivetrain.lastShiftQuality
-        );
+        if (this.drivetrain.stalled && !this.prevStalled) {
+          this.audio.playStall();
+          this.haptics.triggerImpulse('stall');
+          this.showToast(
+            'Engine stalled! Hold Clutch (Shift/C) or shift to N, then press Ignition [I].',
+            'warn'
+          );
+        }
       }
       this.prevGear = this.drivetrain.gear;
-
-      if (this.drivetrain.stalled && !this.prevStalled) {
-        this.audio.playStall();
-        this.haptics.triggerImpulse('stall');
-        this.showToast(
-          'Engine stalled! Hold Clutch (Shift/C) or shift to N, then press Ignition [I].',
-          'warn'
-        );
-      }
       this.prevStalled = this.drivetrain.stalled;
 
       // 4. Advance VR Bite-Point Academy tutorial if active
@@ -2793,23 +2859,25 @@ export class DrivingSimApp extends xb.Script {
       }
 
       // 5. Update analytics & world progression using scalar race lap getter
-      const activeLap = this.world.getRaceLapNumber();
-      this.analytics.update(dt, this.drivetrain, inputs, activeLap);
+      if (!isRaceFinished) {
+        const activeLap = this.world.getRaceLapNumber();
+        this.analytics.update(dt, this.drivetrain, stepInputs, activeLap);
+      }
 
       if (this.userHonkTimer > 0) {
-        this.userHonkTimer = Math.max(0, this.userHonkTimer - dt);
+        this.userHonkTimer = isRaceFinished ? 0 : Math.max(0, this.userHonkTimer - dt);
       }
 
       this.world.updateWorld(
         dt,
         this.drivetrain.speedMs,
-        inputs.steer,
+        stepInputs.steer,
         true,
-        inputs.brake > 0.1 || inputs.handbrake,
-        inputs.turnSignal,
-        this.userHonkTimer > 0,
+        stepInputs.brake > 0.1 || stepInputs.handbrake,
+        stepInputs.turnSignal,
+        !isRaceFinished && this.userHonkTimer > 0,
         this.drivetrain,
-        inputs,
+        stepInputs,
         this.handlingPreset
       );
 
@@ -2832,6 +2900,17 @@ export class DrivingSimApp extends xb.Script {
         const finishSnap = this.world.getRaceSnapshot();
         if (finishSnap) {
           this.prevRaceFinished = true;
+          this.input.setDrivingLocked(true);
+          this.userHonkTimer = 0;
+          this.ui.setRaceFinishedLock(true);
+          forceFinishHud = true;
+          lastAppliedInputs = this.copyInputs(this._stepInputsScratch, stepInputs);
+          lastAppliedInputs.throttle = 0;
+          lastAppliedInputs.steer = 0;
+          lastAppliedInputs.turnSignal = 'none';
+          lastAppliedInputs.brake = Math.abs(this.drivetrain.speedMs) > 3.5 ? 0.78 : 1.0;
+          lastAppliedInputs.handbrake = Math.abs(this.drivetrain.speedMs) <= 3.5;
+
           this.lastRaceReward = recordRaceOutcome(
             this.raceProgression,
             finishSnap,
@@ -2873,9 +2952,9 @@ export class DrivingSimApp extends xb.Script {
     this.audio.update(
       totalDt,
       this.drivetrain,
-      inputs.throttle,
+      lastAppliedInputs.throttle,
       this.weatherId,
-      inputs.turnSignal,
+      lastAppliedInputs.turnSignal,
       true,
       car
     );
@@ -2886,9 +2965,9 @@ export class DrivingSimApp extends xb.Script {
       true
     );
 
-    let displayInputs = inputs;
-    if (lastEffectiveClutch > inputs.clutchDepressed) {
-      displayInputs = this.copyInputs(this._displayInputsScratch, inputs);
+    let displayInputs = lastAppliedInputs;
+    if (lastEffectiveClutch > lastAppliedInputs.clutchDepressed) {
+      displayInputs = this.copyInputs(this._displayInputsScratch, lastAppliedInputs);
       displayInputs.clutchDepressed = lastEffectiveClutch;
     }
 
@@ -2908,7 +2987,7 @@ export class DrivingSimApp extends xb.Script {
       this.world.getActiveBackgroundId()
     );
 
-    const hudDue = this.ui.isHudUpdateDue(frameNow);
+    const hudDue = forceFinishHud || this.ui.isHudUpdateDue(frameNow);
     if (hudDue) {
       this.cachedHudOverallScore = this.analytics.getLiveScores().overallScore;
     }

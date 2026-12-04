@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildRaceTelemetrySnapshot,
+  computeRaceStartGantryDistanceM,
   createRaceState,
   selectRaceRoster,
   stepRaceFlow,
 } from './raceFlow';
+import {RACE_TRACK_ORDER, evaluateRaceTrackCurvature} from './raceTracks';
 
 test('selectRaceRoster respects mixed and class-specific filters across Hypercar, Supercar, JDM, Luxury', () => {
   const mixed = selectRaceRoster('mixed', 'veltari_solen', 12);
@@ -452,4 +454,192 @@ test('Circuit telemetry reports live drift points, track sectors, and active dri
   assert.equal(snap.driftActive, true);
   assert.ok(snap.driftLivePoints + snap.driftScore > 0);
 });
+
+test('AI opponents separate in close packs, stay on track bounds, and brake progressively for hairpins', () => {
+  const race = createRaceState('suzuka', 'Hypercar', 'veltari_solen', 6, 1, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+
+  // Place two AI cars almost on top of each other at high speed approaching a tight corner
+  const targetS = 420;
+  race.opponents[0].s = targetS;
+  race.opponents[0].totalProgressM = targetS;
+  race.opponents[0].laneX = 0.0;
+  race.opponents[0].targetLaneX = 0.0;
+  race.opponents[0].currentSpeedMs = 95;
+  race.opponents[0].launchDelaySec = 0;
+
+  race.opponents[1].s = targetS + 0.5;
+  race.opponents[1].totalProgressM = targetS + 0.5;
+  race.opponents[1].laneX = 0.2;
+  race.opponents[1].targetLaneX = 0.2;
+  race.opponents[1].currentSpeedMs = 95;
+  race.opponents[1].launchDelaySec = 0;
+
+  for (let step = 0; step < 30; step++) {
+    stepRaceFlow(race, {s: 10 + step * 3, lateral: 0, speedMs: 30}, 0.05);
+  }
+
+  for (let i = 0; i < race.opponents.length; i++) {
+    const a = race.opponents[i];
+    assert.ok(
+      a.laneX >= -4.81 && a.laneX <= 4.81,
+      `AI laneX (${a.laneX}) must remain inside tarmac bounds`
+    );
+    for (let j = i + 1; j < race.opponents.length; j++) {
+      const b = race.opponents[j];
+      let ds = Math.abs(a.s - b.s);
+      if (ds > race.loopLengthM * 0.5) ds = race.loopLengthM - ds;
+      const dx = Math.abs(a.laneX - b.laneX);
+      assert.ok(
+        !(ds < 2.8 && dx < 1.5),
+        `AI ${i} and AI ${j} must separate in packs (ds=${ds.toFixed(2)}, dx=${dx.toFixed(2)})`
+      );
+    }
+  }
+});
+
+test('Progressive corner lookahead decelerates hypercars into sharp circuit corners', () => {
+  const race = createRaceState('suzuka', 'Hypercar', 'veltari_solen', 2, 1, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+
+  // Find a sharp corner on Suzuka and place AI 110m upstream at 90 m/s
+  const L = race.loopLengthM;
+  let sharpS = 0;
+  let sharpCurv = 0;
+  for (let s = 0; s < L; s += 10) {
+    const c = Math.abs(evaluateRaceTrackCurvature(s, 'suzuka'));
+    if (c > sharpCurv) {
+      sharpCurv = c;
+      sharpS = s;
+    }
+  }
+  assert.ok(sharpCurv > 0.006, 'Expected a sharp corner on Suzuka');
+
+  const startS = ((sharpS - 110) % L + L) % L;
+  race.opponents[0].s = startS;
+  race.opponents[0].totalProgressM = startS;
+  race.opponents[0].currentSpeedMs = 90;
+  race.opponents[0].launchDelaySec = 0;
+
+  let observedBraking = false;
+  for (let step = 0; step < 30; step++) {
+    stepRaceFlow(race, {s: 0, lateral: 0, speedMs: 0}, 0.05);
+    if (race.opponents[0].braking) observedBraking = true;
+  }
+  assert.ok(observedBraking, 'AI hypercar should brake cleanly when approaching sharp corner');
+  assert.ok(
+    race.opponents[0].currentSpeedMs < 72,
+    `Expected AI to slow before apex, got ${race.opponents[0].currentSpeedMs.toFixed(1)} m/s`
+  );
+});
+
+test('Race finish immediately freezes timers, progress, standings, and decelerates AI cars to zero', () => {
+  const race = createRaceState('spa', 'Hypercar', 'veltari_solen', 6, 2, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+
+  const L = race.loopLengthM;
+  let s = 0;
+  // Simulate 2 full laps cleanly in realistic frames
+  while (!race.raceFinished && s < 2 * L + 25) {
+    s += 14;
+    stepRaceFlow(race, {s, lateral: 0, speedMs: 72}, 0.1);
+  }
+  assert.equal(race.raceFinished, true);
+
+  const frozenProgressM = race.playerProgressM;
+  const frozenElapsedSec = race.raceElapsedSec;
+  const frozenLapTimeSec = race.lapTimeSec;
+  const frozenLap = race.playerLap;
+  const frozenStandings = race.standings.map((row) => ({...row}));
+  assert.ok(frozenStandings.length === 7, 'Standings must finalize immediately at finish');
+
+  // Ensure AI cars had positive speed at finish moment
+  const activeSpeedsAtFinish = race.opponents.map((o) => o.currentSpeedMs);
+  assert.ok(activeSpeedsAtFinish.some((spd) => spd > 5), 'AI cars should still be moving at finish line');
+
+  // Step post-finish frames while simulating lingering inputs: timers & progress stay frozen, AI brakes to 0
+  for (let frame = 0; frame < 80; frame++) {
+    s += 15;
+    stepRaceFlow(race, {s, lateral: 2.1, speedMs: 80}, 0.1);
+  }
+
+  assert.equal(race.playerProgressM, frozenProgressM);
+  assert.equal(race.raceElapsedSec, frozenElapsedSec);
+  assert.equal(race.lapTimeSec, frozenLapTimeSec);
+  assert.equal(race.playerLap, frozenLap);
+  assert.deepEqual(race.standings, frozenStandings);
+  for (const ai of race.opponents) {
+    assert.equal(ai.currentSpeedMs, 0, `AI ${ai.id} must decelerate cleanly to 0 m/s after finish`);
+    assert.equal(ai.braking, false);
+  }
+});
+
+test('Multi-track continuous circuit stress run stays finite, bounded, and finishes cleanly on every track', () => {
+  for (const trackId of RACE_TRACK_ORDER) {
+    const race = createRaceState(trackId, 'mixed', 'veltari_solen', 5, 2, {
+      modeId: 'circuit',
+      difficulty: 'pro',
+    });
+    race.raceStarted = true;
+    race.countdownSec = 0;
+
+    let s = 0;
+    let steps = 0;
+    while (!race.raceFinished && steps < 800) {
+      s += 16;
+      steps++;
+      stepRaceFlow(race, {s, lateral: Math.sin(steps * 0.15) * 1.4, speedMs: 68}, 0.1);
+      assert.ok(Number.isFinite(race.playerProgressM));
+      assert.ok(Number.isFinite(race.raceElapsedSec));
+      for (const ai of race.opponents) {
+        assert.ok(Number.isFinite(ai.s) && Number.isFinite(ai.currentSpeedMs));
+        assert.ok(ai.laneX >= -4.81 && ai.laneX <= 4.81);
+      }
+    }
+    assert.equal(race.raceFinished, true, `Expected track ${trackId} to finish within 2-lap simulation`);
+    assert.equal(race.standings.length, 6, `Expected full finalized standings on ${trackId}`);
+  }
+});
+
+test('computeRaceStartGantryDistanceM positions the 5-light start gantry ahead of Pole Position on multi-car grids', () => {
+  const circuitRace = createRaceState('spa', 'mixed', 'veltari_solen', undefined, 3, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  const circuitGantryS = computeRaceStartGantryDistanceM(
+    circuitRace.modeId,
+    circuitRace.opponents
+  );
+  const maxCircuitAiS = Math.max(...circuitRace.opponents.map((o) => o.totalProgressM));
+  assert.ok(
+    circuitGantryS >= maxCircuitAiS + 4,
+    `Expected circuit start gantry (${circuitGantryS}m) ahead of pole AI (${maxCircuitAiS}m)`
+  );
+
+  const dragRace = createRaceState('monza', 'mixed', 'veltari_solen', undefined, 1, {
+    modeId: 'drag',
+    difficulty: 'pro',
+  });
+  assert.equal(computeRaceStartGantryDistanceM(dragRace.modeId, dragRace.opponents), 14);
+
+  const soloRace = createRaceState('suzuka', 'mixed', 'veltari_solen', undefined, 3, {
+    modeId: 'time_attack',
+    difficulty: 'pro',
+  });
+  assert.equal(computeRaceStartGantryDistanceM(soloRace.modeId, soloRace.opponents), 18);
+});
+
+
 

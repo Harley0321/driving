@@ -49,6 +49,7 @@ const DRIVING_KEY_CODES = new Set([
   'Digit7',
   'Digit0',
   'Backquote',
+  'Backspace',
 ]);
 
 export interface ConnectedGamepadInfo {
@@ -98,9 +99,11 @@ export class InputManager {
   public onToggleTcs?: () => void;
   public onToggleAutoRevMatch?: () => void;
   public onCycleHandlingPreset?: () => void;
+  public onRespawnTrack?: () => void;
   public onInvalidGear?: (attemptedGear: Gear, maxForwardGear: 5 | 6 | 7) => void;
 
   private active = false;
+  private drivingLocked = false;
 
   // Reusable per-frame scratch buffers (zero GC allocation during 60Hz sampling)
   private _kbOut: KeyboardSteeringOut = {steer: 0, profile: createSteeringProfileScratch()};
@@ -143,7 +146,35 @@ export class InputManager {
     }
   }
 
+  setDrivingLocked(locked: boolean): void {
+    if (this.drivingLocked === locked) return;
+    this.drivingLocked = locked;
+    if (locked) {
+      this.downKeys.clear();
+      this.kbSteer = 0;
+      this.hwSteer = 0;
+      this.touchSmoothedSteer = 0;
+      this.touchReleaseActive = false;
+      this.kbThrottle = 0;
+      this.kbBrake = 0;
+      this.kbClutch = 0;
+      this.precisionClutchHold = null;
+      this.handbrakeActive = false;
+      this.turnSignal = 'none';
+      this.xrWheelSteerOverride = null;
+      this.touchSteer = null;
+      this.touchThrottle = null;
+      this.touchBrake = null;
+      this.touchClutch = null;
+    }
+  }
+
+  isDrivingLocked(): boolean {
+    return this.drivingLocked;
+  }
+
   resetControls(): void {
+    this.drivingLocked = false;
     this.kbSteer = 0;
     this.hwSteer = 0;
     this.touchSmoothedSteer = 0;
@@ -188,6 +219,7 @@ export class InputManager {
   }
 
   setGear(gear: Gear): boolean {
+    if (this.drivingLocked) return false;
     if (gear < -1 || gear > this.maxForwardGear) {
       this.onInvalidGear?.(gear, this.maxForwardGear);
       return false;
@@ -201,6 +233,7 @@ export class InputManager {
   }
 
   shiftUp(): void {
+    if (this.drivingLocked) return;
     if (this.requestedGear === -1) this.requestedGear = 0;
     else if (this.requestedGear < this.maxForwardGear) {
       this.requestedGear = (this.requestedGear + 1) as Gear;
@@ -208,33 +241,40 @@ export class InputManager {
   }
 
   shiftDown(): void {
+    if (this.drivingLocked) return;
     if (this.requestedGear > -1) {
       this.requestedGear = (this.requestedGear - 1) as Gear;
     }
   }
 
   setHandbrake(engaged: boolean): void {
+    if (this.drivingLocked) return;
     this.handbrakeActive = engaged;
   }
 
   toggleHandbrake(): void {
+    if (this.drivingLocked) return;
     this.handbrakeActive = !this.handbrakeActive;
   }
 
   setPrecisionClutch(value: number | null): void {
+    if (this.drivingLocked) return;
     this.precisionClutchHold = value === null ? null : clamp01(value);
   }
 
   nudgePrecisionClutch(delta: number): void {
+    if (this.drivingLocked) return;
     const current = this.precisionClutchHold ?? this.kbClutch;
     this.precisionClutchHold = clamp01(current + delta);
   }
 
   setXrWheelSteer(steer: number | null): void {
+    if (this.drivingLocked) return;
     this.xrWheelSteerOverride = steer === null ? null : clamp(steer, -1, 1);
   }
 
   setTouchSteer(steer: number | null): void {
+    if (this.drivingLocked) return;
     if (steer === null) {
       if (this.touchSteer !== null && Math.abs(this.touchSmoothedSteer) > 0.008) {
         this.touchReleaseActive = true;
@@ -247,14 +287,17 @@ export class InputManager {
   }
 
   setTouchThrottle(val: number | null): void {
+    if (this.drivingLocked) return;
     this.touchThrottle = val === null ? null : clamp01(val);
   }
 
   setTouchBrake(val: number | null): void {
+    if (this.drivingLocked) return;
     this.touchBrake = val === null ? null : clamp01(val);
   }
 
   setTouchClutch(val: number | null): void {
+    if (this.drivingLocked) return;
     if (val === null) {
       if (this.touchClutch !== null) {
         // Hand off current pedal depth to keyboard release spring so lifting finger
@@ -269,6 +312,7 @@ export class InputManager {
   }
 
   toggleTurnSignal(side: 'left' | 'right'): void {
+    if (this.drivingLocked) return;
     this.turnSignal = this.turnSignal === side ? 'none' : side;
   }
 
@@ -354,6 +398,7 @@ export class InputManager {
       // Stop SimulatorUserMode from hijacking WASD/QE to walk the camera out of the car
       event.stopPropagation();
     }
+    if (this.drivingLocked) return;
 
     const firstPress = !this.downKeys.has(event.code);
     this.downKeys.add(event.code);
@@ -446,6 +491,10 @@ export class InputManager {
       case 'KeyK':
         this.onCycleHandlingPreset?.();
         break;
+      case 'Backspace':
+        event.preventDefault();
+        this.onRespawnTrack?.();
+        break;
       case 'KeyU':
         this.precisionClutchHold = null;
         break;
@@ -462,7 +511,7 @@ export class InputManager {
   };
 
   private handleWheel = (event: WheelEvent): void => {
-    if (!this.active) return;
+    if (!this.active || this.drivingLocked) return;
     const target = event.target as HTMLElement | null;
     if (
       target &&
@@ -489,6 +538,17 @@ export class InputManager {
   };
 
   sample(dt: number, speedKmh: number, topSpeedKmh = 380): ControlInputs {
+    if (this.drivingLocked) {
+      const out = this._sampleOut;
+      out.steer = 0;
+      out.throttle = 0;
+      out.brake = 0;
+      out.clutchDepressed = 0;
+      out.handbrake = false;
+      out.requestedGear = this.requestedGear;
+      out.turnSignal = 'none';
+      return out;
+    }
     const speedAssistEnabled = this.calibration.speedSensitiveSteering;
     const assistStrength = this.calibration.steeringAssistStrength;
 

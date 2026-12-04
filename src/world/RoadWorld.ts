@@ -152,6 +152,7 @@ import {
   DEFAULT_RACE_GRID_COUNT,
   RACE_ROAD_HALF_WIDTH_M,
   buildRaceTelemetrySnapshot,
+  computeRaceStartGantryDistanceM,
   createRaceState,
   stepRaceFlow,
   type RaceModeOptions,
@@ -318,11 +319,17 @@ export interface TrafficHonkEvent {
   showToast: boolean;
 }
 
+export interface CollisionEventDetail {
+  severity?: 'traffic' | 'scrape' | 'bump' | 'heavy';
+  speedRetainFactor?: number;
+  opponentName?: string;
+}
+
 export interface WorldCallbacks {
   onRedLightViolation: () => void;
   onStopSignViolation?: () => void;
   onTrafficHonk?: (event: TrafficHonkEvent) => void;
-  onCollision: () => void;
+  onCollision: (detail?: CollisionEventDetail) => void;
 }
 
 const _dummy = new THREE.Object3D();
@@ -511,12 +518,16 @@ export class RoadWorld extends THREE.Group {
   private raceRightWingRibbon!: THREE.Mesh;
   private raceLakeRibbon!: THREE.Mesh;
   private lastRibbonUpdateS = Number.NaN;
+  private lastRibbonWrappedS = Number.NaN;
+  private lastWorldWrappedS = Number.NaN;
+  private raceStartGantryS = 18;
   private lastRibbonTrackId: RaceTrackId | null = null;
   private lastRibbonModeId: RaceModeId | null = null;
   private lastRibbonBermLeft: BiomeBermMode | null = null;
   private lastRibbonBermRight: BiomeBermMode | null = null;
   private lastRibbonCoastal: boolean | null = null;
   private lastRibbonRightWing: boolean | null = null;
+  private lastRibbonActiveRings = RACE_RIBBON_RINGS;
   private segmentLength = 20;
   private trafficCars: TrafficCar[] = [];
   private trafficSignals: TrafficSignal[] = [];
@@ -1047,7 +1058,8 @@ export class RoadWorld extends THREE.Group {
     opponentClass: RaceOpponentClass,
     playerCarId: CarId = this.playerCarId,
     totalLapsOverride?: number,
-    modeOptions?: RaceModeOptions
+    modeOptions?: RaceModeOptions,
+    applyNow = true
   ): void {
     this.raceTrackId = trackId;
     this.raceOpponentClass = opponentClass;
@@ -1063,7 +1075,8 @@ export class RoadWorld extends THREE.Group {
       this.raceSeriesPoints = modeOptions.seriesPoints ?? 0;
     }
     this.lastRibbonUpdateS = Number.NaN;
-    if (this.scenarioId === 'race') {
+    this.lastRibbonWrappedS = Number.NaN;
+    if (applyNow && this.scenarioId === 'race') {
       this.applyScenario('race');
     }
   }
@@ -2347,7 +2360,62 @@ export class RoadWorld extends THREE.Group {
     this.worldRoot.add(this.raceRibbonGroup);
   }
 
+  private writeRibbonGridNormals(
+    posAttr: THREE.BufferAttribute,
+    normAttr: THREE.BufferAttribute,
+    activeRings: number,
+    cols: number
+  ): void {
+    const pos = posAttr.array as Float32Array;
+    const norm = normAttr.array as Float32Array;
+    const maxR = activeRings - 1;
+    const maxC = cols - 1;
+    for (let r = 0; r < activeRings; r++) {
+      const rPrev = r > 0 ? r - 1 : 0;
+      const rNext = r < maxR ? r + 1 : maxR;
+      for (let c = 0; c < cols; c++) {
+        const cPrev = c > 0 ? c - 1 : 0;
+        const cNext = c < maxC ? c + 1 : maxC;
+
+        const iL = (r * cols + cPrev) * 3;
+        const iR = (r * cols + cNext) * 3;
+        const iB = (rPrev * cols + c) * 3;
+        const iF = (rNext * cols + c) * 3;
+
+        const lx = pos[iR] - pos[iL];
+        const ly = pos[iR + 1] - pos[iL + 1];
+        const lz = pos[iR + 2] - pos[iL + 2];
+
+        const fx = pos[iF] - pos[iB];
+        const fy = pos[iF + 1] - pos[iB + 1];
+        const fz = pos[iF + 2] - pos[iB + 2];
+
+        let nx = ly * fz - lz * fy;
+        let ny = lz * fx - lx * fz;
+        let nz = lx * fy - ly * fx;
+        const len = Math.hypot(nx, ny, nz);
+        const out = (r * cols + c) * 3;
+        if (len > 1e-6) {
+          const inv = 1 / len;
+          norm[out] = nx * inv;
+          norm[out + 1] = ny * inv;
+          norm[out + 2] = nz * inv;
+        } else {
+          norm[out] = 0;
+          norm[out + 1] = 1;
+          norm[out + 2] = 0;
+        }
+      }
+    }
+    normAttr.needsUpdate = true;
+  }
+
   private updateRaceTrackRibbons(wrappedS: number, isCoastal: boolean): void {
+    const activeRibbonAheadM = Math.min(260, Math.max(120, this.farCullDistanceM + 26));
+    const activeRings = Math.min(
+      RACE_RIBBON_RINGS,
+      Math.max(32, Math.ceil((activeRibbonAheadM - RACE_RIBBON_MIN_REL_M) / RACE_RIBBON_STEP_M) + 1)
+    );
     const sStart =
       Math.floor((this.carS + RACE_RIBBON_MIN_REL_M) / RACE_RIBBON_STEP_M) *
       RACE_RIBBON_STEP_M;
@@ -2366,12 +2434,16 @@ export class RoadWorld extends THREE.Group {
     const rsPos = this.raceRightShoulderRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
     const rsUv = this.raceRightShoulderRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
     const lbPos = this.raceLeftBermRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const lbNorm = this.raceLeftBermRibbon.geometry.getAttribute('normal') as THREE.BufferAttribute;
     const lbUv = this.raceLeftBermRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
     const rbPos = this.raceRightBermRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const rbNorm = this.raceRightBermRibbon.geometry.getAttribute('normal') as THREE.BufferAttribute;
     const rbUv = this.raceRightBermRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
     const lwPos = this.raceLeftWingRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const lwNorm = this.raceLeftWingRibbon.geometry.getAttribute('normal') as THREE.BufferAttribute;
     const lwUv = this.raceLeftWingRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
     const rwPos = this.raceRightWingRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const rwNorm = this.raceRightWingRibbon.geometry.getAttribute('normal') as THREE.BufferAttribute;
     const rwUv = this.raceRightWingRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
     const lakePos = this.raceLakeRibbon.geometry.getAttribute('position') as THREE.BufferAttribute;
     const lakeUv = this.raceLakeRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
@@ -2380,22 +2452,24 @@ export class RoadWorld extends THREE.Group {
     const showLake = this.raceLakeRibbon.visible && isCoastal;
     const bermEdgeAbs = RACE_ROAD_HALF_WIDTH_M + 1.55 + 16; // 23.75m
     const wingWidth = 130;
-
-    // Skip expensive 8-ribbon vertex & computeVertexNormals rebuilds when car hasn't advanced noticeably
+    // Skip ribbon vertex rebuilds only when stationary and wrappedS is unchanged so
+    // worldRoot-relative road/kerb meshes stay locked across all graphics tiers & lap wraps.
     const ribbonsSameConfig =
       Number.isFinite(this.lastRibbonUpdateS) &&
-      Math.abs(this.carS - this.lastRibbonUpdateS) < 0.04 &&
+      Number.isFinite(this.lastRibbonWrappedS) &&
+      Math.abs(this.carS - this.lastRibbonUpdateS) < 0.002 &&
+      Math.abs(wrappedS - this.lastRibbonWrappedS) < 0.002 &&
       this.lastRibbonTrackId === this.raceTrackId &&
       this.lastRibbonModeId === this.raceModeId &&
       this.lastRibbonBermLeft === this.activeBermModeLeft &&
       this.lastRibbonBermRight === this.activeBermModeRight &&
       this.lastRibbonCoastal === isCoastal &&
-      this.lastRibbonRightWing === showRightWing;
+      this.lastRibbonRightWing === showRightWing &&
+      this.lastRibbonActiveRings === activeRings;
 
     if (ribbonsSameConfig) {
       if (showLake) {
-        const lakeUv = this.raceLakeRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
-        for (let r = 0; r < RACE_RIBBON_RINGS; r++) {
+        for (let r = 0; r < activeRings; r++) {
           const vLake = vLakeStart + (r * RACE_RIBBON_STEP_M) / 18;
           const wingBase = r * 5;
           for (let c = 0; c < 5; c++) {
@@ -2408,14 +2482,26 @@ export class RoadWorld extends THREE.Group {
     }
 
     this.lastRibbonUpdateS = this.carS;
+    this.lastRibbonWrappedS = wrappedS;
     this.lastRibbonTrackId = this.raceTrackId;
     this.lastRibbonModeId = this.raceModeId;
     this.lastRibbonBermLeft = this.activeBermModeLeft;
     this.lastRibbonBermRight = this.activeBermModeRight;
     this.lastRibbonCoastal = isCoastal;
     this.lastRibbonRightWing = showRightWing;
+    this.lastRibbonActiveRings = activeRings;
 
-    for (let r = 0; r < RACE_RIBBON_RINGS; r++) {
+    const segCount = activeRings - 1;
+    this.raceRoadRibbon.geometry.setDrawRange(0, segCount * 2 * 6);
+    this.raceLeftShoulderRibbon.geometry.setDrawRange(0, segCount * 1 * 6);
+    this.raceRightShoulderRibbon.geometry.setDrawRange(0, segCount * 1 * 6);
+    this.raceLeftBermRibbon.geometry.setDrawRange(0, segCount * 8 * 6);
+    this.raceRightBermRibbon.geometry.setDrawRange(0, segCount * 8 * 6);
+    this.raceLeftWingRibbon.geometry.setDrawRange(0, segCount * 4 * 6);
+    this.raceRightWingRibbon.geometry.setDrawRange(0, segCount * 4 * 6);
+    this.raceLakeRibbon.geometry.setDrawRange(0, segCount * 4 * 6);
+
+    for (let r = 0; r < activeRings; r++) {
       const worldSCont = sStart + r * RACE_RIBBON_STEP_M;
       const rel = clamp(worldSCont - this.carS, this.RACE_LUT_MIN_S, this.RACE_LUT_MAX_S);
       const frame = this.evaluateRaceCurveFrame(rel, wrappedS);
@@ -2458,7 +2544,6 @@ export class RoadWorld extends THREE.Group {
       // 3. Sculpted 16m berms (9 columns left-to-right on each side)
       const bermBase = r * 9;
       for (let c = 0; c < 9; c++) {
-        // Left berm: c=0 (-23.75m outer) -> c=8 (-7.75m inner)
         const leftFrac = 1 - c / 8;
         const leftAbs = 7.75 + leftFrac * 16;
         const leftEff = -clampCurvedLateralOffset(leftAbs, -1, curv);
@@ -2474,7 +2559,6 @@ export class RoadWorld extends THREE.Group {
         lbPos.setXYZ(bermBase + c, cx + leftEff * nx, leftY, cz + leftEff * nz);
         lbUv.setXY(bermBase + c, ((c / 8) * 16) / 6.5, vTile);
 
-        // Right berm: c=0 (+7.75m inner) -> c=8 (+23.75m outer)
         const rightFrac = c / 8;
         const rightAbs = 7.75 + rightFrac * 16;
         const rightEff = clampCurvedLateralOffset(rightAbs, 1, curv);
@@ -2567,13 +2651,13 @@ export class RoadWorld extends THREE.Group {
     rbUv.needsUpdate = true;
     lwPos.needsUpdate = true;
     lwUv.needsUpdate = true;
-    this.raceLeftBermRibbon.geometry.computeVertexNormals();
-    this.raceRightBermRibbon.geometry.computeVertexNormals();
-    this.raceLeftWingRibbon.geometry.computeVertexNormals();
+    this.writeRibbonGridNormals(lbPos, lbNorm, activeRings, 9);
+    this.writeRibbonGridNormals(rbPos, rbNorm, activeRings, 9);
+    this.writeRibbonGridNormals(lwPos, lwNorm, activeRings, 5);
     if (showRightWing) {
       rwPos.needsUpdate = true;
       rwUv.needsUpdate = true;
-      this.raceRightWingRibbon.geometry.computeVertexNormals();
+      this.writeRibbonGridNormals(rwPos, rwNorm, activeRings, 5);
     }
     if (showLake) {
       lakePos.needsUpdate = true;
@@ -5027,6 +5111,10 @@ export class RoadWorld extends THREE.Group {
           seriesPoints: this.raceSeriesPoints,
         }
       );
+      this.raceStartGantryS = computeRaceStartGantryDistanceM(
+        this.raceState.modeId,
+        this.raceState.opponents
+      );
       if (!this.showroomMode) {
         this.rebuildRaceGrid();
         this.rebuildRaceLandmarks(this.raceTrackId);
@@ -5041,13 +5129,41 @@ export class RoadWorld extends THREE.Group {
     this.currentGradeRad = 0;
     this.raceLutBaseS = Number.NaN;
     this.lastRibbonUpdateS = Number.NaN;
+    this.lastRibbonWrappedS = Number.NaN;
+    this.lastWorldWrappedS = Number.NaN;
     this.foliageMatrixDirty = true;
     this.lastGrassUpdateS = Number.NaN;
+    this.lastBiomePropsUpdateS = Number.NaN;
+    this.lastSceneryUpdateS = Number.NaN;
     const car = CAR_PRESETS[this.playerCarId];
     this.vehicleDyn = createInitialVehicleDynamicsState(car);
     this.resetTireVfx();
 
     this.applyEnvironmentState();
+  }
+
+  respawnOnTrack(): void {
+    const isRace = this.scenarioId === 'race';
+    this.carLateral = isRace && this.raceModeId === 'drag' ? -2.4 : 0;
+    this.carYaw = 0;
+    this.vehicleDyn.latVelMs = 0;
+    this.vehicleDyn.yawRateRadSec = 0;
+    this.vehicleDyn.bodyRollRad = 0;
+    this.vehicleDyn.bodyPitchRad = 0;
+    this.vehicleDyn.isDrifting = false;
+    this.vehicleDyn.driftAngleDeg = 0;
+    this.lastRibbonUpdateS = Number.NaN;
+    this.lastRibbonWrappedS = Number.NaN;
+    this.lastWorldWrappedS = Number.NaN;
+    this.lastGrassUpdateS = Number.NaN;
+    this.lastBiomePropsUpdateS = Number.NaN;
+    this.lastSceneryUpdateS = Number.NaN;
+    this.raceLutBaseS = Number.NaN;
+    const loopLen = isRace ? this.raceState.loopLengthM : LOOP_LENGTH_M;
+    const wrappedS = wrapLoopS(this.carS, loopLen);
+    this.currentGradeRad = this.roadGradeAt(wrappedS);
+    this.worldPivot.rotation.set(-this.currentGradeRad, 0, 0);
+    this.worldRoot.position.set(-this.carLateral, -this.roadHeightAt(wrappedS), wrappedS);
   }
 
   setVehicleTechState(carId: CarId, driveMode: DriveModeId): void {
@@ -5262,6 +5378,27 @@ export class RoadWorld extends THREE.Group {
       this.beachSandMat.bumpScale = cfg.enableBumpMaps ? 0.09 : 0;
       if (bumpChanged) this.beachSandMat.needsUpdate = true;
     }
+    if (this.cliffMat) {
+      const nextBump = cfg.enableBumpMaps ? this.rockBumpTex : null;
+      const bumpChanged = this.cliffMat.bumpMap !== nextBump;
+      this.cliffMat.bumpMap = nextBump;
+      this.cliffMat.bumpScale = cfg.enableBumpMaps ? 0.26 : 0;
+      if (bumpChanged) this.cliffMat.needsUpdate = true;
+    }
+    if (this.boulderMat) {
+      const nextBump = cfg.enableBumpMaps ? this.rockBumpTex : null;
+      const bumpChanged = this.boulderMat.bumpMap !== nextBump;
+      this.boulderMat.bumpMap = nextBump;
+      this.boulderMat.bumpScale = cfg.enableBumpMaps ? 0.2 : 0;
+      if (bumpChanged) this.boulderMat.needsUpdate = true;
+    }
+    if (this.moundMat) {
+      const nextBump = cfg.enableBumpMaps ? this.terrainBumpTex : null;
+      const bumpChanged = this.moundMat.bumpMap !== nextBump;
+      this.moundMat.bumpMap = nextBump;
+      this.moundMat.bumpScale = cfg.enableBumpMaps ? 0.14 : 0;
+      if (bumpChanged) this.moundMat.needsUpdate = true;
+    }
     this.activeEnableBumpMaps = cfg.enableBumpMaps;
     if (this.barkMaterials) {
       for (const sp of ALL_TREE_SPECIES) {
@@ -5376,13 +5513,13 @@ export class RoadWorld extends THREE.Group {
     this.speedSensitiveSteeringEnabled = enabled;
   }
 
-  setShowroomMode(enabled: boolean): void {
+  setShowroomMode(enabled: boolean, deferApply = false): void {
     this.showroomMode = enabled;
     const preset = SCENARIO_PRESETS[this.scenarioId];
     const isRace = this.scenarioId === 'race';
     if (enabled) {
       this.releaseRaceAssets();
-    } else if (isRace && this.raceCars.length === 0) {
+    } else if (!deferApply && isRace && this.raceCars.length === 0) {
       this.rebuildRaceGrid();
       this.rebuildRaceLandmarks(this.raceTrackId);
     }
@@ -5410,7 +5547,9 @@ export class RoadWorld extends THREE.Group {
       this.trafficCars[i].group.visible =
         !enabled && !isRace && preset.hasTraffic && i < this.trafficVehicleCount;
     }
-    this.applyEnvironmentState();
+    if (!deferApply) {
+      this.applyEnvironmentState();
+    }
   }
 
   getTrafficVehicleCount(): number {
@@ -5448,6 +5587,20 @@ export class RoadWorld extends THREE.Group {
         car.prevLaneX = car.agent.laneX;
         car.collisionCooldown = 1.5;
       }
+    }
+  }
+
+  setEnvironmentConfig(
+    backgroundId: BackgroundId,
+    timeOfDayId: TimeOfDayId,
+    weatherId: WeatherId,
+    applyNow = true
+  ): void {
+    this.backgroundId = backgroundId;
+    this.timeOfDayId = timeOfDayId;
+    this.weatherId = weatherId;
+    if (applyNow) {
+      this.applyEnvironmentState();
     }
   }
 
@@ -5885,6 +6038,8 @@ export class RoadWorld extends THREE.Group {
       }
     }
     this.lastRibbonUpdateS = Number.NaN;
+    this.lastRibbonWrappedS = Number.NaN;
+    this.lastWorldWrappedS = Number.NaN;
   }
 
   private updateSunShadowConfig(atm: EffectiveAtmosphere, bgId: BackgroundId = this.backgroundId): void {
@@ -6033,6 +6188,12 @@ export class RoadWorld extends THREE.Group {
           dt;
         if (isRace) {
           this.carYaw = clamp(this.carYaw + trackCurv * forwardDs, -0.82, 0.82);
+          if (this.raceState.raceFinished) {
+            // Smoothly straighten heading & absorb residual slide while auto-braking to a halt after finish
+            this.carYaw *= Math.exp(-3.8 * dt);
+            this.vehicleDyn.latVelMs *= Math.exp(-5.0 * dt);
+            this.vehicleDyn.yawRateRadSec *= Math.exp(-6.0 * dt);
+          }
         }
         const lateralDx =
           (-Math.sin(this.carYaw) * speedMs + Math.cos(this.carYaw) * this.vehicleDyn.latVelMs) *
@@ -6042,7 +6203,7 @@ export class RoadWorld extends THREE.Group {
           carLateral: this.carLateral,
           lateralDx,
           carYaw: this.carYaw,
-          maxLateral: activeRoadHalfWidth - 0.95,
+          maxLateral: isRace ? activeRoadHalfWidth - 0.12 : activeRoadHalfWidth - 0.25,
           dyn: this.vehicleDyn,
           speedMs,
           dt,
@@ -6071,6 +6232,10 @@ export class RoadWorld extends THREE.Group {
     }
 
     const wrappedS = wrapLoopS(this.carS, loopLen);
+    const wrappedJumped =
+      !Number.isFinite(this.lastWorldWrappedS) ||
+      Math.abs(wrappedS - this.lastWorldWrappedS) > 0.5;
+    this.lastWorldWrappedS = wrappedS;
     if (isRace) {
       this.buildRaceCurveLut(wrappedS);
     }
@@ -6173,6 +6338,7 @@ export class RoadWorld extends THREE.Group {
     const activeGrassCount = this.grassInstancedMesh.count;
     const activeFlowerCount = this.flowerInstancedMesh.count;
     const grassMoved =
+      wrappedJumped ||
       !Number.isFinite(this.lastGrassUpdateS) ||
       Math.abs(this.carS - this.lastGrassUpdateS) >= 0.08;
     const swayMod =
@@ -6290,6 +6456,7 @@ export class RoadWorld extends THREE.Group {
     // Wrap biome scenery instanced pools (cliffs, boulders, dunes/snowdrifts, ice crystals, agaves)
     const shouldUpdateBiomeProps =
       this.biomePropsDirty ||
+      wrappedJumped ||
       !Number.isFinite(this.lastBiomePropsUpdateS) ||
       Math.abs(this.carS - this.lastBiomePropsUpdateS) >= 0.35;
     if (shouldUpdateBiomeProps) {
@@ -6372,6 +6539,7 @@ export class RoadWorld extends THREE.Group {
     const runTreeSway = playing && this.frameCounter % treeSwayMod === 0;
     const sceneryMoved =
       this.sceneryMatricesDirty ||
+      wrappedJumped ||
       !Number.isFinite(this.lastSceneryUpdateS) ||
       Math.abs(this.carS - this.lastSceneryUpdateS) >= 0.05;
     if (sceneryMoved || runTreeSway) {
@@ -6425,34 +6593,36 @@ export class RoadWorld extends THREE.Group {
         );
       }
 
-      // Position Checkered Start/Finish line ahead of nose (s = 4) and overhead 5-light gantry (s = 18)
+      // Align Checkered Start/Finish line at s = 0 (exact lap & spawn boundary) and overhead 5-light gantry ahead
       const maxLandmarkAheadM = Math.min(260, Math.max(150, this.farCullDistanceM + 25));
-      const lineRel = signedWrappedDelta(4, wrappedS, loopLen);
+      const lineRel = signedWrappedDelta(0, wrappedS, loopLen);
       const lineInView = lineRel >= -40 && lineRel <= maxLandmarkAheadM;
       if (this.raceCheckeredLine.visible !== lineInView) {
         this.raceCheckeredLine.visible = lineInView;
       }
       if (lineInView) {
         const lFrame = this.evaluateRaceCurveFrame(lineRel, wrappedS);
-        const lineY = this.roadHeightAt(4);
+        const lineY = this.roadHeightAt(0);
         this.raceCheckeredLine.position.set(lFrame.x, lineY + 0.05, -wrappedS + lFrame.z);
-        this.raceCheckeredLine.rotation.set(this.roadGradeAt(4), -lFrame.yaw, 0, 'YXZ');
+        this.raceCheckeredLine.rotation.set(this.roadGradeAt(0), -lFrame.yaw, 0, 'YXZ');
       }
 
-      const gantryRel = signedWrappedDelta(18, wrappedS, loopLen);
+      const gantryS = this.raceStartGantryS;
+      const gantryRel = signedWrappedDelta(gantryS, wrappedS, loopLen);
       const gantryInView = gantryRel >= -40 && gantryRel <= maxLandmarkAheadM;
       if (this.raceStartGantry.visible !== gantryInView) {
         this.raceStartGantry.visible = gantryInView;
       }
       if (gantryInView) {
         const gFrame = this.evaluateRaceCurveFrame(gantryRel, wrappedS);
-        const gantryY = this.roadHeightAt(18);
+        const gantryY = this.roadHeightAt(gantryS);
         this.raceStartGantry.position.set(gFrame.x, gantryY, -wrappedS + gFrame.z);
-        this.raceStartGantry.rotation.set(this.roadGradeAt(18), -gFrame.yaw, 0, 'YXZ');
+        this.raceStartGantry.rotation.set(this.roadGradeAt(gantryS), -gFrame.yaw, 0, 'YXZ');
       }
 
-      // Update 5 starting gantry lights only when hex changes
+      // Update 5 starting gantry lights only when hex changes (red sequence -> green Go flash -> checkered finish)
       const celebrateOnFinish = this.raceState.raceFinished;
+      const goFlashActive = this.raceState.raceStarted && this.raceState.goBannerTimerSec > 0;
       for (let i = 0; i < this.raceLightMats.length; i++) {
         const nextHex = celebrateOnFinish
           ? Math.floor(this.skyClock * 8 + i) % 2 === 0
@@ -6460,7 +6630,9 @@ export class RoadWorld extends THREE.Group {
             : 0x10b981
           : !this.raceState.raceStarted && i < this.raceState.lightsLit
             ? 0xef4444
-            : 0x2b1111;
+            : goFlashActive
+              ? 0x22c55e
+              : 0x2b1111;
         if (this.raceLightCachedHex[i] !== nextHex) {
           this.raceLightCachedHex[i] = nextHex;
           this.raceLightMats[i].color.setHex(nextHex);
@@ -6507,7 +6679,13 @@ export class RoadWorld extends THREE.Group {
         }
       }
 
-      // Position pooled 3D mode gate arches (checkpoints, speed traps, KO gates, drift zones, finish line)
+      // Position pooled 3D mode gate arches (use linear progress distance for linear-goal modes)
+      const isLinearGateMode =
+        this.raceModeId === 'sprint' ||
+        this.raceModeId === 'drag' ||
+        this.raceModeId === 'checkpoint_rush' ||
+        this.raceModeId === 'speed_trap' ||
+        this.raceModeId === 'last_car_standing';
       const activeGates = this.raceState.gates;
       for (let gi = 0; gi < this.raceGatePool.length; gi++) {
         const slot = this.raceGatePool[gi];
@@ -6516,7 +6694,9 @@ export class RoadWorld extends THREE.Group {
           if (slot.group.visible) slot.group.visible = false;
           continue;
         }
-        const rel = signedWrappedDelta(gData.wrappedS, wrappedS, loopLen);
+        const rel = isLinearGateMode
+          ? gData.distanceM - this.raceState.playerProgressM
+          : signedWrappedDelta(gData.wrappedS, wrappedS, loopLen);
         const visible = rel >= -20 && rel <= maxLandmarkAheadM;
         if (slot.group.visible !== visible) {
           slot.group.visible = visible;
@@ -6526,6 +6706,7 @@ export class RoadWorld extends THREE.Group {
         const worldS = wrappedS + rel;
         slot.group.position.set(gFrame.x, this.roadHeightAt(worldS), -wrappedS + gFrame.z);
         slot.group.rotation.set(this.roadGradeAt(worldS), -gFrame.yaw, 0, 'YXZ');
+        const pulse = Math.floor(this.skyClock * 6 + gi) % 2 === 0;
         const colorHex =
           gData.kind === 'speed_trap'
             ? 0xf59e0b
@@ -6534,13 +6715,12 @@ export class RoadWorld extends THREE.Group {
               : gData.kind === 'knockout'
                 ? 0xf97316
                 : gData.kind === 'finish'
-                  ? 0x10b981
+                  ? (pulse ? 0xfacc15 : 0x10b981)
                   : 0x38bdf8;
         if (slot.lastBannerHex !== colorHex) {
           slot.lastBannerHex = colorHex;
           slot.bannerMat.color.setHex(colorHex);
         }
-        const pulse = Math.floor(this.skyClock * 6 + gi) % 2 === 0;
         const b0Hex = pulse ? colorHex : 0xffffff;
         const b1Hex = pulse ? 0xffffff : colorHex;
         if (slot.lastB0Hex !== b0Hex) {
@@ -6731,12 +6911,62 @@ export class RoadWorld extends THREE.Group {
 
         if (
           playing &&
-          rc.collisionCooldown <= 0 &&
-          Math.abs(renderRel) < 3.4 &&
-          Math.abs(this.carLateral - agent.laneX) < 1.65
+          !this.raceState.raceFinished &&
+          Math.abs(renderRel) < 3.9 &&
+          Math.abs(this.carLateral - agent.laneX) < 1.78
         ) {
-          rc.collisionCooldown = 2.5;
-          this.callbacks.onCollision();
+          const dx = this.carLateral - agent.laneX;
+          const absDx = Math.abs(dx);
+          const absRel = Math.abs(renderRel);
+          const overlapX = 1.82 - absDx;
+          const overlapS = 3.95 - absRel;
+          const maxTrackLat = activeRoadHalfWidth - 0.35;
+
+          if (overlapX > 0 && overlapX < overlapS * 0.55) {
+            const pushDir = dx >= 0 ? 1 : -1;
+            this.carLateral = clamp(
+              this.carLateral + pushDir * overlapX * 0.55,
+              -maxTrackLat,
+              maxTrackLat
+            );
+            agent.laneX = clamp(agent.laneX - pushDir * overlapX * 0.45, -4.8, 4.8);
+            this.carYaw = clamp(this.carYaw + pushDir * 0.045, -0.82, 0.82);
+            this.vehicleDyn.latVelMs =
+              pushDir * Math.max(1.2, Math.abs(this.vehicleDyn.latVelMs));
+            if (rc.collisionCooldown <= 0) {
+              rc.collisionCooldown = 0.75;
+              this.callbacks.onCollision({
+                severity: 'scrape',
+                speedRetainFactor: 0.9,
+                opponentName: agent.racerName,
+              });
+            }
+          } else {
+            const playerAhead = renderRel <= 0;
+            const sep = clamp(overlapS * 0.52, 0.25, 2.2);
+            if (playerAhead) {
+              this.carS += sep * 0.45;
+              agent.s = wrapLoopS(agent.s - sep * 0.55, loopLen);
+              agent.totalProgressM -= sep * 0.55;
+              agent.currentSpeedMs = Math.max(4, agent.currentSpeedMs * 0.78);
+            } else {
+              this.carS -= sep * 0.55;
+              agent.s = wrapLoopS(agent.s + sep * 0.45, loopLen);
+              agent.totalProgressM += sep * 0.45;
+              agent.currentSpeedMs = Math.min(
+                agent.topSpeedMs * 1.05,
+                Math.max(agent.currentSpeedMs, Math.abs(speedMs) * 0.9)
+              );
+            }
+            if (rc.collisionCooldown <= 0) {
+              rc.collisionCooldown = 0.85;
+              this.callbacks.onCollision({
+                severity: 'bump',
+                speedRetainFactor: playerAhead ? 0.92 : 0.76,
+                opponentName: agent.racerName,
+              });
+            }
+          }
         }
       }
     } else {
@@ -7406,9 +7636,12 @@ export class RoadWorld extends THREE.Group {
         this.guardrailSteelInstanced.setMatrixAt(railSteelCount++, _dummy.matrix);
         if (rel <= this.propLodDistanceM) {
           this.guardrailReflInstanced.setMatrixAt(railReflCount++, _dummy.matrix);
-          if (this.isRaceModeActive) {
-            this.raceBarrierAccentInstanced.setMatrixAt(raceBarrierCount++, _dummy.matrix);
-          }
+        }
+        if (
+          this.isRaceModeActive &&
+          rel <= Math.max(this.propLodDistanceM * 1.65, this.farCullDistanceM * 0.85)
+        ) {
+          this.raceBarrierAccentInstanced.setMatrixAt(raceBarrierCount++, _dummy.matrix);
         }
       }
 
@@ -7605,6 +7838,23 @@ export class RoadWorld extends THREE.Group {
   releaseRaceAssets(): void {
     this.clearRaceLandmarks();
     this.lastRibbonUpdateS = Number.NaN;
+    this.lastRibbonWrappedS = Number.NaN;
+    this.lastWorldWrappedS = Number.NaN;
+    this.lastGrassUpdateS = Number.NaN;
+    this.lastBiomePropsUpdateS = Number.NaN;
+    this.lastSceneryUpdateS = Number.NaN;
+    this.raceLutBaseS = Number.NaN;
+    this.raceRibbonGroup.visible = false;
+    this.raceGateGroup.visible = false;
+    this.raceCheckeredLine.visible = false;
+    this.raceStartGantry.visible = false;
+    this.raceCelebrationGroup.visible = false;
+    this.raceGridGroup.visible = false;
+    for (const k of this.aiPrevSpeeds.keys()) {
+      if (k.startsWith('race_')) {
+        this.aiPrevSpeeds.delete(k);
+      }
+    }
     for (const entry of this.raceCars) {
       entry.group.removeFromParent();
       entry.bodyMat.dispose();

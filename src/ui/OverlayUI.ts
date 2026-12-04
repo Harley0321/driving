@@ -195,6 +195,7 @@ export interface OverlayActions {
   onToggleShowroomBeams: () => boolean;
   onResume: () => void;
   onRestart: () => void;
+  onRespawnTrack?: () => void;
   onEndSession: () => void;
   onReturnToTitle: () => void;
   onPauseToggle: () => void;
@@ -2875,6 +2876,12 @@ export class OverlayUI {
     );
     this.raceCornerNameEl = this.raceBannerEl.querySelector('[data-ref="raceCorner"]')!;
     this.raceCornerAdvEl = this.raceBannerEl.querySelector('[data-ref="raceCornerAdv"]')!;
+    this.raceBannerEl.addEventListener('click', () => {
+      if (this.hudEl.dataset.raceFinished === '1' && this.celebrationDismissed) {
+        this.celebrationDismissed = false;
+        this.raceCelebrationEl.hidden = false;
+      }
+    });
     hud.appendChild(this.raceBannerEl);
 
     // Race Winner, Round Advance & Failure Celebration Overlay
@@ -2902,6 +2909,7 @@ export class OverlayUI {
         <button type="button" class="cc-btn cc-btn-primary" data-action="advance" hidden>Next Round</button>
         <button type="button" class="cc-btn cc-btn-primary" data-action="report">Race Report</button>
         <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Race Again</button>
+        <button type="button" class="cc-btn cc-btn-secondary" data-action="garage">Garage</button>
       </div>
     `;
     this.raceCelebrationHeroEl = this.raceCelebrationEl.querySelector('[data-ref="celHero"]')!;
@@ -2920,6 +2928,9 @@ export class OverlayUI {
     this.raceCelebrationEl
       .querySelector('[data-action="restart"]')!
       .addEventListener('click', () => this.actions.onRestart());
+    this.raceCelebrationEl
+      .querySelector('[data-action="garage"]')!
+      .addEventListener('click', () => this.actions.onReturnToTitle());
     this.raceCelebrationEl
       .querySelector('[data-action="dismiss"]')!
       .addEventListener('click', () => {
@@ -4129,6 +4140,7 @@ export class OverlayUI {
           <button type="button" class="cc-btn cc-btn-secondary" data-action="steer" data-testid="pause-steer-mode-btn" aria-pressed="false">Touch Steering: Virtual Wheel</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="music" data-testid="pause-music-btn" data-no-ui-click="1" aria-pressed="true">Background Music: On</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="cal">Wheel &amp; Pedals Setup</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="respawn" data-testid="pause-respawn-btn">Reset to Track Center</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Restart Scenario</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="end">Finish &amp; View Analytics</button>
           <button type="button" class="cc-btn cc-btn-ghost" data-action="title">Return to Showroom</button>
@@ -4179,6 +4191,12 @@ export class OverlayUI {
     this.pauseEl
       .querySelector('[data-action="cal"]')!
       .addEventListener('click', () => this.actions.onOpenCalibration());
+    this.pauseEl
+      .querySelector('[data-action="respawn"]')!
+      .addEventListener('click', () => {
+        this.actions.onRespawnTrack?.();
+        this.actions.onResume();
+      });
     this.pauseEl
       .querySelector('[data-action="restart"]')!
       .addEventListener('click', () => this.actions.onRestart());
@@ -5247,7 +5265,25 @@ export class OverlayUI {
     this.dockHGateShifter?.refreshLayout();
   }
 
+  setRaceFinishedLock(locked: boolean): void {
+    if (!this.hudEl) return;
+    this.setDatasetCached('raceFin', this.hudEl, 'raceFinished', locked ? '1' : '0');
+    if (locked) {
+      this.celebrationDismissed = false;
+      this.touchDriverCockpit?.reset();
+      this.dockHGateShifter?.reset(0);
+      this.controlsDockOpen = false;
+      if (this.hudBottomDockEl) {
+        this.hudBottomDockEl.hidden = true;
+      }
+      this.hudEl.dataset.controlsOpen = '0';
+      this.hudControlsToggleBtn?.classList.remove('is-active');
+      this.hudControlsToggleBtn?.setAttribute('aria-expanded', 'false');
+    }
+  }
+
   resetHudControls(): void {
+    this.setRaceFinishedLock(false);
     this.clutchHoldActive = false;
     this.instantClutchDepressed = null;
     if (this.hudClutchSlider) {
@@ -6253,6 +6289,12 @@ export class OverlayUI {
         this.setTextCached('raceCornerA', this.raceCornerAdvEl, modeMessageDetail);
       }
 
+      this.setDatasetCached(
+        'raceFin',
+        this.hudEl,
+        'raceFinished',
+        raceTelemetry.raceFinished ? '1' : '0'
+      );
       if (raceTelemetry.raceFinished && !this.celebrationDismissed) {
         const celKey = `${raceTelemetry.modeId}:${raceTelemetry.trackId}:${raceTelemetry.winnerName ?? ''}:${raceTelemetry.position}:${raceTelemetry.raceFailed ? 'F' : 'W'}:${raceTelemetry.totalRaceTimeSec.toFixed(1)}`;
         if (this.renderedCelebrationKey !== celKey) {
@@ -6364,6 +6406,7 @@ export class OverlayUI {
         this.raceCelebrationEl.hidden = true;
       }
     } else {
+      this.setDatasetCached('raceFin', this.hudEl, 'raceFinished', '0');
       this.tutorialBoxEl.hidden = true;
       this.raceBannerEl.hidden = true;
       this.raceCelebrationEl.hidden = true;
