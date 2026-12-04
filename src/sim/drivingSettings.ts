@@ -196,13 +196,13 @@ export function detectMobileDeviceTier(env?: {
 
   // Known mobile GPUs override RAM/CPU heuristics. The Mali-G57 MC2 found in
   // phones such as the itel RS4 is a mid-range graphics part, not flagship GPU.
-  if (/mali[-\\s]?g57/.test(gpu)) {
+  if (/mali[-\s]?g57/.test(gpu)) {
     return 'mid';
   }
-  if (/mali[-\\s]?(g31|g51|g52)|adreno[-\\s]?5[0-9]{2}/.test(gpu)) {
+  if (/mali[-\s]?(g31|g51|g52)|adreno[-\s]?5[0-9]{2}/.test(gpu)) {
     return 'low';
   }
-  if (/immortalis|mali[-\\s]?g7[0-9]{2}|adreno[-\\s]?7[0-9]{2}/.test(gpu)) {
+  if (/immortalis|mali[-\s]?g7[0-9]{2}|adreno[-\s]?7[0-9]{2}/.test(gpu)) {
     return 'high';
   }
 
