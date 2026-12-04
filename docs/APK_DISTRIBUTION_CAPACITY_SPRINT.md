@@ -8,9 +8,9 @@ Make the Android build distributable at the largest practical size GitHub can ho
 
 - GitHub Releases accepts up to 1,000 assets per release; each individual asset must be smaller than 2 GiB. GitHub documents no aggregate release-asset size or bandwidth limit.
 - A normal Git repository blocks individual files larger than 100 MiB. The APK must therefore remain a build/release artifact, not a tracked source file.
-- This workflow targets a conservative 1,800 MiB maximum for each uploaded release file. The margin avoids operating at the exact 2 GiB boundary.
-- If the built APK is at or below 1,800 MiB, the release contains one installable `ClutchCraft-XR.apk`.
-- If it is larger, the packaging script streams it into numbered parts, each no larger than 1,800 MiB. The release includes per-part SHA-256 checksums, a full-APK SHA-256 digest, and reassembly instructions.
+- This workflow targets a conservative 2,000 MiB maximum for each uploaded release file. The margin avoids operating at the exact 2 GiB boundary.
+- If the built APK is at or below 2,000 MiB, the release contains one installable `ClutchCraft-XR.apk`.
+- If it is larger, the packaging script streams it into numbered parts, each no larger than 2,000 MiB. The release includes per-part SHA-256 checksums, a full-APK SHA-256 digest, and reassembly instructions.
 - The APK is never padded or filled to reach a target size. Its size is determined by real application code and assets.
 
 ## User story
@@ -46,7 +46,7 @@ For a non-split release, install `ClutchCraft-XR.apk` directly after checking it
 ## Acceptance criteria
 
 - No APK or other generated build binary is committed to the regular Git repository.
-- Every published Release asset is at most 1,800 MiB.
+- Every published Release asset is at most 2,000 MiB.
 - A small APK is published as one directly installable APK.
 - An oversized APK is split without loading the whole file into memory.
 - Split parts can be reassembled byte-for-byte and are covered by SHA-256 verification.
