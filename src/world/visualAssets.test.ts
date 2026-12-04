@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getBundledVisualTexturePath,
   shouldUseBundledVisualTextures,
+  getUrbanFacadeTextureResolution,
   type HighDetailTerrainKind,
 } from './visualAssets';
 
