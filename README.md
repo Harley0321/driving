@@ -33,6 +33,8 @@ The repository includes a GitHub Actions workflow at `.github/workflows/build-ap
 
 For local Android builds, install the Android SDK and Java 21, build the web app, then initialize/sync the Capacitor Android project and run Gradle from the generated `android` directory.
 
+GitHub Releases are used for large APK downloads instead of committing APK binaries to Git. The release workflow publishes a single APK when it is at most 1,800 MiB; larger builds are split into checksummed parts that can be reassembled with `scripts/package-apk-release.mjs`. See [the APK distribution capacity sprint](docs/APK_DISTRIBUTION_CAPACITY_SPRINT.md) for limits and instructions.
+
 ## Main source areas
 
 - `src/DrivingSimApp.ts` — application orchestration and runtime state
