@@ -84,21 +84,46 @@ jobs:
             fs.writeFileSync(manifestPath, manifest);
           }
 
-          // 2. styles.xml: fullscreen + shortEdges cutout mode
+          // 2. styles.xml: fullscreen + branded native launch background
           const stylesPath = "android/app/src/main/res/values/styles.xml";
           if (fs.existsSync(stylesPath)) {
             let styles = fs.readFileSync(stylesPath, "utf8");
-            if (!styles.includes("windowLayoutInDisplayCutoutMode")) {
-              styles = styles.replace(
-                /(<style[^>]*name="AppTheme\.NoActionBarLaunch"[^>]*>)/,
-                "$1\n        <item name=\"android:windowFullscreen\">true</item>\n        <item name=\"android:windowLayoutInDisplayCutoutMode\">shortEdges</item>"
-              );
-              styles = styles.replace(
-                /(<style[^>]*name="AppTheme\.NoActionBar"[^>]*>)/,
-                "$1\n        <item name=\"android:windowFullscreen\">true</item>\n        <item name=\"android:windowLayoutInDisplayCutoutMode\">shortEdges</item>"
-              );
-              fs.writeFileSync(stylesPath, styles);
+
+            function setStyleItem(styleName, itemName, value) {
+              const marker = `name="${styleName}"`;
+              const markerIndex = styles.indexOf(marker);
+              if (markerIndex < 0) return;
+              const openEnd = styles.indexOf(">", markerIndex) + 1;
+              const closeStart = styles.indexOf("</style>", openEnd);
+              if (openEnd <= 0 || closeStart < 0) return;
+
+              let body = styles.slice(openEnd, closeStart);
+              const itemMarker = `name="${itemName}"`;
+              const itemIndex = body.indexOf(itemMarker);
+              const itemText = `<item name="${itemName}">${value}</item>`;
+              if (itemIndex >= 0) {
+                const itemOpen = body.lastIndexOf("<item", itemIndex);
+                const itemClose = body.indexOf("</item>", itemIndex);
+                if (itemOpen >= 0 && itemClose >= 0) {
+                  body = body.slice(0, itemOpen) + itemText + body.slice(itemClose + 7);
+                }
+              } else {
+                body += `\\n        ${itemText}\\n      `;
+              }
+              styles = styles.slice(0, openEnd) + body + styles.slice(closeStart);
             }
+
+            for (const styleName of ["AppTheme.NoActionBarLaunch", "AppTheme.NoActionBar"]) {
+              setStyleItem(styleName, "android:windowFullscreen", "true");
+              setStyleItem(styleName, "android:windowLayoutInDisplayCutoutMode", "shortEdges");
+            }
+
+            // The Android launch window is visible while WebView downloads/parses the
+            // bundled game. Keep it on-brand rather than showing the default white frame.
+            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowBackground", "#0C041C");
+            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowSplashScreenBackground", "#0C041C");
+            setStyleItem("AppTheme.NoActionBar", "android:windowBackground", "#0C041C");
+            fs.writeFileSync(stylesPath, styles);
           }
 
           // 3. MainActivity (.java or .kt): immersive sticky bars + FLAG_KEEP_SCREEN_ON
