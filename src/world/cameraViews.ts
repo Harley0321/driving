@@ -82,7 +82,8 @@ function clamp(v: number, min: number, max: number): number {
  * Pure camera pose solver for exterior 3rd-person Chase & Far Chase POVs.
  * Vehicle origin sits at (0, 0, 0) on the road surface with forward along -Z.
  */
-export function solveExteriorChaseCameraPose(
+export function solveExteriorChaseCameraPoseInto(
+  out: ExteriorChaseCameraPose,
   input: ExteriorChaseCameraInput
 ): ExteriorChaseCameraPose {
   const lengthM = clamp(input.carLengthM || 4.6, 3.6, 6.2);
@@ -130,9 +131,21 @@ export function solveExteriorChaseCameraPose(
   const speedFovBoost = Math.pow(speedNorm, 1.15) * (isFar ? 8.5 : 7.5);
   const fovDeg = clamp(baseFov + portraitFovBoost + speedFovBoost, 54, 86);
 
-  return {
-    position: [camX, camY, camZ],
-    lookAt: [lookSideX, targetY, lookAheadZ],
-    fovDeg,
-  };
+  out.position[0] = camX;
+  out.position[1] = camY;
+  out.position[2] = camZ;
+  out.lookAt[0] = lookSideX;
+  out.lookAt[1] = targetY;
+  out.lookAt[2] = lookAheadZ;
+  out.fovDeg = fovDeg;
+  return out;
+}
+
+export function solveExteriorChaseCameraPose(
+  input: ExteriorChaseCameraInput
+): ExteriorChaseCameraPose {
+  return solveExteriorChaseCameraPoseInto(
+    {position: [0, 0, 0], lookAt: [0, 0, 0], fovDeg: 62},
+    input
+  );
 }
