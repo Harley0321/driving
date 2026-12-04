@@ -7,8 +7,12 @@ import {
   MAX_ADAPTIVE_GRAPHICS_LEVEL,
   RollingPerfTracker,
   applyAdaptiveLevelToConfig,
+  applyCriticalSmoothnessFloor,
+  buildPerformanceMonitorSnapshot,
   computeDistanceFadeScale,
   evaluateObjectLod,
+  formatLoadTimeLabel,
+  formatMemoryUsageLabel,
   nextFastRandom,
 } from './performanceLod';
 import {resolveGraphicsConfig} from '../sim/drivingSettings';
@@ -429,4 +433,121 @@ test('High graphics simulation across low-end, mid-range, and high-end phones & 
       assert.equal(settledCfg.propShadowDetail, false);
     }
   }
+});
+
+test('Performance monitor snapshot formats FPS, memory, loading time, quality, and reduced subsystems accurately', () => {
+  assert.equal(formatLoadTimeLabel(null), '--');
+  assert.equal(formatLoadTimeLabel(642), '642 ms');
+  assert.equal(formatLoadTimeLabel(1450), '1.45s');
+
+  assert.equal(
+    formatMemoryUsageLabel({jsHeapUsedMb: 128.4, textures: 34, geometries: 92}),
+    '128 MB · 34T/92G'
+  );
+  assert.equal(
+    formatMemoryUsageLabel({jsHeapUsedMb: null, textures: 34, geometries: 92}),
+    '34 tex · 92 geo'
+  );
+
+  const base = resolveGraphicsConfig('ultra', {
+    isSoftwareGl: false,
+    isMobileOrTablet: false,
+    hardwareConcurrency: 12,
+    deviceMemoryGb: 16,
+    devicePixelRatio: 2,
+  });
+
+  const fullSnap = buildPerformanceMonitorSnapshot({
+    perf: {sampleCount: 60, fps: 60, avgFrameMs: 16.6, p95FrameMs: 18.2},
+    baseConfig: base,
+    activeConfig: base,
+    adaptiveLevel: 0,
+    criticalMode: false,
+    dpr: 2,
+    loadTimeMs: 780,
+    jsHeapUsedMb: 142,
+    jsHeapLimitMb: 2048,
+    textures: 42,
+    geometries: 110,
+    drawCalls: 95,
+  });
+  assert.equal(fullSnap.fpsTone, 'smooth');
+  assert.equal(fullSnap.loadTimeLabel, '780 ms');
+  assert.equal(fullSnap.graphicsLabel, 'Ultra');
+  assert.deepEqual(fullSnap.reducedSubsystems, []);
+  assert.equal(fullSnap.reductionSummary, 'Full preset quality');
+
+  const critical = applyCriticalSmoothnessFloor(base);
+  const criticalSnap = buildPerformanceMonitorSnapshot({
+    perf: {sampleCount: 40, fps: 35, avgFrameMs: 28.5, p95FrameMs: 36},
+    baseConfig: base,
+    activeConfig: critical,
+    adaptiveLevel: MAX_ADAPTIVE_GRAPHICS_LEVEL,
+    criticalMode: true,
+    dpr: critical.dprCap,
+    loadTimeMs: 1250,
+    jsHeapUsedMb: null,
+    textures: 40,
+    geometries: 108,
+    drawCalls: 72,
+  });
+  assert.equal(criticalSnap.fpsTone, 'low');
+  assert.equal(criticalSnap.graphicsLabel, 'Ultra (Safe Mode)');
+  assert.deepEqual(criticalSnap.reducedSubsystems, [
+    'shadows',
+    'reflections',
+    'particles',
+    'draw_distance',
+    'textures',
+  ]);
+  assert.equal(
+    criticalSnap.reductionSummary,
+    'Trimmed: Shadows, Reflections, Particles, Draw Dist, Textures'
+  );
+});
+
+test('AdaptiveGraphicsController engages critical smoothness safe mode below ~41 FPS at Level 5 and recovers when headroom returns', () => {
+  const base = resolveGraphicsConfig('high', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 6,
+    deviceMemoryGb: 4,
+    devicePixelRatio: 2.5,
+  });
+  const ctrl = new AdaptiveGraphicsController(base, true);
+  let now = 0;
+
+  // Step down rapidly under sustained heavy GPU load to Level 5 (0 -> 2 -> 4 -> 5)
+  for (let i = 0; i < 3; i++) {
+    now += 2200;
+    ctrl.evaluate({sampleCount: 30, fps: 30, avgFrameMs: 33.3, p95FrameMs: 44}, now);
+  }
+  assert.equal(ctrl.getLevel(), MAX_ADAPTIVE_GRAPHICS_LEVEL);
+  assert.equal(ctrl.isCriticalMode(), false);
+
+  // Device still struggles below 41 FPS -> engage critical smoothness floor
+  now += 2200;
+  const criticalDecision = ctrl.evaluate(
+    {sampleCount: 30, fps: 34, avgFrameMs: 29.4, p95FrameMs: 38},
+    now
+  );
+  assert.equal(criticalDecision.changed, true);
+  assert.equal(criticalDecision.criticalMode, true);
+  assert.equal(criticalDecision.config.shadowsEnabled, false);
+  assert.equal(criticalDecision.config.trafficUseClearcoat, false);
+  assert.equal(criticalDecision.config.enableBumpMaps, false);
+  assert.equal(criticalDecision.config.maxAnisotropyCap, 1);
+  assert.ok(criticalDecision.config.reflectionScale <= 0.12);
+  assert.ok(criticalDecision.config.weatherParticleRatio <= 0.16);
+  assert.ok(criticalDecision.config.farCullDistanceM <= 80);
+
+  // Sustained smooth 64 FPS past recovery cooldown exits safe mode cleanly back to Level 5
+  now += 20000;
+  const recoverDecision = ctrl.evaluate(
+    {sampleCount: 40, fps: 64, avgFrameMs: 15.6, p95FrameMs: 19.0},
+    now
+  );
+  assert.equal(recoverDecision.changed, true);
+  assert.equal(recoverDecision.criticalMode, false);
+  assert.equal(recoverDecision.level, MAX_ADAPTIVE_GRAPHICS_LEVEL);
 });

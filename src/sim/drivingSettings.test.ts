@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_DRIVING_SETTINGS,
+  GRAPHICS_QUALITY_ORDER,
   clampDrivingSettings,
   detectMobileDeviceTier,
   detectMobileOrTabletDevice,
@@ -242,4 +243,61 @@ test('High graphics on low-end, mid-range, and high-end phones & tablets preserv
   assert.ok(midRangeTabletHigh.farCullDistanceM < highEndTabletHigh.farCullDistanceM);
   assert.ok(lowEndPhoneHigh.dprCap <= midRangeTabletHigh.dprCap);
   assert.ok(midRangeTabletHigh.dprCap <= highEndTabletHigh.dprCap);
+});
+
+test('Low, Medium, High, Ultra presets and low-end Auto tier scale monotonically across desktop and mobile devices', () => {
+  assert.deepEqual(GRAPHICS_QUALITY_ORDER, ['auto', 'low', 'medium', 'high', 'ultra']);
+  assert.equal(clampDrivingSettings({graphicsQuality: 'ultra'}).graphicsQuality, 'ultra');
+
+  // Low-end phones & tablets under Auto start directly at Low (60 FPS safe defaults)
+  const lowEndAuto = resolveGraphicsConfig('auto', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 4,
+    deviceMemoryGb: 2,
+    devicePixelRatio: 1.75,
+  });
+  assert.equal(lowEndAuto.tier, 'low');
+  assert.equal(lowEndAuto.shadowsEnabled, false);
+  assert.ok(lowEndAuto.dprCap <= 1.0);
+
+  // Explicit Ultra scales monotonically above High across mobile device tiers and desktop
+  const highEndPhoneHigh = resolveGraphicsConfig('high', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 8,
+    deviceMemoryGb: 8,
+    devicePixelRatio: 3.0,
+  });
+  const highEndPhoneUltra = resolveGraphicsConfig('ultra', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 8,
+    deviceMemoryGb: 8,
+    devicePixelRatio: 3.0,
+  });
+  assert.equal(highEndPhoneUltra.tier, 'ultra');
+  assert.ok(highEndPhoneUltra.dprCap > highEndPhoneHigh.dprCap);
+  assert.ok(highEndPhoneUltra.shadowMapSize >= highEndPhoneHigh.shadowMapSize);
+  assert.ok(highEndPhoneUltra.grassCount > highEndPhoneHigh.grassCount);
+  assert.ok(highEndPhoneUltra.farCullDistanceM > highEndPhoneHigh.farCullDistanceM);
+  assert.equal(highEndPhoneUltra.cockpitDetailShadows, true);
+
+  const desktopHigh = resolveGraphicsConfig('high', {
+    isSoftwareGl: false,
+    isMobileOrTablet: false,
+    hardwareConcurrency: 8,
+    devicePixelRatio: 2.0,
+  });
+  const desktopUltra = resolveGraphicsConfig('ultra', {
+    isSoftwareGl: false,
+    isMobileOrTablet: false,
+    hardwareConcurrency: 8,
+    devicePixelRatio: 2.0,
+  });
+  assert.equal(desktopUltra.tier, 'ultra');
+  assert.equal(desktopUltra.dprCap, 2.0);
+  assert.ok(desktopUltra.grassCount > desktopHigh.grassCount);
+  assert.ok(desktopUltra.farCullDistanceM > desktopHigh.farCullDistanceM);
+  assert.equal(desktopUltra.maxShadowCastingCars, 8);
 });

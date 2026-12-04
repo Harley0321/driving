@@ -96,6 +96,7 @@ import {
   type TrackMapSnapshot,
   type TrackMapZoomMode,
 } from '../world/trackMap';
+import type {PerformanceMonitorSnapshot} from '../world/performanceLod';
 import type {ShowroomCameraPreset} from '../world/showroomCamera';
 import {getRaceEnvironmentSpec} from '../world/raceEnvironments';
 import {
@@ -449,6 +450,15 @@ export class OverlayUI {
   private hudWorldDrawerEl!: HTMLElement;
   private hudWorldToggleBtn!: HTMLButtonElement;
   private hudMapToggleBtn!: HTMLButtonElement;
+  private hudPerfToggleBtn!: HTMLButtonElement;
+  private perfMonitorOpen = true;
+  private hudPerfMonitorEl!: HTMLElement;
+  private hudPerfFpsEl!: HTMLElement;
+  private hudPerfFrameMsEl!: HTMLElement;
+  private hudPerfMemoryEl!: HTMLElement;
+  private hudPerfLoadEl!: HTMLElement;
+  private hudPerfQualityEl!: HTMLElement;
+  private hudPerfReductionsEl!: HTMLElement;
   private quickSettingsTabButtons = new Map<
     'world' | 'drive' | 'touch' | 'system',
     HTMLButtonElement
@@ -2329,7 +2339,12 @@ export class OverlayUI {
       btn.type = 'button';
       btn.className = 'cc-mini-btn';
       btn.dataset.testid = `title-gfx-${q}`;
-      btn.textContent = q === 'low' ? 'Low 60' : q === 'medium' ? 'Med' : GRAPHICS_QUALITY_LABELS[q];
+      btn.textContent =
+        q === 'low'
+          ? 'Low'
+          : q === 'medium'
+            ? 'Med'
+            : GRAPHICS_QUALITY_LABELS[q];
       btn.title = GRAPHICS_QUALITY_LABELS[q];
       btn.setAttribute('aria-pressed', 'false');
       btn.addEventListener('click', () => this.emitDrivingSettings({graphicsQuality: q}));
@@ -2844,6 +2859,20 @@ export class OverlayUI {
       this.hudMapToggleBtn.blur();
     });
 
+    this.hudPerfToggleBtn = document.createElement('button');
+    this.hudPerfToggleBtn.type = 'button';
+    this.hudPerfToggleBtn.className = 'cc-util-btn cc-util-secondary';
+    this.hudPerfToggleBtn.dataset.testid = 'hud-perf-btn';
+    this.hudPerfToggleBtn.innerHTML = `<svg class="cc-btn-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Perf</span>`;
+    this.hudPerfToggleBtn.title =
+      'Show or hide live FPS, memory usage, loading time, and graphics monitor';
+    this.hudPerfToggleBtn.setAttribute('aria-pressed', this.perfMonitorOpen ? 'true' : 'false');
+    this.hudPerfToggleBtn.classList.toggle('is-active', this.perfMonitorOpen);
+    this.hudPerfToggleBtn.addEventListener('click', () => {
+      this.setPerfMonitorOpen(!this.perfMonitorOpen);
+      this.hudPerfToggleBtn.blur();
+    });
+
     this.hudFullscreenBtn = document.createElement('button');
     this.hudFullscreenBtn.type = 'button';
     this.hudFullscreenBtn.className = 'cc-util-btn cc-util-secondary cc-util-fullscreen';
@@ -2877,6 +2906,7 @@ export class OverlayUI {
       this.hudFocusBtn,
       this.hudTouchToggleBtn,
       this.hudMapToggleBtn,
+      this.hudPerfToggleBtn,
       this.hudFullscreenBtn,
       this.hudControlsToggleBtn,
       this.hudWorldToggleBtn,
@@ -3367,7 +3397,12 @@ export class OverlayUI {
       btn.type = 'button';
       btn.className = 'cc-mini-btn';
       btn.dataset.testid = `hud-gfx-${q}`;
-      btn.textContent = q === 'low' ? 'Low' : q === 'medium' ? 'Med' : GRAPHICS_QUALITY_LABELS[q];
+      btn.textContent =
+        q === 'low'
+          ? 'Low'
+          : q === 'medium'
+            ? 'Med'
+            : GRAPHICS_QUALITY_LABELS[q];
       btn.title = GRAPHICS_QUALITY_LABELS[q];
       btn.setAttribute('aria-pressed', 'false');
       btn.addEventListener('click', () => {
@@ -3557,7 +3592,49 @@ export class OverlayUI {
     this.applyMapViewState();
     this.setMapVisible(this.mapVisible);
 
-    topRightWrap.append(topRight, this.hudMapContainerEl, quickBar);
+    // Compact Live Performance Monitor Card (FPS, Memory, Load Time, Quality & Adaptive Reductions)
+    this.hudPerfMonitorEl = document.createElement('section');
+    this.hudPerfMonitorEl.className = 'cc-perf-monitor';
+    this.hudPerfMonitorEl.dataset.testid = 'hud-perf-monitor';
+    this.hudPerfMonitorEl.setAttribute('aria-label', 'Performance monitor');
+    this.hudPerfMonitorEl.innerHTML = `
+      <div class="cc-perf-head">
+        <span class="cc-perf-title">Performance</span>
+        <span class="cc-perf-framems" data-ref="perfFrameMs">--</span>
+        <button type="button" class="cc-perf-close" data-ref="perfClose" aria-label="Hide performance monitor">&times;</button>
+      </div>
+      <div class="cc-perf-grid">
+        <div class="cc-perf-cell">
+          <span class="cc-perf-label">FPS</span>
+          <span class="cc-perf-val cc-perf-fps" data-ref="perfFps" data-tone="smooth">--</span>
+        </div>
+        <div class="cc-perf-cell">
+          <span class="cc-perf-label">Memory</span>
+          <span class="cc-perf-val" data-ref="perfMem">--</span>
+        </div>
+        <div class="cc-perf-cell">
+          <span class="cc-perf-label">Load Time</span>
+          <span class="cc-perf-val" data-ref="perfLoad">--</span>
+        </div>
+        <div class="cc-perf-cell">
+          <span class="cc-perf-label">Quality</span>
+          <span class="cc-perf-val cc-perf-qual" data-ref="perfQuality">--</span>
+        </div>
+      </div>
+      <div class="cc-perf-foot" data-ref="perfReductions" data-reduced="0">Full preset quality</div>
+    `;
+    this.hudPerfFpsEl = this.hudPerfMonitorEl.querySelector('[data-ref="perfFps"]')!;
+    this.hudPerfFrameMsEl = this.hudPerfMonitorEl.querySelector('[data-ref="perfFrameMs"]')!;
+    this.hudPerfMemoryEl = this.hudPerfMonitorEl.querySelector('[data-ref="perfMem"]')!;
+    this.hudPerfLoadEl = this.hudPerfMonitorEl.querySelector('[data-ref="perfLoad"]')!;
+    this.hudPerfQualityEl = this.hudPerfMonitorEl.querySelector('[data-ref="perfQuality"]')!;
+    this.hudPerfReductionsEl = this.hudPerfMonitorEl.querySelector('[data-ref="perfReductions"]')!;
+    this.hudPerfMonitorEl
+      .querySelector('[data-ref="perfClose"]')!
+      .addEventListener('click', () => this.setPerfMonitorOpen(false));
+    this.setPerfMonitorOpen(this.perfMonitorOpen);
+
+    topRightWrap.append(topRight, this.hudPerfMonitorEl, this.hudMapContainerEl, quickBar);
     hud.appendChild(topRightWrap);
 
     // Contextual Toast
@@ -4759,6 +4836,42 @@ export class OverlayUI {
     if (visible && this.lastTrackMapSnapshot) {
       this.updateTrackMapOverlay(this.lastTrackMapSnapshot);
     }
+  }
+
+  setPerfMonitorOpen(open: boolean): void {
+    this.perfMonitorOpen = open;
+    if (this.hudEl) {
+      this.hudEl.dataset.perfOpen = open ? '1' : '0';
+    }
+    if (this.hudPerfMonitorEl) {
+      this.hudPerfMonitorEl.hidden = !open;
+    }
+    if (this.hudPerfToggleBtn) {
+      this.hudPerfToggleBtn.classList.toggle('is-active', open);
+      this.hudPerfToggleBtn.setAttribute('aria-pressed', open ? 'true' : 'false');
+    }
+  }
+
+  updatePerformanceMonitor(snap: PerformanceMonitorSnapshot): void {
+    if (!this.hudPerfMonitorEl) return;
+    const fpsText = snap.fps > 0 ? `${Math.round(snap.fps)} FPS` : '--';
+    const frameText =
+      snap.avgFrameMs > 0
+        ? `${snap.avgFrameMs.toFixed(1)} ms · ${snap.drawCalls} DC`
+        : `${snap.drawCalls} DC`;
+    this.setTextCached('perfFps', this.hudPerfFpsEl, fpsText);
+    this.setDatasetCached('perfFps', this.hudPerfFpsEl, 'tone', snap.fpsTone);
+    this.setTextCached('perfFrameMs', this.hudPerfFrameMsEl, frameText);
+    this.setTextCached('perfMem', this.hudPerfMemoryEl, snap.memoryLabel);
+    this.setTextCached('perfLoad', this.hudPerfLoadEl, snap.loadTimeLabel);
+    this.setTextCached('perfQuality', this.hudPerfQualityEl, snap.graphicsLabel);
+    this.setTextCached('perfReductions', this.hudPerfReductionsEl, snap.reductionSummary);
+    this.setDatasetCached(
+      'perfReductions',
+      this.hudPerfReductionsEl,
+      'reduced',
+      snap.criticalMode ? 'critical' : snap.reducedSubsystems.length > 0 ? '1' : '0'
+    );
   }
 
   setCabinGlance(active: boolean, car: CarPreset = DEFAULT_CAR): void {
@@ -5989,7 +6102,7 @@ export class OverlayUI {
     );
     this.lapTimerCardEl.hidden = !lapVm.visible;
     if (lapVm.visible) {
-      this.setTextCached('lapTLap', this.lapTimerLapEl, `Lap ${lapVm.lapLabel}`);
+      this.setTextCached('lapTLap', this.lapTimerLapEl, lapVm.headerLabel);
       this.setTextCached('lapTSt', this.lapTimerStatusEl, lapVm.statusLabel);
       this.setDatasetCached('lapTSt', this.lapTimerStatusEl, 'tone', lapVm.statusTone);
       this.setTextCached('lapTCur', this.lapTimerCurrentEl, lapVm.currentFormatted);

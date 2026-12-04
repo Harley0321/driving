@@ -223,3 +223,34 @@ test('buildLapTimerViewModel hides delta before PB, tracks live +/- deltas, and 
   assert.equal(finishedSingleLap.deltaTone, 'none');
 });
 
+test('buildLapTimerViewModel emits mode-aware headerLabel for non-lap vs lap race modes', () => {
+  assert.equal(
+    buildLapTimerViewModel(makeSnapshot({modeId: 'circuit', lap: 2, totalLaps: 3})).headerLabel,
+    'Lap 2 / 3'
+  );
+  assert.equal(
+    buildLapTimerViewModel(makeSnapshot({modeId: 'drag', totalLaps: 1})).headerLabel,
+    'Drag Strip'
+  );
+  assert.equal(
+    buildLapTimerViewModel(makeSnapshot({modeId: 'sprint', totalLaps: 1})).headerLabel,
+    'Point-to-Point'
+  );
+  assert.equal(
+    buildLapTimerViewModel(makeSnapshot({modeId: 'checkpoint_rush', totalLaps: 1})).headerLabel,
+    'Checkpoints'
+  );
+  assert.equal(
+    buildLapTimerViewModel(makeSnapshot({modeId: 'speed_trap', totalLaps: 1})).headerLabel,
+    'Speed Traps'
+  );
+  assert.equal(
+    buildLapTimerViewModel(makeSnapshot({modeId: 'pursuit_escape', totalLaps: 1})).headerLabel,
+    'Pursuit'
+  );
+  assert.equal(
+    buildLapTimerViewModel(makeSnapshot({modeId: 'drift_king', totalLaps: 1})).headerLabel,
+    'Drift Zone'
+  );
+});
+

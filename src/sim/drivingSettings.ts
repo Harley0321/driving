@@ -1,5 +1,5 @@
-export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
-export type ResolvedGraphicsTier = 'low' | 'medium' | 'high';
+export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
+export type ResolvedGraphicsTier = 'low' | 'medium' | 'high' | 'ultra';
 export type MobileDeviceTier = 'low' | 'mid' | 'high';
 export type TouchHandedness = 'right' | 'left';
 export type TouchShifterMode = 'gate' | 'swipe';
@@ -51,6 +51,7 @@ export interface ResolvedGraphicsConfig {
   cockpitLightBudget: 'balanced' | 'full';
   cockpitDetailShadows: boolean;
   maxShadowCastingCars: number;
+  reflectionScale: number;
 }
 
 export const DRIVING_SETTINGS_STORAGE_KEY = 'clutchcraft_xr_driving_settings_v1';
@@ -72,13 +73,15 @@ export const GRAPHICS_QUALITY_ORDER: GraphicsQuality[] = [
   'low',
   'medium',
   'high',
+  'ultra',
 ];
 
 export const GRAPHICS_QUALITY_LABELS: Record<GraphicsQuality, string> = {
   auto: 'Auto',
   low: 'Low (60 FPS)',
-  high: 'High',
   medium: 'Medium',
+  high: 'High',
+  ultra: 'Ultra',
 };
 
 function clamp(v: number, min: number, max: number): number {
@@ -111,7 +114,9 @@ export function clampDrivingSettings(
     : DEFAULT_DRIVING_SETTINGS.driftStrength;
 
   const graphicsQuality: GraphicsQuality =
-    q === 'low' || q === 'medium' || q === 'high' || q === 'auto' ? q : 'auto';
+    q === 'low' || q === 'medium' || q === 'high' || q === 'ultra' || q === 'auto'
+      ? q
+      : 'auto';
 
   const adaptiveGraphics =
     raw.adaptiveGraphics === undefined
@@ -270,6 +275,7 @@ export function resolveGraphicsConfig(
       cockpitLightBudget: 'balanced',
       cockpitDetailShadows: false,
       maxShadowCastingCars: 0,
+      reflectionScale: 0.25,
     };
   }
 
@@ -279,8 +285,9 @@ export function resolveGraphicsConfig(
       hint.hardwareConcurrency ??
       (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency ?? 8 : 8);
     if (mobile) {
-      // Preserve shadows, reflections, and foreground richness on all phones/tablets via LODs
-      tier = 'medium';
+      // Low-end phones/tablets launch directly in Low (no shadow pass) for immediate 60 FPS;
+      // mid-range and high-end mobile devices launch in Medium with crisp LODs + shadows.
+      tier = mobileTier === 'low' ? 'low' : 'medium';
     } else {
       tier = cores <= 2 ? 'medium' : 'high';
     }
@@ -315,6 +322,7 @@ export function resolveGraphicsConfig(
         cockpitLightBudget: 'balanced',
         cockpitDetailShadows: false,
         maxShadowCastingCars: 0,
+        reflectionScale: 0.45,
       };
     case 'medium':
       return {
@@ -342,6 +350,7 @@ export function resolveGraphicsConfig(
         cockpitLightBudget: 'balanced',
         cockpitDetailShadows: false,
         maxShadowCastingCars: 3,
+        reflectionScale: 0.78,
       };
     case 'high':
       if (mobile) {
@@ -373,6 +382,7 @@ export function resolveGraphicsConfig(
             cockpitLightBudget: 'full',
             cockpitDetailShadows: false,
             maxShadowCastingCars: 3,
+            reflectionScale: 0.88,
           };
         }
         if (mobileTier === 'mid') {
@@ -403,6 +413,7 @@ export function resolveGraphicsConfig(
             cockpitLightBudget: 'full',
             cockpitDetailShadows: false,
             maxShadowCastingCars: 3,
+            reflectionScale: 0.94,
           };
         }
         // High-end phones/tablets keep full mobile High richness while capping desktop 2048/1.75 bottlenecks.
@@ -431,6 +442,7 @@ export function resolveGraphicsConfig(
           cockpitLightBudget: 'full',
           cockpitDetailShadows: false,
           maxShadowCastingCars: 4,
+          reflectionScale: 1.0,
         };
       }
       return {
@@ -458,6 +470,123 @@ export function resolveGraphicsConfig(
         cockpitLightBudget: 'full',
         cockpitDetailShadows: true,
         maxShadowCastingCars: 6,
+        reflectionScale: 1.0,
+      };
+    case 'ultra':
+      if (mobile) {
+        if (mobileTier === 'low') {
+          return {
+            requested: quality,
+            tier: 'ultra',
+            dprCap: Math.min(nativeDpr, 1.25),
+            shadowsEnabled: true,
+            sceneryShadowsEnabled: true,
+            propShadowDetail: false,
+            shadowMapSize: 1024,
+            grassCount: 520,
+            flowerCount: 90,
+            weatherParticleRatio: 0.85,
+            tireVfxRatio: 0.85,
+            enableBumpMaps: true,
+            envSwayThrottleFrames: 2,
+            dashRedrawIntervalMs: 50,
+            shadowDistanceM: 38,
+            propLodDistanceM: 70,
+            trafficLodDistanceM: 72,
+            farCullDistanceM: 185,
+            skyCloudOctaves: 3,
+            maxAnisotropyCap: 4,
+            trafficUseClearcoat: true,
+            cockpitLightBudget: 'full',
+            cockpitDetailShadows: false,
+            maxShadowCastingCars: 4,
+            reflectionScale: 0.95,
+          };
+        }
+        if (mobileTier === 'mid') {
+          return {
+            requested: quality,
+            tier: 'ultra',
+            dprCap: Math.min(nativeDpr, 1.45),
+            shadowsEnabled: true,
+            sceneryShadowsEnabled: true,
+            propShadowDetail: true,
+            shadowMapSize: 1024,
+            grassCount: 740,
+            flowerCount: 150,
+            weatherParticleRatio: 0.95,
+            tireVfxRatio: 0.95,
+            enableBumpMaps: true,
+            envSwayThrottleFrames: 1,
+            dashRedrawIntervalMs: 44,
+            shadowDistanceM: 46,
+            propLodDistanceM: 84,
+            trafficLodDistanceM: 80,
+            farCullDistanceM: 215,
+            skyCloudOctaves: 4,
+            maxAnisotropyCap: 8,
+            trafficUseClearcoat: true,
+            cockpitLightBudget: 'full',
+            cockpitDetailShadows: true,
+            maxShadowCastingCars: 5,
+            reflectionScale: 1.0,
+          };
+        }
+        // Flagship phones/tablets on Ultra unlock full 2048 shadow maps, max flora, and 1.65x DPR
+        return {
+          requested: quality,
+          tier: 'ultra',
+          dprCap: Math.min(nativeDpr, 1.65),
+          shadowsEnabled: true,
+          sceneryShadowsEnabled: true,
+          propShadowDetail: true,
+          shadowMapSize: 2048,
+          grassCount: 980,
+          flowerCount: 210,
+          weatherParticleRatio: 1.0,
+          tireVfxRatio: 1.0,
+          enableBumpMaps: true,
+          envSwayThrottleFrames: 1,
+          dashRedrawIntervalMs: 36,
+          shadowDistanceM: 54,
+          propLodDistanceM: 94,
+          trafficLodDistanceM: 90,
+          farCullDistanceM: 250,
+          skyCloudOctaves: 4,
+          maxAnisotropyCap: 8,
+          trafficUseClearcoat: true,
+          cockpitLightBudget: 'full',
+          cockpitDetailShadows: true,
+          maxShadowCastingCars: 6,
+          reflectionScale: 1.0,
+        };
+      }
+      return {
+        requested: quality,
+        tier: 'ultra',
+        dprCap: Math.min(nativeDpr, 2.0),
+        shadowsEnabled: true,
+        sceneryShadowsEnabled: true,
+        propShadowDetail: true,
+        shadowMapSize: 2048,
+        grassCount: 1600,
+        flowerCount: 360,
+        weatherParticleRatio: 1.0,
+        tireVfxRatio: 1.0,
+        enableBumpMaps: true,
+        envSwayThrottleFrames: 1,
+        dashRedrawIntervalMs: 32,
+        shadowDistanceM: 68,
+        propLodDistanceM: 120,
+        trafficLodDistanceM: 115,
+        farCullDistanceM: 320,
+        skyCloudOctaves: 4,
+        maxAnisotropyCap: 16,
+        trafficUseClearcoat: true,
+        cockpitLightBudget: 'full',
+        cockpitDetailShadows: true,
+        maxShadowCastingCars: 8,
+        reflectionScale: 1.0,
       };
   }
 }

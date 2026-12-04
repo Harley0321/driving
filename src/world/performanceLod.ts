@@ -1,4 +1,8 @@
-import type {ResolvedGraphicsConfig} from '../sim/drivingSettings';
+import type {
+  GraphicsQuality,
+  ResolvedGraphicsConfig,
+  ResolvedGraphicsTier,
+} from '../sim/drivingSettings';
 
 export type ObjectLodDetail = 'near' | 'lod1' | 'culled';
 
@@ -254,6 +258,7 @@ export function applyAdaptiveLevelToConfig(
       next.propLodDistanceM = Math.min(base.propLodDistanceM, Math.round(base.propLodDistanceM * 0.86));
       next.skyCloudOctaves = Math.min(base.skyCloudOctaves, 3);
       next.cockpitDetailShadows = false;
+      next.reflectionScale = Math.min(base.reflectionScale, 0.85);
       break;
     case 2:
       // Level 2: Drop background scenery shadows (trees/buildings/cliffs) while keeping close car
@@ -277,6 +282,8 @@ export function applyAdaptiveLevelToConfig(
       next.cockpitDetailShadows = false;
       next.envSwayThrottleFrames = Math.max(base.envSwayThrottleFrames, 3);
       next.dashRedrawIntervalMs = Math.max(base.dashRedrawIntervalMs, 66);
+      next.reflectionScale = Math.min(base.reflectionScale, 0.68);
+      next.maxAnisotropyCap = Math.min(base.maxAnisotropyCap, 8);
       break;
     case 3:
       // Level 3: Native 1.0x DPR & tighter distant scenery culling while keeping cars & nearby track High.
@@ -297,6 +304,8 @@ export function applyAdaptiveLevelToConfig(
       next.cockpitDetailShadows = false;
       next.envSwayThrottleFrames = Math.max(base.envSwayThrottleFrames, 3);
       next.dashRedrawIntervalMs = Math.max(base.dashRedrawIntervalMs, 74);
+      next.reflectionScale = Math.min(base.reflectionScale, 0.52);
+      next.maxAnisotropyCap = Math.min(base.maxAnisotropyCap, 4);
       break;
     case 4:
       // Level 4: Focused 512 near-car shadow frustum & minimal roadside flora; preserves car clearcoat,
@@ -319,38 +328,87 @@ export function applyAdaptiveLevelToConfig(
       next.cockpitDetailShadows = false;
       next.envSwayThrottleFrames = 4;
       next.dashRedrawIntervalMs = 82;
+      next.reflectionScale = Math.min(base.reflectionScale, 0.35);
       break;
     case 5:
-    default:
+    default: {
       // Level 5: Emergency 60 FPS floor for low-end GPUs — disables directional shadow pass and
-      // trims peripheral scenery/DPR while still preserving hero car clearcoat, cockpit & road detail.
-      next.dprCap = Math.min(base.dprCap, 0.88);
+      // trims peripheral scenery/DPR while still preserving hero car clearcoat, cockpit & road detail on High/Ultra.
+      const isLowerBaseline = base.tier === 'low' || base.tier === 'medium';
+      next.dprCap = Math.min(base.dprCap, isLowerBaseline ? 0.78 : 0.88);
       next.shadowsEnabled = false;
       next.sceneryShadowsEnabled = false;
       next.propShadowDetail = false;
       next.shadowMapSize = Math.min(base.shadowMapSize, 512);
       next.shadowDistanceM = Math.min(base.shadowDistanceM, 18);
       next.maxShadowCastingCars = 0;
-      next.farCullDistanceM = Math.min(base.farCullDistanceM, 105);
-      next.propLodDistanceM = Math.min(base.propLodDistanceM, 34);
-      next.trafficLodDistanceM = Math.min(base.trafficLodDistanceM, 46);
-      next.grassCount = Math.min(base.grassCount, 72);
+      next.farCullDistanceM = Math.min(base.farCullDistanceM, isLowerBaseline ? 88 : 105);
+      next.propLodDistanceM = Math.min(base.propLodDistanceM, isLowerBaseline ? 28 : 34);
+      next.trafficLodDistanceM = Math.min(base.trafficLodDistanceM, isLowerBaseline ? 38 : 46);
+      next.grassCount = isLowerBaseline ? 0 : Math.min(base.grassCount, 72);
       next.flowerCount = 0;
-      next.weatherParticleRatio = Math.min(base.weatherParticleRatio, 0.28);
-      next.tireVfxRatio = Math.min(base.tireVfxRatio, 0.36);
+      next.weatherParticleRatio = Math.min(base.weatherParticleRatio, isLowerBaseline ? 0.22 : 0.28);
+      next.tireVfxRatio = Math.min(base.tireVfxRatio, isLowerBaseline ? 0.28 : 0.36);
       next.skyCloudOctaves = 2;
-      next.maxAnisotropyCap = Math.min(base.maxAnisotropyCap, 4);
+      next.maxAnisotropyCap = Math.min(base.maxAnisotropyCap, isLowerBaseline ? 1 : 4);
+      if (base.tier === 'low') {
+        next.enableBumpMaps = false;
+      }
+      if (isLowerBaseline) {
+        next.cockpitLightBudget = 'balanced';
+        next.trafficUseClearcoat = false;
+      }
+      next.reflectionScale = Math.min(base.reflectionScale, isLowerBaseline ? 0.18 : 0.28);
       next.cockpitDetailShadows = false;
       next.envSwayThrottleFrames = 4;
-      next.dashRedrawIntervalMs = 90;
+      next.dashRedrawIntervalMs = isLowerBaseline ? 95 : 90;
       break;
+    }
   }
 
   return next;
 }
 
+/**
+ * Last-resort smoothness floor engaged if the device still renders below ~41 FPS
+ * even at Adaptive Level 5: shuts down clearcoat reflections, bump maps, anisotropy,
+ * particles, and long draw distances to keep steering/physics input smooth first.
+ */
+export function applyCriticalSmoothnessFloor(
+  base: ResolvedGraphicsConfig
+): ResolvedGraphicsConfig {
+  const lvl5 = applyAdaptiveLevelToConfig(base, MAX_ADAPTIVE_GRAPHICS_LEVEL);
+  return {
+    ...lvl5,
+    dprCap: Math.min(lvl5.dprCap, 0.72),
+    shadowsEnabled: false,
+    sceneryShadowsEnabled: false,
+    propShadowDetail: false,
+    shadowMapSize: 512,
+    shadowDistanceM: 16,
+    maxShadowCastingCars: 0,
+    grassCount: 0,
+    flowerCount: 0,
+    weatherParticleRatio: Math.min(base.weatherParticleRatio, 0.16),
+    tireVfxRatio: Math.min(base.tireVfxRatio, 0.2),
+    enableBumpMaps: false,
+    envSwayThrottleFrames: 4,
+    dashRedrawIntervalMs: 100,
+    propLodDistanceM: Math.min(lvl5.propLodDistanceM, 26),
+    trafficLodDistanceM: Math.min(lvl5.trafficLodDistanceM, 34),
+    farCullDistanceM: Math.min(lvl5.farCullDistanceM, 80),
+    skyCloudOctaves: 1,
+    maxAnisotropyCap: 1,
+    trafficUseClearcoat: false,
+    cockpitLightBudget: 'balanced',
+    cockpitDetailShadows: false,
+    reflectionScale: Math.min(lvl5.reflectionScale, 0.12),
+  };
+}
+
 export interface AdaptiveGraphicsDecision {
   level: number;
+  criticalMode: boolean;
   changed: boolean;
   config: ResolvedGraphicsConfig;
 }
@@ -362,6 +420,7 @@ export class AdaptiveGraphicsController {
   private baseConfig: ResolvedGraphicsConfig;
   private currentConfig: ResolvedGraphicsConfig;
   private level = 0;
+  private criticalMode = false;
   private enabled = true;
   private lastAdaptationMs = -Infinity;
   private lastStepDownMs = -Infinity;
@@ -374,6 +433,7 @@ export class AdaptiveGraphicsController {
   private readonly bounceWindowMs = 12000;
   private readonly lagAvgMs = 17.3; // < 57.8 FPS triggers adaptation toward 60 FPS
   private readonly severeAvgMs = 27.5; // ~36.4 FPS
+  private readonly criticalAvgMs = 24.0; // < 41.7 FPS at level 5 engages critical smoothness floor
   private readonly spikeP95Ms = 26.5;
   private readonly recoverAvgMs = 16.0; // >= 62.5 FPS
   private readonly recoverLevel0AvgMs = 14.8; // >= 67.5 FPS headroom before restoring Level 0
@@ -389,6 +449,14 @@ export class AdaptiveGraphicsController {
     return this.level;
   }
 
+  isCriticalMode(): boolean {
+    return this.criticalMode;
+  }
+
+  getBaseConfig(): ResolvedGraphicsConfig {
+    return this.baseConfig;
+  }
+
   getCurrentConfig(): ResolvedGraphicsConfig {
     return this.currentConfig;
   }
@@ -397,6 +465,7 @@ export class AdaptiveGraphicsController {
     this.baseConfig = {...baseConfig};
     this.enabled = enabled;
     this.level = 0;
+    this.criticalMode = false;
     this.lastAdaptationMs = -Infinity;
     this.lastStepDownMs = -Infinity;
     this.lastStepUpMs = -Infinity;
@@ -407,16 +476,32 @@ export class AdaptiveGraphicsController {
 
   evaluate(snap: PerfTrackerSnapshot, nowMs: number): AdaptiveGraphicsDecision {
     if (!this.enabled || this.baseConfig.dprCap <= 0.7) {
-      if (this.level !== 0) {
+      if (this.level !== 0 || this.criticalMode) {
         this.level = 0;
+        this.criticalMode = false;
         this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, 0);
-        return {level: this.level, changed: true, config: this.currentConfig};
+        return {
+          level: this.level,
+          criticalMode: false,
+          changed: true,
+          config: this.currentConfig,
+        };
       }
-      return {level: this.level, changed: false, config: this.currentConfig};
+      return {
+        level: this.level,
+        criticalMode: false,
+        changed: false,
+        config: this.currentConfig,
+      };
     }
 
     if (snap.sampleCount < this.minSamples) {
-      return {level: this.level, changed: false, config: this.currentConfig};
+      return {
+        level: this.level,
+        criticalMode: this.criticalMode,
+        changed: false,
+        config: this.currentConfig,
+      };
     }
 
     const isSevereLag = snap.avgFrameMs >= this.severeAvgMs;
@@ -436,7 +521,31 @@ export class AdaptiveGraphicsController {
       this.lastAdaptationMs = nowMs;
       this.lastStepDownMs = nowMs;
       this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, this.level);
-      return {level: this.level, changed: true, config: this.currentConfig};
+      return {
+        level: this.level,
+        criticalMode: this.criticalMode,
+        changed: true,
+        config: this.currentConfig,
+      };
+    }
+
+    // If already at Level 5 and device still drops too low (< ~41.7 FPS), engage critical floor
+    if (
+      this.level === MAX_ADAPTIVE_GRAPHICS_LEVEL &&
+      !this.criticalMode &&
+      snap.avgFrameMs >= this.criticalAvgMs &&
+      nowMs - this.lastAdaptationMs >= this.stepDownCooldownMs
+    ) {
+      this.criticalMode = true;
+      this.lastAdaptationMs = nowMs;
+      this.lastStepDownMs = nowMs;
+      this.currentConfig = applyCriticalSmoothnessFloor(this.baseConfig);
+      return {
+        level: this.level,
+        criticalMode: true,
+        changed: true,
+        config: this.currentConfig,
+      };
     }
 
     const effectiveStepUpCooldownMs =
@@ -455,17 +564,214 @@ export class AdaptiveGraphicsController {
 
     if (
       hasHeadroom &&
-      this.level > 0 &&
+      (this.level > 0 || this.criticalMode) &&
       nowMs - this.lastAdaptationMs >= effectiveStepUpCooldownMs &&
       nowMs - this.lastStepDownMs >= effectiveStepUpCooldownMs
     ) {
-      this.level -= 1;
+      if (this.criticalMode) {
+        this.criticalMode = false;
+      } else {
+        this.level -= 1;
+      }
       this.lastAdaptationMs = nowMs;
       this.lastStepUpMs = nowMs;
       this.currentConfig = applyAdaptiveLevelToConfig(this.baseConfig, this.level);
-      return {level: this.level, changed: true, config: this.currentConfig};
+      return {
+        level: this.level,
+        criticalMode: this.criticalMode,
+        changed: true,
+        config: this.currentConfig,
+      };
     }
 
-    return {level: this.level, changed: false, config: this.currentConfig};
+    return {
+      level: this.level,
+      criticalMode: this.criticalMode,
+      changed: false,
+      config: this.currentConfig,
+    };
   }
+}
+
+export type AdaptiveReductionTag =
+  | 'shadows'
+  | 'reflections'
+  | 'particles'
+  | 'draw_distance'
+  | 'textures';
+
+export interface PerformanceMonitorSnapshot {
+  fps: number;
+  avgFrameMs: number;
+  p95FrameMs: number;
+  fpsTone: 'smooth' | 'warn' | 'low';
+  memoryLabel: string;
+  jsHeapUsedMb: number | null;
+  jsHeapLimitMb: number | null;
+  textures: number;
+  geometries: number;
+  drawCalls: number;
+  loadTimeMs: number | null;
+  loadTimeLabel: string;
+  requestedQuality: GraphicsQuality;
+  activeTier: ResolvedGraphicsTier;
+  adaptiveLevel: number;
+  criticalMode: boolean;
+  dpr: number;
+  graphicsLabel: string;
+  reducedSubsystems: AdaptiveReductionTag[];
+  reductionSummary: string;
+}
+
+export function formatLoadTimeLabel(loadTimeMs: number | null | undefined): string {
+  if (loadTimeMs === null || loadTimeMs === undefined || !Number.isFinite(loadTimeMs) || loadTimeMs < 0) {
+    return '--';
+  }
+  if (loadTimeMs < 1000) {
+    return `${Math.round(loadTimeMs)} ms`;
+  }
+  return `${(loadTimeMs / 1000).toFixed(2)}s`;
+}
+
+export function formatMemoryUsageLabel(params: {
+  jsHeapUsedMb: number | null;
+  jsHeapLimitMb?: number | null;
+  textures: number;
+  geometries: number;
+}): string {
+  const tex = Math.max(0, Math.round(params.textures));
+  const geo = Math.max(0, Math.round(params.geometries));
+  if (params.jsHeapUsedMb !== null && Number.isFinite(params.jsHeapUsedMb)) {
+    const used = Math.round(params.jsHeapUsedMb);
+    return `${used} MB · ${tex}T/${geo}G`;
+  }
+  return `${tex} tex · ${geo} geo`;
+}
+
+const TIER_DISPLAY_NAMES: Record<ResolvedGraphicsTier, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  ultra: 'Ultra',
+};
+
+const REDUCTION_TAG_LABELS: Record<AdaptiveReductionTag, string> = {
+  shadows: 'Shadows',
+  reflections: 'Reflections',
+  particles: 'Particles',
+  draw_distance: 'Draw Dist',
+  textures: 'Textures',
+};
+
+export function buildPerformanceMonitorSnapshot(input: {
+  perf: PerfTrackerSnapshot;
+  baseConfig: ResolvedGraphicsConfig;
+  activeConfig: ResolvedGraphicsConfig;
+  adaptiveLevel: number;
+  criticalMode: boolean;
+  dpr: number;
+  loadTimeMs: number | null;
+  jsHeapUsedMb: number | null;
+  jsHeapLimitMb?: number | null;
+  textures: number;
+  geometries: number;
+  drawCalls: number;
+}): PerformanceMonitorSnapshot {
+  const {
+    perf,
+    baseConfig,
+    activeConfig,
+    adaptiveLevel,
+    criticalMode,
+    dpr,
+    loadTimeMs,
+    jsHeapUsedMb,
+    jsHeapLimitMb = null,
+    textures,
+    geometries,
+    drawCalls,
+  } = input;
+
+  const fps = perf.sampleCount > 0 ? perf.fps : 0;
+  const fpsTone: PerformanceMonitorSnapshot['fpsTone'] =
+    fps === 0 || fps >= 54 ? 'smooth' : fps >= 38 ? 'warn' : 'low';
+
+  const reducedSubsystems: AdaptiveReductionTag[] = [];
+  if (
+    (!activeConfig.shadowsEnabled && baseConfig.shadowsEnabled) ||
+    (!activeConfig.sceneryShadowsEnabled && baseConfig.sceneryShadowsEnabled) ||
+    (!activeConfig.propShadowDetail && baseConfig.propShadowDetail) ||
+    activeConfig.shadowMapSize < baseConfig.shadowMapSize ||
+    activeConfig.shadowDistanceM < baseConfig.shadowDistanceM
+  ) {
+    reducedSubsystems.push('shadows');
+  }
+  if (
+    activeConfig.reflectionScale < baseConfig.reflectionScale - 0.02 ||
+    (!activeConfig.trafficUseClearcoat && baseConfig.trafficUseClearcoat)
+  ) {
+    reducedSubsystems.push('reflections');
+  }
+  if (
+    activeConfig.weatherParticleRatio < baseConfig.weatherParticleRatio - 0.02 ||
+    activeConfig.tireVfxRatio < baseConfig.tireVfxRatio - 0.02
+  ) {
+    reducedSubsystems.push('particles');
+  }
+  if (
+    activeConfig.farCullDistanceM < baseConfig.farCullDistanceM ||
+    activeConfig.propLodDistanceM < baseConfig.propLodDistanceM ||
+    activeConfig.grassCount < baseConfig.grassCount
+  ) {
+    reducedSubsystems.push('draw_distance');
+  }
+  if (
+    activeConfig.dprCap < baseConfig.dprCap - 0.02 ||
+    activeConfig.maxAnisotropyCap < baseConfig.maxAnisotropyCap ||
+    (!activeConfig.enableBumpMaps && baseConfig.enableBumpMaps)
+  ) {
+    reducedSubsystems.push('textures');
+  }
+
+  const tierName = TIER_DISPLAY_NAMES[activeConfig.tier];
+  const baseLabel =
+    activeConfig.requested === 'auto' ? `Auto · ${tierName}` : tierName;
+  const graphicsLabel = criticalMode
+    ? `${baseLabel} (Safe Mode)`
+    : adaptiveLevel > 0
+      ? `${baseLabel} (-L${adaptiveLevel})`
+      : baseLabel;
+
+  const reductionSummary =
+    reducedSubsystems.length > 0
+      ? `Trimmed: ${reducedSubsystems.map((k) => REDUCTION_TAG_LABELS[k]).join(', ')}`
+      : 'Full preset quality';
+
+  return {
+    fps,
+    avgFrameMs: perf.avgFrameMs,
+    p95FrameMs: perf.p95FrameMs,
+    fpsTone,
+    memoryLabel: formatMemoryUsageLabel({
+      jsHeapUsedMb,
+      jsHeapLimitMb,
+      textures,
+      geometries,
+    }),
+    jsHeapUsedMb,
+    jsHeapLimitMb,
+    textures: Math.max(0, Math.round(textures)),
+    geometries: Math.max(0, Math.round(geometries)),
+    drawCalls: Math.max(0, Math.round(drawCalls)),
+    loadTimeMs,
+    loadTimeLabel: formatLoadTimeLabel(loadTimeMs),
+    requestedQuality: activeConfig.requested,
+    activeTier: activeConfig.tier,
+    adaptiveLevel,
+    criticalMode,
+    dpr: Number(dpr.toFixed(2)),
+    graphicsLabel,
+    reducedSubsystems,
+    reductionSummary,
+  };
 }

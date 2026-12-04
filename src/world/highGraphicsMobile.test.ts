@@ -455,6 +455,8 @@ test('RoadWorld applies High mobile tiers & adaptive levels 0..5 by cutting leas
       roadTex3Lane: THREE.Texture;
       roadTexRace: THREE.Texture;
       roadSegments: THREE.Mesh[];
+      raceRibbonGroup: THREE.Group;
+      raceRoadRibbon: THREE.Mesh;
       grassInstancedMesh: THREE.InstancedMesh;
       flowerInstancedMesh: THREE.InstancedMesh;
       rainMesh: THREE.InstancedMesh;
@@ -562,7 +564,12 @@ test('RoadWorld applies High mobile tiers & adaptive levels 0..5 by cutting leas
     world.applyGraphicsConfig(lowTabletL4, true);
     world.updateWorld(0.016, 35, 0, true);
     assert.ok(worldInternal.roadTexRace.anisotropy >= 4);
-    assert.ok(worldInternal.roadSegments.filter((s) => s.visible).length >= 6);
+    assert.ok(
+      (worldInternal.raceRibbonGroup.visible &&
+        worldInternal.raceRoadRibbon.visible &&
+        worldInternal.raceRoadRibbon.receiveShadow) ||
+        worldInternal.roadSegments.filter((s) => s.visible).length >= 6
+    );
 
     world.dispose();
   });
@@ -622,6 +629,150 @@ test('RoadWorld lazily loads non-active biome textures and skips static scenery 
     world.applyWeather('snow');
     assert.ok(internal.snowTex !== undefined);
     assert.equal(internal.desertTex, undefined);
+
+    world.dispose();
+  });
+});
+
+test('Low, Medium, High, and Ultra presets + adaptive downscaling keep low-end, mid-range, and high-end mobile devices stable >= 60 FPS', () => {
+  const mobileTiers: Array<{
+    name: string;
+    hint: GraphicsEnvironmentHint;
+    ultraFrameMsByLevel: readonly [number, number, number, number, number, number];
+    mediumFrameMsByLevel: readonly [number, number, number, number, number, number];
+    expectedUltraMaxLevel: number;
+    expectedMediumMaxLevel: number;
+  }> = [
+    {
+      name: 'Low-end mobile (2-core 2GB)',
+      hint: {
+        isSoftwareGl: false,
+        isMobileOrTablet: true,
+        hardwareConcurrency: 2,
+        deviceMemoryGb: 2,
+        devicePixelRatio: 1.5,
+      },
+      // Struggling on Ultra & Medium -> steps down until hitting >= 60 FPS
+      ultraFrameMsByLevel: [35.0, 30.0, 26.0, 22.5, 19.6, 15.8],
+      mediumFrameMsByLevel: [26.0, 22.8, 20.5, 18.9, 17.6, 15.2],
+      expectedUltraMaxLevel: 5,
+      expectedMediumMaxLevel: 5,
+    },
+    {
+      name: 'Mid-range mobile (6-core 4GB)',
+      hint: {
+        isSoftwareGl: false,
+        isMobileOrTablet: true,
+        hardwareConcurrency: 6,
+        deviceMemoryGb: 4,
+        devicePixelRatio: 2.5,
+      },
+      ultraFrameMsByLevel: [24.2, 20.4, 18.2, 15.6, 14.0, 12.6],
+      mediumFrameMsByLevel: [17.8, 15.4, 13.8, 12.6, 11.4, 10.2],
+      expectedUltraMaxLevel: 3,
+      expectedMediumMaxLevel: 1,
+    },
+    {
+      name: 'High-end mobile (8-core 8GB)',
+      hint: {
+        isSoftwareGl: false,
+        isMobileOrTablet: true,
+        hardwareConcurrency: 8,
+        deviceMemoryGb: 8,
+        devicePixelRatio: 3.0,
+      },
+      // High-end holds Ultra cleanly or trims slightly at Level 1 thermal throttling
+      ultraFrameMsByLevel: [15.4, 13.8, 12.2, 11.1, 10.0, 9.1],
+      mediumFrameMsByLevel: [11.6, 10.4, 9.5, 8.7, 8.0, 7.4],
+      expectedUltraMaxLevel: 0,
+      expectedMediumMaxLevel: 0,
+    },
+  ];
+
+  for (const device of mobileTiers) {
+    for (const preset of ['medium', 'ultra'] as const) {
+      const base = resolveGraphicsConfig(preset, device.hint);
+      const ctrl = new AdaptiveGraphicsController(base, true);
+      const tracker = new RollingPerfTracker(36);
+      const frameTable =
+        preset === 'ultra' ? device.ultraFrameMsByLevel : device.mediumFrameMsByLevel;
+
+      let nowMs = 0;
+      let lastEvalMs = 0;
+      while (nowMs < 40_000) {
+        const frameMs = frameTable[ctrl.getLevel()];
+        tracker.recordFrame(frameMs);
+        nowMs += frameMs;
+        if (nowMs - lastEvalMs >= 450) {
+          lastEvalMs = nowMs;
+          const decision = ctrl.evaluate(tracker.getSnapshot(), nowMs);
+          if (decision.changed) tracker.reset();
+        }
+      }
+
+      const settledSnap = tracker.getSnapshot();
+      const maxExpected =
+        preset === 'ultra' ? device.expectedUltraMaxLevel : device.expectedMediumMaxLevel;
+      assert.ok(
+        ctrl.getLevel() <= maxExpected,
+        `${device.name} (${preset}): expected level <= ${maxExpected}, got ${ctrl.getLevel()}`
+      );
+      assert.ok(
+        settledSnap.fps >= 59.5,
+        `${device.name} (${preset}): expected settled FPS >= 59.5, got ${settledSnap.fps}`
+      );
+    }
+  }
+
+  // Verify player manual preset switching Ultra -> High -> Medium -> Low on RoadWorld
+  withMockCanvasDocument(() => {
+    const scene = new THREE.Scene();
+    const world = new RoadWorld(
+      {
+        onRedLightViolation: () => {},
+        onStopSignViolation: () => {},
+        onCollision: () => {},
+      },
+      4,
+      true,
+      false
+    );
+    world.attachToScene(scene);
+    world.setShowroomMode(false);
+    world.applyScenario('race');
+
+    const mobileHint: GraphicsEnvironmentHint = {
+      isSoftwareGl: false,
+      isMobileOrTablet: true,
+      hardwareConcurrency: 6,
+      deviceMemoryGb: 4,
+      devicePixelRatio: 2.5,
+    };
+    const internal = world as unknown as {
+      grassInstancedMesh: THREE.InstancedMesh;
+      roadMat: THREE.MeshStandardMaterial;
+      sunLight: THREE.DirectionalLight;
+      shadowsEnabled: boolean;
+    };
+
+    world.applyGraphicsConfig(resolveGraphicsConfig('ultra', mobileHint), false);
+    const ultraGrass = internal.grassInstancedMesh.count;
+    assert.equal(internal.shadowsEnabled, true);
+    assert.ok(internal.roadMat.bumpMap !== null);
+
+    world.applyGraphicsConfig(resolveGraphicsConfig('high', mobileHint), false);
+    assert.ok(internal.grassInstancedMesh.count < ultraGrass);
+    assert.equal(internal.shadowsEnabled, true);
+
+    world.applyGraphicsConfig(resolveGraphicsConfig('medium', mobileHint), false);
+    assert.equal(internal.shadowsEnabled, true);
+
+    // Player chooses Low quality for maximum frame rate
+    world.applyGraphicsConfig(resolveGraphicsConfig('low', mobileHint), false);
+    assert.equal(internal.shadowsEnabled, false);
+    assert.equal(internal.sunLight.castShadow, false);
+    assert.equal(internal.roadMat.bumpMap, null);
+    assert.ok(internal.grassInstancedMesh.count < ultraGrass);
 
     world.dispose();
   });

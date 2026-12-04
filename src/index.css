@@ -2801,7 +2801,7 @@ xb-blocks-loading-spinner {
 
 .cc-gfx-group {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   flex: 1;
 }
@@ -4476,8 +4476,137 @@ xb-blocks-loading-spinner {
   color: var(--cc-emerald);
 }
 
-.cc-hud[data-map-open='0'] .cc-map-container {
+.cc-hud[data-map-open='0'] .cc-map-container,
+.cc-hud[data-perf-open='0'] .cc-perf-monitor,
+.cc-hud-topright-wrap:has(.cc-quick-switchers[data-open='1']) .cc-perf-monitor {
   display: none !important;
+}
+
+/* Compact Live Performance Monitor Card */
+.cc-perf-monitor {
+  width: 288px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  border-radius: 12px;
+  padding: 7px 10px;
+  pointer-events: auto;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+}
+
+.cc-perf-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-perf-title {
+  font-family: var(--cc-font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cc-text);
+  margin-right: auto;
+}
+
+.cc-perf-framems {
+  font-family: var(--cc-font-mono);
+  font-size: 0.63rem;
+  font-weight: 600;
+  color: var(--cc-muted);
+  white-space: nowrap;
+}
+
+.cc-perf-close {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--cc-muted);
+  border: 1px solid var(--cc-border);
+  border-radius: 6px;
+  width: 20px;
+  height: 20px;
+  line-height: 1;
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cc-perf-close:hover {
+  color: var(--cc-text);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.cc-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+}
+
+.cc-perf-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.cc-perf-label {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cc-muted);
+}
+
+.cc-perf-val {
+  font-family: var(--cc-font-mono);
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--cc-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-perf-fps[data-tone='smooth'] {
+  color: var(--cc-emerald);
+}
+
+.cc-perf-fps[data-tone='warn'] {
+  color: #fbbf24;
+}
+
+.cc-perf-fps[data-tone='low'] {
+  color: #f87171;
+}
+
+.cc-perf-qual {
+  color: var(--cc-accent);
+}
+
+.cc-perf-foot {
+  font-family: var(--cc-font-mono);
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: var(--cc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-perf-foot[data-reduced='1'] {
+  color: #fbbf24;
+}
+
+.cc-perf-foot[data-reduced='critical'] {
+  color: #fca5a5;
 }
 
 /* Overhead Track Map HUD Card (cc-map-container) */
@@ -8644,6 +8773,17 @@ body[data-state='gameover'] .cc-report-modal {
     width: clamp(144px, 21vw, 178px);
     padding: 4px 6px;
   }
+  .cc-perf-monitor {
+    width: clamp(164px, 25vw, 224px);
+    padding: 4px 6px;
+    gap: 3px;
+  }
+  .cc-perf-cell {
+    padding: 3px 5px;
+  }
+  .cc-perf-val {
+    font-size: 0.6rem;
+  }
   .cc-track-svg {
     height: 44px;
   }
@@ -9078,6 +9218,7 @@ body[data-device-layout='tablet-portrait'] .cc-hud[data-touch-cockpit='1'] .cc-a
 .cc-hud[data-focus='minimal'] .cc-tutorial-banner,
 .cc-hud[data-focus='minimal'] .cc-race-banner,
 .cc-hud[data-focus='minimal'] .cc-map-container,
+.cc-hud[data-focus='minimal'] .cc-perf-monitor,
 .cc-hud[data-focus='minimal'] .cc-car-select-row,
 .cc-hud[data-focus='minimal'] .cc-rpm-row,
 .cc-hud[data-focus='minimal'] .cc-tire-grid,

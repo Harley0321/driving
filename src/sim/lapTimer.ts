@@ -12,6 +12,7 @@ export interface LapTimerViewModel {
   visible: boolean;
   trackName: string;
   lapLabel: string;
+  headerLabel: string;
   statusLabel: string;
   statusTone: 'ready' | 'live' | 'finished';
   currentFormatted: string;
@@ -102,6 +103,7 @@ export function buildLapTimerViewModel(
       visible: false,
       trackName: '',
       lapLabel: '',
+      headerLabel: '',
       statusLabel: 'READY',
       statusTone: 'ready',
       currentFormatted: '0:00.0',
@@ -173,10 +175,36 @@ export function buildLapTimerViewModel(
     ? `${raceTelemetry.totalLaps} / ${raceTelemetry.totalLaps}`
     : `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`;
 
+  let headerLabel: string;
+  switch (raceTelemetry.modeId) {
+    case 'drag':
+      headerLabel = 'Drag Strip';
+      break;
+    case 'sprint':
+      headerLabel = 'Point-to-Point';
+      break;
+    case 'checkpoint_rush':
+      headerLabel = 'Checkpoints';
+      break;
+    case 'speed_trap':
+      headerLabel = 'Speed Traps';
+      break;
+    case 'pursuit_escape':
+      headerLabel = 'Pursuit';
+      break;
+    case 'drift_king':
+      headerLabel = 'Drift Zone';
+      break;
+    default:
+      headerLabel = `Lap ${lapLabel}`;
+      break;
+  }
+
   return {
     visible: true,
     trackName: raceTelemetry.trackName,
     lapLabel,
+    headerLabel,
     statusLabel,
     statusTone,
     currentFormatted: formatLapTime(raceTelemetry.lapTimeSec),

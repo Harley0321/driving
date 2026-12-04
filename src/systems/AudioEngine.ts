@@ -1765,6 +1765,46 @@ export class AudioEngine {
     }
   }
 
+  playRaceCountdownTone(lightsLit: number, isGo: boolean): void {
+    if (!this.ctx || !this.sfxBus || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (!this.voiceBudget.acquire('race_light', 7, now, isGo ? 0.28 : 0.12, 0.05, 1)) return;
+
+    if (isGo) {
+      for (const [freq, peak] of [
+        [880, 0.14],
+        [1318.51, 0.085],
+      ] as const) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(peak, now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
+        osc.connect(g);
+        g.connect(this.sfxBus);
+        osc.start(now);
+        osc.stop(now + 0.28);
+      }
+      return;
+    }
+
+    const stepOffset = Math.max(0, Math.min(4, lightsLit - 1));
+    const toneFreq = 587.33 + stepOffset * 18;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(toneFreq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.095, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+    osc.connect(g);
+    g.connect(this.sfxBus);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
   updateAiVehicles(
     _rawDt: number,
     candidates: readonly AiAudioVehicleSnapshot[],

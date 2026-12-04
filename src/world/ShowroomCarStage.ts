@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type {ResolvedGraphicsTier} from '../sim/drivingSettings';
 import {
   applyCarSurfaceWeatheringShader,
   createBrakeRotorTexture,
@@ -674,7 +675,7 @@ export class ShowroomCarStage extends THREE.Group {
 
   // High-beam toggle & shared procedural car PBR textures
   private highBeamsEnabled = false;
-  private activeTier: 'low' | 'medium' | 'high' = 'high';
+  private activeTier: ResolvedGraphicsTier = 'high';
   private activeBodyMat: THREE.Material | null = null;
   private activeRimMat: THREE.Material | null = null;
   private activeTireMat: THREE.MeshStandardMaterial | null = null;
@@ -1459,7 +1460,7 @@ export class ShowroomCarStage extends THREE.Group {
       carGroup.add(brushedAlumMesh);
     }
 
-    const castWheelShadows = this.activeTier === 'high';
+    const castWheelShadows = this.activeTier === 'high' || this.activeTier === 'ultra';
     for (const side of [-1, 1]) {
       for (const axle of ['front', 'rear'] as const) {
         const axleZ = axle === 'front' ? spec.frontAxleZ : spec.rearAxleZ;
@@ -1855,9 +1856,9 @@ export class ShowroomCarStage extends THREE.Group {
     this.turntable.rotation.y = this.turntableAngle;
   }
 
-  setGraphicsProfile(tier: 'low' | 'medium' | 'high'): void {
+  setGraphicsProfile(tier: ResolvedGraphicsTier): void {
     this.activeTier = tier;
-    const fullLights = tier === 'high';
+    const fullLights = tier === 'high' || tier === 'ultra';
     if (this.softFillLight) this.softFillLight.visible = fullLights;
     if (this.lowFrontBounceLight) this.lowFrontBounceLight.visible = fullLights;
     if (this.rearRightRimLight) {

@@ -172,6 +172,8 @@ export class CockpitRig extends xb.Script {
   private bodyPaintMat!: THREE.MeshPhysicalMaterial;
   private carWeatherUniforms: CarWeatherSurfaceUniforms = createCarWeatherUniforms();
   private lastBodyWeatherId: WeatherId | null = null;
+  private activeReflectionScale = 1.0;
+  private baseBodyEnvMapIntensity = 1.45;
   private upholsteryMat!: THREE.MeshStandardMaterial;
   private secondaryLeatherMat!: THREE.MeshStandardMaterial;
   private seatBolsterMat!: THREE.MeshStandardMaterial;
@@ -333,8 +335,15 @@ export class CockpitRig extends xb.Script {
 
   public setGraphicsProfile(
     budget: 'balanced' | 'full',
-    detailShadows = budget === 'full'
+    detailShadows = budget === 'full',
+    reflectionScale = 1.0
   ): void {
+    const nextRefScale = Math.max(0.1, Math.min(1.0, reflectionScale));
+    this.activeReflectionScale = nextRefScale;
+    if (this.bodyPaintMat) {
+      this.bodyPaintMat.envMapIntensity =
+        this.baseBodyEnvMapIntensity * this.activeReflectionScale;
+    }
     const changed =
       this.lightBudgetMode !== budget || this.detailShadowsEnabled !== detailShadows;
     this.lightBudgetMode = budget;
@@ -4791,7 +4800,9 @@ export class CockpitRig extends xb.Script {
     if (paintFinishSpec.sheen > 0) {
       this.bodyPaintMat.sheenColor.setHex(resolvedPaintHex).lerp(new THREE.Color(0xffffff), 0.55);
     }
-    this.bodyPaintMat.envMapIntensity = paintFinishSpec.envMapIntensity;
+    this.baseBodyEnvMapIntensity = paintFinishSpec.envMapIntensity;
+    this.bodyPaintMat.envMapIntensity =
+      paintFinishSpec.envMapIntensity * this.activeReflectionScale;
     this.bodyPaintMat.needsUpdate = true;
     this.upholsteryMat.color.setHex(spec.upholsteryHex);
     this.secondaryLeatherMat.color.setHex(spec.secondaryLeatherHex);
@@ -5013,7 +5024,9 @@ export class CockpitRig extends xb.Script {
         this.carWeatherUniforms,
         resolveCarWeatherSurfaceState(weatherId, 'alpine_day', false)
       );
-      this.bodyPaintMat.envMapIntensity = weatherId === 'rain' ? 1.62 : 1.45;
+      this.baseBodyEnvMapIntensity = weatherId === 'rain' ? 1.62 : 1.45;
+      this.bodyPaintMat.envMapIntensity =
+        this.baseBodyEnvMapIntensity * this.activeReflectionScale;
     }
     if (weatherId === 'rain') {
       this.carWeatherUniforms.uCarWeatherTime.value += dt;

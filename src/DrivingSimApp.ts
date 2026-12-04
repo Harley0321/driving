@@ -162,6 +162,7 @@ import {
   AdaptiveGraphicsController,
   EnvironmentMapCache,
   RollingPerfTracker,
+  buildPerformanceMonitorSnapshot,
 } from './world/performanceLod';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
@@ -225,6 +226,9 @@ export class DrivingSimApp extends xb.Script {
   private lastPerfFrameMs = 0;
   private lastPerfPublishMs = 0;
   private lastAdaptiveEvalMs = 0;
+  private adaptiveDownscaleNotified = false;
+  private criticalModeNotified = false;
+  private initialLoadTimeMs: number | null = null;
   private readonly _stepInputsScratch: ControlInputs = {
     throttle: 0,
     brake: 0,
@@ -267,6 +271,8 @@ export class DrivingSimApp extends xb.Script {
   private alertTimerSec = 0;
   private prevStalled = false;
   private prevRaceFinished = false;
+  private prevRaceLightsLit = 0;
+  private prevRaceStarted = false;
   private prevGear: Gear = 0;
   private shiftShake = createShiftShakeState();
   private cameraInitialized = false;
@@ -687,7 +693,8 @@ export class DrivingSimApp extends xb.Script {
       urlQuality === 'auto' ||
       urlQuality === 'low' ||
       urlQuality === 'medium' ||
-      urlQuality === 'high'
+      urlQuality === 'high' ||
+      urlQuality === 'ultra'
     ) {
       nextSettings.graphicsQuality = urlQuality;
     }
@@ -714,6 +721,17 @@ export class DrivingSimApp extends xb.Script {
       } catch {
         // non-fatal pre-warm fallback
       }
+    }
+
+    const urlPerf = params.get('perf');
+    if (urlPerf === '0') {
+      this.ui.setPerfMonitorOpen(false);
+    } else if (urlPerf === '1') {
+      this.ui.setPerfMonitorOpen(true);
+    }
+
+    if (this.initialLoadTimeMs === null) {
+      this.initialLoadTimeMs = Math.max(1, Math.round(performance.now()));
     }
 
     if (params.get('autostart') === '1' || params.get('skipSplash') === '1') {
@@ -1440,6 +1458,11 @@ export class DrivingSimApp extends xb.Script {
         this.ui.setSelectedBackground(this.backgroundId);
       }
     }
+    this.ui.setRaceCompetitionState(
+      this.raceModeId,
+      this.raceDifficulty,
+      this.raceProgression
+    );
     this.startSession(false, true);
     this.showToast(
       `${modeSpec.name} · Round ${this.activeSeriesRound} of ${totalRnds}!`,
@@ -1581,6 +1604,7 @@ export class DrivingSimApp extends xb.Script {
     const prev = this.activeGfxConfig;
     this.activeGfxConfig = gfx;
     const renderer = xb.core?.renderer;
+    const scene = xb.core?.scene;
     if (renderer instanceof THREE.WebGLRenderer) {
       if (!prev || Math.abs(prev.dprCap - gfx.dprCap) > 0.005) {
         renderer.setPixelRatio(gfx.dprCap);
@@ -1592,18 +1616,22 @@ export class DrivingSimApp extends xb.Script {
         renderer.shadowMap.needsUpdate = true;
       }
     }
+    if (scene && 'environmentIntensity' in scene) {
+      (scene as THREE.Scene).environmentIntensity = gfx.reflectionScale;
+    }
 
     if (!isRuntimeAdaptation || this.gameState === 'title') {
       this.showroomStage?.setGraphicsProfile(gfx.tier);
     }
     this.world?.applyGraphicsConfig(gfx, isRuntimeAdaptation);
     this.cockpit?.setRedrawIntervalMs(gfx.dashRedrawIntervalMs);
-    if (!isRuntimeAdaptation) {
+    if (!isRuntimeAdaptation || (prev && prev.maxAnisotropyCap !== gfx.maxAnisotropyCap)) {
       this.cockpit?.setMaxAnisotropy(gfx.maxAnisotropyCap);
     }
     this.cockpit?.setGraphicsProfile(
       gfx.cockpitLightBudget,
-      gfx.cockpitDetailShadows
+      gfx.cockpitDetailShadows,
+      gfx.reflectionScale
     );
   }
 
@@ -1627,6 +1655,8 @@ export class DrivingSimApp extends xb.Script {
     this.perfTracker.reset();
     this.lastPerfFrameMs = 0;
     this.lastAdaptiveEvalMs = 0;
+    this.adaptiveDownscaleNotified = false;
+    this.criticalModeNotified = false;
     this.applyResolvedGraphicsConfig(
       this.adaptiveController.getCurrentConfig(),
       false
@@ -1824,6 +1854,8 @@ export class DrivingSimApp extends xb.Script {
     this.drivetrain.autoRevMatchEnabled = this.autoRevMatchEnabled;
     this.prevStalled = false;
     this.prevRaceFinished = false;
+    this.prevRaceLightsLit = 0;
+    this.prevRaceStarted = false;
     this.lastRaceReward = null;
     this.prevGear = this.drivetrain.gear;
     resetClutchAssistTracker(this.clutchAssistTracker, this.drivetrain.gear);
@@ -2228,6 +2260,8 @@ export class DrivingSimApp extends xb.Script {
       frameNow - this.lastAdaptiveEvalMs >= 450
     ) {
       this.lastAdaptiveEvalMs = frameNow;
+      const prevLevel = this.adaptiveController.getLevel();
+      const prevCritical = this.adaptiveController.isCriticalMode();
       const decision = this.adaptiveController.evaluate(
         this.perfTracker.getSnapshot(),
         frameNow
@@ -2235,6 +2269,23 @@ export class DrivingSimApp extends xb.Script {
       if (decision.changed) {
         this.perfTracker.reset();
         this.applyResolvedGraphicsConfig(decision.config, true);
+        if (decision.criticalMode && !prevCritical && !this.criticalModeNotified) {
+          this.criticalModeNotified = true;
+          this.showToast(
+            'Smoothness Safe Mode active: reduced shadows, reflections, particles, draw distance & textures.',
+            'warn'
+          );
+        } else if (
+          decision.level > prevLevel &&
+          decision.level >= 2 &&
+          !this.adaptiveDownscaleNotified
+        ) {
+          this.adaptiveDownscaleNotified = true;
+          this.showToast(
+            'Adaptive graphics reduced detail to keep frame rate smooth — you can also pick Low or Medium in Settings.',
+            'info'
+          );
+        }
       }
     }
     if (frameNow - this.lastPerfPublishMs >= 200) {
@@ -2242,11 +2293,49 @@ export class DrivingSimApp extends xb.Script {
       const snap = this.perfTracker.getSnapshot();
       const renderer = xb.core?.renderer;
       const isWebGl = renderer instanceof THREE.WebGLRenderer;
+      const perfMem = (
+        performance as Performance & {
+          memory?: {
+            usedJSHeapSize?: number;
+            jsHeapSizeLimit?: number;
+          };
+        }
+      ).memory;
+      const jsHeapUsedMb =
+        typeof perfMem?.usedJSHeapSize === 'number'
+          ? Number((perfMem.usedJSHeapSize / (1024 * 1024)).toFixed(1))
+          : null;
+      const jsHeapLimitMb =
+        typeof perfMem?.jsHeapSizeLimit === 'number'
+          ? Number((perfMem.jsHeapSizeLimit / (1024 * 1024)).toFixed(1))
+          : null;
+      const dpr = isWebGl ? renderer.getPixelRatio() : 1;
+      const baseCfg =
+        this.adaptiveController?.getBaseConfig() ??
+        this.activeGfxConfig ??
+        resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
+          isSoftwareGl: this.isSoftwareGl,
+        });
+      const activeCfg = this.activeGfxConfig ?? baseCfg;
+      const monitorSnap = buildPerformanceMonitorSnapshot({
+        perf: snap,
+        baseConfig: baseCfg,
+        activeConfig: activeCfg,
+        adaptiveLevel: this.adaptiveController?.getLevel() ?? 0,
+        criticalMode: this.adaptiveController?.isCriticalMode() ?? false,
+        dpr,
+        loadTimeMs: this.initialLoadTimeMs,
+        jsHeapUsedMb,
+        jsHeapLimitMb,
+        textures: isWebGl ? renderer.info.memory.textures : 0,
+        geometries: isWebGl ? renderer.info.memory.geometries : 0,
+        drawCalls: isWebGl ? renderer.info.render.calls : 0,
+      });
+      this.ui?.updatePerformanceMonitor(monitorSnap);
       (window as unknown as {__CLUTCHCRAFT_PERF__?: unknown}).__CLUTCHCRAFT_PERF__ = {
         ...snap,
-        tier: this.activeGfxConfig?.tier ?? 'high',
-        adaptiveLevel: this.adaptiveController?.getLevel() ?? 0,
-        dpr: isWebGl ? renderer.getPixelRatio() : 1,
+        ...monitorSnap,
+        tier: activeCfg.tier,
         gameState: this.gameState,
         scenario: this.scenarioId,
         render: isWebGl
@@ -2259,6 +2348,8 @@ export class DrivingSimApp extends xb.Script {
           ? {
               geometries: renderer.info.memory.geometries,
               textures: renderer.info.memory.textures,
+              jsHeapUsedMb,
+              jsHeapLimitMb,
             }
           : null,
       };
@@ -2499,6 +2590,21 @@ export class DrivingSimApp extends xb.Script {
         inputs,
         this.handlingPreset
       );
+
+      if (this.scenarioId === 'race') {
+        const lightsLit = this.world.getRaceLightsLit();
+        const raceStarted = this.world.hasRaceStarted();
+        if (!raceStarted && lightsLit > 0 && lightsLit > this.prevRaceLightsLit) {
+          this.audio.unlock();
+          this.audio.playRaceCountdownTone(lightsLit, false);
+        } else if (raceStarted && !this.prevRaceStarted) {
+          this.audio.unlock();
+          this.audio.playRaceCountdownTone(5, true);
+          this.haptics.triggerImpulse('shift');
+        }
+        this.prevRaceLightsLit = lightsLit;
+        this.prevRaceStarted = raceStarted;
+      }
 
       if (this.world.isRaceFinished() && !this.prevRaceFinished) {
         const finishSnap = this.world.getRaceSnapshot();
