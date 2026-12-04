@@ -25,14 +25,11 @@ import {
   createBrakeRotorTexture,
   createBrushedAluminumTexture,
   createCarPaintOrangePeelNormalMap,
+  createNeutralStudioEnvironmentTarget,
   createCarbonWeaveTexture,
   createForgedCarbonTexture,
   createTireSidewallTexture,
 } from './materials';
-import {
-  prefilterEquirectangularHdrTarget,
-  renderStudioCycloramaHdrImage,
-} from './hdriEnvironment';
 export {computeCarDesignSignature};
 
 /**
@@ -615,40 +612,9 @@ export class CarThumbnailRenderer {
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(26, this.width / this.height, 0.2, 40);
 
-      // Pre-filtered HDRI studio cyclorama cubemap so metallic clearcoat paint, chrome, and glass gleam
-      let envTarget = prefilterEquirectangularHdrTarget(
-        renderer,
-        renderStudioCycloramaHdrImage(256, 128)
-      );
-      if (!envTarget) {
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        const envScene = new THREE.Scene();
-        envScene.background = new THREE.Color(0x0b1220);
-        const topStripGeo = new THREE.PlaneGeometry(14, 5);
-        const topStripMat = new THREE.MeshBasicMaterial({color: 0xffffff, side: THREE.DoubleSide});
-        const topStrip = new THREE.Mesh(topStripGeo, topStripMat);
-        topStrip.position.set(0, 6, 0);
-        topStrip.rotation.x = Math.PI * 0.5;
-        const sideStripGeo = new THREE.PlaneGeometry(14, 3);
-        const sideStripMat = new THREE.MeshBasicMaterial({color: 0xbae6fd, side: THREE.DoubleSide});
-        const sideStrip = new THREE.Mesh(sideStripGeo, sideStripMat);
-        sideStrip.position.set(7, 2.2, -2);
-        sideStrip.rotation.y = -Math.PI * 0.45;
-        const backStripMat = new THREE.MeshBasicMaterial({color: 0xe2e8f0, side: THREE.DoubleSide});
-        const backStrip = new THREE.Mesh(sideStripGeo, backStripMat);
-        backStrip.position.set(-7, 2.5, 2);
-        backStrip.rotation.y = Math.PI * 0.45;
-        envScene.add(topStrip, sideStrip, backStrip);
-
-        envTarget = pmrem.fromScene(envScene, 0.04);
-        topStripGeo.dispose();
-        topStripMat.dispose();
-        sideStripGeo.dispose();
-        sideStripMat.dispose();
-        backStripMat.dispose();
-        pmrem.dispose();
-      }
-      scene.environment = envTarget.texture;
+      // Use the same neutral, soft studio reflections as the showroom stage.
+      const envTarget = createNeutralStudioEnvironmentTarget(renderer);
+      if (envTarget) scene.environment = envTarget.texture;
 
       // Studio 3-point key, fill, and rim lighting
       const hemi = new THREE.HemisphereLight(0xeef6ff, 0x1e293b, 1.35);
