@@ -277,6 +277,7 @@ test('Low, Medium, High, Ultra presets and low-end Auto tier scale monotonically
     devicePixelRatio: 3.0,
   });
   assert.equal(highEndPhoneUltra.tier, 'ultra');
+  assert.equal(highEndPhoneUltra.dprCap, 1.5, 'Mobile Ultra caps device pixel ratio at 1.5');
   assert.ok(highEndPhoneUltra.dprCap > highEndPhoneHigh.dprCap);
   assert.ok(highEndPhoneUltra.shadowMapSize <= 1024);
   assert.ok(highEndPhoneUltra.shadowMapSize >= highEndPhoneHigh.shadowMapSize);
