@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Generated mobile-ready model files and matching Three.js decoders
+public/assets/models/**/*.mobile.glb
+public/draco/
+public/basis/

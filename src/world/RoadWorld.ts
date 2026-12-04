@@ -6,7 +6,10 @@ import {
   type ResolvedGraphicsConfig,
 } from '../sim/drivingSettings';
 import {clamp} from '../sim/drivetrain';
-import {computeRoadSteerKinematics} from '../sim/speedSteering';
+import {
+  computeRoadSteerKinematicsInto,
+  type RoadSteerKinematics,
+} from '../sim/speedSteering';
 import {getVehicleTechProfile} from '../sim/vehicleTech';
 import {
   createInitialVehicleDynamicsState,
@@ -183,15 +186,17 @@ import {
   signedWrappedDelta,
   stepTrafficFlow,
   wrapLoopS,
+  type PlayerBehaviorSnapshot,
   type PlayerStopSignTracker,
   type TrafficAgentState,
   type TrafficHornCadence,
   type TrafficReactionReason,
+  type TrafficStepRulesConfig,
 } from './trafficFlow';
 import {
   buildAllTreeArchetypes,
   buildBushArchetypes,
-  computeTreeWindSway,
+  computeTreeWindSwayInto,
   getFoliageSeasonTint,
   getTreeSpeciesForBiome,
   type BushArchetype,
@@ -385,6 +390,13 @@ export class RoadWorld extends THREE.Group {
     carYaw: 0,
     speedScrubFactor: 1,
   };
+  private readonly steerKinematicsScratch: RoadSteerKinematics = {
+    maxSteerAngleRad: 0,
+    steerAngleRad: 0,
+    yawRateRadSec: 0,
+    stabilityDampRate: 0,
+  };
+  private readonly treeSwayScratch = {rotX: 0, rotZ: 0};
   private readonly surfacePhysicsScratch: SurfacePhysicsProperties = {
     surfaceType: 'asphalt',
     gripMultiplier: 1,
@@ -396,6 +408,19 @@ export class RoadWorld extends THREE.Group {
     surfaceGripMultiplier: 1,
     rollingResistanceMultiplier: 1,
     driftSpeedScrubForceN: 0,
+  };
+  private readonly trafficPlayerScratch: PlayerBehaviorSnapshot = {
+    s: 0,
+    lateral: 0,
+    speedMs: 0,
+    brakeLight: false,
+    turnSignal: 'none',
+    honking: false,
+  };
+  private readonly trafficRulesScratch: TrafficStepRulesConfig = {
+    scenarioId: 'tutorial',
+    hasTrafficLights: false,
+    hasStopSigns: false,
   };
   private readonly shadowOffsetScratch: [number, number, number] = [0, 0, 0];
   private raceLapsOverride: number | undefined = undefined;
@@ -6280,15 +6305,16 @@ export class RoadWorld extends THREE.Group {
           Math.abs(speedMs) > 1.5 &&
           (!isRace || Math.abs(trackCurv) < 0.0025)
         ) {
-          const steerKinematics = computeRoadSteerKinematics({
+          const steerKinematics = computeRoadSteerKinematicsInto(
+            this.steerKinematicsScratch,
             steer,
             speedMs,
-            carId: this.playerCarId,
-            driveMode: this.activeDriveMode,
+            this.playerCarId,
+            this.activeDriveMode,
             isRace,
-            speedSensitiveEnabled: this.speedSensitiveSteeringEnabled,
-            sensitivity: this.steeringSensitivity,
-          });
+            this.speedSensitiveSteeringEnabled,
+            this.steeringSensitivity
+          );
           const dampScale = isRace ? 0.35 : 1.0;
           this.carYaw *= Math.exp(-steerKinematics.stabilityDampRate * dampScale * dt);
         }
@@ -7195,23 +7221,23 @@ export class RoadWorld extends THREE.Group {
           this.stopZonesScratch.push({s: s.tracker.s});
         }
       }
+      const trafficPlayer = this.trafficPlayerScratch;
+      trafficPlayer.s = wrappedS;
+      trafficPlayer.lateral = this.carLateral;
+      trafficPlayer.speedMs = playing ? speedMs : 0;
+      trafficPlayer.brakeLight = playerBrakeLight;
+      trafficPlayer.turnSignal = playerTurnSignal;
+      trafficPlayer.honking = playerHonking;
+      const trafficRules = this.trafficRulesScratch;
+      trafficRules.scenarioId = this.scenarioId;
+      trafficRules.hasTrafficLights = scenarioRules.hasTrafficLights;
+      trafficRules.hasStopSigns = scenarioRules.hasStopSigns;
       stepTrafficFlow(
         agents,
         this.trafficSignals,
         this.stopZonesScratch,
-        {
-          s: wrappedS,
-          lateral: this.carLateral,
-          speedMs: playing ? speedMs : 0,
-          brakeLight: playerBrakeLight,
-          turnSignal: playerTurnSignal,
-          honking: playerHonking,
-        },
-        {
-          scenarioId: this.scenarioId,
-          hasTrafficLights: scenarioRules.hasTrafficLights,
-          hasStopSigns: scenarioRules.hasStopSigns,
-        },
+        trafficPlayer,
+        trafficRules,
         dt
       );
 
@@ -7668,7 +7694,7 @@ export class RoadWorld extends THREE.Group {
         const wz = pz - lx * sinY + lz * cosY;
 
         if (rel >= -12) {
-          const sway = computeTreeWindSway(this.skyClock, t.swayPhase, this.weatherId);
+          const sway = computeTreeWindSwayInto(this.treeSwayScratch, this.skyClock, t.swayPhase, this.weatherId);
           this.treeSwayOffsets[ti * 2] = sway.rotX;
           this.treeSwayOffsets[ti * 2 + 1] = sway.rotZ;
         }
@@ -7876,7 +7902,7 @@ export class RoadWorld extends THREE.Group {
       }
 
       if (runTreeSway && !isLod1 && rel >= -12) {
-        const sway = computeTreeWindSway(this.skyClock, t.swayPhase, this.weatherId);
+        const sway = computeTreeWindSwayInto(this.treeSwayScratch, this.skyClock, t.swayPhase, this.weatherId);
         this.treeSwayOffsets[ti * 2] = sway.rotX;
         this.treeSwayOffsets[ti * 2 + 1] = sway.rotZ;
       }

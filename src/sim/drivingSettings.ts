@@ -532,7 +532,7 @@ export function resolveGraphicsConfig(
             reflectionScale: 1.0,
           };
         }
-        // Flagship phones/tablets on Ultra cap real-time shadows at 1024x1024 with a tight near-car frustum while unlocking max flora & 1.65x DPR
+        // Flagship phones/tablets on Ultra cap real-time shadows at 1024x1024 with a tight near-car frustum while unlocking max flora & 1.5x DPR
         return {
           requested: quality,
           tier: 'ultra',

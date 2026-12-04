@@ -97,7 +97,8 @@ export function getFoliageSeasonTint(
 /**
  * Gentle organic wind sway pitch/roll (radians) for roadside trees.
  */
-export function computeTreeWindSway(
+export function computeTreeWindSwayInto(
+  out: {rotX: number; rotZ: number},
   timeSec: number,
   phase: number,
   weatherId: WeatherId
@@ -105,10 +106,17 @@ export function computeTreeWindSway(
   const amp =
     weatherId === 'rain' ? 0.022 : weatherId === 'snow' ? 0.015 : 0.009;
   const speed = weatherId === 'rain' ? 2.4 : 1.45;
-  return {
-    rotZ: Math.sin(timeSec * speed + phase) * amp,
-    rotX: Math.cos(timeSec * speed * 0.78 + phase * 1.3) * amp * 0.65,
-  };
+  out.rotZ = Math.sin(timeSec * speed + phase) * amp;
+  out.rotX = Math.cos(timeSec * speed * 0.78 + phase * 1.3) * amp * 0.65;
+  return out;
+}
+
+export function computeTreeWindSway(
+  timeSec: number,
+  phase: number,
+  weatherId: WeatherId
+): {rotX: number; rotZ: number} {
+  return computeTreeWindSwayInto({rotX: 0, rotZ: 0}, timeSec, phase, weatherId);
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   isExteriorCameraPov,
   isValidDrivingCameraPov,
   solveExteriorChaseCameraPose,
+  solveExteriorChaseCameraPoseInto,
 } from './cameraViews';
 
 test('driving camera POV cycling and validation covers cockpit, chase, and far_chase', () => {
@@ -84,4 +85,27 @@ test('solveExteriorChaseCameraPose pulls back in portrait viewports so full car 
 
   assert.ok(portrait.position[2] > landscape.position[2]);
   assert.ok(portrait.fovDeg > landscape.fovDeg);
+});
+
+test('solveExteriorChaseCameraPoseInto reuses its position and look-at arrays', () => {
+  const input = {
+    pov: 'chase' as const,
+    carLengthM: 4.6,
+    carWidthM: 1.98,
+    carHeightM: 1.24,
+    aspect: 16 / 9,
+    speedNorm: 0.35,
+    chaseLagYawRad: -0.08,
+    orbitYawRad: 0.12,
+    orbitPitchRad: 0.04,
+  };
+  const expected = solveExteriorChaseCameraPose(input);
+  const out = {position: [0, 0, 0] as [number, number, number], lookAt: [0, 0, 0] as [number, number, number], fovDeg: 0};
+  const position = out.position;
+  const lookAt = out.lookAt;
+  const actual = solveExteriorChaseCameraPoseInto(out, input);
+  assert.equal(actual, out);
+  assert.equal(actual.position, position);
+  assert.equal(actual.lookAt, lookAt);
+  assert.deepEqual(actual, expected);
 });

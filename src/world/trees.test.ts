@@ -4,6 +4,7 @@ import {
   buildAllTreeArchetypes,
   buildBushArchetypes,
   computeTreeWindSway,
+  computeTreeWindSwayInto,
   getFoliageSeasonTint,
   getTreeSpeciesForBiome,
 } from './trees';
@@ -131,4 +132,12 @@ test('roadside bush archetypes build volumetric multi-lobe shrub geometries', ()
     assert.ok(uv && uv.count === pos.count);
     assert.ok(col && col.count === pos.count);
   }
+});
+
+test('computeTreeWindSwayInto reuses its supplied result object', () => {
+  const expected = computeTreeWindSway(1.2, 0.5, 'rain');
+  const out = {rotX: 0, rotZ: 0};
+  const actual = computeTreeWindSwayInto(out, 1.2, 0.5, 'rain');
+  assert.equal(actual, out);
+  assert.deepEqual(actual, expected);
 });

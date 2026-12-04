@@ -127,12 +127,14 @@ import {ShowroomCarStage} from './world/ShowroomCarStage';
 import {
   DRIVING_CAMERA_POV_LABELS,
   type DrivingCameraPov,
+  type ExteriorChaseCameraInput,
+  type ExteriorChaseCameraPose,
   getNextDrivingCameraPov,
   isExteriorCameraPov,
   isValidDrivingCameraPov,
   loadDrivingCameraPov,
   saveDrivingCameraPov,
-  solveExteriorChaseCameraPose,
+  solveExteriorChaseCameraPoseInto,
 } from './world/cameraViews';
 import {
   BACKGROUND_PRESETS,
@@ -298,7 +300,12 @@ export class DrivingSimApp extends xb.Script {
     engineRunning: false,
     shiftQuality: 'none',
   };
-  private lastBloomProfileKey = '';
+  private lastBloomIsShowroom: boolean | null = null;
+  private lastBloomNightFactor = Number.NaN;
+  private lastBloomWeatherId: WeatherId | null = null;
+  private lastBloomFogBlend = Number.NaN;
+  private lastBloomTier: ResolvedGraphicsConfig['tier'] | null = null;
+  private lastBloomIsSoftwareGl: boolean | null = null;
   private cachedHudOverallScore = 100;
   private isSoftwareGl = false;
   private alertTimerSec = 0;
@@ -315,6 +322,22 @@ export class DrivingSimApp extends xb.Script {
   private lastSteerForChase = 0;
   private readonly _chaseCamPos = new THREE.Vector3();
   private readonly _chaseCamLook = new THREE.Vector3();
+  private readonly chaseCameraInputScratch: ExteriorChaseCameraInput = {
+    pov: 'chase',
+    carLengthM: 4.6,
+    carWidthM: 1.95,
+    carHeightM: 1.25,
+    aspect: 16 / 9,
+    speedNorm: 0,
+    chaseLagYawRad: 0,
+    orbitYawRad: 0,
+    orbitPitchRad: 0,
+  };
+  private readonly chaseCameraPoseScratch: ExteriorChaseCameraPose = {
+    position: [0, 0, 0],
+    lookAt: [0, 0, 0],
+    fovDeg: 62,
+  };
   private baseCameraFov = 60;
   private titleWaitTime = 0;
   private userHonkTimer = 0;
@@ -1990,16 +2013,22 @@ export class DrivingSimApp extends xb.Script {
       : (atm?.nightFactor ?? 0);
     const fogBlend = atm?.fogBlend ?? 0.08;
     const tier = this.activeGfxConfig?.tier ?? 'high';
-    const profileKey = [
-      isShowroom ? '1' : '0',
-      nightFactor.toFixed(3),
-      this.weatherId,
-      fogBlend.toFixed(3),
-      tier,
-      this.isSoftwareGl ? '1' : '0',
-    ].join('|');
-    if (profileKey === this.lastBloomProfileKey) return;
-    this.lastBloomProfileKey = profileKey;
+    if (
+      this.lastBloomIsShowroom === isShowroom &&
+      Math.abs(this.lastBloomNightFactor - nightFactor) < 0.001 &&
+      this.lastBloomWeatherId === this.weatherId &&
+      Math.abs(this.lastBloomFogBlend - fogBlend) < 0.001 &&
+      this.lastBloomTier === tier &&
+      this.lastBloomIsSoftwareGl === this.isSoftwareGl
+    ) {
+      return;
+    }
+    this.lastBloomIsShowroom = isShowroom;
+    this.lastBloomNightFactor = nightFactor;
+    this.lastBloomWeatherId = this.weatherId;
+    this.lastBloomFogBlend = fogBlend;
+    this.lastBloomTier = tier;
+    this.lastBloomIsSoftwareGl = this.isSoftwareGl;
     const profile = computeBloomProfile({
       isShowroom,
       nightFactor,
@@ -2720,17 +2749,17 @@ export class DrivingSimApp extends xb.Script {
         const lagBlend = snap ? 1 : 1 - Math.exp(-7.5 * dt);
         this.chaseLagYawRad += (targetLag - this.chaseLagYawRad) * lagBlend;
 
-        const pose = solveExteriorChaseCameraPose({
-          pov,
-          carLengthM: car.lengthM,
-          carWidthM: car.widthM,
-          carHeightM: car.heightM,
-          aspect,
-          speedNorm: this.gameState === 'playing' ? speedNorm : 0,
-          chaseLagYawRad: this.chaseLagYawRad,
-          orbitYawRad: this.driverLookYaw,
-          orbitPitchRad: this.driverLookPitch,
-        });
+        const chaseInput = this.chaseCameraInputScratch;
+        chaseInput.pov = pov;
+        chaseInput.carLengthM = car.lengthM;
+        chaseInput.carWidthM = car.widthM;
+        chaseInput.carHeightM = car.heightM;
+        chaseInput.aspect = aspect;
+        chaseInput.speedNorm = this.gameState === 'playing' ? speedNorm : 0;
+        chaseInput.chaseLagYawRad = this.chaseLagYawRad;
+        chaseInput.orbitYawRad = this.driverLookYaw;
+        chaseInput.orbitPitchRad = this.driverLookPitch;
+        const pose = solveExteriorChaseCameraPoseInto(this.chaseCameraPoseScratch, chaseInput);
 
         this._chaseCamPos.set(
           pose.position[0] + shakeX * 1.4,

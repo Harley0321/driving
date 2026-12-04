@@ -7,6 +7,7 @@ import {
   createInitialVehicleDynamicsState,
   getNextHandlingPreset,
   resolveBarrierInteraction,
+  resolveBarrierInteractionInto,
   resolveTrackSurface,
   stepVehicleDynamics,
 } from './vehicleDynamics';
@@ -347,3 +348,43 @@ test('high-speed driving at 320 km/h stays stable and settles micro-yaw oscillat
   );
 });
 
+
+test('resolveBarrierInteractionInto reuses its result object and matches the safe wrapper', () => {
+  const wrappedDyn = createInitialVehicleDynamicsState();
+  const reusedDyn = createInitialVehicleDynamicsState();
+  wrappedDyn.latVelMs = 2.4;
+  reusedDyn.latVelMs = 2.4;
+  wrappedDyn.yawRateRadSec = 1.1;
+  reusedDyn.yawRateRadSec = 1.1;
+
+  const expected = resolveBarrierInteraction({
+    carLateral: -3.22,
+    lateralDx: -0.25,
+    carYaw: 0.65,
+    maxLateral: 3.25,
+    dyn: wrappedDyn,
+    speedMs: 28,
+    dt: 0.016,
+  });
+  const out = {
+    hitBarrier: false,
+    wallSign: 0 as -1 | 0 | 1,
+    carLateral: 0,
+    carYaw: 0,
+    speedScrubFactor: 1,
+  };
+  const actual = resolveBarrierInteractionInto(
+    out,
+    -3.22,
+    -0.25,
+    0.65,
+    3.25,
+    reusedDyn,
+    28,
+    0.016
+  );
+
+  assert.equal(actual, out);
+  assert.deepEqual(actual, expected);
+  assert.deepEqual(reusedDyn, wrappedDyn);
+});
