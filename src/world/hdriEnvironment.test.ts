@@ -37,6 +37,21 @@ test('All showroom background presets render valid HDR equirectangular fields', 
   }
 });
 
+test('Default studio cyclorama produces bright, structured HDR reflections for showroom paint', () => {
+  const spec = SHOWROOM_BACKGROUND_SPECS.studio_background;
+  const img = renderShowroomBackgroundHdrImage(spec, 128, 64);
+  const stats = inspectHdrImageStats(img);
+
+  assert.ok(
+    stats.peakLuminance > 4.0,
+    `Expected studio softbox reflections to retain HDR highlights, got ${stats.peakLuminance}`
+  );
+  assert.ok(
+    stats.meanLuminance > 0.02,
+    `Expected usable studio fill and floor bounce, got mean luminance ${stats.meanLuminance}`
+  );
+});
+
 test('Radiance .hdr RGBE codec round-trips cleanly through Three.js HDRLoader', () => {
   const img = renderOutdoorSkyHdrImage(0x2563a8, 0xbfe0f7, 0x455f43, 0xfff4dc, 0.0, 64, 32);
   const hdrBuffer = encodeRadianceHdrBuffer(img);
