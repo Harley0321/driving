@@ -119,7 +119,7 @@ export function inspectHdrImageStats(img: HdrFloatImage): HdrLoadStats {
 }
 
 /**
- * Renders a high-contrast automotive studio cyclorama HDRI with twin overhead diffuser
+ * Renders a balanced automotive studio cyclorama HDRI with broad overhead diffuser
  * softbox arrays (up to ~11.5 EV), asymmetric warm key & cool rim softboxes, a razor
  * horizon strip for door/crease sculpture, and satin floor bounce.
  */
@@ -142,13 +142,13 @@ export function renderStudioCycloramaHdrImage(
     let baseB: number;
     if (dy >= 0) {
       const t = Math.pow(clamp01(dy), 0.75);
-      baseR = 0.011 + 0.012 * t;
-      baseG = 0.016 + 0.019 * t;
-      baseB = 0.029 + 0.036 * t;
+      baseR = 0.015 + 0.014 * t;
+      baseG = 0.021 + 0.022 * t;
+      baseB = 0.037 + 0.041 * t;
     } else {
       const f = clamp01(-dy);
       // Subtle satin turntable floor reflection tapering toward nadir
-      const floorBounce = Math.exp(-f * 5.2) * 0.14;
+      const floorBounce = Math.exp(-f * 5.2) * 0.18;
       baseR = 0.005 + floorBounce * 0.65;
       baseG = 0.007 + floorBounce * 0.85;
       baseB = 0.013 + floorBounce * 1.2;
@@ -174,31 +174,31 @@ export function renderStudioCycloramaHdrImage(
       // Overhead studio softbox bank #1 (primary longitudinal diffuser strip)
       const boxMainL = evalSoftbox(phi, dy, -Math.PI * 0.52, 1.08, 0.68, 0.91, 4.6, 0.2);
       const boxMainR = evalSoftbox(phi, dy, Math.PI * 0.48, 1.08, 0.68, 0.91, 4.6, 0.2);
-      addWeightedRgb(data, idx, 6.2, 6.6, 7.3, Math.max(boxMainL, boxMainR));
+      addWeightedRgb(data, idx, 4.5, 4.8, 5.3, Math.max(boxMainL, boxMainR));
 
       // Secondary lower flank softbox strips for upper shoulder & A-pillar sweeping lines
       const boxFlankA = evalSoftbox(phi, dy, -Math.PI * 0.5, 1.18, 0.36, 0.52, 4.8, 0.18);
       const boxFlankB = evalSoftbox(phi, dy, Math.PI * 0.5, 1.18, 0.36, 0.52, 4.8, 0.18);
-      addWeightedRgb(data, idx, 4.0, 4.5, 5.4, Math.max(boxFlankA, boxFlankB));
+      addWeightedRgb(data, idx, 3.3, 3.7, 4.4, Math.max(boxFlankA, boxFlankB));
 
       // Asymmetric warm 3/4 key spotlight softbox (sculpts hood crest & fender crown)
       const keyDot = Math.max(0, dx * 0.62 + dy * 0.66 + dz * 0.42);
       if (keyDot > 0.76) {
         const keyShape = Math.pow(smoothstep(0.76, 0.985, keyDot), 2.1);
-        addWeightedRgb(data, idx, 11.4, 10.9, 10.1, keyShape);
+        addWeightedRgb(data, idx, 7.6, 7.4, 7.0, keyShape);
       }
 
       // Cool slate-cyan studio rim kicker on opposite 3/4 rear flank
       const rimDot = Math.max(0, -dx * 0.68 + dy * 0.46 - dz * 0.57);
       if (rimDot > 0.78) {
         const rimShape = Math.pow(smoothstep(0.78, 0.985, rimDot), 2.0);
-        addWeightedRgb(data, idx, 4.2, 6.2, 9.0, rimShape);
+        addWeightedRgb(data, idx, 3.1, 4.6, 6.7, rimShape);
       }
 
       // Razor horizon reflection strip modulated gently across azimuth
       const azRipple = 0.86 + 0.14 * Math.cos(phi * 2 + 0.4);
-      addWeightedRgb(data, idx, 3.4 * azRipple, 3.9 * azRipple, 4.8 * azRipple, rimBandCore);
-      addWeightedRgb(data, idx, 0.62, 0.8, 1.12, rimSubHalo);
+      addWeightedRgb(data, idx, 2.7 * azRipple, 3.0 * azRipple, 3.7 * azRipple, rimBandCore);
+      addWeightedRgb(data, idx, 0.72, 0.9, 1.2, rimSubHalo);
     }
   }
 
@@ -242,8 +242,8 @@ export function renderShowroomBackgroundHdrImage(
   const sz = szRaw / sLen;
 
   // Keep ambient sky/wall depth rich so HDR emitters carve sculptural contrast
-  const skyContrast = isIndoor ? 0.62 : spec.nightFactor > 0.6 ? 0.55 : 0.78;
-  const floorBounceStrength = spec.floorEnvIntensity >= 1.0 ? 0.52 : 0.26;
+  const skyContrast = isIndoor ? 0.76 : spec.nightFactor > 0.6 ? 0.64 : 0.84;
+  const floorBounceStrength = spec.floorEnvIntensity >= 1.0 ? 0.62 : 0.34;
   const isNeon = spec.id === 'neon_garage';
   const isDarkGarage = spec.id === 'dark_garage';
   const isLuxury = spec.id === 'luxury_garage';
@@ -272,9 +272,9 @@ export function renderShowroomBackgroundHdrImage(
       bgB = (wallCol[2] * (1 - t) + skyHor[2] * t) * skyContrast;
     } else {
       const t = smoothstep(-0.06, -0.92, dy);
-      bgR = (floorCol[0] * (1 - t) + groundCol[0] * t) * 0.72;
-      bgG = (floorCol[1] * (1 - t) + groundCol[1] * t) * 0.72;
-      bgB = (floorCol[2] * (1 - t) + groundCol[2] * t) * 0.72;
+      bgR = (floorCol[0] * (1 - t) + groundCol[0] * t) * 0.82;
+      bgG = (floorCol[1] * (1 - t) + groundCol[1] * t) * 0.82;
+      bgB = (floorCol[2] * (1 - t) + groundCol[2] * t) * 0.82;
     }
 
     const horizonStrip =
@@ -294,7 +294,7 @@ export function renderShowroomBackgroundHdrImage(
       data[idx + 2] = bgB;
 
       if (isIndoor) {
-        const bandGain = isDarkGarage ? 6.4 : isLuxury ? 9.2 : 8.2;
+        const bandGain = isDarkGarage ? 5.6 : isLuxury ? 7.6 : 6.8;
         const bandR = isLuxury ? 1.0 : accentCol[0] * 0.45 + keyCol[0] * 0.55;
         const bandG = isLuxury ? 0.92 : accentCol[1] * 0.45 + keyCol[1] * 0.55;
         const bandB = isLuxury ? 0.78 : accentCol[2] * 0.45 + keyCol[2] * 0.55;
@@ -308,9 +308,9 @@ export function renderShowroomBackgroundHdrImage(
         addWeightedRgb(
           data,
           idx,
-          keyCol[0] * bandGain * 0.62,
-          keyCol[1] * bandGain * 0.62,
-          keyCol[2] * bandGain * 0.62,
+          keyCol[0] * bandGain * 0.52,
+          keyCol[1] * bandGain * 0.52,
+          keyCol[2] * bandGain * 0.52,
           Math.max(covLowerA, covLowerB)
         );
 
@@ -318,8 +318,8 @@ export function renderShowroomBackgroundHdrImage(
           // Intense dual cyan + magenta HDR neon light bars sculpting body flanks
           const leftNeon = evalSoftbox(phi, dy, -Math.PI * 0.56, 0.72, 0.08, 0.42, 3.8, 0.28);
           const rightNeon = evalSoftbox(phi, dy, Math.PI * 0.44, 0.72, 0.08, 0.42, 3.8, 0.28);
-          addWeightedRgb(data, idx, accentCol[0] * 8.6, accentCol[1] * 8.6, accentCol[2] * 8.6, leftNeon);
-          addWeightedRgb(data, idx, secCol[0] * 8.4, secCol[1] * 8.4, secCol[2] * 8.4, rightNeon);
+          addWeightedRgb(data, idx, accentCol[0] * 6.2, accentCol[1] * 6.2, accentCol[2] * 6.2, leftNeon);
+          addWeightedRgb(data, idx, secCol[0] * 6.0, secCol[1] * 6.0, secCol[2] * 6.0, rightNeon);
         }
       } else {
         // True spherical sun / moon disc + corona along spec.sunDirection
@@ -328,8 +328,8 @@ export function renderShowroomBackgroundHdrImage(
           const isNight = spec.nightFactor > 0.6;
           const corona = Math.pow(smoothstep(0.45, 0.996, sunDot), isSunset ? 3.5 : 5.0);
           const disc = smoothstep(0.991, 0.9985, sunDot);
-          const haloGain = isNight ? 1.4 : isSunset ? 4.8 : 3.2;
-          const discGain = isNight ? 4.2 : isSunset ? 17.5 : 14.5;
+          const haloGain = isNight ? 1.2 : isSunset ? 4.0 : 2.8;
+          const discGain = isNight ? 3.8 : isSunset ? 14.0 : 11.8;
           addWeightedRgb(
             data,
             idx,
@@ -343,7 +343,7 @@ export function renderShowroomBackgroundHdrImage(
         // Open-air architectural canopy overhead soft strip
         const canopyL = evalSoftbox(phi, dy, -Math.PI * 0.5, 1.12, 0.66, 0.9, 3.8, 0.24);
         const canopyR = evalSoftbox(phi, dy, Math.PI * 0.5, 1.12, 0.66, 0.9, 3.8, 0.24);
-        const canopyGain = spec.isBrightExterior ? 2.8 : 3.8;
+        const canopyGain = spec.isBrightExterior ? 2.5 : 3.3;
         addWeightedRgb(
           data,
           idx,
@@ -360,7 +360,7 @@ export function renderShowroomBackgroundHdrImage(
         const rMix = rimLeftCol[0] * (1 - lrMix) + rimRightCol[0] * lrMix;
         const gMix = rimLeftCol[1] * (1 - lrMix) + rimRightCol[1] * lrMix;
         const bMix = rimLeftCol[2] * (1 - lrMix) + rimRightCol[2] * lrMix;
-        const rimGain = isDarkGarage ? 2.6 : 3.4;
+        const rimGain = isDarkGarage ? 2.2 : 2.8;
         addWeightedRgb(data, idx, rMix * rimGain, gMix * rimGain, bMix * rimGain, horizonStrip);
       }
 

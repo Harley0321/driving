@@ -458,8 +458,8 @@ export function computeShowroomLightingProfile(
   const isTall = spec.style === 'sedan' || spec.style === 'suv' || spec.style === 'hatchback';
   const beamBottomScale = isTall ? 1.08 : spec.style === 'coupe' ? 1.02 : 0.96;
   const spotAngleRad = isTall ? 0.72 : 0.65;
-  const spotIntensity = car.category === 'Hypercar' ? 28 : car.category === 'Supercar' ? 26 : 24;
-  const beamOpacity = car.category === 'Luxury' ? 0.34 : 0.38;
+  const spotIntensity = car.category === 'Hypercar' ? 19 : car.category === 'Supercar' ? 18 : 17;
+  const beamOpacity = car.category === 'Luxury' ? 0.27 : 0.30;
 
   return {
     beamColorHex: beamColor.getHex(),
@@ -1150,15 +1150,15 @@ export class ShowroomCarStage extends THREE.Group {
     this.studioRimLight.color.setHex(lightProfile.accentColorHex);
 
     // Update dynamic volumetric spotlight color, intensity, and aperture
-    this.baseSpotIntensity = lightProfile.spotIntensity;
-    this.baseBeamOpacity = lightProfile.beamOpacity;
+    this.baseSpotIntensity = lightProfile.spotIntensity * this.activeBackgroundSpec.spotMultiplier * 0.72;
+    this.baseBeamOpacity = lightProfile.beamOpacity * this.activeBackgroundSpec.beamOpacityMultiplier * 0.82;
     this.overheadSpotLight.color.setHex(lightProfile.beamColorHex);
     this.overheadSpotLight.angle = lightProfile.spotAngleRad;
-    this.overheadSpotLight.intensity = lightProfile.spotIntensity;
+    this.overheadSpotLight.intensity = this.baseSpotIntensity;
     this.fixtureLensMat.emissive.setHex(lightProfile.beamColorHex);
     this.volumetricMat.uniforms.uColor.value.setHex(lightProfile.beamColorHex);
     this.volumetricMat.uniforms.uAccentColor.value.setHex(lightProfile.accentColorHex);
-    this.volumetricMat.uniforms.uOpacity.value = lightProfile.beamOpacity;
+    this.volumetricMat.uniforms.uOpacity.value = this.baseBeamOpacity;
     this.volumetricConeMesh.scale.set(
       lightProfile.beamBottomScale,
       1,
@@ -1253,7 +1253,7 @@ export class ShowroomCarStage extends THREE.Group {
       iridescenceIOR: paintSpec.iridescenceIOR,
       sheen: paintSpec.sheen,
       sheenRoughness: paintSpec.sheenRoughness,
-      envMapIntensity: paintSpec.envMapIntensity,
+      envMapIntensity: paintSpec.envMapIntensity * 0.88,
     };
     this.paintTargetParams = {...this.paintCurrentParams};
 
@@ -1264,7 +1264,7 @@ export class ShowroomCarStage extends THREE.Group {
           color: resolvedPaint.colorHex,
           roughness: paintSpec.softwareRoughness,
           metalness: paintSpec.softwareMetalness,
-          envMapIntensity: paintSpec.envMapIntensity,
+          envMapIntensity: paintSpec.envMapIntensity * 0.88,
         })
       : new THREE.MeshPhysicalMaterial({
           color: resolvedPaint.colorHex,
@@ -1283,7 +1283,7 @@ export class ShowroomCarStage extends THREE.Group {
           sheen: paintSpec.sheen,
           sheenRoughness: paintSpec.sheenRoughness,
           sheenColor: sheenTint,
-          envMapIntensity: paintSpec.envMapIntensity,
+          envMapIntensity: paintSpec.envMapIntensity * 0.88,
         });
     this.activeBodyMat = bodyMat;
     const glassMat = this.isSoftwareGl
@@ -1291,7 +1291,7 @@ export class ShowroomCarStage extends THREE.Group {
           color: 0x060b16,
           roughness: 0.05,
           metalness: 0.45,
-          envMapIntensity: 1.75,
+          envMapIntensity: 1.48,
           transparent: true,
           opacity: 0.58,
           depthWrite: false,
@@ -1303,7 +1303,7 @@ export class ShowroomCarStage extends THREE.Group {
           ior: 1.52,
           clearcoat: 1.0,
           clearcoatRoughness: 0.025,
-          envMapIntensity: 2.15,
+          envMapIntensity: 1.78,
           transparent: true,
           opacity: 0.56,
           depthWrite: false,
@@ -1314,13 +1314,13 @@ export class ShowroomCarStage extends THREE.Group {
       map: isLumiere ? null : useForgedCarbonTrim ? this.forgedCarbonTex : this.carbonTex,
       roughness: isLumiere ? 0.34 : useForgedCarbonTrim ? 0.40 : 0.48,
       metalness: isLumiere ? 0.26 : 0.34,
-      envMapIntensity: isLumiere ? 0.95 : 1.0,
+      envMapIntensity: isLumiere ? 0.90 : 0.90,
     });
     const chromeMat = new THREE.MeshStandardMaterial({
       color: spec.darkChrome ? 0x64748b : 0xe2e8f0,
       roughness: spec.darkChrome ? 0.18 : 0.09,
       metalness: 0.96,
-      envMapIntensity: spec.darkChrome ? 1.25 : 1.55,
+      envMapIntensity: spec.darkChrome ? 1.10 : 1.30,
     });
     const headMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -1629,21 +1629,21 @@ export class ShowroomCarStage extends THREE.Group {
     );
 
     this.studioRimLight.color.setHex(spec.rimLeftHex);
-    this.studioRimLight.intensity = spec.rimLeftIntensity;
+    this.studioRimLight.intensity = spec.rimLeftIntensity * 0.78;
     this.rearRightRimLight.color.setHex(spec.rimRightHex);
-    this.rearRightRimLight.intensity = spec.rimRightIntensity;
+    this.rearRightRimLight.intensity = spec.rimRightIntensity * 0.78;
     this.softFillLight.color.setHex(spec.fillHex);
-    this.softFillLight.intensity = spec.fillIntensity;
+    this.softFillLight.intensity = spec.fillIntensity * 0.90;
     this.lowWheelFillLight.color.setHex(spec.fillHex);
     this.lowFrontBounceLight.color.setHex(spec.accentGlowHex);
 
     this.hemiLight.color.setHex(spec.hemiSkyHex);
     this.hemiLight.groundColor.setHex(spec.hemiGroundHex);
-    this.hemiLight.intensity = spec.hemiIntensity;
+    this.hemiLight.intensity = spec.hemiIntensity * 1.20;
 
     this.overheadSpotLight.color.setHex(spec.keyLightHex);
-    this.baseSpotIntensity = 26 * spec.spotMultiplier;
-    this.baseBeamOpacity = 0.36 * spec.beamOpacityMultiplier;
+    this.baseSpotIntensity = 20.5 * spec.spotMultiplier * 0.68;
+    this.baseBeamOpacity = 0.36 * spec.beamOpacityMultiplier * 0.82;
     this.overheadSpotLight.intensity = this.baseSpotIntensity;
     this.volumetricMat.uniforms.uColor.value.setHex(spec.keyLightHex);
     this.volumetricMat.uniforms.uAccentColor.value.setHex(spec.accentGlowHex);
@@ -1701,8 +1701,8 @@ export class ShowroomCarStage extends THREE.Group {
     this.studioKeyLight.castShadow = cfg.castShadow && tierAllowsShadows;
     this.studioKeyLight.intensity =
       cfg.castShadow && tierAllowsShadows
-        ? spec.keyIntensity
-        : Math.max(1.25, spec.keyIntensity * 0.72);
+        ? spec.keyIntensity * 0.84
+        : Math.max(1.05, spec.keyIntensity * 0.60);
     const cappedMapSize =
       this.activeTier === 'medium' ? Math.min(cfg.mapSize, 512) : cfg.mapSize;
     this.studioKeyLight.shadow.mapSize.set(cappedMapSize, cappedMapSize);

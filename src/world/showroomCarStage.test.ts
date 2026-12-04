@@ -57,8 +57,8 @@ test('all 44 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
 
     const profile = computeShowroomLightingProfile(car, spec);
     assert.ok(profile.spotAngleRad >= 0.6 && profile.spotAngleRad <= 0.85);
-    assert.ok(profile.spotIntensity >= 20 && profile.spotIntensity <= 35);
-    assert.ok(profile.beamOpacity >= 0.25 && profile.beamOpacity <= 0.5);
+    assert.ok(profile.spotIntensity >= 17 && profile.spotIntensity <= 19);
+    assert.ok(profile.beamOpacity >= 0.27 && profile.beamOpacity <= 0.30);
     assert.ok(profile.shadowScaleX > spec.widthM);
     assert.ok(profile.shadowScaleZ > spec.lengthM);
 
