@@ -45,3 +45,12 @@ test('bundled 1K maps are enabled only on high and ultra hardware tiers', () => 
   assert.equal(shouldUseBundledVisualTextures('high', true), false);
   assert.equal(shouldUseBundledVisualTextures('ultra', true), false);
 });
+
+test('city façade textures use 1K resolution only on High and Ultra hardware tiers', () => {
+  assert.equal(getUrbanFacadeTextureResolution('low', false), 512);
+  assert.equal(getUrbanFacadeTextureResolution('medium', false), 512);
+  assert.equal(getUrbanFacadeTextureResolution('high', false), 1024);
+  assert.equal(getUrbanFacadeTextureResolution('ultra', false), 1024);
+  assert.equal(getUrbanFacadeTextureResolution('high', true), 512);
+  assert.equal(getUrbanFacadeTextureResolution('ultra', true), 512);
+});
