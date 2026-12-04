@@ -101,7 +101,7 @@ test('detectMobileDeviceTier classifies low-end, mid-range, and high-end phones 
     'high'
   );
   assert.equal(
-    detectMobileDeviceTier({hardwareConcurrency: 6, devicePixelRatio: 3}),
+    detectMobileDeviceTier({hardwareConcurrency: 6, deviceMemoryGb: 8, devicePixelRatio: 3}),
     'high'
   );
   assert.equal(
