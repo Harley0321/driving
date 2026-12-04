@@ -10,6 +10,7 @@ import {
 import {SessionAnalytics} from './sim/analytics';
 import {
   clampDrivingSettings,
+  detectMobileOrTabletDevice,
   loadDrivingSettings,
   resolveGraphicsConfig,
   saveDrivingSettings,
@@ -2044,9 +2045,17 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private setDrivingSettings(next: DrivingSettings, persist = true): void {
-    const clamped = persist
+    let clamped = persist
       ? saveDrivingSettings(next)
       : clampDrivingSettings(next);
+
+    // Mobile Ultra always keeps adaptive frame-time protection enabled. This
+    // prevents a saved "adaptive off" preference from locking the Mali-G57 class
+    // phone into a GPU-heavy preset when traffic, weather or heat increases load.
+    if (detectMobileOrTabletDevice() && clamped.graphicsQuality === 'ultra' && !clamped.adaptiveGraphics) {
+      clamped = {...clamped, adaptiveGraphics: true};
+      if (persist) saveDrivingSettings(clamped);
+    }
     this.drivingSettings = clamped;
 
     const baseGfx = resolveGraphicsConfig(clamped.graphicsQuality, {
