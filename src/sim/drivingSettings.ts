@@ -536,7 +536,7 @@ export function resolveGraphicsConfig(
         return {
           requested: quality,
           tier: 'ultra',
-          dprCap: Math.min(nativeDpr, 1.65),
+          dprCap: Math.min(nativeDpr, 1.5),
           shadowsEnabled: true,
           sceneryShadowsEnabled: true,
           propShadowDetail: true,
