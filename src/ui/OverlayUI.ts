@@ -47,8 +47,6 @@ import {
 import {
   computeCarDesignSignature,
   getShowroomSpecForCar,
-  type ShowroomOpenPanelsState,
-  type ShowroomPanelKey,
 } from '../world/ShowroomCarStage';
 import type {
   BackgroundId,
@@ -99,7 +97,6 @@ import {
   type TrackMapZoomMode,
 } from '../world/trackMap';
 import type {PerformanceMonitorSnapshot} from '../world/performanceLod';
-import type {ShowroomCameraPreset} from '../world/showroomCamera';
 import {getRaceEnvironmentSpec} from '../world/raceEnvironments';
 import {
   DEFAULT_RACE_DIFFICULTY,
@@ -166,6 +163,13 @@ import {
 } from './carDesignPreviews';
 import {renderLapTelemetryCharts} from './LapTelemetryChart';
 import {HGateShifterWidget, TouchDriverCockpit} from './TouchCockpit';
+import {
+  DRIVING_CAMERA_POV_LABELS,
+  DRIVING_CAMERA_POV_ORDER,
+  DRIVING_CAMERA_POV_SHORT_LABELS,
+  isExteriorCameraPov,
+  type DrivingCameraPov,
+} from '../world/cameraViews';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -187,12 +191,7 @@ export interface OverlayActions {
   onHapticsIntensityChange: (pct: number) => void;
   onRotateShowroom: (deltaRad: number, inertiaVelRadS?: number) => void;
   onZoomShowroom?: (value: number, mode?: 'multiply' | 'set') => number;
-  onToggleShowroomPanel?: (panel: ShowroomPanelKey) => boolean;
-  onPreviewShowroomEngine?: () => number;
   onStepCar?: (delta: -1 | 1) => void;
-  onSelectShowroomView: (preset: ShowroomCameraPreset) => void;
-  onToggleShowroomSpin: () => boolean;
-  onToggleShowroomBeams: () => boolean;
   onResume: () => void;
   onRestart: () => void;
   onRespawnTrack?: () => void;
@@ -226,6 +225,8 @@ export interface OverlayActions {
   onToggleAutoRevMatch: () => void;
   onCycleHandlingPreset: () => void;
   onToggleCabinGlance: () => void;
+  onCycleCameraPov?: () => void;
+  onSelectCameraPov?: (pov: DrivingCameraPov) => void;
   onDrivingSettingsChange: (settings: DrivingSettings) => void;
   onPreviewCarDesignOption?: (side: CarDesignSide, option: CarDesignOption) => void;
   onApplyCarDesign?: () => void;
@@ -276,12 +277,7 @@ export class OverlayUI {
   private bgSyncBtnEl!: HTMLButtonElement;
   private activeGarageFilter: 'all' | 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM' = 'all';
   private hasInitializedCarScroll = false;
-  private showroomViewButtons = new Map<ShowroomCameraPreset, HTMLButtonElement>();
-  private showroomPanelButtons = new Map<ShowroomPanelKey, HTMLButtonElement>();
   private showroomZoomResetBtn!: HTMLButtonElement;
-  private showroomRevBtn!: HTMLButtonElement;
-  private showroomSpinBtn!: HTMLButtonElement;
-  private showroomBeamsBtn!: HTMLButtonElement;
   private stagePrevBtn!: HTMLButtonElement;
   private stageNextBtn!: HTMLButtonElement;
   private currentCarId: CarId = DEFAULT_CAR.id;
@@ -296,12 +292,16 @@ export class OverlayUI {
   private mobileVrBtn!: HTMLButtonElement;
   private hudFocusBtn!: HTMLButtonElement;
   private hudFocusLabelEl!: HTMLElement;
+  private hudPovBtn!: HTMLButtonElement;
+  private hudPovLabelEl!: HTMLElement;
+  private hudPovButtons = new Map<DrivingCameraPov, HTMLButtonElement>();
   private hudCabinGlanceBtn!: HTMLButtonElement;
   private hudFullscreenBtn!: HTMLButtonElement;
   private hudFullscreenLabelEl!: HTMLElement;
   private hudDrawerFullscreenBtn!: HTMLButtonElement;
   private pauseFullscreenBtn!: HTMLButtonElement;
   private rotateGuardEl!: HTMLElement;
+  private pausePovBtn!: HTMLButtonElement;
   private pauseFocusBtn!: HTMLButtonElement;
   private pauseTouchBtn!: HTMLButtonElement;
   private pauseClutchBtn!: HTMLButtonElement;
@@ -310,6 +310,7 @@ export class OverlayUI {
   private pauseSteerBtn!: HTMLButtonElement;
   private hudMinimalFocus = false;
   private cabinGlanceActive = false;
+  private currentCameraPov: DrivingCameraPov = 'cockpit';
   private touchModeUserOverride: boolean | null = null;
   private mapVisibleUserOverride: boolean | null = null;
 
@@ -1093,109 +1094,8 @@ export class OverlayUI {
     const stageToolbar = document.createElement('div');
     stageToolbar.className = 'cc-stage-toolbar';
     stageToolbar.setAttribute('role', 'toolbar');
-    stageToolbar.setAttribute('aria-label', 'Showroom inspection camera & lighting');
+    stageToolbar.setAttribute('aria-label', 'Showroom camera zoom');
     stageToolbar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-
-    const viewPresets: Array<{preset: ShowroomCameraPreset; label: string}> = [
-      {preset: 'hero', label: 'Front 3/4'},
-      {preset: 'profile', label: 'Side Profile'},
-      {preset: 'rear', label: 'Rear 3/4'},
-      {preset: 'cabin', label: 'Cockpit'},
-    ];
-    for (const {preset, label} of viewPresets) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cc-stage-pill' + (preset === 'hero' ? ' is-active' : '');
-      btn.textContent = label;
-      btn.dataset.viewPreset = preset;
-      btn.setAttribute('aria-pressed', preset === 'hero' ? 'true' : 'false');
-      btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.actions.onSelectShowroomView(preset);
-      });
-      this.showroomViewButtons.set(preset, btn);
-      stageToolbar.appendChild(btn);
-    }
-
-    const divider = document.createElement('span');
-    divider.className = 'cc-stage-divider';
-    divider.setAttribute('aria-hidden', 'true');
-    stageToolbar.appendChild(divider);
-
-    this.showroomSpinBtn = document.createElement('button');
-    this.showroomSpinBtn.type = 'button';
-    this.showroomSpinBtn.className = 'cc-stage-pill cc-spin-btn';
-    this.showroomSpinBtn.textContent = '360° Spin';
-    this.showroomSpinBtn.dataset.testid = 'showroom-spin-btn';
-    this.showroomSpinBtn.setAttribute(
-      'aria-label',
-      'Toggle smooth 360-degree camera rotation around the vehicle'
-    );
-    this.showroomSpinBtn.setAttribute('aria-pressed', 'false');
-    this.showroomSpinBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    this.showroomSpinBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const next = this.actions.onToggleShowroomSpin();
-      this.setShowroomSpin(next);
-    });
-    stageToolbar.appendChild(this.showroomSpinBtn);
-
-    this.showroomBeamsBtn = document.createElement('button');
-    this.showroomBeamsBtn.type = 'button';
-    this.showroomBeamsBtn.className = 'cc-stage-pill cc-beams-btn';
-    this.showroomBeamsBtn.textContent = 'Beams: DRL';
-    this.showroomBeamsBtn.dataset.testid = 'showroom-beams-btn';
-    this.showroomBeamsBtn.setAttribute('aria-pressed', 'false');
-    this.showroomBeamsBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    this.showroomBeamsBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const next = this.actions.onToggleShowroomBeams();
-      this.setShowroomBeams(next);
-    });
-    stageToolbar.appendChild(this.showroomBeamsBtn);
-
-    const panelDivider = document.createElement('span');
-    panelDivider.className = 'cc-stage-divider';
-    panelDivider.setAttribute('aria-hidden', 'true');
-    stageToolbar.appendChild(panelDivider);
-
-    const panelControls: Array<{panel: ShowroomPanelKey; label: string}> = [
-      {panel: 'doors', label: 'Doors'},
-      {panel: 'hood', label: 'Hood'},
-      {panel: 'trunk', label: 'Trunk'},
-    ];
-    for (const {panel, label} of panelControls) {
-      const pBtn = document.createElement('button');
-      pBtn.type = 'button';
-      pBtn.className = 'cc-stage-pill cc-stage-panel-btn';
-      pBtn.dataset.panel = panel;
-      pBtn.dataset.testid = `showroom-panel-${panel}`;
-      pBtn.textContent = label;
-      pBtn.setAttribute('aria-pressed', 'false');
-      pBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-      pBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.actions.onToggleShowroomPanel?.(panel);
-      });
-      this.showroomPanelButtons.set(panel, pBtn);
-      stageToolbar.appendChild(pBtn);
-    }
-
-    this.showroomRevBtn = document.createElement('button');
-    this.showroomRevBtn.type = 'button';
-    this.showroomRevBtn.className = 'cc-stage-pill cc-stage-rev-btn';
-    this.showroomRevBtn.dataset.testid = 'showroom-rev-btn';
-    this.showroomRevBtn.dataset.noUiClick = '1';
-    this.showroomRevBtn.textContent = 'Rev Engine';
-    this.showroomRevBtn.setAttribute('aria-label', 'Preview vehicle crank and engine exhaust sound');
-    this.showroomRevBtn.setAttribute('aria-pressed', 'false');
-    this.showroomRevBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    this.showroomRevBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      this.actions.onPreviewShowroomEngine?.();
-    });
-    stageToolbar.appendChild(this.showroomRevBtn);
 
     const zoomOutBtn = document.createElement('button');
     zoomOutBtn.type = 'button';
@@ -3075,6 +2975,19 @@ export class OverlayUI {
       this.hudFullscreenBtn.blur();
     });
 
+    this.hudPovBtn = document.createElement('button');
+    this.hudPovBtn.type = 'button';
+    this.hudPovBtn.className = 'cc-util-btn';
+    this.hudPovBtn.dataset.testid = 'hud-pov-btn';
+    this.hudPovBtn.innerHTML = `<svg class="cc-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span data-ref="lbl">[F] Cockpit</span>`;
+    this.hudPovLabelEl = this.hudPovBtn.querySelector('[data-ref="lbl"]')!;
+    this.hudPovBtn.title = 'Switch camera POV: Cockpit, Chase Cam, Far Chase ([F])';
+    this.hudPovBtn.setAttribute('aria-pressed', 'false');
+    this.hudPovBtn.addEventListener('click', () => {
+      this.actions.onCycleCameraPov?.();
+      this.hudPovBtn.blur();
+    });
+
     this.hudCabinGlanceBtn = document.createElement('button');
     this.hudCabinGlanceBtn.type = 'button';
     this.hudCabinGlanceBtn.className = 'cc-util-btn cc-util-secondary cc-util-mobile-hide';
@@ -3091,6 +3004,7 @@ export class OverlayUI {
       this.hudMuteBtn,
       hudCalBtn,
       this.vrButtonHud,
+      this.hudPovBtn,
       this.hudCabinGlanceBtn,
       this.hudFocusBtn,
       this.hudTouchToggleBtn,
@@ -3525,6 +3439,33 @@ export class OverlayUI {
       this.hudSteerButtonsBtn.blur();
     });
 
+    const cameraPovRow = document.createElement('div');
+    cameraPovRow.className = 'cc-hud-cockpit-block';
+    cameraPovRow.innerHTML = `
+      <div class="cc-tuning-head">
+        <span class="cc-traffic-label">Camera View (POV)</span>
+        <span class="cc-traffic-val">[F] Cycle</span>
+      </div>
+      <div class="cc-quick-group cc-quick-group-3" role="group" aria-label="Driving camera point of view" data-ref="hudPovGroup"></div>
+    `;
+    const hudPovGroup = cameraPovRow.querySelector('[data-ref="hudPovGroup"]')!;
+    DRIVING_CAMERA_POV_ORDER.forEach((pov) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-mini-btn';
+      btn.dataset.testid = `hud-pov-${pov}`;
+      btn.textContent = DRIVING_CAMERA_POV_SHORT_LABELS[pov];
+      btn.title = `${DRIVING_CAMERA_POV_LABELS[pov]} ([F])`;
+      btn.setAttribute('aria-pressed', pov === this.currentCameraPov ? 'true' : 'false');
+      btn.classList.toggle('is-active', pov === this.currentCameraPov);
+      btn.addEventListener('click', () => {
+        this.actions.onSelectCameraPov?.(pov);
+        btn.blur();
+      });
+      hudPovGroup.appendChild(btn);
+      this.hudPovButtons.set(pov, btn);
+    });
+
     const driveAssistRow = document.createElement('div');
     driveAssistRow.className = 'cc-hud-cockpit-block';
     driveAssistRow.innerHTML = `
@@ -3677,7 +3618,7 @@ export class OverlayUI {
     const driveTabPanel = document.createElement('div');
     driveTabPanel.className = 'cc-settings-tab-panel';
     driveTabPanel.dataset.tabPanel = 'drive';
-    driveTabPanel.append(driveAssistRow, hudDriveSlidersBlock);
+    driveTabPanel.append(cameraPovRow, driveAssistRow, hudDriveSlidersBlock);
 
     const touchTabPanel = document.createElement('div');
     touchTabPanel.className = 'cc-settings-tab-panel';
@@ -4131,6 +4072,7 @@ export class OverlayUI {
         <p class="cc-modal-sub">Adjust HUD layout, touch controls, or hardware mapping, or review your current run.</p>
         <div class="cc-modal-actions">
           <button type="button" class="cc-btn cc-btn-primary" data-action="resume">Resume Driving</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="pov" data-testid="pause-pov-btn" aria-pressed="false">Camera POV: Cockpit</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="fullscreen" data-testid="pause-fullscreen-btn" aria-pressed="false">Fullscreen Landscape: Off</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="focus" data-testid="pause-focus-btn" aria-pressed="false">HUD Layout: Full (Switch to Clean HUD)</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="touch" data-testid="pause-touch-btn" aria-pressed="false">Touch Cockpit: Off</button>
@@ -4147,6 +4089,7 @@ export class OverlayUI {
         </div>
       </div>
     `;
+    this.pausePovBtn = this.pauseEl.querySelector('[data-action="pov"]')!;
     this.pauseFullscreenBtn = this.pauseEl.querySelector('[data-action="fullscreen"]')!;
     this.pauseFocusBtn = this.pauseEl.querySelector('[data-action="focus"]')!;
     this.pauseTouchBtn = this.pauseEl.querySelector('[data-action="touch"]')!;
@@ -4159,6 +4102,9 @@ export class OverlayUI {
     this.pauseEl
       .querySelector('[data-action="resume"]')!
       .addEventListener('click', () => this.actions.onResume());
+    this.pausePovBtn.addEventListener('click', () => {
+      this.actions.onCycleCameraPov?.();
+    });
     this.pauseFullscreenBtn.addEventListener('click', () => {
       this.actions.onToggleFullscreen?.();
     });
@@ -5007,27 +4953,6 @@ export class OverlayUI {
     }
   }
 
-  setShowroomView(preset: ShowroomCameraPreset): void {
-    for (const [k, btn] of this.showroomViewButtons.entries()) {
-      const active = k === preset;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    }
-  }
-
-  setShowroomSpin(enabled: boolean): void {
-    if (!this.showroomSpinBtn) return;
-    this.showroomSpinBtn.classList.toggle('is-active', enabled);
-    this.showroomSpinBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-  }
-
-  setShowroomBeams(enabled: boolean): void {
-    if (!this.showroomBeamsBtn) return;
-    this.showroomBeamsBtn.classList.toggle('is-active', enabled);
-    this.showroomBeamsBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    this.showroomBeamsBtn.textContent = enabled ? 'Beams: High' : 'Beams: DRL';
-  }
-
   setShowroomZoom(zoomFactor: number): void {
     if (!this.showroomZoomResetBtn) return;
     const displayMul = zoomFactor > 0 ? 1 / zoomFactor : 1;
@@ -5036,21 +4961,6 @@ export class OverlayUI {
       ? '1.0×'
       : `${displayMul.toFixed(1)}×`;
     this.showroomZoomResetBtn.classList.toggle('is-active', !isDefault);
-  }
-
-  setShowroomPanels(state: ShowroomOpenPanelsState): void {
-    for (const [panel, btn] of this.showroomPanelButtons.entries()) {
-      const open = Boolean(state[panel]);
-      btn.classList.toggle('is-active', open);
-      btn.setAttribute('aria-pressed', open ? 'true' : 'false');
-    }
-  }
-
-  setShowroomEnginePreviewActive(active: boolean): void {
-    if (!this.showroomRevBtn) return;
-    this.showroomRevBtn.classList.toggle('is-active', active);
-    this.showroomRevBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    this.showroomRevBtn.textContent = active ? 'Revving...' : 'Rev Engine';
   }
 
   setMinimalHud(minimal: boolean): void {
@@ -5146,25 +5056,59 @@ export class OverlayUI {
     );
   }
 
+  setCameraPov(pov: DrivingCameraPov, car: CarPreset = DEFAULT_CAR): void {
+    this.currentCameraPov = pov;
+    const exterior = isExteriorCameraPov(pov);
+    if (this.hudEl) {
+      this.hudEl.dataset.pov = pov;
+    }
+    if (this.hudPovLabelEl) {
+      this.hudPovLabelEl.textContent = `[F] ${DRIVING_CAMERA_POV_SHORT_LABELS[pov]}`;
+    }
+    if (this.hudPovBtn) {
+      this.hudPovBtn.classList.toggle('is-active', exterior);
+      this.hudPovBtn.setAttribute('aria-pressed', exterior ? 'true' : 'false');
+    }
+    this.hudPovButtons.forEach((btn, id) => {
+      const active = id === pov;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (this.pausePovBtn) {
+      this.pausePovBtn.textContent = `Camera POV: ${DRIVING_CAMERA_POV_LABELS[pov]}`;
+      this.pausePovBtn.classList.toggle('is-active', exterior);
+      this.pausePovBtn.setAttribute('aria-pressed', exterior ? 'true' : 'false');
+    }
+    this.setCabinGlance(this.cabinGlanceActive, car);
+  }
+
   setCabinGlance(active: boolean, car: CarPreset = DEFAULT_CAR): void {
     this.cabinGlanceActive = active;
+    const exterior = isExteriorCameraPov(this.currentCameraPov);
     const hasLounge = getCarInteriorSpec(car).hasRearLounge;
     const label = active
       ? '[B] Forward'
-      : hasLounge
-        ? '[B] Rear Lounge'
-        : '[B] Rear Cabin';
+      : exterior
+        ? '[B] Look Back'
+        : hasLounge
+          ? '[B] Rear Lounge'
+          : '[B] Rear Cabin';
     if (this.hudCabinGlanceBtn) {
       this.hudCabinGlanceBtn.textContent = label;
       this.hudCabinGlanceBtn.classList.toggle('is-active', active);
       this.hudCabinGlanceBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      this.hudCabinGlanceBtn.title = exterior
+        ? 'Look back behind the car ([B])'
+        : 'Glance at the rear lounge / bulkhead ([B])';
     }
     if (this.hudDrawerCabinGlanceBtn) {
       this.hudDrawerCabinGlanceBtn.textContent = active
         ? 'Forward View'
-        : hasLounge
-          ? 'Rear Lounge'
-          : 'Rear Cabin';
+        : exterior
+          ? 'Look Back'
+          : hasLounge
+            ? 'Rear Lounge'
+            : 'Rear Cabin';
       this.hudDrawerCabinGlanceBtn.classList.toggle('is-active', active);
       this.hudDrawerCabinGlanceBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
@@ -6296,7 +6240,7 @@ export class OverlayUI {
         raceTelemetry.raceFinished ? '1' : '0'
       );
       if (raceTelemetry.raceFinished && !this.celebrationDismissed) {
-        const celKey = `${raceTelemetry.modeId}:${raceTelemetry.trackId}:${raceTelemetry.winnerName ?? ''}:${raceTelemetry.position}:${raceTelemetry.raceFailed ? 'F' : 'W'}:${raceTelemetry.totalRaceTimeSec.toFixed(1)}`;
+        const celKey = `${raceTelemetry.modeId}:${raceTelemetry.trackId}:${raceTelemetry.winnerName ?? ''}:${raceTelemetry.position}:${raceTelemetry.raceFailed ? 'F' : 'W'}:${raceTelemetry.seriesRound}:${raceTelemetry.seriesCanAdvance ? 1 : 0}:${raceTelemetry.seriesChampion ? 1 : 0}:${raceTelemetry.rewardCredits}:${raceTelemetry.totalRaceTimeSec.toFixed(1)}`;
         if (this.renderedCelebrationKey !== celKey) {
           this.renderedCelebrationKey = celKey;
           const winnerTone = raceTelemetry.raceFailed

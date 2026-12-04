@@ -641,6 +641,7 @@ export class RoadWorld extends THREE.Group {
     lastB1Hex?: number;
   }> = [];
   private lastSirenPhase: boolean | null = null;
+  private exteriorCameraActive = false;
   private raceCars: Array<{
     group: THREE.Group;
     car: CarPreset;
@@ -5175,6 +5176,10 @@ export class RoadWorld extends THREE.Group {
     this.handlingPreset = preset;
   }
 
+  setExteriorCameraActive(active: boolean): void {
+    this.exteriorCameraActive = active;
+  }
+
   setPhysicsTuning(
     tireGripMultiplier: number,
     driftStrength: number,
@@ -6242,8 +6247,14 @@ export class RoadWorld extends THREE.Group {
     const carY = this.roadHeightAt(wrappedS);
     this.currentGradeRad = this.roadGradeAt(wrappedS);
 
-    const visualPitch = playing ? clamp(this.vehicleDyn.bodyPitchRad, -0.048, 0.048) : 0;
-    const visualRoll = playing ? clamp(this.vehicleDyn.bodyRollRad, -0.065, 0.065) : 0;
+    const visualPitch =
+      playing && !this.exteriorCameraActive
+        ? clamp(this.vehicleDyn.bodyPitchRad, -0.048, 0.048)
+        : 0;
+    const visualRoll =
+      playing && !this.exteriorCameraActive
+        ? clamp(this.vehicleDyn.bodyRollRad, -0.065, 0.065)
+        : 0;
     this.worldPivot.rotation.set(-this.currentGradeRad - visualPitch, -this.carYaw, visualRoll);
     this.worldRoot.position.set(-this.carLateral, -carY, wrappedS);
 
@@ -6620,19 +6631,24 @@ export class RoadWorld extends THREE.Group {
         this.raceStartGantry.rotation.set(this.roadGradeAt(gantryS), -gFrame.yaw, 0, 'YXZ');
       }
 
-      // Update 5 starting gantry lights only when hex changes (red sequence -> green Go flash -> checkered finish)
-      const celebrateOnFinish = this.raceState.raceFinished;
+      // Update 5 starting gantry lights only when hex changes (red sequence -> green Go flash -> checkered celebration or red fail flash)
+      const celebrateOnFinish = this.raceState.raceFinished && !this.raceState.raceFailed;
+      const failedOnFinish = this.raceState.raceFinished && this.raceState.raceFailed;
       const goFlashActive = this.raceState.raceStarted && this.raceState.goBannerTimerSec > 0;
       for (let i = 0; i < this.raceLightMats.length; i++) {
         const nextHex = celebrateOnFinish
           ? Math.floor(this.skyClock * 8 + i) % 2 === 0
             ? 0xfacc15
             : 0x10b981
-          : !this.raceState.raceStarted && i < this.raceState.lightsLit
-            ? 0xef4444
-            : goFlashActive
-              ? 0x22c55e
-              : 0x2b1111;
+          : failedOnFinish
+            ? Math.floor(this.skyClock * 6 + i) % 2 === 0
+              ? 0xef4444
+              : 0x7f1d1d
+            : !this.raceState.raceStarted && i < this.raceState.lightsLit
+              ? 0xef4444
+              : goFlashActive
+                ? 0x22c55e
+                : 0x2b1111;
         if (this.raceLightCachedHex[i] !== nextHex) {
           this.raceLightCachedHex[i] = nextHex;
           this.raceLightMats[i].color.setHex(nextHex);
@@ -6834,7 +6850,7 @@ export class RoadWorld extends THREE.Group {
         const renderRel = this.carShadowRelScratch[i];
         const carLod = evaluateObjectLod({
           relS: renderRel,
-          behindCullM: 22,
+          behindCullM: this.exteriorCameraActive ? 30 : 22,
           shadowBehindM: 12,
           shadowDistanceM: this.shadowDistanceM,
           lodDistanceM: this.trafficLodDistanceM,
@@ -6911,6 +6927,7 @@ export class RoadWorld extends THREE.Group {
 
         if (
           playing &&
+          this.raceState.raceStarted &&
           !this.raceState.raceFinished &&
           Math.abs(renderRel) < 3.9 &&
           Math.abs(this.carLateral - agent.laneX) < 1.78
@@ -7892,6 +7909,20 @@ export class RoadWorld extends THREE.Group {
       bundle.mergedCalipers?.dispose();
     }
     this.raceGeoCache.clear();
+    if (
+      this.roadMat.map &&
+      this.roadMat.map !== this.roadTexRace &&
+      this.roadMat.map !== this.roadTex2Lane &&
+      this.roadMat.map !== this.roadTex3Lane
+    ) {
+      this.roadMat.map =
+        this.scenarioId === 'highway'
+          ? this.roadTex3Lane
+          : this.scenarioId === 'race'
+            ? this.roadTexRace
+            : this.roadTex2Lane;
+      this.roadMat.needsUpdate = true;
+    }
     for (const tex of this.raceKerbTextures.values()) {
       if (tex !== this.roadTexRace) tex.dispose();
     }

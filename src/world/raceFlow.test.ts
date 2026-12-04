@@ -8,6 +8,7 @@ import {
   stepRaceFlow,
 } from './raceFlow';
 import {RACE_TRACK_ORDER, evaluateRaceTrackCurvature} from './raceTracks';
+import {RACE_MODE_ORDER} from './raceModes';
 
 test('selectRaceRoster respects mixed and class-specific filters across Hypercar, Supercar, JDM, Luxury', () => {
   const mixed = selectRaceRoster('mixed', 'veltari_solen', 12);
@@ -639,6 +640,77 @@ test('computeRaceStartGantryDistanceM positions the 5-light start gantry ahead o
     difficulty: 'pro',
   });
   assert.equal(computeRaceStartGantryDistanceM(soloRace.modeId, soloRace.opponents), 18);
+});
+
+test('playerProgressM remains frozen at 0 during pre-start countdown when speed stays below jump-start threshold', () => {
+  const race = createRaceState('monza', 'mixed', 'veltari_solen', 4, 2, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  let s = 0;
+  for (let i = 0; i < 20; i++) {
+    s += 0.08; // slight brake creep <= 2 m/s during countdown
+    stepRaceFlow(race, {s, lateral: 0, speedMs: 0.8}, 0.1);
+  }
+  assert.equal(race.raceStarted, false);
+  assert.equal(race.playerProgressM, 0);
+
+  // Advance countdown cleanly to lights out
+  while (!race.raceStarted) {
+    stepRaceFlow(race, {s, lateral: 0, speedMs: 0}, 0.1);
+  }
+  s += 6;
+  stepRaceFlow(race, {s, lateral: 0, speedMs: 60}, 0.1);
+  assert.ok(Math.abs(race.playerProgressM - 6) < 0.05);
+});
+
+test('all 12 competition modes complete cleanly from countdown to finalized standings and valid telemetry', () => {
+  for (const modeId of RACE_MODE_ORDER) {
+    const race = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+      modeId,
+      difficulty: 'pro',
+    });
+    const speedMs = modeId === 'pursuit_escape' ? 75 : 88;
+    let s = 0;
+    let steps = 0;
+    while (!race.raceFinished && steps < 2500) {
+      if (race.raceStarted) {
+        s += speedMs * 0.1;
+      }
+      steps += 1;
+      stepRaceFlow(
+        race,
+        {
+          s,
+          lateral: Math.sin(steps * 0.12) * 1.1,
+          speedMs: race.raceStarted ? speedMs : 0,
+          driftAngleDeg: modeId === 'drift_king' && race.raceStarted ? 22 : 0,
+          isDrifting: modeId === 'drift_king' && race.raceStarted,
+          gear: race.raceStarted ? 4 : 1,
+          lastShiftQuality: steps % 25 === 0 ? 'perfect' : 'none',
+        },
+        0.1
+      );
+    }
+
+    assert.equal(race.raceFinished, true, `Expected mode ${modeId} to reach raceFinished cleanly`);
+    assert.ok(race.standings.length >= 1, `Expected standings for mode ${modeId}`);
+    const snap = buildRaceTelemetrySnapshot(race, s);
+    assert.equal(snap.modeId, modeId);
+    assert.equal(snap.raceFinished, true);
+    assert.ok(snap.position >= 1 && snap.position <= snap.totalRacers);
+    assert.ok(Number.isFinite(snap.totalRaceTimeSec));
+    if (modeId === 'drift_king') {
+      assert.ok(snap.driftScore > 0, 'Expected positive driftScore in drift_king simulation');
+    }
+    if (modeId === 'speed_trap') {
+      assert.ok((snap.finalTrapSpeedKmh ?? 0) > 200, 'Expected speed trap capture');
+    }
+    if (modeId === 'pursuit_escape') {
+      assert.equal(snap.raceFailed, false);
+      assert.equal(snap.winnerIsPlayer, true);
+    }
+  }
 });
 
 

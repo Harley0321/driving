@@ -165,13 +165,16 @@ export function buildLapTimerViewModel(
       ? 'ready'
       : 'live';
 
+  const completedCleanly = raceTelemetry.raceFinished && !raceTelemetry.raceFailed;
   const statusLabel = raceTelemetry.raceFinished
-    ? 'CHECKERED'
+    ? raceTelemetry.raceFailed
+      ? 'FAILED'
+      : 'CHECKERED'
     : raceTelemetry.countdownActive
       ? 'GRID'
       : 'LIVE';
 
-  const lapLabel = raceTelemetry.raceFinished
+  const lapLabel = completedCleanly
     ? `${raceTelemetry.totalLaps} / ${raceTelemetry.totalLaps}`
     : `${raceTelemetry.lap} / ${raceTelemetry.totalLaps}`;
 

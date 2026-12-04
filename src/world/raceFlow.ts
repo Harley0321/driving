@@ -954,7 +954,7 @@ export function stepRaceFlow(
   }
 
   race.playerPrevWrappedS = currS;
-  if (!wasAlreadyFinished) {
+  if (!wasAlreadyFinished && race.raceStarted) {
     race.playerProgressM += deltaS;
   }
 

@@ -254,3 +254,20 @@ test('buildLapTimerViewModel emits mode-aware headerLabel for non-lap vs lap rac
   );
 });
 
+test('buildLapTimerViewModel reports FAILED status and avoids crediting full laps on failed races', () => {
+  const failed = buildLapTimerViewModel(
+    makeSnapshot({
+      modeId: 'elimination',
+      lap: 2,
+      totalLaps: 5,
+      raceFinished: true,
+      raceFailed: true,
+      failReason: 'Eliminated in last place at Lap 2!',
+    })
+  );
+  assert.equal(failed.statusTone, 'finished');
+  assert.equal(failed.statusLabel, 'FAILED');
+  assert.equal(failed.lapLabel, '2 / 5');
+  assert.equal(failed.headerLabel, 'Lap 2 / 5');
+});
+

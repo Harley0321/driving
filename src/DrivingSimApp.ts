@@ -119,8 +119,19 @@ import type {
 import {OverlayUI} from './ui/OverlayUI';
 import type {OpeningSplash} from './ui/OpeningSplash';
 import {CockpitRig} from './world/CockpitRig';
+import {PlayerCarRig} from './world/PlayerCarRig';
 import {RoadWorld} from './world/RoadWorld';
-import {ShowroomCarStage, type ShowroomPanelKey} from './world/ShowroomCarStage';
+import {ShowroomCarStage} from './world/ShowroomCarStage';
+import {
+  DRIVING_CAMERA_POV_LABELS,
+  type DrivingCameraPov,
+  getNextDrivingCameraPov,
+  isExteriorCameraPov,
+  isValidDrivingCameraPov,
+  loadDrivingCameraPov,
+  saveDrivingCameraPov,
+  solveExteriorChaseCameraPose,
+} from './world/cameraViews';
 import {
   BACKGROUND_PRESETS,
   SCENARIO_DEFAULT_BACKGROUNDS,
@@ -145,6 +156,7 @@ import {
   isValidRaceModeId,
   loadRaceProgression,
   recordRaceOutcome,
+  saveRaceProgression,
 } from './world/raceModes';
 import {
   DEFAULT_TRAFFIC_COUNT,
@@ -153,11 +165,8 @@ import {
 } from './world/trafficFlow';
 import {
   DEFAULT_SHOWROOM_ZOOM,
-  SHOWROOM_ORBIT_SPEED_RAD_S,
-  SHOWROOM_STAGE_Z,
   clampShowroomZoomFactor,
   getShowroomCameraPose,
-  getShowroomOrbitPose,
   solveShowroomCameraFrame,
   type ShowroomCameraPreset,
 } from './world/showroomCamera';
@@ -217,6 +226,7 @@ export class DrivingSimApp extends xb.Script {
   });
   private input!: InputManager;
   private cockpit!: CockpitRig;
+  private playerCarRig!: PlayerCarRig;
   private showroomStage!: ShowroomCarStage;
   private world!: RoadWorld;
   private ui!: OverlayUI;
@@ -279,15 +289,17 @@ export class DrivingSimApp extends xb.Script {
   private prevGear: Gear = 0;
   private shiftShake = createShiftShakeState();
   private cameraInitialized = false;
-  private cameraMode: 'title' | 'driver' | null = null;
+  private cameraMode: 'title' | 'driver' | 'exterior' | null = null;
+  private cameraPov: DrivingCameraPov = loadDrivingCameraPov();
+  private chaseLagYawRad = 0;
+  private lastSteerForChase = 0;
+  private readonly _chaseCamPos = new THREE.Vector3();
+  private readonly _chaseCamLook = new THREE.Vector3();
   private baseCameraFov = 60;
   private titleWaitTime = 0;
   private userHonkTimer = 0;
   private showroomPreset: ShowroomCameraPreset = 'hero';
   private showroomZoomFactor = DEFAULT_SHOWROOM_ZOOM;
-  private showroomRevTimer: number | null = null;
-  private showroomSpinActive = false;
-  private showroomOrbitAngle = 0;
   private showroomTargetPos = SHOWROOM_EYE_POS.clone();
   private showroomTargetLook = SHOWROOM_LOOK_AT.clone();
   private showroomLookAtCurrent = SHOWROOM_LOOK_AT.clone();
@@ -407,6 +419,10 @@ export class DrivingSimApp extends xb.Script {
     this.cockpit.visible = false;
     this.add(this.cockpit);
 
+    this.playerCarRig = new PlayerCarRig(this.isSoftwareGl);
+    this.playerCarRig.visible = false;
+    this.add(this.playerCarRig);
+
     this.showroomStage = new ShowroomCarStage(this.isSoftwareGl);
     this.add(this.showroomStage);
 
@@ -499,16 +515,7 @@ export class DrivingSimApp extends xb.Script {
       onRotateShowroom: (deltaRad, inertiaVelRadS = 0) =>
         this.showroomStage.rotateBy(deltaRad, inertiaVelRadS),
       onZoomShowroom: (value, mode = 'multiply') => this.adjustShowroomZoom(value, mode),
-      onToggleShowroomPanel: (panel) => this.toggleShowroomPanel(panel),
-      onPreviewShowroomEngine: () => this.triggerShowroomEnginePreview(),
       onStepCar: (delta) => this.cycleCar(delta),
-      onSelectShowroomView: (preset) => this.applyShowroomView(preset),
-      onToggleShowroomSpin: () => this.toggleShowroomSpin(),
-      onToggleShowroomBeams: () => {
-        const next = !this.showroomStage.isHeadlightsHighBeam();
-        this.showroomStage.setHeadlightsHighBeam(next);
-        return next;
-      },
       onResume: () => this.resumeSession(),
       onRestart: () => this.startSession(),
       onRespawnTrack: () => this.respawnPlayerOnTrack(),
@@ -554,6 +561,8 @@ export class DrivingSimApp extends xb.Script {
       onToggleAutoRevMatch: () => this.toggleAutoRevMatch(),
       onCycleHandlingPreset: () => this.cycleHandlingPreset(),
       onToggleCabinGlance: () => this.toggleRearCabinGlance(),
+      onCycleCameraPov: () => this.cycleCameraPov(),
+      onSelectCameraPov: (pov) => this.setCameraPov(pov, true),
       onDrivingSettingsChange: (next) => this.setDrivingSettings(next, true),
       onPreviewCarDesignOption: (side, option) => this.previewCarDesignOption(side, option),
       onApplyCarDesign: () => this.applyCarDesignSelection(),
@@ -601,6 +610,7 @@ export class DrivingSimApp extends xb.Script {
     if (isValidRaceModeId(urlRaceMode)) {
       this.raceModeId = urlRaceMode;
     }
+    this.syncSeriesStateFromProgression(!urlTrack);
     const urlDifficulty = params.get('difficulty');
     if (isValidRaceDifficulty(urlDifficulty)) {
       this.raceDifficulty = urlDifficulty;
@@ -678,8 +688,6 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setTrafficCount(this.trafficVehicleCount);
     this.ui.setHapticsIntensity(this.hapticsIntensityPct);
     this.applyShowroomView('hero');
-    this.ui.setShowroomBeams(this.showroomStage.isHeadlightsHighBeam());
-    this.ui.setShowroomPanels(this.showroomStage.getOpenPanelsState());
     this.ui.setMusicEnabled(this.audio.isMusicEnabled());
     const urlTouch = params.get('touch');
     if (urlTouch === '1') {
@@ -691,6 +699,11 @@ export class DrivingSimApp extends xb.Script {
     if (params.get('cleanHud') === '1' || urlHud === 'clean' || urlHud === 'minimal') {
       this.ui.setMinimalHud(true);
     }
+    const urlPov = params.get('pov');
+    if (isValidDrivingCameraPov(urlPov)) {
+      this.cameraPov = urlPov;
+    }
+    this.ui.setCameraPov(this.cameraPov, this.getActiveCar());
     this.checkVrSupport();
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, {capture: true});
@@ -817,11 +830,6 @@ export class DrivingSimApp extends xb.Script {
   private handleVisibilityAudioResume = (): void => {
     if (document.visibilityState === 'hidden') {
       this.audio.suspendForBackground();
-      if (this.showroomRevTimer !== null) {
-        window.clearTimeout(this.showroomRevTimer);
-        this.showroomRevTimer = null;
-      }
-      this.ui?.setShowroomEnginePreviewActive(false);
     } else if (document.visibilityState === 'visible') {
       this.audio.resumeFromBackground(!this.audio.isMuted());
       if (this.gameState === 'playing') {
@@ -839,11 +847,6 @@ export class DrivingSimApp extends xb.Script {
     if (hidden) {
       this.lastPerfFrameMs = 0;
       this.audio.suspendForBackground();
-      if (this.showroomRevTimer !== null) {
-        window.clearTimeout(this.showroomRevTimer);
-        this.showroomRevTimer = null;
-      }
-      this.ui?.setShowroomEnginePreviewActive(false);
     } else {
       this.lastPerfFrameMs = performance.now();
       this.audio.resumeFromBackground(!this.audio.isMuted());
@@ -926,24 +929,81 @@ export class DrivingSimApp extends xb.Script {
     }
   }
 
+  private syncActiveDrivingRigVisibility(): void {
+    const inSession = this.gameState === 'playing' || this.gameState === 'paused';
+    const isXr = Boolean(xb.core?.renderer?.xr?.isPresenting);
+    const useExterior = inSession && !isXr && isExteriorCameraPov(this.cameraPov);
+    if (useExterior) {
+      this.playerCarRig.applyCar(
+        this.getActiveCar(),
+        this.previewCarDesign,
+        this.previewCarPaint,
+        this.previewCarWheels
+      );
+      this.playerCarRig.visible = true;
+      this.cockpit.visible = false;
+      this.world.setExteriorCameraActive(true);
+    } else {
+      this.playerCarRig.visible = false;
+      this.cockpit.visible = inSession;
+      this.world.setExteriorCameraActive(false);
+    }
+  }
+
+  private setCameraPov(
+    pov: DrivingCameraPov,
+    persist = true,
+    showToastMsg = true
+  ): void {
+    if (!isValidDrivingCameraPov(pov)) return;
+    this.cameraPov = persist ? saveDrivingCameraPov(pov) : pov;
+    this.driverLookYaw = 0;
+    this.driverLookPitch = 0;
+    this.chaseLagYawRad = 0;
+    this.rearCabinGlanceActive = false;
+    const car = this.getActiveCar();
+    this.ui?.setCameraPov(this.cameraPov, car);
+    this.ui?.setCabinGlance(false, car);
+    this.syncActiveDrivingRigVisibility();
+    this.lockDriverCamera(0.016, true);
+    if (showToastMsg && (this.gameState === 'playing' || this.gameState === 'paused')) {
+      const label = DRIVING_CAMERA_POV_LABELS[this.cameraPov];
+      const msg =
+        this.cameraPov === 'cockpit'
+          ? `Camera POV: ${label} — inside driver cabin.`
+          : `Camera POV: ${label} — exterior view of your ${car.shortName} (drag to orbit, [F] to switch).`;
+      this.showToast(msg, 'info');
+    }
+  }
+
+  private cycleCameraPov(): void {
+    const next = getNextDrivingCameraPov(this.cameraPov);
+    this.setCameraPov(next, true, true);
+  }
+
   private toggleRearCabinGlance(): void {
     if (this.gameState !== 'playing') return;
     const car = this.getActiveCar();
+    const isExterior = isExteriorCameraPov(this.cameraPov);
     this.rearCabinGlanceActive = !this.rearCabinGlanceActive;
     if (this.rearCabinGlanceActive) {
-      this.driverLookYaw = Math.PI * 0.94;
-      this.driverLookPitch = -0.06;
+      this.driverLookYaw = isExterior ? Math.PI : Math.PI * 0.94;
+      this.driverLookPitch = isExterior ? 0.04 : -0.06;
     } else {
       this.driverLookYaw = 0;
       this.driverLookPitch = 0;
     }
     this.ui?.setCabinGlance(this.rearCabinGlanceActive, car);
-    this.lockDriverCamera();
+    this.lockDriverCamera(0.016, isExterior);
     if (this.rearCabinGlanceActive) {
-      const label = getCarInteriorSpec(car).hasRearLounge ? 'Rear Lounge' : 'Rear Cabin';
+      const label = isExterior
+        ? 'Rear Look-Back'
+        : getCarInteriorSpec(car).hasRearLounge
+          ? 'Rear Lounge'
+          : 'Rear Cabin';
       this.showToast(`${label} view — press [B] or double-click canvas to face forward.`, 'info');
     } else {
-      this.showToast('Forward driver view.', 'info');
+      this.showToast(isExterior ? 'Forward chase view.' : 'Forward driver view.', 'info');
     }
   }
 
@@ -983,6 +1043,7 @@ export class DrivingSimApp extends xb.Script {
 
   onXRSessionStarted(): void {
     this.checkVrSupport();
+    this.syncActiveDrivingRigVisibility();
   }
 
   private checkVrSupport(): void {
@@ -1030,6 +1091,20 @@ export class DrivingSimApp extends xb.Script {
       ) {
         event.preventDefault();
         this.toggleRearCabinGlance();
+        return;
+      }
+    }
+
+    if (event.code === 'KeyF' && !event.repeat && this.gameState === 'playing') {
+      const target = event.target as HTMLElement | null;
+      if (
+        !target ||
+        (target.tagName !== 'INPUT' &&
+          target.tagName !== 'SELECT' &&
+          target.tagName !== 'TEXTAREA')
+      ) {
+        event.preventDefault();
+        this.cycleCameraPov();
         return;
       }
     }
@@ -1262,6 +1337,14 @@ export class DrivingSimApp extends xb.Script {
     this.previewCarWheels = {...savedWheels};
     this.ui.setSelectedCar(id);
     this.cockpit.applyCar(car, savedPaint);
+    if (this.playerCarRig?.visible) {
+      this.playerCarRig.applyCar(
+        car,
+        this.previewCarDesign,
+        this.previewCarPaint,
+        this.previewCarWheels
+      );
+    }
     this.showroomStage.applyCar(
       car,
       this.previewCarDesign,
@@ -1282,11 +1365,7 @@ export class DrivingSimApp extends xb.Script {
     this.audio.preloadCar(car);
     this.analytics.setContext(this.scenarioId, this.weatherId, id);
     if (this.gameState === 'title') {
-      if (this.showroomSpinActive) {
-        this.showroomStage.setTurntableTarget(null, false);
-      } else {
-        this.applyShowroomView(this.showroomPreset);
-      }
+      this.applyShowroomView(this.showroomPreset);
       this.syncWorldRaceConfig();
       this.ui.setRaceCompetitionState(this.raceModeId, this.raceDifficulty, this.raceProgression);
       this.ui.syncTrackMap(this.world.getTrackMapSnapshot());
@@ -1450,12 +1529,47 @@ export class DrivingSimApp extends xb.Script {
     );
   }
 
+  private syncSeriesStateFromProgression(applyTournamentTrack = false): void {
+    if (this.raceModeId === 'showdown_1v1') {
+      this.activeSeriesRound = Math.max(1, Math.min(3, this.raceProgression.showdownRound || 1));
+      this.activeSeriesPoints = 0;
+      return;
+    }
+    if (this.raceModeId === 'tournament') {
+      const tourn = this.raceProgression.tournament;
+      if (tourn.active) {
+        this.activeSeriesRound = Math.max(1, Math.min(3, tourn.round || 1));
+        this.activeSeriesPoints = Math.max(0, tourn.points || 0);
+        this.activeTournamentTracks =
+          tourn.trackOrder?.length === 3
+            ? [...tourn.trackOrder]
+            : buildTournamentTrackSequence(this.raceTrackId);
+        if (applyTournamentTrack) {
+          const roundTrack = this.activeTournamentTracks[this.activeSeriesRound - 1];
+          if (roundTrack && RACE_TRACK_PRESETS[roundTrack]) {
+            this.raceTrackId = roundTrack;
+            this.ui?.setSelectedRaceTrack(roundTrack);
+            if (!this.backgroundLockedByUser && this.scenarioId === 'race') {
+              this.backgroundId = RACE_TRACK_PRESETS[roundTrack].defaultBackgroundId;
+              this.ui?.setSelectedBackground(this.backgroundId);
+            }
+          }
+        }
+      } else {
+        this.activeSeriesRound = 1;
+        this.activeSeriesPoints = 0;
+        this.activeTournamentTracks = buildTournamentTrackSequence(this.raceTrackId);
+      }
+      return;
+    }
+    this.activeSeriesRound = 1;
+    this.activeSeriesPoints = 0;
+  }
+
   private selectRaceMode(modeId: RaceModeId): void {
     if (!isValidRaceModeId(modeId)) return;
     this.raceModeId = modeId;
-    this.activeSeriesRound = 1;
-    this.activeSeriesPoints = 0;
-    this.activeTournamentTracks = buildTournamentTrackSequence(this.raceTrackId);
+    this.syncSeriesStateFromProgression(true);
     this.ui.setRaceCompetitionState(this.raceModeId, this.raceDifficulty, this.raceProgression);
     const activePlay = this.gameState === 'playing' || this.gameState === 'paused';
     this.syncWorldRaceConfig(!activePlay);
@@ -1524,7 +1638,35 @@ export class DrivingSimApp extends xb.Script {
   private selectRaceTrack(trackId: RaceTrackId): void {
     if (!RACE_TRACK_PRESETS[trackId]) return;
     this.raceTrackId = trackId;
-    this.activeTournamentTracks = buildTournamentTrackSequence(trackId);
+    const nextOrder = buildTournamentTrackSequence(trackId);
+    if (this.raceModeId === 'tournament') {
+      const scheduledTrack =
+        this.raceProgression.tournament.trackOrder[this.activeSeriesRound - 1];
+      if (this.raceProgression.tournament.active && trackId !== scheduledTrack) {
+        this.raceProgression.tournament = {
+          active: false,
+          round: 1,
+          totalRounds: 3,
+          points: 0,
+          trackOrder: nextOrder,
+        };
+        saveRaceProgression(this.raceProgression);
+      }
+      if (this.raceProgression.tournament.active) {
+        this.activeSeriesRound = Math.max(1, Math.min(3, this.raceProgression.tournament.round || 1));
+        this.activeSeriesPoints = Math.max(0, this.raceProgression.tournament.points || 0);
+        this.activeTournamentTracks =
+          this.raceProgression.tournament.trackOrder?.length === 3
+            ? [...this.raceProgression.tournament.trackOrder]
+            : nextOrder;
+      } else {
+        this.activeSeriesRound = 1;
+        this.activeSeriesPoints = 0;
+        this.activeTournamentTracks = nextOrder;
+      }
+    } else if (!this.raceProgression.tournament.active) {
+      this.activeTournamentTracks = nextOrder;
+    }
     this.ui.setSelectedRaceTrack(trackId);
     const activePlay = this.gameState === 'playing' || this.gameState === 'paused';
     if (!this.backgroundLockedByUser && this.scenarioId === 'race') {
@@ -1682,6 +1824,7 @@ export class DrivingSimApp extends xb.Script {
     if (!isRuntimeAdaptation || this.gameState === 'title') {
       this.showroomStage?.setGraphicsProfile(gfx.tier);
     }
+    this.playerCarRig?.setGraphicsProfile(gfx.tier);
     this.world?.applyGraphicsConfig(gfx, isRuntimeAdaptation);
     this.cockpit?.setRedrawIntervalMs(gfx.dashRedrawIntervalMs);
     if (!isRuntimeAdaptation || (prev && prev.maxAnisotropyCap !== gfx.maxAnisotropyCap)) {
@@ -1908,19 +2051,13 @@ export class DrivingSimApp extends xb.Script {
     customToast?: string
   ): void {
     if (!preserveSeries) {
-      this.activeSeriesRound = 1;
-      this.activeSeriesPoints = 0;
+      this.syncSeriesStateFromProgression(true);
     }
     this.lastRaceReward = null;
     if (!fromAutostart || navigator.userActivation?.hasBeenActive) {
       this.audio.unlock();
     }
     this.audio.stopShowroomEnginePreview();
-    if (this.showroomRevTimer !== null) {
-      window.clearTimeout(this.showroomRevTimer);
-      this.showroomRevTimer = null;
-    }
-    this.ui?.setShowroomEnginePreviewActive(false);
     this.commitPendingDesignIfModified();
 
     if (fromAutostart) {
@@ -1986,11 +2123,11 @@ export class DrivingSimApp extends xb.Script {
     if (!fromAutostart && this.displayManager?.getSnapshot().isTouchDevice) {
       void this.displayManager.enterImmersiveLandscape();
     }
-    this.cockpit.visible = true;
+    this.syncActiveDrivingRigVisibility();
     const activeAtm = this.world.getActiveAtmosphere();
     this.showroomStage.setShadowContext(activeAtm.nightFactor, false, activeAtm.sunHex);
     this.input.setActive(true);
-    this.lockDriverCamera();
+    this.lockDriverCamera(0.016, true);
 
     const car = this.getActiveCar();
     this.audio.preloadCar(car);
@@ -2111,7 +2248,10 @@ export class DrivingSimApp extends xb.Script {
           position: snap.position,
           totalCars: snap.totalRacers,
           bestLapSec: snap.bestLapTimeSec,
-          lapsCompleted: snap.raceFinished ? snap.totalLaps : Math.max(0, snap.lap - 1),
+          lapsCompleted:
+            snap.raceFinished && !snap.raceFailed
+              ? snap.totalLaps
+              : Math.max(0, snap.lap - 1),
           winnerName: snap.winnerName,
           winnerCarName: snap.winnerCarName,
           winnerIsPlayer: snap.winnerIsPlayer,
@@ -2147,12 +2287,9 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private applyShowroomView(preset: ShowroomCameraPreset): void {
-    this.showroomSpinActive = false;
-    this.ui?.setShowroomSpin(false);
     this.showroomPreset = preset;
     this.showroomZoomFactor = DEFAULT_SHOWROOM_ZOOM;
     this.ui?.setShowroomZoom(DEFAULT_SHOWROOM_ZOOM);
-    this.ui?.setShowroomView(preset);
     const pose = getShowroomCameraPose(preset, this.getActiveCar());
     this.showroomTargetPos.set(pose.position[0], pose.position[1], pose.position[2]);
     this.showroomTargetLook.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2]);
@@ -2164,55 +2301,10 @@ export class DrivingSimApp extends xb.Script {
     value: number,
     mode: 'multiply' | 'set' = 'multiply'
   ): number {
-    const preset = this.showroomSpinActive ? undefined : this.showroomPreset;
     const raw = mode === 'set' ? value : this.showroomZoomFactor * value;
-    this.showroomZoomFactor = clampShowroomZoomFactor(raw, preset);
+    this.showroomZoomFactor = clampShowroomZoomFactor(raw, this.showroomPreset);
     this.ui?.setShowroomZoom(this.showroomZoomFactor);
     return this.showroomZoomFactor;
-  }
-
-  private toggleShowroomPanel(panel: ShowroomPanelKey): boolean {
-    this.audio.unlock();
-    this.audio.playUiSound('toggle');
-    const open = this.showroomStage.togglePanel(panel);
-    this.ui?.setShowroomPanels(this.showroomStage.getOpenPanelsState());
-    return open;
-  }
-
-  private triggerShowroomEnginePreview(): number {
-    if (this.showroomRevTimer !== null) {
-      window.clearTimeout(this.showroomRevTimer);
-      this.showroomRevTimer = null;
-    }
-    const car = this.getActiveCar();
-    const durationMs = this.audio.playShowroomEnginePreview(car);
-    this.ui?.setShowroomEnginePreviewActive(durationMs > 0);
-    if (durationMs > 0) {
-      this.showroomRevTimer = window.setTimeout(() => {
-        this.showroomRevTimer = null;
-        this.ui?.setShowroomEnginePreviewActive(false);
-      }, durationMs);
-    }
-    return durationMs;
-  }
-
-  private toggleShowroomSpin(): boolean {
-    if (this.showroomSpinActive) {
-      this.applyShowroomView(this.showroomPreset);
-      return false;
-    }
-    this.showroomSpinActive = true;
-    this.ui?.setShowroomSpin(true);
-    const cam = xb.core?.camera;
-    this.showroomOrbitAngle = cam
-      ? Math.atan2(cam.position.x, cam.position.z - SHOWROOM_STAGE_Z)
-      : 0;
-    const orbit = getShowroomOrbitPose(this.showroomOrbitAngle, this.getActiveCar());
-    this.showroomTargetPos.set(orbit.position[0], orbit.position[1], orbit.position[2]);
-    this.showroomTargetLook.set(orbit.lookAt[0], orbit.lookAt[1], orbit.lookAt[2]);
-    this.showroomTargetFov = 60;
-    this.showroomStage.setTurntableTarget(null, false);
-    return true;
   }
 
   private returnToTitle(): void {
@@ -2235,7 +2327,10 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setGameState('title');
     this.displayManager?.setGameState('title');
     this.cockpit.visible = false;
+    this.playerCarRig.visible = false;
+    this.world.setExteriorCameraActive(false);
     this.world.setShowroomMode(true);
+    this.syncSeriesStateFromProgression(true);
     this.resetSessionState();
 
     this.ui?.showTransitionLoader(
@@ -2248,8 +2343,6 @@ export class DrivingSimApp extends xb.Script {
 
     this.showroomStage.visible = true;
     this.applyActiveShowroomBackground(true);
-    this.showroomSpinActive = false;
-    this.ui?.setShowroomSpin(false);
     const savedDesign = this.getSavedDesignForCar(this.carId);
     const savedPaint = this.getSavedPaintForCar(this.carId);
     const savedWheels = this.getSavedWheelsForCar(this.carId);
@@ -2262,7 +2355,6 @@ export class DrivingSimApp extends xb.Script {
       this.previewCarPaint,
       this.previewCarWheels
     );
-    this.ui?.setShowroomPanels(this.showroomStage.getOpenPanelsState());
     this.ui?.syncCarCustomizationState(
       this.carId,
       this.previewCarDesign,
@@ -2283,9 +2375,6 @@ export class DrivingSimApp extends xb.Script {
     const nextMuted = !this.audio.isMuted();
     this.audio.setMuted(nextMuted);
     this.ui.setMuted(nextMuted);
-    if (nextMuted) {
-      this.ui?.setShowroomEnginePreviewActive(false);
-    }
   }
 
   private toggleMusic(): void {
@@ -2364,28 +2453,10 @@ export class DrivingSimApp extends xb.Script {
     this.ui.showAlertToast(msg, tone);
   }
 
-  private lockDriverCamera(dt = 0.016): void {
+  private lockDriverCamera(dt = 0.016, snap = false): void {
     if (!xb.core?.renderer?.xr?.isPresenting) {
       const cam = xb.core.camera;
       if (this.gameState === 'title') {
-        if (this.showroomSpinActive) {
-          this.showroomOrbitAngle =
-            (this.showroomOrbitAngle + dt * SHOWROOM_ORBIT_SPEED_RAD_S) % (Math.PI * 2);
-          const orbit = getShowroomOrbitPose(
-            this.showroomOrbitAngle,
-            this.getActiveCar()
-          );
-          this.showroomTargetPos.set(
-            orbit.position[0],
-            orbit.position[1],
-            orbit.position[2]
-          );
-          this.showroomTargetLook.set(
-            orbit.lookAt[0],
-            orbit.lookAt[1],
-            orbit.lookAt[2]
-          );
-        }
         const damp = 1 - Math.exp(-6.5 * dt);
         const enteringTitle = this.cameraMode !== 'title';
         if (enteringTitle) {
@@ -2421,7 +2492,7 @@ export class DrivingSimApp extends xb.Script {
           fovDeg: this.showroomTargetFov,
           aspect,
           carLengthM: this.getActiveCar().lengthM,
-          preset: this.showroomSpinActive ? undefined : this.showroomPreset,
+          preset: this.showroomPreset,
           mobileLayout: isMobileStage,
           zoomFactor: this.showroomZoomFactor,
         });
@@ -2445,18 +2516,79 @@ export class DrivingSimApp extends xb.Script {
         return;
       }
 
-      const topSpeed = this.getActiveCar().topSpeedKmh;
+      const car = this.getActiveCar();
+      const topSpeed = car.topSpeedKmh;
       const speedNorm = Math.min(1, this.drivetrain.speedKmh / topSpeed);
-      const jitter =
-        this.gameState === 'playing' && this.drivetrain.speedKmh > 170
-          ? (Math.sin(performance.now() * 0.09) * 0.0022) *
-            Math.min(1, (this.drivetrain.speedKmh - 170) / 200)
-          : 0;
       const shakeX = this.gameState === 'playing' ? this.shiftShake.offsetX : 0;
       const shakeY = this.gameState === 'playing' ? this.shiftShake.offsetY : 0;
       const shakeZ = this.gameState === 'playing' ? this.shiftShake.offsetZ : 0;
       const shakeFov =
         this.gameState === 'playing' ? this.shiftShake.currentFovKickDeg : 0;
+
+      const pov = this.cameraPov;
+      if (pov === 'chase' || pov === 'far_chase') {
+        const aspect =
+          cam instanceof THREE.PerspectiveCamera && cam.aspect > 0 ? cam.aspect : 16 / 9;
+        const driftRad = THREE.MathUtils.clamp(
+          (this.drivetrain.driftAngleDeg * Math.PI) / 180,
+          -0.48,
+          0.48
+        );
+        const targetLag =
+          this.gameState === 'playing'
+            ? -this.lastSteerForChase * 0.085 * Math.min(1, speedNorm * 2.2 + 0.15) -
+              driftRad * 0.34
+            : 0;
+        const lagBlend = snap ? 1 : 1 - Math.exp(-7.5 * dt);
+        this.chaseLagYawRad += (targetLag - this.chaseLagYawRad) * lagBlend;
+
+        const pose = solveExteriorChaseCameraPose({
+          pov,
+          carLengthM: car.lengthM,
+          carWidthM: car.widthM,
+          carHeightM: car.heightM,
+          aspect,
+          speedNorm: this.gameState === 'playing' ? speedNorm : 0,
+          chaseLagYawRad: this.chaseLagYawRad,
+          orbitYawRad: this.driverLookYaw,
+          orbitPitchRad: this.driverLookPitch,
+        });
+
+        this._chaseCamPos.set(
+          pose.position[0] + shakeX * 1.4,
+          pose.position[1] + shakeY * 1.4,
+          pose.position[2] + shakeZ * 1.4
+        );
+        this._chaseCamLook.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2]);
+
+        const enteringExterior = !this.cameraInitialized || this.cameraMode !== 'exterior' || snap;
+        if (enteringExterior) {
+          cam.position.copy(this._chaseCamPos);
+          this.cameraInitialized = true;
+          this.cameraMode = 'exterior';
+        } else {
+          const camDamp = 1 - Math.exp(-16 * dt);
+          cam.position.lerp(this._chaseCamPos, camDamp);
+        }
+        cam.lookAt(this._chaseCamLook);
+        if (cam instanceof THREE.PerspectiveCamera) {
+          const targetFov = pose.fovDeg + shakeFov * 0.7;
+          if (enteringExterior) {
+            cam.fov = targetFov;
+            cam.updateProjectionMatrix();
+          } else if (Math.abs(cam.fov - targetFov) > 0.05) {
+            cam.fov += (targetFov - cam.fov) * 0.14;
+            cam.updateProjectionMatrix();
+          }
+        }
+        return;
+      }
+
+      const jitter =
+        this.gameState === 'playing' && this.drivetrain.speedKmh > 170
+          ? (Math.sin(performance.now() * 0.09) * 0.0022) *
+            Math.min(1, (this.drivetrain.speedKmh - 170) / 200)
+          : 0;
 
       cam.position.set(
         DRIVER_EYE_POS.x + jitter * 0.5 + shakeX,
@@ -2648,22 +2780,34 @@ export class DrivingSimApp extends xb.Script {
       if (this.gameState === 'title') {
         this.showroomStage.update(dt);
       }
-      if (this.cockpit.visible) {
+      if (this.cockpit.visible || this.playerCarRig.visible) {
         const idleInputs = this.input.sample(dt, 0, car.topSpeedKmh);
         const activeAtm = this.world.getActiveAtmosphere();
-        this.cockpit.updateCockpit(
-          dt,
-          this.drivetrain,
-          idleInputs,
-          this.weatherId,
-          this.scenarioId,
-          getActiveTutorialStep(this.tutorialProgress),
-          'IDLE',
-          car,
-          activeAtm.headlightIntensity,
-          activeAtm,
-          this.world.getActiveBackgroundId()
-        );
+        if (this.cockpit.visible) {
+          this.cockpit.updateCockpit(
+            dt,
+            this.drivetrain,
+            idleInputs,
+            this.weatherId,
+            this.scenarioId,
+            getActiveTutorialStep(this.tutorialProgress),
+            'IDLE',
+            car,
+            activeAtm.headlightIntensity,
+            activeAtm,
+            this.world.getActiveBackgroundId()
+          );
+        }
+        if (this.playerCarRig.visible) {
+          this.playerCarRig.update(
+            dt,
+            this.drivetrain,
+            idleInputs,
+            this.weatherId,
+            activeAtm,
+            this.world.getActiveBackgroundId()
+          );
+        }
       }
       this.audio.update(dt, this.drivetrain, 0, this.weatherId, 'none', false, car);
       this.audio.updateAiVehicles(dt, [], car, false);
@@ -2971,21 +3115,34 @@ export class DrivingSimApp extends xb.Script {
       displayInputs.clutchDepressed = lastEffectiveClutch;
     }
 
+    this.lastSteerForChase = displayInputs.steer;
     const activeStep = getActiveTutorialStep(this.tutorialProgress);
     const activeAtm = this.world.getActiveAtmosphere();
-    this.cockpit.updateCockpit(
-      totalDt,
-      this.drivetrain,
-      displayInputs,
-      this.weatherId,
-      this.scenarioId,
-      activeStep,
-      this.haptics.activeCue,
-      car,
-      activeAtm.headlightIntensity,
-      activeAtm,
-      this.world.getActiveBackgroundId()
-    );
+    if (this.cockpit.visible) {
+      this.cockpit.updateCockpit(
+        totalDt,
+        this.drivetrain,
+        displayInputs,
+        this.weatherId,
+        this.scenarioId,
+        activeStep,
+        this.haptics.activeCue,
+        car,
+        activeAtm.headlightIntensity,
+        activeAtm,
+        this.world.getActiveBackgroundId()
+      );
+    }
+    if (this.playerCarRig.visible) {
+      this.playerCarRig.update(
+        totalDt,
+        this.drivetrain,
+        displayInputs,
+        this.weatherId,
+        activeAtm,
+        this.world.getActiveBackgroundId()
+      );
+    }
 
     const hudDue = forceFinishHud || this.ui.isHudUpdateDue(frameNow);
     if (hudDue) {
@@ -3056,6 +3213,7 @@ export class DrivingSimApp extends xb.Script {
     this.input?.dispose();
     this.audio?.dispose();
     this.cockpit?.dispose();
+    this.playerCarRig?.dispose();
     this.showroomStage?.dispose();
     this.world?.dispose();
     this.ui?.dispose();

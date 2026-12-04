@@ -135,3 +135,66 @@ test('recordRaceOutcome awards credits, trophies, track+car best lap, drift reco
   assert.equal(prog.winsTotal, winsBeforeFail);
   assert.ok(getRaceModeSpec('tournament').isSeries);
 });
+
+test('recordRaceOutcome advances Showdown 1v1 and Tournament rounds cleanly and resets after completion or failure', () => {
+  const prog = createDefaultRaceProgression();
+
+  // Showdown Round 1 win -> advances to Round 2
+  const sd1 = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'showdown_1v1',
+    seriesRound: 1,
+    seriesTotalRounds: 3,
+  });
+  sd1.raceStarted = true;
+  sd1.raceFinished = true;
+  sd1.winnerIsPlayer = true;
+  sd1.seriesCanAdvance = true;
+  recordRaceOutcome(prog, buildRaceTelemetrySnapshot(sd1, 100), 'veltari_solen');
+  assert.equal(prog.showdownRound, 2);
+
+  // Showdown Round 2 loss -> resets bracket to Round 1
+  const sd2Loss = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'showdown_1v1',
+    seriesRound: 2,
+    seriesTotalRounds: 3,
+  });
+  sd2Loss.raceStarted = true;
+  sd2Loss.raceFinished = true;
+  sd2Loss.winnerIsPlayer = false;
+  sd2Loss.seriesCanAdvance = false;
+  recordRaceOutcome(prog, buildRaceTelemetrySnapshot(sd2Loss, 100), 'veltari_solen');
+  assert.equal(prog.showdownRound, 1);
+
+  // Tournament Round 1 clear -> active Round 2 with accumulated points
+  const tr1 = createRaceState('monza', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'tournament',
+    seriesRound: 1,
+    seriesTotalRounds: 3,
+    seriesPoints: 10,
+  });
+  tr1.raceStarted = true;
+  tr1.raceFinished = true;
+  tr1.winnerIsPlayer = true;
+  tr1.seriesCanAdvance = true;
+  recordRaceOutcome(prog, buildRaceTelemetrySnapshot(tr1, 100), 'veltari_solen');
+  assert.equal(prog.tournament.active, true);
+  assert.equal(prog.tournament.round, 2);
+  assert.equal(prog.tournament.points, 10);
+
+  // Tournament Finale Champion -> awards trophy and clears active flag
+  const tr3 = createRaceState('suzuka', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'tournament',
+    seriesRound: 3,
+    seriesTotalRounds: 3,
+    seriesPoints: 30,
+  });
+  tr3.raceStarted = true;
+  tr3.raceFinished = true;
+  tr3.winnerIsPlayer = true;
+  tr3.seriesChampion = true;
+  const res = recordRaceOutcome(prog, buildRaceTelemetrySnapshot(tr3, 100), 'veltari_solen');
+  assert.equal(res.championCrowned, true);
+  assert.equal(res.trophyEarned, true);
+  assert.equal(prog.tournament.active, false);
+  assert.equal(prog.tournament.round, 1);
+});
