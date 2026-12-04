@@ -22,9 +22,11 @@ import {
   type VehicleDynamicsState,
 } from '../sim/vehicleDynamics';
 import {
-  estimateAiVehicleEngineState,
+  estimateAiVehicleEngineStateInto,
   getAcousticSpecForCar,
   resolveCarEngineSoundType,
+  type AiVehicleEngineStateEstimate,
+  type EstimateAiEngineInput,
 } from '../sim/engineAcoustics';
 import type {
   AiAudioVehicleSnapshot,
@@ -932,6 +934,14 @@ export class RoadWorld extends THREE.Group {
   private activeAgentsScratch: TrafficAgentState[] = [];
   private stopZonesScratch: Array<{s: number}> = [];
   private aiAudioScratch: AiAudioVehicleSnapshot[] = [];
+  private raceAiAudioSnapshotPool: AiAudioVehicleSnapshot[] = [];
+  private raceAiAudioSnapshotAgentIds: number[] = [];
+  private raceAiAudioIdKeys: string[] = [];
+  private raceAiEngineCarIds: Array<CarId | undefined> = [];
+  private raceAiEngineTypes: Array<ReturnType<typeof resolveCarEngineSoundType> | undefined> = [];
+  private raceAiAcousticSpecs: Array<ReturnType<typeof getAcousticSpecForCar> | undefined> = [];
+  private raceAiEngineInputs: Array<EstimateAiEngineInput | undefined> = [];
+  private raceAiEngineStates: Array<AiVehicleEngineStateEstimate | undefined> = [];
   private aiPrevSpeeds = new Map<string, number>();
   private readonly racePlayerInputScratch: RacePlayerInput = {
     s: 0,
@@ -1083,7 +1093,12 @@ export class RoadWorld extends THREE.Group {
         const dist = Math.hypot(relS, relLateralM);
         if (dist > maxDistanceM) continue;
 
-        const id = `race_${agent.id}`;
+        const agentSlot = agent.id;
+        let id = this.raceAiAudioIdKeys[agentSlot];
+        if (!id) {
+          id = `race_${agentSlot}`;
+          this.raceAiAudioIdKeys[agentSlot] = id;
+        }
         const prevSpd = this.aiPrevSpeeds.get(id) ?? agent.currentSpeedMs;
         const accelerating =
           inCountdown ||
@@ -1091,49 +1106,92 @@ export class RoadWorld extends THREE.Group {
         this.aiPrevSpeeds.set(id, agent.currentSpeedMs);
 
         const car = agent.car;
-        const engineType = resolveCarEngineSoundType(car);
-        const spec = getAcousticSpecForCar(car);
-        const est = estimateAiVehicleEngineState({
-          speedMs: agent.currentSpeedMs,
-          accelerating,
-          braking: agent.braking,
-          idleRpm: car.idleRpm,
-          redlineRpm: car.redlineRpm,
-          maxRpm: car.maxRpm,
-          engineType,
-          car,
-        });
+        if (this.raceAiEngineCarIds[agentSlot] !== car.id) {
+          this.raceAiEngineCarIds[agentSlot] = car.id;
+          this.raceAiEngineTypes[agentSlot] = resolveCarEngineSoundType(car);
+          this.raceAiAcousticSpecs[agentSlot] = getAcousticSpecForCar(car);
+          this.raceAiEngineInputs[agentSlot] = {
+            speedMs: 0,
+            accelerating: false,
+            braking: false,
+            idleRpm: car.idleRpm,
+            redlineRpm: car.redlineRpm,
+            maxRpm: car.maxRpm,
+            engineType: this.raceAiEngineTypes[agentSlot]!,
+            car,
+          };
+        }
+        const engineType = this.raceAiEngineTypes[agentSlot]!;
+        const spec = this.raceAiAcousticSpecs[agentSlot]!;
+        const estimateInput = this.raceAiEngineInputs[agentSlot]!;
+        estimateInput.speedMs = agent.currentSpeedMs;
+        estimateInput.accelerating = accelerating;
+        estimateInput.braking = agent.braking;
+        const estimateState =
+          this.raceAiEngineStates[agentSlot] ??
+          (this.raceAiEngineStates[agentSlot] = {rpm: car.idleRpm, throttle: 0});
+        estimateAiVehicleEngineStateInto(estimateInput, estimateState);
+
         const rpm =
           inCountdown && engineType !== 'electric'
             ? Math.min(car.redlineRpm * 0.72, car.idleRpm + 1350 + (i % 3) * 280)
-            : est.rpm;
-        const throttle = inCountdown ? 0.36 : est.throttle;
+            : estimateState.rpm;
+        const throttle = inCountdown ? 0.36 : estimateState.throttle;
         const radialSpeedMs =
           dist > 0.5
             ? ((agent.currentSpeedMs - this.lastPlayerSpeedMs) * relS) / dist
             : 0;
 
-        out.push({
-          id,
-          engineType,
-          engineLabel: car.engineLabel,
-          cylinders: spec.cylinders,
-          isTurbocharged: spec.isTurbocharged,
-          isHybrid: spec.hybridWhineBase > 0,
-          powerHp: car.powerHp,
-          peakTorqueNm: car.peakTorqueNm,
-          idleRpm: car.idleRpm,
-          redlineRpm: car.redlineRpm,
-          maxRpm: car.maxRpm,
-          rpm,
-          throttle,
-          speedMs: agent.currentSpeedMs,
-          relS,
-          relLateralM,
-          distanceM: dist,
-          radialSpeedMs,
-          engineRunning: true,
-        });
+        const snapshotIndex = out.length;
+        let snapshot = this.raceAiAudioSnapshotPool[snapshotIndex];
+        if (
+          !snapshot ||
+          this.raceAiAudioSnapshotAgentIds[snapshotIndex] !== agent.id
+        ) {
+          snapshot = {
+            id,
+            engineType,
+            engineLabel: car.engineLabel,
+            cylinders: spec.cylinders,
+            isTurbocharged: spec.isTurbocharged,
+            isHybrid: spec.hybridWhineBase > 0,
+            powerHp: car.powerHp,
+            peakTorqueNm: car.peakTorqueNm,
+            idleRpm: car.idleRpm,
+            redlineRpm: car.redlineRpm,
+            maxRpm: car.maxRpm,
+            rpm,
+            throttle,
+            speedMs: agent.currentSpeedMs,
+            relS,
+            relLateralM,
+            distanceM: dist,
+            radialSpeedMs,
+            engineRunning: true,
+          };
+          this.raceAiAudioSnapshotPool[snapshotIndex] = snapshot;
+          this.raceAiAudioSnapshotAgentIds[snapshotIndex] = agent.id;
+        } else {
+          snapshot.engineType = engineType;
+          snapshot.engineLabel = car.engineLabel;
+          snapshot.cylinders = spec.cylinders;
+          snapshot.isTurbocharged = spec.isTurbocharged;
+          snapshot.isHybrid = spec.hybridWhineBase > 0;
+          snapshot.powerHp = car.powerHp;
+          snapshot.peakTorqueNm = car.peakTorqueNm;
+          snapshot.idleRpm = car.idleRpm;
+          snapshot.redlineRpm = car.redlineRpm;
+          snapshot.maxRpm = car.maxRpm;
+          snapshot.rpm = rpm;
+          snapshot.throttle = throttle;
+          snapshot.speedMs = agent.currentSpeedMs;
+          snapshot.relS = relS;
+          snapshot.relLateralM = relLateralM;
+          snapshot.distanceM = dist;
+          snapshot.radialSpeedMs = radialSpeedMs;
+          snapshot.engineRunning = true;
+        }
+        out.push(snapshot);
       }
       return out;
     }
@@ -5264,6 +5322,7 @@ export class RoadWorld extends THREE.Group {
       v.rightUrbanWing.position.x = ROAD_HALF_WIDTH + 6.2 + 65 + shiftDelta;
     }
     this.sceneryMatricesDirty = true;
+    this.aiPrevSpeeds.clear();
 
     this.tutorialMarkersGroup.visible = !this.showroomMode && scenarioId === 'tutorial';
     this.raceGridGroup.visible = !this.showroomMode && isRace;
