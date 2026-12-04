@@ -2038,7 +2038,6 @@ export class DrivingSimApp extends xb.Script {
       fogBlend,
       tier,
       isSoftwareGl: this.isSoftwareGl,
-      gpuRenderer: getDetectedWebGLRendererName(),
     });
     this.bloomActive = profile.enabled;
     this.postProcessing?.setProfile(profile);
