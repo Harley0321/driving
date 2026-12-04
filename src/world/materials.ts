@@ -47,22 +47,29 @@ export function detectSoftwareWebGL(): boolean {
   }
 }
 
-function createNeutralStudioEnvironment(
-  renderer: THREE.WebGLRenderer,
-  scene: THREE.Scene
-): THREE.Texture | null {
+export function createNeutralStudioEnvironmentTarget(
+  renderer: THREE.WebGLRenderer
+): THREE.WebGLRenderTarget | null {
   let pmrem: THREE.PMREMGenerator | null = null;
   try {
-    // Use a broad, neutral room reflection instead of the old high-contrast HDR softboxes.
+    // A broad, neutral room reflection replaces the old high-contrast HDR softboxes.
     pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    return envTex;
+    return pmrem.fromScene(new RoomEnvironment(), 0.04);
   } catch {
     return null;
   } finally {
     pmrem?.dispose();
   }
+}
+
+function createNeutralStudioEnvironment(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene
+): THREE.Texture | null {
+  const envTarget = createNeutralStudioEnvironmentTarget(renderer);
+  if (!envTarget) return null;
+  scene.environment = envTarget.texture;
+  return envTarget.texture;
 }
 
 export function applyStudioEnvironment(
