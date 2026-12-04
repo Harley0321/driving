@@ -10,6 +10,7 @@ import {
 import {SessionAnalytics} from './sim/analytics';
 import {
   clampDrivingSettings,
+  detectMobileOrTabletDevice,
   loadDrivingSettings,
   resolveGraphicsConfig,
   saveDrivingSettings,
@@ -145,6 +146,7 @@ import {
   createShowroomBackgroundEnvMap,
   createSkyEnvironmentMap,
   createStudioCycloramaEnvMap,
+  getDetectedWebGLRendererName,
 } from './world/materials';
 import {
   DEFAULT_RACE_TRACK_ID,
@@ -397,6 +399,7 @@ export class DrivingSimApp extends xb.Script {
 
     const initialGfx = resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
       isSoftwareGl: this.isSoftwareGl,
+      gpuRenderer: getDetectedWebGLRendererName(),
     });
 
     // 1. Renderer & PBR studio lighting configuration (ACES Filmic + HDR Bloom)
@@ -2042,13 +2045,22 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private setDrivingSettings(next: DrivingSettings, persist = true): void {
-    const clamped = persist
+    let clamped = persist
       ? saveDrivingSettings(next)
       : clampDrivingSettings(next);
+
+    // Mobile Ultra always keeps adaptive frame-time protection enabled. This
+    // prevents a saved "adaptive off" preference from locking the Mali-G57 class
+    // phone into a GPU-heavy preset when traffic, weather or heat increases load.
+    if (detectMobileOrTabletDevice() && clamped.graphicsQuality === 'ultra' && !clamped.adaptiveGraphics) {
+      clamped = {...clamped, adaptiveGraphics: true};
+      if (persist) saveDrivingSettings(clamped);
+    }
     this.drivingSettings = clamped;
 
     const baseGfx = resolveGraphicsConfig(clamped.graphicsQuality, {
       isSoftwareGl: this.isSoftwareGl,
+      gpuRenderer: getDetectedWebGLRendererName(),
     });
     if (!this.adaptiveController) {
       this.adaptiveController = new AdaptiveGraphicsController(
@@ -2914,6 +2926,7 @@ export class DrivingSimApp extends xb.Script {
         this.activeGfxConfig ??
         resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
           isSoftwareGl: this.isSoftwareGl,
+          gpuRenderer: getDetectedWebGLRendererName(),
         });
       const activeCfg = this.activeGfxConfig ?? baseCfg;
       const monitorSnap = buildPerformanceMonitorSnapshot({

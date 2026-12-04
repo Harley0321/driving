@@ -102,7 +102,18 @@ test('detectMobileDeviceTier classifies low-end, mid-range, and high-end phones 
   );
   assert.equal(
     detectMobileDeviceTier({hardwareConcurrency: 6, deviceMemoryGb: 8, devicePixelRatio: 3}),
-    'high'
+    'mid',
+    'CPU threads and RAM alone must not overstate an unmeasured mobile GPU'
+  );
+  assert.equal(
+    detectMobileDeviceTier({
+      hardwareConcurrency: 8,
+      deviceMemoryGb: 8,
+      devicePixelRatio: 2,
+      gpuRenderer: 'Mali-G57 MC2',
+    }),
+    'mid',
+    'itel RS4-class Mali-G57 MC2 phones must use the mid-range mobile budget'
   );
   assert.equal(
     detectMobileDeviceTier({hardwareConcurrency: 8, deviceMemoryGb: Number.NaN, devicePixelRatio: 3}),
@@ -311,11 +322,28 @@ test('Low, Medium, High, Ultra presets and low-end Auto tier scale monotonically
     deviceMemoryGb: 4,
     devicePixelRatio: 2.5,
   });
+  const itelRs4Ultra = resolveGraphicsConfig('ultra', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 8,
+    deviceMemoryGb: 8,
+    devicePixelRatio: 2.0,
+    gpuRenderer: 'Mali-G57 MC2',
+  });
+
   assert.equal(lowEndPhoneUltra.tier, 'ultra');
   assert.equal(lowEndPhoneUltra.dprCap, 1.0);
   assert.equal(lowEndPhoneUltra.shadowsEnabled, true);
   assert.equal(lowEndPhoneUltra.sceneryShadowsEnabled, false);
   assert.equal(lowEndPhoneUltra.cockpitLightBudget, 'full');
+  assert.equal(itelRs4Ultra.tier, 'ultra');
+  assert.equal(itelRs4Ultra.dprCap, 1.2);
+  assert.equal(itelRs4Ultra.shadowsEnabled, true);
+  assert.equal(itelRs4Ultra.sceneryShadowsEnabled, false);
+  assert.equal(itelRs4Ultra.propShadowDetail, false);
+  assert.equal(itelRs4Ultra.trafficUseClearcoat, true);
+  assert.equal(itelRs4Ultra.cockpitLightBudget, 'full');
+
   assert.equal(midRangePhoneUltra.tier, 'ultra');
   assert.equal(midRangePhoneUltra.dprCap, 1.2);
   assert.equal(midRangePhoneUltra.shadowsEnabled, true);

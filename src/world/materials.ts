@@ -29,20 +29,28 @@ export {
   parseRadianceHdrBuffer,
 };
 
+let detectedWebGLRendererName = '';
+
+/** Returns the GPU renderer captured during the one-time WebGL capability probe. */
+export function getDetectedWebGLRendererName(): string {
+  return detectedWebGLRendererName;
+}
+
 export function detectSoftwareWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const rendererStr = ext
+    detectedWebGLRendererName = ext
       ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
       : String(gl.getParameter(gl.RENDERER));
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(
-      rendererStr
+      detectedWebGLRendererName
     );
   } catch {
+    detectedWebGLRendererName = '';
     return false;
   }
 }
