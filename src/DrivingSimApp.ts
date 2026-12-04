@@ -300,7 +300,12 @@ export class DrivingSimApp extends xb.Script {
     engineRunning: false,
     shiftQuality: 'none',
   };
-  private lastBloomProfileKey = '';
+  private lastBloomIsShowroom: boolean | null = null;
+  private lastBloomNightFactor = Number.NaN;
+  private lastBloomWeatherId: WeatherId | null = null;
+  private lastBloomFogBlend = Number.NaN;
+  private lastBloomTier: ResolvedGraphicsConfig['tier'] | null = null;
+  private lastBloomIsSoftwareGl: boolean | null = null;
   private cachedHudOverallScore = 100;
   private isSoftwareGl = false;
   private alertTimerSec = 0;
@@ -2008,16 +2013,22 @@ export class DrivingSimApp extends xb.Script {
       : (atm?.nightFactor ?? 0);
     const fogBlend = atm?.fogBlend ?? 0.08;
     const tier = this.activeGfxConfig?.tier ?? 'high';
-    const profileKey = [
-      isShowroom ? '1' : '0',
-      nightFactor.toFixed(3),
-      this.weatherId,
-      fogBlend.toFixed(3),
-      tier,
-      this.isSoftwareGl ? '1' : '0',
-    ].join('|');
-    if (profileKey === this.lastBloomProfileKey) return;
-    this.lastBloomProfileKey = profileKey;
+    if (
+      this.lastBloomIsShowroom === isShowroom &&
+      Math.abs(this.lastBloomNightFactor - nightFactor) < 0.001 &&
+      this.lastBloomWeatherId === this.weatherId &&
+      Math.abs(this.lastBloomFogBlend - fogBlend) < 0.001 &&
+      this.lastBloomTier === tier &&
+      this.lastBloomIsSoftwareGl === this.isSoftwareGl
+    ) {
+      return;
+    }
+    this.lastBloomIsShowroom = isShowroom;
+    this.lastBloomNightFactor = nightFactor;
+    this.lastBloomWeatherId = this.weatherId;
+    this.lastBloomFogBlend = fogBlend;
+    this.lastBloomTier = tier;
+    this.lastBloomIsSoftwareGl = this.isSoftwareGl;
     const profile = computeBloomProfile({
       isShowroom,
       nightFactor,
