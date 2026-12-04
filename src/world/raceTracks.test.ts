@@ -4,6 +4,7 @@ import {
   RACE_TRACK_ORDER,
   RACE_TRACK_PRESETS,
   evaluateRaceTrackCurvature,
+  rebaseRaceCurveFrame,
   evaluateRaceTrackElevation,
   evaluateRaceTrackOutline,
   formatRaceTrackStats,
@@ -81,6 +82,25 @@ test('all 10 track outlines are closed-loop, finite, and stay within the SVG vie
       assert.ok(Math.hypot(pt.dx, pt.dy) > 1, `${id} degenerate tangent at ${i}%`);
     }
   }
+});
+
+test('rebases a sampled race curve frame into a moving player-local origin', () => {
+  const origin = {x: 12.5, z: -8.25, yaw: 0.72};
+  const expectedLocal = {x: 4.2, z: -27.5, yaw: -0.18};
+  const cosYaw = Math.cos(origin.yaw);
+  const sinYaw = Math.sin(origin.yaw);
+  const target = {
+    x: origin.x + expectedLocal.x * cosYaw + expectedLocal.z * sinYaw,
+    z: origin.z - expectedLocal.x * sinYaw + expectedLocal.z * cosYaw,
+    yaw: origin.yaw + expectedLocal.yaw,
+  };
+  const out = {x: 0, z: 0, yaw: 0};
+  const result = rebaseRaceCurveFrame(target, origin, out);
+
+  assert.equal(result, out);
+  assert.ok(Math.abs(result.x - expectedLocal.x) < 1e-6);
+  assert.ok(Math.abs(result.z - expectedLocal.z) < 1e-6);
+  assert.ok(Math.abs(result.yaw - expectedLocal.yaw) < 1e-6);
 });
 
 test('elevation and curvature are periodic at loop boundary and corner sector info resolves', () => {

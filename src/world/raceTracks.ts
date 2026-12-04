@@ -538,6 +538,32 @@ export function evaluateRaceTrackElevation(sMeters: number, trackId: RaceTrackId
   return sum * def.elevationScaleM;
 }
 
+export interface RaceCurveFrame {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/**
+ * Re-expresses a sampled track frame relative to a newer origin frame.
+ * This lets the race curve lookup be reused as the player advances instead of
+ * rebuilding the full curvature integration table every rendered frame.
+ */
+export function rebaseRaceCurveFrame(
+  target: Readonly<RaceCurveFrame>,
+  origin: Readonly<RaceCurveFrame>,
+  out: RaceCurveFrame
+): RaceCurveFrame {
+  const dx = target.x - origin.x;
+  const dz = target.z - origin.z;
+  const cosYaw = Math.cos(origin.yaw);
+  const sinYaw = Math.sin(origin.yaw);
+  out.x = dx * cosYaw - dz * sinYaw;
+  out.z = dx * sinYaw + dz * cosYaw;
+  out.yaw = target.yaw - origin.yaw;
+  return out;
+}
+
 /**
  * Evaluates analytical signed track curvature (radians per meter) at sMeters.
  * Positive curvature turns the road right; negative turns left.
