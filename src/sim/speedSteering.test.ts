@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeRoadSteerKinematics,
+  computeRoadSteerKinematicsInto,
   computeSpeedSteeringProfile,
   createSteeringProfileScratch,
   shapeAnalogSteering,
@@ -171,3 +172,33 @@ test('touch steering keeps linear center curve and zero-alloc scratch helpers ma
   assert.equal(kbZero.profile.maxSteerScale, kbAlloc.profile.maxSteerScale);
 });
 
+
+test('computeRoadSteerKinematicsInto reuses its supplied result object', () => {
+  const expected = computeRoadSteerKinematics({
+    steer: 0.25,
+    speedMs: 16,
+    carId: 'bellerive_lumiere',
+    driveMode: 'sport',
+    isRace: true,
+    speedSensitiveEnabled: true,
+    sensitivity: 1.2,
+  });
+  const out = {
+    maxSteerAngleRad: 0,
+    steerAngleRad: 0,
+    yawRateRadSec: 0,
+    stabilityDampRate: 0,
+  };
+  const actual = computeRoadSteerKinematicsInto(
+    out,
+    0.25,
+    16,
+    'bellerive_lumiere',
+    'sport',
+    true,
+    true,
+    1.2
+  );
+  assert.equal(actual, out);
+  assert.deepEqual(actual, expected);
+});
