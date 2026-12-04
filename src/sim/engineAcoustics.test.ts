@@ -18,6 +18,7 @@ import {
   createSeamlessNoiseSamples,
   detectAudioDeviceProfile,
   estimateAiVehicleEngineState,
+  estimateAiVehicleEngineStateInto,
   getCarAcousticSpec,
   resolveCarEngineSoundType,
   selectActiveAiAudioTargets,
@@ -614,6 +615,27 @@ test('AI vehicle engine estimation and distance-tiered spatial audio optimize di
   assert.equal(chosen.length, 2);
   assert.equal(chosen[0].id, 'closest');
   assert.equal(chosen[1].id, 'mid');
+});
+
+test('AI engine Into estimator reuses its output object and matches the compatibility wrapper', () => {
+  const car = CAR_PRESETS.veltari_rubino;
+  const input = {
+    speedMs: 55,
+    accelerating: true,
+    braking: false,
+    idleRpm: car.idleRpm,
+    redlineRpm: car.redlineRpm,
+    maxRpm: car.maxRpm,
+    engineType: 'other' as const,
+    car,
+  };
+  const out = {rpm: 0, throttle: 0};
+  const result = estimateAiVehicleEngineStateInto(input, out);
+  const expected = estimateAiVehicleEngineState(input);
+
+  assert.equal(result, out);
+  assert.equal(result.rpm, expected.rpm);
+  assert.equal(result.throttle, expected.throttle);
 });
 
 test('computeShowroomPreviewEnvelope produces starter crank, flare, throttle sweep, overrun decay, and clean auto-stop', () => {
