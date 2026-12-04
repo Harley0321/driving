@@ -29,11 +29,11 @@ The production build runs mobile asset optimization, strict TypeScript checking,
 
 ## Android APK
 
-The repository includes a GitHub Actions workflow at `.github/workflows/build-apk.yml`. It builds the web app, synchronizes the Capacitor Android project, and assembles a debug APK. Download the generated `ClutchCraft-XR-apk` artifact from the successful workflow run.
+The repository includes a GitHub Actions workflow at `.github/workflows/build-apk.yml`. It builds the web app, synchronizes the Capacitor Android project, and assembles a debug APK. Download the latest APK from the repository's GitHub Releases page.
 
 For local Android builds, install the Android SDK and Java 21, build the web app, then initialize/sync the Capacitor Android project and run Gradle from the generated `android` directory.
 
-GitHub Releases are used for large APK downloads instead of committing APK binaries to Git. The release workflow publishes a single APK when it is at most 2,000 MiB; larger builds are split into checksummed parts that can be reassembled with `scripts/package-apk-release.mjs`. See [the APK distribution capacity sprint](docs/APK_DISTRIBUTION_CAPACITY_SPRINT.md) for limits and instructions.
+GitHub Releases are the only large APK binary store; generated APKs are not committed to Git or retained as Actions artifacts. The release workflow publishes a single APK when it is at most 2,000 MiB; larger builds are split into checksummed parts that can be reassembled with `scripts/package-apk-release.mjs`. See [the APK distribution capacity sprint](docs/APK_DISTRIBUTION_CAPACITY_SPRINT.md) for limits and instructions.
 
 ## Main source areas
 
