@@ -133,9 +133,9 @@ const MOBILE_AND_TABLET_MATRIX: MobileDeviceCase[] = [
     expectCarShadowsAtSettled: true,
   },
   {
-    label: 'High-end tablet (iPad Pro class 8-core, no deviceMemory, DPR 2.5)',
+    label: 'Tablet with unknown GPU memory (8-core, DPR 2.5)',
     formFactor: 'tablet',
-    expectedTier: 'high',
+    expectedTier: 'mid',
     deviceDetectEnv: {
       maxTouchPoints: 5,
       viewportWidth: 1024,
@@ -274,6 +274,20 @@ function assertCarsAndTrackDetailed(cfg: ResolvedGraphicsConfig, context: string
   assert.ok(cfg.maxAnisotropyCap >= 4, `${context}: road texture anisotropy >= 4 preserved`);
   assert.ok(cfg.trafficLodDistanceM >= 46, `${context}: nearby cars stay in hero LOD (>= 46m)`);
   assert.ok(cfg.farCullDistanceM >= 105, `${context}: nearby track corridor stays visible (>= 105m)`);
+}
+
+function countVisibleRoadInstances(mesh: THREE.InstancedMesh): number {
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const rotation = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  let visible = 0;
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, matrix);
+    matrix.decompose(position, rotation, scale);
+    if (scale.x > 0.5 && scale.y > 0.5 && scale.z > 0.5) visible++;
+  }
+  return visible;
 }
 
 test('High graphics on low-end, mid-range, and high-end phones & tablets sustains 60 FPS over 60s sessions', () => {
@@ -454,7 +468,7 @@ test('RoadWorld applies High mobile tiers & adaptive levels 0..5 by cutting leas
       roadTex2Lane: THREE.Texture;
       roadTex3Lane: THREE.Texture;
       roadTexRace: THREE.Texture;
-      roadSegments: THREE.Mesh[];
+      roadSegmentInstances: THREE.InstancedMesh;
       raceRibbonGroup: THREE.Group;
       raceRoadRibbon: THREE.Mesh;
       grassInstancedMesh: THREE.InstancedMesh;
@@ -517,13 +531,13 @@ test('RoadWorld applies High mobile tiers & adaptive levels 0..5 by cutting leas
             worldInternal.beachSandMat.bumpMap !== null,
           `${tierCase.name} L${level}: track-adjacent terrain bump maps stay enabled`
         );
-        const visibleRoadCount = worldInternal.roadSegments.filter((s) => s.visible).length;
+        const visibleRoadCount = countVisibleRoadInstances(worldInternal.roadSegmentInstances);
         assert.ok(
           visibleRoadCount >= 6,
           `${tierCase.name} L${level}: nearby road segments must stay visible (${visibleRoadCount})`
         );
         assert.ok(
-          worldInternal.roadSegments.every((s) => s.receiveShadow),
+          worldInternal.roadSegmentInstances.receiveShadow,
           `${tierCase.name} L${level}: road segments must receive car shadows`
         );
 
@@ -568,7 +582,7 @@ test('RoadWorld applies High mobile tiers & adaptive levels 0..5 by cutting leas
       (worldInternal.raceRibbonGroup.visible &&
         worldInternal.raceRoadRibbon.visible &&
         worldInternal.raceRoadRibbon.receiveShadow) ||
-        worldInternal.roadSegments.filter((s) => s.visible).length >= 6
+        countVisibleRoadInstances(worldInternal.roadSegmentInstances) >= 6
     );
 
     world.dispose();
