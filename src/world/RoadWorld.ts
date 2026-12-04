@@ -10,9 +10,12 @@ import {computeRoadSteerKinematics} from '../sim/speedSteering';
 import {getVehicleTechProfile} from '../sim/vehicleTech';
 import {
   createInitialVehicleDynamicsState,
-  resolveBarrierInteraction,
-  resolveTrackSurface,
+  resolveBarrierInteractionInto,
+  resolveTrackSurfaceInto,
   stepVehicleDynamics,
+  type BarrierInteractionResult,
+  type StepVehicleDynamicsParams,
+  type SurfacePhysicsProperties,
   type VehicleDynamicsState,
 } from '../sim/vehicleDynamics';
 import {
@@ -359,6 +362,42 @@ export class RoadWorld extends THREE.Group {
   private tireGripMultiplier = 1.0;
   private driftStrength = 1.0;
   private vehicleDyn: VehicleDynamicsState = createInitialVehicleDynamicsState();
+  private readonly vehicleStepParamsScratch: StepVehicleDynamicsParams = {
+    car: CAR_PRESETS[DEFAULT_CAR_ID],
+    carId: DEFAULT_CAR_ID,
+    driveMode: getVehicleTechProfile(DEFAULT_CAR_ID).defaultDriveMode,
+    handlingPreset: 'baseline',
+    weatherId: 'clear',
+    speedMs: 0,
+    steer: 0,
+    throttle: 0,
+    brake: 0,
+    handbrake: false,
+    carLateral: LANE_OFFSET,
+    roadHalfWidth: ROAD_HALF_WIDTH,
+    isRace: false,
+    dt: 1 / 60,
+  };
+  private readonly barrierInteractionScratch: BarrierInteractionResult = {
+    hitBarrier: false,
+    wallSign: 0,
+    carLateral: 0,
+    carYaw: 0,
+    speedScrubFactor: 1,
+  };
+  private readonly surfacePhysicsScratch: SurfacePhysicsProperties = {
+    surfaceType: 'asphalt',
+    gripMultiplier: 1,
+    rollingResistanceMultiplier: 1,
+    smokeIntensity: 1,
+    rumbleStrength: 0,
+  };
+  private readonly surfaceModifiersScratch = {
+    surfaceGripMultiplier: 1,
+    rollingResistanceMultiplier: 1,
+    driftSpeedScrubForceN: 0,
+  };
+  private readonly shadowOffsetScratch: [number, number, number] = [0, 0, 0];
   private raceLapsOverride: number | undefined = undefined;
   private raceState: RaceState = createRaceState(
     DEFAULT_RACE_TRACK_ID,
@@ -488,7 +527,8 @@ export class RoadWorld extends THREE.Group {
   private agavePlacements: BiomePropPlacement[] = [];
 
   // Road, terrain & horizon scenery
-  private roadSegments: THREE.Mesh[] = [];
+  private roadSegmentInstances!: THREE.InstancedMesh;
+  private roadSegmentScaleX = 1;
   private bermGeoByMode!: Record<BiomeBermMode, {left: THREE.BufferGeometry; right: THREE.BufferGeometry}>;
   private outerWingGeoByMode!: Partial<
     Record<BiomeBermMode, {left: THREE.BufferGeometry; right: THREE.BufferGeometry}>
@@ -1709,7 +1749,7 @@ export class RoadWorld extends THREE.Group {
     this.grassInstancedMesh = this.trackInstanced(
       new THREE.InstancedMesh(grassGeo, this.grassMat, this.grassPlacements.length)
     );
-    this.grassInstancedMesh.frustumCulled = false;
+    this.grassInstancedMesh.frustumCulled = true;
     this.grassInstancedMesh.receiveShadow = true;
     this.grassInstancedMesh.xb = {pointerEvents: 'none'};
 
@@ -1736,7 +1776,7 @@ export class RoadWorld extends THREE.Group {
     this.flowerInstancedMesh = this.trackInstanced(
       new THREE.InstancedMesh(flowerGeo, this.flowerMat, this.flowerPlacements.length)
     );
-    this.flowerInstancedMesh.frustumCulled = false;
+    this.flowerInstancedMesh.frustumCulled = true;
     this.flowerInstancedMesh.receiveShadow = true;
     this.flowerInstancedMesh.xb = {pointerEvents: 'none'};
     this.worldRoot.add(this.flowerInstancedMesh);
@@ -2212,13 +2252,15 @@ export class RoadWorld extends THREE.Group {
       new THREE.BoxGeometry(0.22, 0.16, segOverlapLen)
     );
 
-    for (let i = 0; i < count; i++) {
-      const seg = new THREE.Mesh(roadGeo, this.roadMat);
-      seg.receiveShadow = true;
-      seg.xb = {pointerEvents: 'none'};
-      this.worldRoot.add(seg);
-      this.roadSegments.push(seg);
+    this.roadSegmentInstances = this.trackInstanced(
+      new THREE.InstancedMesh(roadGeo, this.roadMat, count)
+    );
+    this.roadSegmentInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.roadSegmentInstances.receiveShadow = true;
+    this.roadSegmentInstances.xb = {pointerEvents: 'none'};
+    this.worldRoot.add(this.roadSegmentInstances);
 
+    for (let i = 0; i < count; i++) {
       const vergeGroup = new THREE.Group();
       vergeGroup.xb = {pointerEvents: 'none'};
 
@@ -2349,7 +2391,7 @@ export class RoadWorld extends THREE.Group {
       geo.setIndex(indices);
 
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = true;
       mesh.receiveShadow = receiveShadow;
       mesh.xb = {pointerEvents: 'none'};
       this.raceRibbonGroup.add(mesh);
@@ -3828,7 +3870,7 @@ export class RoadWorld extends THREE.Group {
       receiveShadow: boolean
     ): THREE.InstancedMesh => {
       const m = this.trackInstanced(new THREE.InstancedMesh(geo, mat, Math.max(1, cap)));
-      m.frustumCulled = false;
+      m.frustumCulled = true;
       m.castShadow = castShadow && this.shadowsEnabled;
       m.receiveShadow = receiveShadow && this.shadowsEnabled;
       m.count = 0;
@@ -4135,7 +4177,11 @@ export class RoadWorld extends THREE.Group {
       }
     }
     mesh.instanceMatrix.needsUpdate = true;
-    if (lodMesh) lodMesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    if (lodMesh) {
+      lodMesh.instanceMatrix.needsUpdate = true;
+      lodMesh.computeBoundingSphere();
+    }
   }
 
   private buildTrafficCars(): void {
@@ -5060,10 +5106,7 @@ export class RoadWorld extends THREE.Group {
         : this.roadTex2Lane;
     this.roadMat.needsUpdate = true;
 
-    const roadScaleX = isRace ? RACE_ROAD_HALF_WIDTH_M / ROAD_HALF_WIDTH : 1;
-    for (const seg of this.roadSegments) {
-      seg.scale.x = roadScaleX;
-    }
+    this.roadSegmentScaleX = isRace ? RACE_ROAD_HALF_WIDTH_M / ROAD_HALF_WIDTH : 1;
     const activeRoadHalfWidth = isRace ? RACE_ROAD_HALF_WIDTH_M : ROAD_HALF_WIDTH;
     for (const v of this.vergeSegments) {
       const shiftDelta = activeRoadHalfWidth - ROAD_HALF_WIDTH;
@@ -5538,17 +5581,18 @@ export class RoadWorld extends THREE.Group {
   } {
     const isRace = this.scenarioId === 'race';
     const activeRoadHalfWidth = isRace ? RACE_ROAD_HALF_WIDTH_M : ROAD_HALF_WIDTH;
-    const surface = resolveTrackSurface({
-      weatherId: this.weatherId,
-      carLateral: this.carLateral,
-      roadHalfWidth: activeRoadHalfWidth,
-      isRace,
-    });
-    return {
-      surfaceGripMultiplier: surface.gripMultiplier * this.tireGripMultiplier,
-      rollingResistanceMultiplier: surface.rollingResistanceMultiplier,
-      driftSpeedScrubForceN: this.vehicleDyn.driftSpeedScrubForceN,
-    };
+    const surface = resolveTrackSurfaceInto(
+      this.surfacePhysicsScratch,
+      this.weatherId,
+      this.carLateral,
+      activeRoadHalfWidth,
+      isRace
+    );
+    const out = this.surfaceModifiersScratch;
+    out.surfaceGripMultiplier = surface.gripMultiplier * this.tireGripMultiplier;
+    out.rollingResistanceMultiplier = surface.rollingResistanceMultiplier;
+    out.driftSpeedScrubForceN = this.vehicleDyn.driftSpeedScrubForceN;
+    return out;
   }
 
   setSpeedSensitiveSteering(enabled: boolean): void {
@@ -6171,31 +6215,31 @@ export class RoadWorld extends THREE.Group {
 
     // 1. Step rigid-body vehicle dynamics, weight transfer, combined-slip & drifting
     if (playing) {
-      stepVehicleDynamics(this.vehicleDyn, {
-        car: activeCar,
-        carId: this.playerCarId,
-        driveMode: drivetrain?.driveMode ?? this.activeDriveMode,
-        handlingPreset: activePreset,
-        weatherId: this.weatherId,
-        speedMs,
-        steer,
-        throttle: inputs?.throttle ?? 0,
-        brake: inputs?.brake ?? 0,
-        handbrake: inputs?.handbrake ?? false,
-        clutchSlipRpm: drivetrain?.clutchSlipRpm,
-        wheelTorqueNm: drivetrain?.wheelTorqueNm,
-        downforceKg: drivetrain?.downforceKg,
-        tireConditionPct: drivetrain?.tireConditionPct,
-        tireTempC: drivetrain?.tireTempC,
-        tcsEnabled: drivetrain?.tcsEnabled ?? true,
-        carLateral: this.carLateral,
-        roadHalfWidth: activeRoadHalfWidth,
-        isRace,
-        speedSensitiveSteering: this.speedSensitiveSteeringEnabled,
-        tireGripScale: this.tireGripMultiplier,
-        driftStrength: this.driftStrength,
-        dt,
-      });
+      const stepParams = this.vehicleStepParamsScratch;
+      stepParams.car = activeCar;
+      stepParams.carId = this.playerCarId;
+      stepParams.driveMode = drivetrain?.driveMode ?? this.activeDriveMode;
+      stepParams.handlingPreset = activePreset;
+      stepParams.weatherId = this.weatherId;
+      stepParams.speedMs = speedMs;
+      stepParams.steer = steer;
+      stepParams.throttle = inputs?.throttle ?? 0;
+      stepParams.brake = inputs?.brake ?? 0;
+      stepParams.handbrake = inputs?.handbrake ?? false;
+      stepParams.clutchSlipRpm = drivetrain?.clutchSlipRpm;
+      stepParams.wheelTorqueNm = drivetrain?.wheelTorqueNm;
+      stepParams.downforceKg = drivetrain?.downforceKg;
+      stepParams.tireConditionPct = drivetrain?.tireConditionPct;
+      stepParams.tireTempC = drivetrain?.tireTempC;
+      stepParams.tcsEnabled = drivetrain?.tcsEnabled ?? true;
+      stepParams.carLateral = this.carLateral;
+      stepParams.roadHalfWidth = activeRoadHalfWidth;
+      stepParams.isRace = isRace;
+      stepParams.speedSensitiveSteering = this.speedSensitiveSteeringEnabled;
+      stepParams.tireGripScale = this.tireGripMultiplier;
+      stepParams.driftStrength = this.driftStrength;
+      stepParams.dt = dt;
+      stepVehicleDynamics(this.vehicleDyn, stepParams);
 
       if (Math.abs(speedMs) > 0.001 || Math.abs(this.vehicleDyn.latVelMs) > 0.02) {
         this.carYaw = clamp(
@@ -6242,15 +6286,16 @@ export class RoadWorld extends THREE.Group {
           (-Math.sin(this.carYaw) * speedMs + Math.cos(this.carYaw) * this.vehicleDyn.latVelMs) *
           dt;
         this.carS += forwardDs;
-        const barrier = resolveBarrierInteraction({
-          carLateral: this.carLateral,
+        const barrier = resolveBarrierInteractionInto(
+          this.barrierInteractionScratch,
+          this.carLateral,
           lateralDx,
-          carYaw: this.carYaw,
-          maxLateral: isRace ? activeRoadHalfWidth - 0.12 : activeRoadHalfWidth - 0.25,
-          dyn: this.vehicleDyn,
+          this.carYaw,
+          isRace ? activeRoadHalfWidth - 0.12 : activeRoadHalfWidth - 0.25,
+          this.vehicleDyn,
           speedMs,
-          dt,
-        });
+          dt
+        );
         this.carLateral = barrier.carLateral;
         this.carYaw = barrier.carYaw;
         if (barrier.hitBarrier && drivetrain && Math.abs(drivetrain.speedMs) > 4) {
@@ -6303,7 +6348,7 @@ export class RoadWorld extends THREE.Group {
       this.shadowMapResolution > 0 &&
       !this.showroomMode
     ) {
-      const [sx, sy, sz] = computeTexelSnappedShadowOffset({
+      const shadowOffset = computeTexelSnappedShadowOffset({
         worldShiftX: -this.carLateral,
         worldShiftY: -carY,
         worldShiftZ: wrappedS,
@@ -6311,7 +6356,11 @@ export class RoadWorld extends THREE.Group {
         frustumHalfWidth: this.activeShadowFrustumW,
         frustumHalfHeight: this.activeShadowFrustumH,
         mapSize: this.shadowMapResolution,
+        out: this.shadowOffsetScratch,
       });
+      const sx = shadowOffset[0];
+      const sy = shadowOffset[1];
+      const sz = shadowOffset[2];
       this.sunLight.position.set(
         this.activeShadowBasePos[0] + sx,
         this.activeShadowBasePos[1] + sy,
@@ -6336,51 +6385,57 @@ export class RoadWorld extends THREE.Group {
       this.raceRibbonGroup.visible = useRaceRibbons;
     }
     if (useRaceRibbons) {
-      for (let i = 0; i < this.roadSegments.length; i++) {
-        if (this.roadSegments[i].visible) this.roadSegments[i].visible = false;
-        if (this.vergeSegments[i].group.visible) this.vergeSegments[i].group.visible = false;
+      this.roadSegmentInstances.visible = false;
+      for (let i = 0; i < this.vergeSegments.length; i++) {
+        const group = this.vergeSegments[i].group;
+        if (group.visible) group.visible = false;
       }
       this.updateRaceTrackRibbons(wrappedS, isCoastal);
     } else {
       const maxSegAheadM = Math.min(this.farCullDistanceM + 24, isRace ? 260 : 320);
-      for (let i = 0; i < this.roadSegments.length; i++) {
+      this.roadSegmentInstances.visible = true;
+      for (let i = 0; i < this.vergeSegments.length; i++) {
         const segZ = i * this.segmentLength;
-        const relZ = isRace
-          ? wrapCorridorRel(segZ, this.carS, 480, 80)
-          : (() => {
-              let r = segZ - wrappedS;
-              if (r < -LOOP_LENGTH_M * 0.35) r += LOOP_LENGTH_M;
-              if (r > LOOP_LENGTH_M * 0.65) r -= LOOP_LENGTH_M;
-              return r;
-            })();
-        const roadSeg = this.roadSegments[i];
+        let relZ: number;
+        if (isRace) {
+          relZ = wrapCorridorRel(segZ, this.carS, 480, 80);
+        } else {
+          relZ = segZ - wrappedS;
+          if (relZ < -LOOP_LENGTH_M * 0.35) relZ += LOOP_LENGTH_M;
+          if (relZ > LOOP_LENGTH_M * 0.65) relZ -= LOOP_LENGTH_M;
+        }
         const vergeSeg = this.vergeSegments[i];
         const segVisible = relZ >= -38 && relZ <= maxSegAheadM;
-        if (roadSeg.visible !== segVisible) {
-          roadSeg.visible = segVisible;
+        if (vergeSeg.group.visible !== segVisible) {
           vergeSeg.group.visible = segVisible;
         }
-        if (!segVisible) continue;
 
-        const worldS = wrappedS + relZ;
-        const h = this.roadHeightAt(worldS);
-        const g = this.roadGradeAt(worldS);
-
-        if (isRace) {
-          const frame = this.evaluateRaceCurveFrame(relZ, wrappedS);
-          roadSeg.position.set(frame.x, h + 0.02, -wrappedS + frame.z);
-          roadSeg.rotation.set(g, -frame.yaw, 0, 'YXZ');
-
-          vergeSeg.group.position.set(frame.x, h, -wrappedS + frame.z);
-          vergeSeg.group.rotation.set(g, -frame.yaw, 0, 'YXZ');
+        _dummy.scale.set(this.roadSegmentScaleX, 1, 1);
+        if (!segVisible) {
+          _dummy.scale.setScalar(0);
         } else {
-          roadSeg.position.set(0, h + 0.02, -worldS);
-          roadSeg.rotation.set(g, 0, 0);
+          const worldS = wrappedS + relZ;
+          const h = this.roadHeightAt(worldS);
+          const g = this.roadGradeAt(worldS);
 
-          vergeSeg.group.position.set(0, h, -worldS);
-          vergeSeg.group.rotation.set(g, 0, 0);
+          if (isRace) {
+            const frame = this.evaluateRaceCurveFrame(relZ, wrappedS);
+            _dummy.position.set(frame.x, h + 0.02, -wrappedS + frame.z);
+            _dummy.rotation.set(g, -frame.yaw, 0, 'YXZ');
+            vergeSeg.group.position.set(frame.x, h, -wrappedS + frame.z);
+            vergeSeg.group.rotation.set(g, -frame.yaw, 0, 'YXZ');
+          } else {
+            _dummy.position.set(0, h + 0.02, -worldS);
+            _dummy.rotation.set(g, 0, 0);
+            vergeSeg.group.position.set(0, h, -worldS);
+            vergeSeg.group.rotation.set(g, 0, 0);
+          }
         }
+        _dummy.updateMatrix();
+        this.roadSegmentInstances.setMatrixAt(i, _dummy.matrix);
       }
+      this.roadSegmentInstances.instanceMatrix.needsUpdate = true;
+      this.roadSegmentInstances.computeBoundingSphere();
     }
 
     // Wrap 3D grass clumps & meadow wildflowers smoothly using monotonic carS so lap crossings never pop
@@ -6458,6 +6513,7 @@ export class RoadWorld extends THREE.Group {
         this.grassInstancedMesh.setMatrixAt(i, _dummy.matrix);
       }
       this.grassInstancedMesh.instanceMatrix.needsUpdate = true;
+      this.grassInstancedMesh.computeBoundingSphere();
     }
 
     if (this.flowerInstancedMesh.visible && activeFlowerCount > 0 && shouldAnimateFoliage) {
@@ -6500,6 +6556,7 @@ export class RoadWorld extends THREE.Group {
         this.flowerInstancedMesh.setMatrixAt(i, _dummy.matrix);
       }
       this.flowerInstancedMesh.instanceMatrix.needsUpdate = true;
+      this.flowerInstancedMesh.computeBoundingSphere();
     }
 
     // Wrap biome scenery instanced pools (cliffs, boulders, dunes/snowdrifts, ice crystals, agaves)
@@ -7548,7 +7605,10 @@ export class RoadWorld extends THREE.Group {
     const finalizePool = (m: THREE.InstancedMesh, count: number) => {
       m.count = count;
       m.visible = count > 0;
-      if (count > 0) m.instanceMatrix.needsUpdate = true;
+      if (count > 0) {
+        m.instanceMatrix.needsUpdate = true;
+        m.computeBoundingSphere();
+      }
     };
 
     if (!staticChanged) {
