@@ -9,19 +9,19 @@ import {DEFAULT_CAR} from '../constants';
 import {createInitialDrivetrainState} from '../sim/drivetrain';
 import {
   type AiVehicleAudioMix,
-  AudioDeviceProfile,
+  type AudioDeviceProfile,
   AudioVoiceBudget,
   computeBandLimitedHarmonics,
   computeEngineAcoustics,
   computeMasterDynamicsConfig,
   computeAiVehicleAudioMix,
-  CrankArchitecture,
+  type CrankArchitecture,
   createMasterLimiterCurve,
   createSeamlessNoiseSamples,
   detectAudioDeviceProfile,
-  EngineWaveRole,
+  type EngineWaveRole,
   getAcousticSpecForCar,
-  NoiseTextureMode,
+  type NoiseTextureMode,
   selectActiveAiAudioTargets,
   smoothSlewRpm,
 } from '../sim/engineAcoustics';
@@ -1506,7 +1506,9 @@ export class AudioEngine {
   }
 
   private playTurboBlowOff(car: CarPreset = DEFAULT_CAR): void {
-    if (!this.ctx || !this.sfxBus || !this.airNoiseBuffer || this.muted) return;
+    if (!this.ctx || !this.sfxBus || !this.airNoiseBuffer || this.muted || this.backgroundSuspended) {
+      return;
+    }
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('bov', 6, now, 0.22, 0.25, 2)) return;
 
@@ -1536,7 +1538,9 @@ export class AudioEngine {
   }
 
   private playExhaustOverrunPops(car: CarPreset = DEFAULT_CAR, intensityScale = 1.0): void {
-    if (!this.ctx || !this.sfxBus || !this.warmNoiseBuffer || this.muted) return;
+    if (!this.ctx || !this.sfxBus || !this.warmNoiseBuffer || this.muted || this.backgroundSuspended) {
+      return;
+    }
     const now = this.ctx.currentTime;
     const spec = getAcousticSpecForCar(car);
     if (spec.overrunPopCount <= 0 || spec.overrunPopIntensity <= 0) return;
@@ -1573,7 +1577,7 @@ export class AudioEngine {
   }
 
   playStarterCrank(car: CarPreset = DEFAULT_CAR): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('starter', 10, now, 0.55, 0.15, 1)) return;
 
@@ -1647,7 +1651,7 @@ export class AudioEngine {
   }
 
   playEngineStop(car: CarPreset = DEFAULT_CAR): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('engine_stop', 9, now, 0.28, 0.12, 1)) return;
 
@@ -1659,7 +1663,8 @@ export class AudioEngine {
     click.type = 'triangle';
     click.frequency.setValueAtTime(1650, now);
     click.frequency.exponentialRampToValueAtTime(520, now + 0.018);
-    clickG.gain.setValueAtTime(0.065, now);
+    clickG.gain.setValueAtTime(0.0005, now);
+    clickG.gain.linearRampToValueAtTime(0.065, now + 0.003);
     clickG.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
     click.connect(clickG);
     clickG.connect(this.sfxBus);
@@ -1689,7 +1694,7 @@ export class AudioEngine {
   }
 
   playGearChange(car: CarPreset = DEFAULT_CAR, details: GearChangeAudioDetails): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('gear_change', 9, now, 0.16, 0.04, 2)) return;
 
@@ -1716,7 +1721,8 @@ export class AudioEngine {
       now
     );
     low.frequency.exponentialRampToValueAtTime(isToReverse ? 54 : 68, now + 0.048);
-    lowG.gain.setValueAtTime(Math.min(0.28, 0.15 * rpmScale * throwWeight), now);
+    lowG.gain.setValueAtTime(0.0005, now);
+    lowG.gain.linearRampToValueAtTime(Math.min(0.28, 0.15 * rpmScale * throwWeight), now + 0.004);
     lowG.gain.exponentialRampToValueAtTime(0.001, now + 0.058);
     low.connect(lowG);
     lowG.connect(this.sfxBus);
@@ -1735,9 +1741,10 @@ export class AudioEngine {
       isGatedMetal ? 1020 : 720,
       now + 0.042
     );
-    clackG.gain.setValueAtTime(
+    clackG.gain.setValueAtTime(0.0005, now + 0.012);
+    clackG.gain.linearRampToValueAtTime(
       Math.min(0.18, (isGatedMetal ? 0.1 : 0.065) * rpmScale * throwWeight),
-      now + 0.012
+      now + 0.015
     );
     clackG.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
     clack.connect(clackG);
@@ -1751,7 +1758,8 @@ export class AudioEngine {
       collar.type = 'sine';
       collar.frequency.setValueAtTime(2480, now);
       collar.frequency.exponentialRampToValueAtTime(1420, now + 0.018);
-      collarG.gain.setValueAtTime(0.075, now);
+      collarG.gain.setValueAtTime(0.0005, now);
+      collarG.gain.linearRampToValueAtTime(0.075, now + 0.003);
       collarG.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
       collar.connect(collarG);
       collarG.connect(this.sfxBus);
@@ -1825,7 +1833,7 @@ export class AudioEngine {
   }
 
   private playDrivelineLockupThump(car: CarPreset, strength: number): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('lockup_thump', 7, now, 0.11, 0.08, 2)) return;
 
@@ -1835,7 +1843,8 @@ export class AudioEngine {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(84, now);
     osc.frequency.exponentialRampToValueAtTime(34, now + 0.09);
-    g.gain.setValueAtTime(Math.min(0.18, 0.12 * strength * isolation), now);
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime(Math.min(0.18, 0.12 * strength * isolation), now + 0.004);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
     osc.connect(g);
     g.connect(this.sfxBus);
@@ -1855,7 +1864,7 @@ export class AudioEngine {
   }
 
   playGearGrind(): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('gear_grind', 9, now, 0.25, 0.15, 1)) return;
 
@@ -1873,7 +1882,8 @@ export class AudioEngine {
     mod.connect(modGain);
     modGain.connect(osc.frequency);
 
-    g.gain.setValueAtTime(0.22, now);
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime(0.22, now + 0.006);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     osc.connect(g);
     g.connect(this.sfxBus);
@@ -1884,7 +1894,7 @@ export class AudioEngine {
   }
 
   playStall(): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('stall', 10, now, 0.32, 0.2, 1)) return;
 
@@ -1893,7 +1903,8 @@ export class AudioEngine {
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(95, now);
     osc.frequency.exponentialRampToValueAtTime(24, now + 0.28);
-    g.gain.setValueAtTime(0.24, now);
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.006);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     osc.connect(g);
     g.connect(this.sfxBus);
@@ -1902,7 +1913,7 @@ export class AudioEngine {
   }
 
   playHorn(): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('horn', 7, now, 0.26, 0.12, 1)) return;
 
@@ -1934,7 +1945,7 @@ export class AudioEngine {
       cabinIsolation?: number;
     } = {}
   ): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const distanceM = Math.max(3, options.distanceM ?? 14);
     if (distanceM > 65) return;
 
@@ -1959,16 +1970,17 @@ export class AudioEngine {
           ? [{offset: 0, dur: 0.36}]
           : [{offset: 0, dur: 0.17}];
 
-    const dest: AudioNode =
+    const panner =
       typeof this.ctx.createStereoPanner === 'function'
-        ? (() => {
-            const panner = this.ctx!.createStereoPanner();
-            panner.pan.setValueAtTime(pan, now);
-            panner.connect(this.sfxBus!);
-            return panner;
-          })()
-        : this.sfxBus;
+        ? this.ctx.createStereoPanner()
+        : null;
+    if (panner) {
+      panner.pan.setValueAtTime(pan, now);
+      panner.connect(this.sfxBus);
+    }
+    const dest: AudioNode = panner ?? this.sfxBus;
 
+    let lastOsc: OscillatorNode | null = null;
     for (const pulse of pulses) {
       const t0 = now + pulse.offset;
       const t1 = t0 + pulse.dur;
@@ -1995,12 +2007,22 @@ export class AudioEngine {
         g.connect(dest);
         osc.start(t0);
         osc.stop(t1 + 0.015);
+        lastOsc = osc;
       }
+    }
+    if (panner && lastOsc) {
+      lastOsc.onended = () => {
+        try {
+          panner.disconnect();
+        } catch {
+          // ignore
+        }
+      };
     }
   }
 
   private playRelayTick(high: boolean): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('relay_tick', 2, now, 0.03, 0.08, 1)) return;
 
@@ -2008,7 +2030,8 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.value = high ? 1200 : 860;
-    g.gain.setValueAtTime(0.065, now);
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime(0.065, now + 0.003);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
     osc.connect(g);
     g.connect(this.sfxBus);
@@ -2017,7 +2040,7 @@ export class AudioEngine {
   }
 
   playRaceCelebrationFanfare(winnerIsPlayer: boolean): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('fanfare', 8, now, 0.95, 0.5, 1)) return;
 
@@ -2062,7 +2085,7 @@ export class AudioEngine {
   }
 
   playRaceCountdownTone(lightsLit: number, isGo: boolean): void {
-    if (!this.ctx || !this.sfxBus || this.muted) return;
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
     const now = this.ctx.currentTime;
     if (!this.voiceBudget.acquire('race_light', 7, now, isGo ? 0.28 : 0.12, 0.05, 1)) return;
 
@@ -2110,7 +2133,7 @@ export class AudioEngine {
     if (!this.ctx || this.aiVoices.length === 0) return;
     const now = this.ctx.currentTime;
 
-    if (!active || this.muted || candidates.length === 0) {
+    if (!active || this.muted || this.backgroundSuspended || candidates.length === 0) {
       for (const voice of this.aiVoices) {
         if (voice.assignedId !== null) {
           voice.assignedId = null;

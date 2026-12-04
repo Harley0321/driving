@@ -13,7 +13,7 @@ import {
   computeEngineLoad,
   computeMasterDynamicsConfig,
   computeRpmBandWeights,
-  CrankArchitecture,
+  type CrankArchitecture,
   createMasterLimiterCurve,
   createSeamlessNoiseSamples,
   detectAudioDeviceProfile,

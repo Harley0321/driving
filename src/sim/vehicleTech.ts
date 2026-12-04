@@ -857,8 +857,8 @@ export function stepTurboBoostInto(
 
   out.boostBar = nextBoost;
   out.boostFrac = boostFrac;
-  // Reflect mild turbo lag at low boost and full rated dyno curve at target boost
-  out.torqueMultiplier = 0.88 + 0.12 * boostFrac;
+  // Reflect mild turbo lag at low boost without double-penalizing dyno curve's low-RPM taper
+  out.torqueMultiplier = 0.94 + 0.06 * boostFrac;
   return out;
 }
 

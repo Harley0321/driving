@@ -18,29 +18,29 @@ export const DEFAULT_RACE_TRACK_ID: RaceTrackId = 'spa';
 export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   spa: {
     id: 'spa',
-    name: 'Thunder Ring',
-    shortName: 'Thunder Ring',
+    name: 'Pinecrest Ring',
+    shortName: 'Pinecrest Ring',
     country: 'Pine Valley',
     realLengthKm: 7.004,
     simLengthM: 1800,
     elevationGainM: 102,
     cornerCount: 19,
-    famousCorners: 'Timberline · Thunder Climb · Quarry Chicane · Ridge Sweep',
+    famousCorners: 'Timberline · Pinecrest Climb · Quarry Chicane · Ridge Sweep',
     defaultBackgroundId: 'misty_valley',
     defaultLaps: 3,
     summary:
-      'High-speed pine valley roller coaster featuring the steep Thunder Climb uphill sweep and flat-out Ridge Straight.',
+      'High-speed pine valley roller coaster featuring the steep Pinecrest Climb uphill sweep and flat-out Ridge Straight.',
   },
   nurburgring: {
     id: 'nurburgring',
-    name: 'Iron Ridge Circuit',
-    shortName: 'Iron Ridge Circuit',
-    country: 'Iron Highlands',
+    name: 'Stonecrest Circuit',
+    shortName: 'Stonecrest Circuit',
+    country: 'Stonecrest Highlands',
     realLengthKm: 20.832,
     simLengthM: 2400,
     elevationGainM: 300,
     cornerCount: 73,
-    famousCorners: 'Highland Crest · Banked Bowl · Summit Jump · Highland Straight',
+    famousCorners: 'Stonewood Esses · Highland Crest · Banked Bowl · Summit Jump',
     defaultBackgroundId: 'misty_valley',
     defaultLaps: 2,
     summary:
@@ -48,8 +48,8 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   },
   lemans: {
     id: 'lemans',
-    name: 'Sunset Speedway',
-    shortName: 'Sunset Speedway',
+    name: 'Sunridge Speedway',
+    shortName: 'Sunridge Speedway',
     country: 'Golden Mesa',
     realLengthKm: 13.626,
     simLengthM: 2000,
@@ -63,8 +63,8 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   },
   suzuka: {
     id: 'suzuka',
-    name: 'Apex Loop',
-    shortName: 'Apex Loop',
+    name: 'Helix Loop',
+    shortName: 'Helix Loop',
     country: 'Blossom Valley',
     realLengthKm: 5.807,
     simLengthM: 1680,
@@ -78,23 +78,23 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   },
   bathurst: {
     id: 'bathurst',
-    name: 'Skyline Loop',
-    shortName: 'Skyline Loop',
+    name: 'Crestline Loop',
+    shortName: 'Crestline Loop',
     country: 'Ochre Peaks',
     realLengthKm: 6.213,
     simLengthM: 1720,
     elevationGainM: 174,
     cornerCount: 23,
-    famousCorners: 'Canyon Gate · Summit Cutting · Skyline Crest · Ridge Chase',
+    famousCorners: 'Canyon Gate · Summit Cutting · Ridge Crest · Valley Chase',
     defaultBackgroundId: 'desert_canyon',
     defaultLaps: 3,
     summary:
-      'Dramatic 174 m mountain climb up Canyon Straight, precision wall-lined Esses over Skyline Crest and Valley Dip, then flat-out down Ridge Straight.',
+      'Dramatic 174 m mountain climb up Canyon Straight, precision wall-lined Esses over Ridge Crest and Valley Dip, then flat-out down Ridge Straight.',
   },
   interlagos: {
     id: 'interlagos',
-    name: 'Coastline Circuit',
-    shortName: 'Coastline Circuit',
+    name: 'Harborline Circuit',
+    shortName: 'Harborline Circuit',
     country: 'Emerald Bay',
     realLengthKm: 4.309,
     simLengthM: 1520,
@@ -108,29 +108,29 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   },
   laguna_seca: {
     id: 'laguna_seca',
-    name: 'Redline Circuit',
-    shortName: 'Redline Circuit',
-    country: 'Redrock Canyon',
+    name: 'Copperline Circuit',
+    shortName: 'Copperline Circuit',
+    country: 'Copper Canyon',
     realLengthKm: 3.602,
     simLengthM: 1440,
     elevationGainM: 55,
     cornerCount: 11,
-    famousCorners: 'Canyon Hairpin · High Climb · Blind Drop · Redrock Sweeper',
+    famousCorners: 'Canyon Hairpin · High Climb · Blind Drop · Copper Sweeper',
     defaultBackgroundId: 'desert_canyon',
     defaultLaps: 3,
     summary:
-      'Red-rock canyon classic anchored by a legendary blind 5-story canyon plunge demanding crisp heel-and-toe downshifts.',
+      'Copper-rock canyon classic anchored by a legendary blind 5-story canyon plunge demanding crisp heel-and-toe downshifts.',
   },
   monza: {
     id: 'monza',
-    name: 'Velocity Circuit',
-    shortName: 'Velocity Circuit',
-    country: 'Velocity Park',
+    name: 'Jetstream Circuit',
+    shortName: 'Jetstream Circuit',
+    country: 'Jetstream Park',
     realLengthKm: 5.793,
     simLengthM: 1640,
     elevationGainM: 12,
     cornerCount: 11,
-    famousCorners: 'Main Chicane · Grand Sweeper · Twin Pines · Final Velocity Arc',
+    famousCorners: 'Main Chicane · Grand Sweeper · Twin Pines · Final Jet Arc',
     defaultBackgroundId: 'alpine_day',
     defaultLaps: 3,
     summary:
@@ -138,14 +138,14 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   },
   silverstone: {
     id: 'silverstone',
-    name: 'Storm Track',
-    shortName: 'Storm Track',
+    name: 'Crosswind Circuit',
+    shortName: 'Crosswind Circuit',
     country: 'Northwind Field',
     realLengthKm: 5.891,
     simLengthM: 1680,
     elevationGainM: 14,
     cornerCount: 18,
-    famousCorners: 'Stormbreak · Aero Flow · Tailwind · Hangar Straight',
+    famousCorners: 'Stormbreak · Aero Flow · Crosswind · Hangar Straight',
     defaultBackgroundId: 'misty_valley',
     defaultLaps: 3,
     summary:
@@ -153,14 +153,14 @@ export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   },
   cota: {
     id: 'cota',
-    name: 'Neon Circuit',
-    shortName: 'Neon Circuit',
-    country: 'Neon Basin',
+    name: 'Pulse Circuit',
+    shortName: 'Pulse Circuit',
+    country: 'Pulse Basin',
     realLengthKm: 5.513,
     simLengthM: 1640,
     elevationGainM: 41,
     cornerCount: 20,
-    famousCorners: 'Neon Crest T1 · Basin Esses · Hairpin T11 · Arena Complex',
+    famousCorners: 'Pulse Crest T1 · Basin Esses · Hairpin T11 · Arena Complex',
     defaultBackgroundId: 'golden_sunset',
     defaultLaps: 3,
     summary:
@@ -213,7 +213,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
     ],
     corners: [
       {tStart: 0.04, tEnd: 0.13, name: 'Timberline Hairpin', curvature: 0.015, advisory: '2nd Gear · Late Apex'},
-      {tStart: 0.16, tEnd: 0.28, name: 'Thunder Climb & Crest', curvature: -0.012, advisory: 'Flat-Out Uphill Climb'},
+      {tStart: 0.16, tEnd: 0.28, name: 'Pinecrest Climb & Crest', curvature: -0.012, advisory: 'Flat-Out Uphill Climb'},
       {tStart: 0.38, tEnd: 0.48, name: 'Quarry Chicane', curvature: 0.013, advisory: 'Heavy Braking · 3rd Gear'},
       {tStart: 0.56, tEnd: 0.68, name: 'Timber Double-Left', curvature: -0.014, advisory: 'High-Speed Sweeper'},
       {tStart: 0.76, tEnd: 0.85, name: 'Ridge Sweeper', curvature: -0.008, advisory: '6th Gear Commit'},
@@ -229,7 +229,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   nurburgring: {
     outlinePoints: [
       {x: 56, y: 96},   // Start straight
-      {x: 34, y: 66},   // Ironwood Esses
+      {x: 34, y: 66},   // Stonewood Esses
       {x: 48, y: 36},   // Highland Crest
       {x: 92, y: 20},   // North Ridge
       {x: 138, y: 34},  // Basalt Drop
@@ -241,7 +241,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {x: 92, y: 104},  // Final Entry
     ],
     corners: [
-      {tStart: 0.05, tEnd: 0.14, name: 'Ironwood Esses', curvature: -0.012, advisory: 'Rhythmic S-Bends'},
+      {tStart: 0.05, tEnd: 0.14, name: 'Stonewood Esses', curvature: -0.012, advisory: 'Rhythmic S-Bends'},
       {tStart: 0.21, tEnd: 0.30, name: 'Highland Crest', curvature: 0.010, advisory: 'Fast Crest · Stay Left'},
       {tStart: 0.37, tEnd: 0.46, name: 'Basalt Drop', curvature: -0.014, advisory: 'Compression Drop'},
       {tStart: 0.55, tEnd: 0.65, name: 'Banked Bowl', curvature: -0.016, advisory: 'Banked Concrete Bowl'},
@@ -317,18 +317,18 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {x: 38, y: 56},   // Canyon Straight
       {x: 54, y: 28},   // Summit Cutting
       {x: 102, y: 22},  // High Ridge Park
-      {x: 158, y: 28},  // Skyline Crest
+      {x: 158, y: 28},  // Ridge Crest
       {x: 186, y: 52},  // Valley Dip / Elbow
       {x: 224, y: 76},  // Ridge Straight top
-      {x: 190, y: 100}, // Ridge Chase
+      {x: 190, y: 100}, // Valley Chase
       {x: 136, y: 104}, // Final Hairpin
     ],
     corners: [
       {tStart: 0.05, tEnd: 0.12, name: 'Canyon Gate Hairpin', curvature: -0.015, advisory: 'Tight Left · 2nd Gear'},
       {tStart: 0.20, tEnd: 0.30, name: 'Summit Cutting', curvature: 0.015, advisory: 'Steep Wall Climb'},
-      {tStart: 0.42, tEnd: 0.54, name: 'Skyline Crest & Esses', curvature: -0.014, advisory: 'Blind Downhill Drop'},
+      {tStart: 0.42, tEnd: 0.54, name: 'Ridge Crest & Esses', curvature: -0.014, advisory: 'Blind Downhill Drop'},
       {tStart: 0.58, tEnd: 0.68, name: 'Valley Dip & Elbow', curvature: 0.016, advisory: 'Steep Compression Exit'},
-      {tStart: 0.78, tEnd: 0.88, name: 'Ridge Chase', curvature: 0.011, advisory: '300+ km/h Right-Left'},
+      {tStart: 0.78, tEnd: 0.88, name: 'Valley Chase', curvature: 0.011, advisory: '300+ km/h Right-Left'},
       {tStart: 0.91, tEnd: 0.97, name: 'Final Hairpin', curvature: -0.014, advisory: '2nd Gear Onto Pit Straight'},
     ],
     elevationWaves: [
@@ -378,7 +378,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {tStart: 0.07, tEnd: 0.16, name: 'Canyon Hairpin (T2)', curvature: -0.016, advisory: '2nd Gear Double Apex'},
       {tStart: 0.26, tEnd: 0.36, name: 'Turn 5 Uphill', curvature: -0.011, advisory: 'Steep Canyon Climb'},
       {tStart: 0.52, tEnd: 0.64, name: 'The Blind Drop (T8/8A)', curvature: -0.017, advisory: 'Blind Drop Left-Right!'},
-      {tStart: 0.68, tEnd: 0.78, name: 'Redrock Sweeper (T9)', curvature: -0.012, advisory: 'Fast Sweeping Left'},
+      {tStart: 0.68, tEnd: 0.78, name: 'Copper Sweeper (T9)', curvature: -0.012, advisory: 'Fast Sweeping Left'},
       {tStart: 0.86, tEnd: 0.94, name: 'Turn 11 Hairpin', curvature: -0.016, advisory: '1st/2nd Gear Exit'},
     ],
     elevationWaves: [
@@ -389,14 +389,14 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   },
   monza: {
     outlinePoints: [
-      {x: 90, y: 98},   // Main Velocity Straight
+      {x: 90, y: 98},   // Main Jetstream Straight
       {x: 40, y: 94},   // Main Chicane
       {x: 44, y: 54},   // Grand Sweeper
       {x: 92, y: 24},   // North Forest Chicane
       {x: 154, y: 22},  // Twin Pines 1
       {x: 204, y: 32},  // Twin Pines 2 -> Back Straight
       {x: 222, y: 66},  // High-Speed S-Chicane
-      {x: 186, y: 94},  // Final Straight -> Velocity Arc
+      {x: 186, y: 94},  // Final Straight -> Jet Arc
       {x: 138, y: 100}, // Final Arc exit
     ],
     corners: [
@@ -405,7 +405,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {tStart: 0.34, tEnd: 0.42, name: 'North Forest Chicane', curvature: -0.014, advisory: '2nd Gear Chicane'},
       {tStart: 0.50, tEnd: 0.62, name: 'Twin Pines 1 & 2', curvature: 0.012, advisory: '4th Gear Track-Out'},
       {tStart: 0.70, tEnd: 0.79, name: 'High-Speed S-Chicane', curvature: -0.011, advisory: 'Left-Right-Left Flow'},
-      {tStart: 0.84, tEnd: 0.95, name: 'Final Velocity Arc', curvature: 0.010, advisory: 'Long Acceleration Apex'},
+      {tStart: 0.84, tEnd: 0.95, name: 'Final Jet Arc', curvature: 0.010, advisory: 'Long Acceleration Apex'},
     ],
     elevationWaves: [{freq: 1, amp: 0.35, phase: 0.2}],
     elevationScaleM: 4,
@@ -439,7 +439,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   cota: {
     outlinePoints: [
       {x: 78, y: 98},   // Main Straight
-      {x: 36, y: 86},   // Neon Crest Turn 1
+      {x: 36, y: 86},   // Pulse Crest Turn 1
       {x: 56, y: 52},   // Basin Esses (T3-T6)
       {x: 96, y: 24},   // Turn 7-9
       {x: 146, y: 22},  // Hairpin Turn 11
@@ -449,7 +449,7 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {x: 132, y: 100}, // Turn 19-20
     ],
     corners: [
-      {tStart: 0.06, tEnd: 0.14, name: 'Neon Crest (Turn 1)', curvature: -0.016, advisory: '41 m Steep Uphill Blind Apex'},
+      {tStart: 0.06, tEnd: 0.14, name: 'Pulse Crest (Turn 1)', curvature: -0.016, advisory: '41 m Steep Uphill Blind Apex'},
       {tStart: 0.18, tEnd: 0.31, name: 'Basin Esses (T3–T6)', curvature: 0.012, advisory: '5th Gear Direction Changes'},
       {tStart: 0.44, tEnd: 0.53, name: 'Hairpin Turn 11', curvature: -0.016, advisory: '1st/2nd Gear Back Straight Exit'},
       {tStart: 0.68, tEnd: 0.79, name: 'Arena Complex (T12–T15)', curvature: 0.014, advisory: 'Technical Infield Braking'},

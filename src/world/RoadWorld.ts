@@ -281,6 +281,15 @@ interface TrafficCar {
   wheelRadius: number;
   prevLaneX: number;
   collisionCooldown: number;
+  lastVisible?: boolean;
+  lastNearDetail?: boolean;
+  lastCastShadow?: boolean;
+  lastSecondaryCastShadow?: boolean;
+  lastHeadlightVisible?: boolean;
+  lastBrakeEmissive?: number;
+  lastHeadEmissive?: number;
+  lastLeftSigEmissive?: number;
+  lastRightSigEmissive?: number;
 }
 
 interface TrafficSignal {
@@ -501,6 +510,13 @@ export class RoadWorld extends THREE.Group {
   private raceLeftWingRibbon!: THREE.Mesh;
   private raceRightWingRibbon!: THREE.Mesh;
   private raceLakeRibbon!: THREE.Mesh;
+  private lastRibbonUpdateS = Number.NaN;
+  private lastRibbonTrackId: RaceTrackId | null = null;
+  private lastRibbonModeId: RaceModeId | null = null;
+  private lastRibbonBermLeft: BiomeBermMode | null = null;
+  private lastRibbonBermRight: BiomeBermMode | null = null;
+  private lastRibbonCoastal: boolean | null = null;
+  private lastRibbonRightWing: boolean | null = null;
   private segmentLength = 20;
   private trafficCars: TrafficCar[] = [];
   private trafficSignals: TrafficSignal[] = [];
@@ -619,6 +635,7 @@ export class RoadWorld extends THREE.Group {
     car: CarPreset;
     spec: TrafficCarSpec;
     bodyMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+    caliperMat: THREE.MeshStandardMaterial;
     headMat: THREE.MeshStandardMaterial;
     brakeMat: THREE.MeshStandardMaterial;
     headlightPool: THREE.Mesh;
@@ -637,6 +654,7 @@ export class RoadWorld extends THREE.Group {
     lastHeadlightVisible?: boolean;
     lastBrakeEmissive?: number;
   }> = [];
+  private racePursuerBarGeos: {base: THREE.BufferGeometry; pod: THREE.BufferGeometry} | null = null;
   private raceGeoCache = new Map<
     CarId,
     {
@@ -1044,9 +1062,14 @@ export class RoadWorld extends THREE.Group {
       this.raceSeriesTotalRounds = modeOptions.seriesTotalRounds ?? 1;
       this.raceSeriesPoints = modeOptions.seriesPoints ?? 0;
     }
+    this.lastRibbonUpdateS = Number.NaN;
     if (this.scenarioId === 'race') {
       this.applyScenario('race');
     }
+  }
+
+  getActiveBackgroundId(): BackgroundId {
+    return this.getEffectiveBackgroundPreset().bg.id;
   }
 
   getTrackMapSnapshot(): TrackMapSnapshot {
@@ -2358,6 +2381,40 @@ export class RoadWorld extends THREE.Group {
     const bermEdgeAbs = RACE_ROAD_HALF_WIDTH_M + 1.55 + 16; // 23.75m
     const wingWidth = 130;
 
+    // Skip expensive 8-ribbon vertex & computeVertexNormals rebuilds when car hasn't advanced noticeably
+    const ribbonsSameConfig =
+      Number.isFinite(this.lastRibbonUpdateS) &&
+      Math.abs(this.carS - this.lastRibbonUpdateS) < 0.04 &&
+      this.lastRibbonTrackId === this.raceTrackId &&
+      this.lastRibbonModeId === this.raceModeId &&
+      this.lastRibbonBermLeft === this.activeBermModeLeft &&
+      this.lastRibbonBermRight === this.activeBermModeRight &&
+      this.lastRibbonCoastal === isCoastal &&
+      this.lastRibbonRightWing === showRightWing;
+
+    if (ribbonsSameConfig) {
+      if (showLake) {
+        const lakeUv = this.raceLakeRibbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
+        for (let r = 0; r < RACE_RIBBON_RINGS; r++) {
+          const vLake = vLakeStart + (r * RACE_RIBBON_STEP_M) / 18;
+          const wingBase = r * 5;
+          for (let c = 0; c < 5; c++) {
+            lakeUv.setY(wingBase + c, vLake);
+          }
+        }
+        lakeUv.needsUpdate = true;
+      }
+      return;
+    }
+
+    this.lastRibbonUpdateS = this.carS;
+    this.lastRibbonTrackId = this.raceTrackId;
+    this.lastRibbonModeId = this.raceModeId;
+    this.lastRibbonBermLeft = this.activeBermModeLeft;
+    this.lastRibbonBermRight = this.activeBermModeRight;
+    this.lastRibbonCoastal = isCoastal;
+    this.lastRibbonRightWing = showRightWing;
+
     for (let r = 0; r < RACE_RIBBON_RINGS; r++) {
       const worldSCont = sStart + r * RACE_RIBBON_STEP_M;
       const rel = clamp(worldSCont - this.carS, this.RACE_LUT_MIN_S, this.RACE_LUT_MAX_S);
@@ -3047,23 +3104,11 @@ export class RoadWorld extends THREE.Group {
 
     const spec = getShowroomSpecForCar(car);
     const geoSet = buildTrafficCarGeometries(spec);
-    this.trackGeo(geoSet.bodyGeo);
-    this.trackGeo(geoSet.glassGeo);
-    this.trackGeo(geoSet.trimGeo);
-    this.trackGeo(geoSet.chromeGeo);
-    this.trackGeo(geoSet.headlightGeo);
-    this.trackGeo(geoSet.taillightGeo);
-    this.trackGeo(geoSet.leftSignalGeo);
-    this.trackGeo(geoSet.rightSignalGeo);
 
     const frontDim = getAxleWheelDimensions(spec, 'front');
     const rearDim = getAxleWheelDimensions(spec, 'rear');
     const frontWheelGeos = buildWheelArchetype(frontDim.radiusM, frontDim.widthM, spec.wheelStyle);
     const rearWheelGeos = buildWheelArchetype(rearDim.radiusM, rearDim.widthM, spec.wheelStyle);
-    this.trackGeo(frontWheelGeos.tireGeo);
-    this.trackGeo(frontWheelGeos.rimGeo);
-    this.trackGeo(rearWheelGeos.tireGeo);
-    this.trackGeo(rearWheelGeos.rimGeo);
 
     const plateY = spec.style === 'supercar' ? 0.36 : 0.45;
     const rearPlateG = this.raceSharedMats.basePlateGeo
@@ -3076,7 +3121,6 @@ export class RoadWorld extends THREE.Group {
     const mergedPlates = mergeGeometries([rearPlateG, frontPlateG], false);
     rearPlateG.dispose();
     frontPlateG.dispose();
-    if (mergedPlates) this.trackGeo(mergedPlates);
 
     const rotorParts: THREE.BufferGeometry[] = [];
     const caliperParts: THREE.BufferGeometry[] = [];
@@ -3113,8 +3157,6 @@ export class RoadWorld extends THREE.Group {
     const mergedCalipers = mergeGeometries(caliperParts, false);
     rotorParts.forEach((g) => g.dispose());
     caliperParts.forEach((g) => g.dispose());
-    if (mergedRotors) this.trackGeo(mergedRotors);
-    if (mergedCalipers) this.trackGeo(mergedCalipers);
 
     const bundle = {geoSet, frontWheelGeos, rearWheelGeos, mergedPlates, mergedRotors, mergedCalipers};
     this.raceGeoCache.set(car.id, bundle);
@@ -3122,11 +3164,15 @@ export class RoadWorld extends THREE.Group {
   }
 
   private rebuildRaceGrid(): void {
-    // Clear existing race car wrappers & dispose per-car materials only (geometries are cached)
+    // Clear existing race car wrappers & dispose all per-car materials cleanly (geometries stay pooled in raceGeoCache)
     for (const entry of this.raceCars) {
       entry.group.removeFromParent();
+      entry.bodyMat.dispose();
+      entry.caliperMat.dispose();
       entry.headMat.dispose();
       entry.brakeMat.dispose();
+      entry.pursuerRedMat?.dispose();
+      entry.pursuerBlueMat?.dispose();
     }
     this.raceCars = [];
 
@@ -3137,7 +3183,7 @@ export class RoadWorld extends THREE.Group {
       const cached = this.getOrBuildRaceCarGeos(car);
 
       const group = new THREE.Group();
-      const bodyMat = this.trackMat(
+      const bodyMat =
         this.softwareGl
           ? new THREE.MeshStandardMaterial({
               color: car.paintHex,
@@ -3153,18 +3199,15 @@ export class RoadWorld extends THREE.Group {
               clearcoatNormalMap: this.carPaintNormalTex ?? null,
               clearcoatNormalScale: new THREE.Vector2(0.06, 0.06),
               envMapIntensity: 1.38,
-            })
-      );
+            });
       if (!this.softwareGl) {
         applyCarSurfaceWeatheringShader(bodyMat, 'body', this.carWeatherUniforms);
       }
-      const caliperMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: spec.caliperHex,
-          roughness: 0.26,
-          metalness: 0.48,
-        })
-      );
+      const caliperMat = new THREE.MeshStandardMaterial({
+        color: spec.caliperHex,
+        roughness: 0.26,
+        metalness: 0.48,
+      });
       const headMat = new THREE.MeshStandardMaterial({
         color: 0xf8fafc,
         emissive: new THREE.Color(0xfff4d6),
@@ -3259,8 +3302,14 @@ export class RoadWorld extends THREE.Group {
       let pursuerRedMat: THREE.MeshBasicMaterial | undefined;
       let pursuerBlueMat: THREE.MeshBasicMaterial | undefined;
       if (opponent.role === 'pursuer') {
-        const barBaseGeo = this.trackGeo(new THREE.BoxGeometry(1.1, 0.08, 0.24));
-        const barPodGeo = this.trackGeo(new THREE.BoxGeometry(0.42, 0.11, 0.22));
+        if (!this.racePursuerBarGeos) {
+          this.racePursuerBarGeos = {
+            base: new THREE.BoxGeometry(1.1, 0.08, 0.24),
+            pod: new THREE.BoxGeometry(0.42, 0.11, 0.22),
+          };
+        }
+        const barBaseGeo = this.racePursuerBarGeos.base;
+        const barPodGeo = this.racePursuerBarGeos.pod;
         const barBase = new THREE.Mesh(barBaseGeo, mats.trimMat);
         barBase.position.set(0, spec.heightM + 0.04, -0.05);
         pursuerRedMat = new THREE.MeshBasicMaterial({color: 0xef4444});
@@ -3278,6 +3327,7 @@ export class RoadWorld extends THREE.Group {
         car,
         spec,
         bodyMat,
+        caliperMat,
         headMat,
         brakeMat,
         headlightPool,
@@ -4977,8 +5027,10 @@ export class RoadWorld extends THREE.Group {
           seriesPoints: this.raceSeriesPoints,
         }
       );
-      this.rebuildRaceGrid();
-      this.rebuildRaceLandmarks(this.raceTrackId);
+      if (!this.showroomMode) {
+        this.rebuildRaceGrid();
+        this.rebuildRaceLandmarks(this.raceTrackId);
+      }
     } else {
       this.releaseRaceAssets();
     }
@@ -4988,6 +5040,7 @@ export class RoadWorld extends THREE.Group {
     this.carYaw = 0;
     this.currentGradeRad = 0;
     this.raceLutBaseS = Number.NaN;
+    this.lastRibbonUpdateS = Number.NaN;
     this.foliageMatrixDirty = true;
     this.lastGrassUpdateS = Number.NaN;
     const car = CAR_PRESETS[this.playerCarId];
@@ -5327,6 +5380,12 @@ export class RoadWorld extends THREE.Group {
     this.showroomMode = enabled;
     const preset = SCENARIO_PRESETS[this.scenarioId];
     const isRace = this.scenarioId === 'race';
+    if (enabled) {
+      this.releaseRaceAssets();
+    } else if (isRace && this.raceCars.length === 0) {
+      this.rebuildRaceGrid();
+      this.rebuildRaceLandmarks(this.raceTrackId);
+    }
     this.worldPivot.visible = !enabled;
     this.weatherGroup.visible = !enabled;
     this.tutorialMarkersGroup.visible = !enabled && this.scenarioId === 'tutorial';
@@ -5810,14 +5869,22 @@ export class RoadWorld extends THREE.Group {
     this.snowMesh.visible = !this.showroomMode && this.weatherId === 'snow';
 
     if (this.sceneRef) {
-      if (this.showroomMode) {
-        this.sceneRef.background = new THREE.Color(0x04060b);
-        this.sceneRef.fog = new THREE.FogExp2(0x05080f, 0.015);
+      const bgHex = this.showroomMode ? 0x04060b : atm.horizonHex;
+      const fogHex = this.showroomMode ? 0x05080f : atm.fogColorHex;
+      const fogDensity = this.showroomMode ? 0.015 : atm.fogDensity;
+      if (this.sceneRef.background instanceof THREE.Color) {
+        this.sceneRef.background.setHex(bgHex);
       } else {
-        this.sceneRef.background = new THREE.Color(atm.horizonHex);
-        this.sceneRef.fog = new THREE.FogExp2(atm.fogColorHex, atm.fogDensity);
+        this.sceneRef.background = new THREE.Color(bgHex);
+      }
+      if (this.sceneRef.fog instanceof THREE.FogExp2) {
+        this.sceneRef.fog.color.setHex(fogHex);
+        this.sceneRef.fog.density = fogDensity;
+      } else {
+        this.sceneRef.fog = new THREE.FogExp2(fogHex, fogDensity);
       }
     }
+    this.lastRibbonUpdateS = Number.NaN;
   }
 
   private updateSunShadowConfig(atm: EffectiveAtmosphere, bgId: BackgroundId = this.backgroundId): void {
@@ -6843,34 +6910,58 @@ export class RoadWorld extends THREE.Group {
           cullDistanceM: this.farCullDistanceM,
           shadowsAllowed: this.shadowsEnabled && this.carShadowAllowedScratch[i] > 0,
         });
-        car.group.visible = carLod.visible;
+        if (car.lastVisible !== carLod.visible) {
+          car.lastVisible = carLod.visible;
+          car.group.visible = carLod.visible;
+        }
         if (!carLod.visible) continue;
 
         const isNearCar = carLod.detail === 'near';
-        for (const dm of car.detailMeshes) {
-          dm.visible = isNearCar;
+        if (car.lastNearDetail !== isNearCar) {
+          car.lastNearDetail = isNearCar;
+          for (const dm of car.detailMeshes) {
+            dm.visible = isNearCar;
+          }
         }
-        for (const sc of car.shadowCasters) {
-          sc.castShadow = carLod.castShadow;
+        if (car.lastCastShadow !== carLod.castShadow) {
+          car.lastCastShadow = carLod.castShadow;
+          for (const sc of car.shadowCasters) {
+            sc.castShadow = carLod.castShadow;
+          }
         }
         const castSecondary =
           carLod.castShadow &&
           isHighTier &&
           this.carShadowAllowedScratch[i] === 2 &&
           this.maxShadowCastingCars >= 4;
-        for (const ssc of car.secondaryShadowCasters) {
-          ssc.castShadow = castSecondary;
+        if (car.lastSecondaryCastShadow !== castSecondary) {
+          car.lastSecondaryCastShadow = castSecondary;
+          for (const ssc of car.secondaryShadowCasters) {
+            ssc.castShadow = castSecondary;
+          }
         }
-        car.headlightPool.visible = this.trafficShowHeadlightPools && renderRel <= 75;
+        const nextHeadVis = this.trafficShowHeadlightPools && renderRel <= 75;
+        if (car.lastHeadlightVisible !== nextHeadVis) {
+          car.lastHeadlightVisible = nextHeadVis;
+          car.headlightPool.visible = nextHeadVis;
+        }
 
         // Dynamic brake lights, high-beam warning flash & amber turn/hazard signals
-        car.brakeMat.emissiveIntensity = agent.braking
+        const nextBrakeEmissive = agent.braking
           ? this.trafficActiveBrakeEmissive
           : this.trafficIdleBrakeEmissive;
-        car.headMat.emissiveIntensity =
+        if (car.lastBrakeEmissive !== nextBrakeEmissive) {
+          car.lastBrakeEmissive = nextBrakeEmissive;
+          car.brakeMat.emissiveIntensity = nextBrakeEmissive;
+        }
+        const nextHeadEmissive =
           agent.flashBeamTimerSec > 0 && beamPulse
             ? this.trafficHeadlightBase + 3.4
             : this.trafficHeadlightBase;
+        if (car.lastHeadEmissive !== nextHeadEmissive) {
+          car.lastHeadEmissive = nextHeadEmissive;
+          car.headMat.emissiveIntensity = nextHeadEmissive;
+        }
 
         const leftBlink =
           blinkOn &&
@@ -6878,8 +6969,16 @@ export class RoadWorld extends THREE.Group {
         const rightBlink =
           blinkOn &&
           (agent.signalIntent === 'right' || agent.signalIntent === 'hazard');
-        car.leftSigMat.emissiveIntensity = leftBlink ? 3.2 : 0.0;
-        car.rightSigMat.emissiveIntensity = rightBlink ? 3.2 : 0.0;
+        const nextLeftEmissive = leftBlink ? 3.2 : 0.0;
+        const nextRightEmissive = rightBlink ? 3.2 : 0.0;
+        if (car.lastLeftSigEmissive !== nextLeftEmissive) {
+          car.lastLeftSigEmissive = nextLeftEmissive;
+          car.leftSigMat.emissiveIntensity = nextLeftEmissive;
+        }
+        if (car.lastRightSigEmissive !== nextRightEmissive) {
+          car.lastRightSigEmissive = nextRightEmissive;
+          car.rightSigMat.emissiveIntensity = nextRightEmissive;
+        }
 
         // Spin multi-spoke alloy wheels matching forward travel speed (only for near vehicles)
         if (carLod.animateDetail) {
@@ -7505,14 +7604,22 @@ export class RoadWorld extends THREE.Group {
 
   releaseRaceAssets(): void {
     this.clearRaceLandmarks();
+    this.lastRibbonUpdateS = Number.NaN;
     for (const entry of this.raceCars) {
       entry.group.removeFromParent();
+      entry.bodyMat.dispose();
+      entry.caliperMat.dispose();
       entry.headMat.dispose();
       entry.brakeMat.dispose();
       entry.pursuerRedMat?.dispose();
       entry.pursuerBlueMat?.dispose();
     }
     this.raceCars = [];
+    if (this.racePursuerBarGeos) {
+      this.racePursuerBarGeos.base.dispose();
+      this.racePursuerBarGeos.pod.dispose();
+      this.racePursuerBarGeos = null;
+    }
     for (const bundle of this.raceGeoCache.values()) {
       bundle.geoSet.bodyGeo.dispose();
       bundle.geoSet.glassGeo.dispose();

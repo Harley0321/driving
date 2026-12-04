@@ -676,6 +676,7 @@ export class ShowroomCarStage extends THREE.Group {
     envMapIntensity: 1.62,
   };
   private readonly _tmpPearlSheenColor = new THREE.Color();
+  private readonly _pearlWhiteColor = new THREE.Color(0xe0f2fe);
   private turntableAngle = Math.PI - 0.60; // Low-angle front-3/4 hero presentation
   private targetTurntableAngle: number | null = null;
   private autoRotateEnabled = true;
@@ -1432,7 +1433,7 @@ export class ShowroomCarStage extends THREE.Group {
 
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
-    glassMesh.castShadow = true;
+    glassMesh.castShadow = false;
     glassMesh.receiveShadow = true;
     glassMesh.renderOrder = 1;
     trimMesh.castShadow = true;
@@ -1487,7 +1488,7 @@ export class ShowroomCarStage extends THREE.Group {
       if (panelGlassGeo) {
         const gm = new THREE.Mesh(panelGlassGeo, glassMat);
         gm.position.set(-pivot[0], -pivot[1], -pivot[2]);
-        gm.castShadow = true;
+        gm.castShadow = false;
         gm.receiveShadow = true;
         gm.renderOrder = 1;
         g.add(gm);
@@ -1868,7 +1869,7 @@ export class ShowroomCarStage extends THREE.Group {
   private computePearlSheenColor(colorHex: number): THREE.Color {
     return this._tmpPearlSheenColor
       .setHex(colorHex)
-      .lerp(new THREE.Color(0xe0f2fe), 0.62);
+      .lerp(this._pearlWhiteColor, 0.62);
   }
 
   private applyCurrentPaintToActiveMaterial(): void {

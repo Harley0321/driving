@@ -129,6 +129,9 @@ export interface RaceOpponentAgent {
   cornerSkill: number;
   braking: boolean;
   overtakeCooldownSec: number;
+  tacticalTimerSec?: number;
+  cachedAiGapAheadM?: number;
+  cachedAiLeadSpeedMs?: number;
   /** Small launch stagger after green light */
   launchDelaySec: number;
   /** Elapsed race time when this opponent crossed the finish line */
@@ -506,6 +509,9 @@ export function createRaceState(
       cornerSkill,
       braking: false,
       overtakeCooldownSec: 0,
+      tacticalTimerSec: (index % 4) * 0.025,
+      cachedAiGapAheadM: Infinity,
+      cachedAiLeadSpeedMs: topSpeedMs,
       launchDelaySec: isDrag
         ? 0.14 + (difficulty === 'rookie' ? 0.14 : difficulty === 'pro' ? 0.06 : 0)
         : 0.08 + (index % 4) * 0.07,
@@ -1163,22 +1169,33 @@ export function stepRaceFlow(
         closePursuersCount += 1;
       }
     } else if (!isStraight) {
-      // Standard racing overtaking & lane safety
-      let minGapAhead = Infinity;
-      let leadSpeedMs = targetSpeedMs;
+      // Standard racing overtaking & lane safety (AI-to-AI scans throttled to ~10 Hz staggered)
+      ai.tacticalTimerSec = (ai.tacticalTimerSec ?? 0) - safeDt;
+      const runAiScan = ai.tacticalTimerSec <= 0;
+      if (runAiScan) {
+        ai.tacticalTimerSec = 0.1;
+        let aiGapAhead = Infinity;
+        let aiLeadSpeedMs = targetSpeedMs;
 
-      for (let j = 0; j < race.opponents.length; j++) {
-        if (i === j) continue;
-        const other = race.opponents[j];
-        if (other.eliminated) continue;
-        if (Math.abs(other.laneX - ai.laneX) > 2.2) continue;
-        const gap = wrappedForwardDistance(ai.s, other.s, 1, L);
-        if (gap > 0.5 && gap < 34 && gap < minGapAhead) {
-          minGapAhead = gap;
-          leadSpeedMs = other.currentSpeedMs;
+        for (let j = 0; j < race.opponents.length; j++) {
+          if (i === j) continue;
+          const other = race.opponents[j];
+          if (other.eliminated) continue;
+          if (Math.abs(other.laneX - ai.laneX) > 2.2) continue;
+          const gap = wrappedForwardDistance(ai.s, other.s, 1, L);
+          if (gap > 0.5 && gap < 34 && gap < aiGapAhead) {
+            aiGapAhead = gap;
+            aiLeadSpeedMs = other.currentSpeedMs;
+          }
         }
+        ai.cachedAiGapAheadM = aiGapAhead;
+        ai.cachedAiLeadSpeedMs = aiLeadSpeedMs;
       }
 
+      let minGapAhead = ai.cachedAiGapAheadM ?? Infinity;
+      let leadSpeedMs = ai.cachedAiLeadSpeedMs ?? targetSpeedMs;
+
+      // Always check player proximity immediately in O(1)
       if (Math.abs(player.lateral - ai.laneX) < 2.3) {
         const playerGap = wrappedForwardDistance(ai.s, currS, 1, L);
         if (playerGap > 0.5 && playerGap < 34 && playerGap < minGapAhead) {
@@ -1187,7 +1204,7 @@ export function stepRaceFlow(
         }
       }
 
-      if (minGapAhead < 22 && ai.overtakeCooldownSec <= 0) {
+      if (minGapAhead < 22 && ai.overtakeCooldownSec <= 0 && (runAiScan || minGapAhead < 18)) {
         for (let li = 0; li < RACE_LANES_X.length; li++) {
           const candidate = RACE_LANES_X[li];
           if (Math.abs(candidate - ai.laneX) <= 1.5) continue;
@@ -1213,6 +1230,7 @@ export function stepRaceFlow(
           if (clear) {
             ai.targetLaneX = candidate;
             ai.overtakeCooldownSec = 3.2;
+            ai.cachedAiGapAheadM = Infinity;
             break;
           }
         }

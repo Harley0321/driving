@@ -19,6 +19,7 @@ import {
   getLayoutSlot3D,
 } from '../sim/shifterLayouts';
 import type {
+  BackgroundId,
   CarPreset,
   ControlInputs,
   DrivetrainState,
@@ -172,6 +173,8 @@ export class CockpitRig extends xb.Script {
   private bodyPaintMat!: THREE.MeshPhysicalMaterial;
   private carWeatherUniforms: CarWeatherSurfaceUniforms = createCarWeatherUniforms();
   private lastBodyWeatherId: WeatherId | null = null;
+  private lastBodyBackgroundId: BackgroundId | null = null;
+  private readonly _tmpWhiteColor = new THREE.Color(0xffffff);
   private activeReflectionScale = 1.0;
   private baseBodyEnvMapIntensity = 1.45;
   private upholsteryMat!: THREE.MeshStandardMaterial;
@@ -4732,6 +4735,27 @@ export class CockpitRig extends xb.Script {
     this.add(this.vrCard);
   }
 
+  applyPaintOnly(car: CarPreset, customPaint?: Partial<CarPaintSelection>): void {
+    const resolvedPaintHex = normalizePaintHex(customPaint?.colorHex, car.paintHex);
+    const paintFinishSpec = getCarPaintFinishSpec(customPaint?.finish ?? 'glossy');
+    this.bodyPaintMat.color.setHex(resolvedPaintHex);
+    this.bodyPaintMat.roughness = paintFinishSpec.roughness;
+    this.bodyPaintMat.metalness = paintFinishSpec.metalness;
+    this.bodyPaintMat.clearcoat = paintFinishSpec.clearcoat;
+    this.bodyPaintMat.clearcoatRoughness = paintFinishSpec.clearcoatRoughness;
+    this.bodyPaintMat.iridescence = paintFinishSpec.iridescence;
+    this.bodyPaintMat.iridescenceIOR = paintFinishSpec.iridescenceIOR;
+    this.bodyPaintMat.sheen = paintFinishSpec.sheen;
+    this.bodyPaintMat.sheenRoughness = paintFinishSpec.sheenRoughness;
+    if (paintFinishSpec.sheen > 0) {
+      this.bodyPaintMat.sheenColor.setHex(resolvedPaintHex).lerp(this._tmpWhiteColor, 0.55);
+    }
+    this.baseBodyEnvMapIntensity = paintFinishSpec.envMapIntensity;
+    this.bodyPaintMat.envMapIntensity =
+      paintFinishSpec.envMapIntensity * this.activeReflectionScale;
+    this.bodyPaintMat.needsUpdate = true;
+  }
+
   applyCar(car: CarPreset, customPaint?: Partial<CarPaintSelection>): void {
     this.activeCar = car;
     const spec = getCarInteriorSpec(car);
@@ -4786,24 +4810,7 @@ export class CockpitRig extends xb.Script {
       this.reverseBlockerGroup.visible = false;
     }
 
-    const resolvedPaintHex = normalizePaintHex(customPaint?.colorHex, car.paintHex);
-    const paintFinishSpec = getCarPaintFinishSpec(customPaint?.finish ?? 'glossy');
-    this.bodyPaintMat.color.setHex(resolvedPaintHex);
-    this.bodyPaintMat.roughness = paintFinishSpec.roughness;
-    this.bodyPaintMat.metalness = paintFinishSpec.metalness;
-    this.bodyPaintMat.clearcoat = paintFinishSpec.clearcoat;
-    this.bodyPaintMat.clearcoatRoughness = paintFinishSpec.clearcoatRoughness;
-    this.bodyPaintMat.iridescence = paintFinishSpec.iridescence;
-    this.bodyPaintMat.iridescenceIOR = paintFinishSpec.iridescenceIOR;
-    this.bodyPaintMat.sheen = paintFinishSpec.sheen;
-    this.bodyPaintMat.sheenRoughness = paintFinishSpec.sheenRoughness;
-    if (paintFinishSpec.sheen > 0) {
-      this.bodyPaintMat.sheenColor.setHex(resolvedPaintHex).lerp(new THREE.Color(0xffffff), 0.55);
-    }
-    this.baseBodyEnvMapIntensity = paintFinishSpec.envMapIntensity;
-    this.bodyPaintMat.envMapIntensity =
-      paintFinishSpec.envMapIntensity * this.activeReflectionScale;
-    this.bodyPaintMat.needsUpdate = true;
+    this.applyPaintOnly(car, customPaint);
     this.upholsteryMat.color.setHex(spec.upholsteryHex);
     this.secondaryLeatherMat.color.setHex(spec.secondaryLeatherHex);
     this.seatBolsterMat.color.setHex(spec.upholsteryHex);
@@ -5014,15 +5021,17 @@ export class CockpitRig extends xb.Script {
     _hapticCue: string,
     car: CarPreset = DEFAULT_CAR,
     headlightIntensity?: number,
-    atmosphere?: EffectiveAtmosphere
+    atmosphere?: EffectiveAtmosphere,
+    backgroundId: BackgroundId = 'alpine_day'
   ): void {
     this.signalBlinkTime += dt;
     updateInteriorAOUniforms(this.aoSharedUniforms, this);
-    if (this.lastBodyWeatherId !== weatherId) {
+    if (this.lastBodyWeatherId !== weatherId || this.lastBodyBackgroundId !== backgroundId) {
       this.lastBodyWeatherId = weatherId;
+      this.lastBodyBackgroundId = backgroundId;
       updateCarWeatherUniforms(
         this.carWeatherUniforms,
-        resolveCarWeatherSurfaceState(weatherId, 'alpine_day', false)
+        resolveCarWeatherSurfaceState(weatherId, backgroundId, false)
       );
       this.baseBodyEnvMapIntensity = weatherId === 'rain' ? 1.62 : 1.45;
       this.bodyPaintMat.envMapIntensity =

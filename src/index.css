@@ -62,6 +62,13 @@ body[data-state='playing'] {
 }
 
 button,
+[role='button'],
+summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
 input,
 select {
   font-family: inherit;
@@ -6948,6 +6955,8 @@ body[data-state='gameover'] .cc-report-modal {
   width: min(460px, 100%);
   max-height: calc(100dvh - var(--cc-gesture-top) - var(--cc-gesture-bottom) - 12px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: var(--cc-surface-solid);
   border: 1px solid var(--cc-border);
   border-radius: 16px;
@@ -6980,8 +6989,10 @@ body[data-state='gameover'] .cc-report-modal {
 
 .cc-report-card {
   width: min(880px, 100%);
-  max-height: 92vh;
+  max-height: calc(100dvh - var(--cc-gesture-top) - var(--cc-gesture-bottom) - 12px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 18px 22px 14px;
 }
 
@@ -8793,6 +8804,55 @@ body[data-state='gameover'] .cc-report-modal {
   }
 }
 
+/* Ultra-compact phones (320px–400px portrait) */
+@media (max-width: 400px) {
+  .cc-mobile-showroom-tabs {
+    gap: 4px;
+    padding: 5px 8px;
+  }
+  .cc-mobile-tab-btn {
+    font-size: 0.72rem;
+    padding: 6px 4px;
+  }
+  .cc-mobile-launch-bar {
+    gap: 6px;
+    padding: 7px var(--cc-gesture-right) max(8px, var(--cc-gesture-bottom)) var(--cc-gesture-left);
+  }
+  .cc-mobile-start-btn {
+    padding: 8px 12px;
+    font-size: 0.78rem;
+  }
+  .cc-modal-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .cc-hud-topleft {
+    width: 148px;
+  }
+  .cc-hud-topright-wrap {
+    max-width: calc(100vw - var(--cc-gesture-left) - var(--cc-gesture-right) - 156px);
+  }
+  .cc-map-container {
+    width: 100%;
+    max-width: 152px;
+  }
+  .cc-touch-left,
+  .cc-touch-right {
+    padding: 6px 5px;
+    gap: 4px;
+  }
+  .cc-tpedal {
+    width: clamp(34px, 9.6vw, 42px);
+  }
+  .cc-tpedal-clutch {
+    width: clamp(44px, 12vw, 52px);
+  }
+  .cc-hgate-box-touch,
+  .cc-sshift-box {
+    width: clamp(118px, 34vw, 152px);
+  }
+}
+
 @media (max-height: 560px) and (orientation: landscape),
   (max-height: 520px) {
   .cc-util-desktop-only,
@@ -9870,4 +9930,87 @@ body[data-splash='done'] #app-shell {
     width: clamp(540px, 84vw, 1040px);
     bottom: clamp(16px, 5vh, 52px);
   }
+}
+
+/* ==========================================================================
+   FAST STAGED TRANSITION LOADER
+   ========================================================================== */
+.cc-transition-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(16px, var(--cc-safe-top))
+    max(16px, var(--cc-safe-right))
+    max(16px, var(--cc-safe-bottom))
+    max(16px, var(--cc-safe-left));
+  background: rgba(6, 10, 18, 0.88);
+  pointer-events: auto;
+}
+
+.cc-transition-loader[hidden] {
+  display: none !important;
+}
+
+.cc-transition-card {
+  width: min(92vw, 380px);
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(16, 24, 42, 0.98) 0%, rgba(10, 16, 28, 0.98) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-transition-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cc-transition-title {
+  font-family: 'Oxanium', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+}
+
+.cc-transition-pct {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.cc-transition-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.cc-transition-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.cc-transition-bar-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38bdf8 0%, #818cf8 55%, #c084fc 100%);
+  transform-origin: left center;
+  transform: scaleX(0.06);
+  transition: transform 90ms linear;
+  will-change: transform;
 }

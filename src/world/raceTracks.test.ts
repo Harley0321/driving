@@ -14,16 +14,16 @@ import {
 test('defines all 10 original race circuits with unique names, clean branding, and valid specs', () => {
   assert.equal(RACE_TRACK_ORDER.length, 10);
   const expectedNames = [
-    'Thunder Ring',
-    'Iron Ridge Circuit',
-    'Sunset Speedway',
-    'Apex Loop',
-    'Skyline Loop',
-    'Coastline Circuit',
-    'Redline Circuit',
-    'Velocity Circuit',
-    'Storm Track',
-    'Neon Circuit',
+    'Pinecrest Ring',
+    'Stonecrest Circuit',
+    'Sunridge Speedway',
+    'Helix Loop',
+    'Crestline Loop',
+    'Harborline Circuit',
+    'Copperline Circuit',
+    'Jetstream Circuit',
+    'Crosswind Circuit',
+    'Pulse Circuit',
   ];
   const forbiddenTerms = [
     'spa-francorchamps',

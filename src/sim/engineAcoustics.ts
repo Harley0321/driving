@@ -3885,6 +3885,8 @@ export function computeAiVehicleAudioMix(
   };
 }
 
+const _aiAudioEligibleScratch: Array<{item: AiAudioVehicleSnapshot; score: number}> = [];
+
 export function selectActiveAiAudioTargets(
   candidates: readonly AiAudioVehicleSnapshot[],
   maxVoices: number,
@@ -3893,8 +3895,9 @@ export function selectActiveAiAudioTargets(
   const cap = Math.max(0, Math.floor(maxVoices));
   if (cap === 0 || candidates.length === 0) return [];
 
-  const eligible: Array<{item: AiAudioVehicleSnapshot; score: number}> = [];
-  for (const item of candidates) {
+  let eligibleCount = 0;
+  for (let i = 0; i < candidates.length; i++) {
+    const item = candidates[i];
     if (!item.engineRunning || !Number.isFinite(item.distanceM) || item.distanceM > maxDistanceM) {
       continue;
     }
@@ -3904,14 +3907,38 @@ export function selectActiveAiAudioTargets(
     const distScore = 100 / (Math.max(1, item.distanceM) + 4);
     const powerScore = clampRange(item.powerHp / 1200, 0, 1.5) * 0.8;
     const activeScore = item.throttle * 0.6;
-    eligible.push({item, score: distScore + powerScore + activeScore});
+    const score = distScore + powerScore + activeScore;
+    if (eligibleCount < _aiAudioEligibleScratch.length) {
+      const slot = _aiAudioEligibleScratch[eligibleCount];
+      slot.item = item;
+      slot.score = score;
+    } else {
+      _aiAudioEligibleScratch.push({item, score});
+    }
+    eligibleCount++;
   }
 
-  eligible.sort((a, b) => b.score - a.score);
+  // Partial selection sort for top-K voices without allocating per-frame sort tuples
+  const count = Math.min(cap, eligibleCount);
   const out: AiAudioVehicleSnapshot[] = [];
-  const count = Math.min(cap, eligible.length);
   for (let i = 0; i < count; i++) {
-    out.push(eligible[i].item);
+    let bestIdx = i;
+    let bestScore = _aiAudioEligibleScratch[i].score;
+    for (let j = i + 1; j < eligibleCount; j++) {
+      if (_aiAudioEligibleScratch[j].score > bestScore) {
+        bestScore = _aiAudioEligibleScratch[j].score;
+        bestIdx = j;
+      }
+    }
+    if (bestIdx !== i) {
+      const tmpItem = _aiAudioEligibleScratch[i].item;
+      const tmpScore = _aiAudioEligibleScratch[i].score;
+      _aiAudioEligibleScratch[i].item = _aiAudioEligibleScratch[bestIdx].item;
+      _aiAudioEligibleScratch[i].score = _aiAudioEligibleScratch[bestIdx].score;
+      _aiAudioEligibleScratch[bestIdx].item = tmpItem;
+      _aiAudioEligibleScratch[bestIdx].score = tmpScore;
+    }
+    out.push(_aiAudioEligibleScratch[i].item);
   }
   return out;
 }

@@ -56,12 +56,12 @@ test('resolveRaceBackgroundPreset preserves authentic biome defaults and respect
   assert.equal(nightRace.bg.zenithHex, BACKGROUND_PRESETS.night_city.zenithHex);
 });
 
-test('Apex Loop keeps cherry blossoms on broadleaf trees while pines and bushes stay evergreen', () => {
-  const apexLoop = getRaceEnvironmentSpec('suzuka');
-  assert.equal(resolveRaceTreeFoliageHex(apexLoop, 'broadleaf', 'clear', 0xffffff), 0xffe2ec);
-  assert.equal(resolveRaceTreeFoliageHex(apexLoop, 'pine', 'clear', 0xffffff), 0x356137);
-  assert.equal(resolveRaceBushFoliageHex(apexLoop, 'clear', 0xffffff), 0x46733f);
-  assert.equal(resolveRaceTreeFoliageHex(apexLoop, 'broadleaf', 'snow', 0xe2e8f0), 0xe2e8f0);
+test('Helix Loop keeps cherry blossoms on broadleaf trees while pines and bushes stay evergreen', () => {
+  const helixLoop = getRaceEnvironmentSpec('suzuka');
+  assert.equal(resolveRaceTreeFoliageHex(helixLoop, 'broadleaf', 'clear', 0xffffff), 0xffe2ec);
+  assert.equal(resolveRaceTreeFoliageHex(helixLoop, 'pine', 'clear', 0xffffff), 0x356137);
+  assert.equal(resolveRaceBushFoliageHex(helixLoop, 'clear', 0xffffff), 0x46733f);
+  assert.equal(resolveRaceTreeFoliageHex(helixLoop, 'broadleaf', 'snow', 0xe2e8f0), 0xe2e8f0);
 });
 
 test('Rural daytime circuits hide highway streetlamps while night and fog show track lighting', () => {

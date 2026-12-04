@@ -49,8 +49,8 @@ export interface RaceEnvironmentSpec {
 export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
   spa: {
     trackId: 'spa',
-    locationLabel: 'Pinehurst Ridge · Thunder Valley',
-    backdropSummary: 'Misty pine valley ridges, Thunder Ring timing tower, red & gold kerbs',
+    locationLabel: 'Pinehurst Ridge · Pine Valley',
+    backdropSummary: 'Misty pine valley ridges, Pinecrest Ring timing tower, red & gold kerbs',
     backgroundId: 'misty_valley',
     terrainMode: 'grass',
     horizonMode: 'misty_ridge',
@@ -70,12 +70,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'spa_ardenne_tower',
-    landmarkLabel: 'Thunder Ring Timing Tower & Pine Stand',
+    landmarkLabel: 'Pinecrest Ring Timing Tower & Pine Stand',
   },
   nurburgring: {
     trackId: 'nurburgring',
-    locationLabel: 'Iron Ridge Highlands',
-    backdropSummary: 'Dense mountain pines, Iron Ridge hilltop citadel, red & white kerbs',
+    locationLabel: 'Stonecrest Highlands',
+    backdropSummary: 'Dense mountain pines, Stonecrest hilltop citadel, red & white kerbs',
     backgroundId: 'misty_valley',
     terrainMode: 'grass',
     horizonMode: 'alpine',
@@ -95,12 +95,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'nurburgring_eifel_castle',
-    landmarkLabel: 'Iron Ridge Hilltop Citadel',
+    landmarkLabel: 'Stonecrest Hilltop Citadel',
   },
   lemans: {
     trackId: 'lemans',
     locationLabel: 'Golden Mesa · Westbound Plains',
-    backdropSummary: 'Golden dusk plains, sweeping pine avenues, Sunset Speedway arch bridge',
+    backdropSummary: 'Golden dusk plains, sweeping pine avenues, Sunridge Speedway arch bridge',
     backgroundId: 'golden_sunset',
     terrainMode: 'grass',
     horizonMode: 'sunset_ridge',
@@ -120,12 +120,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'lemans_dunlop_bridge',
-    landmarkLabel: 'Sunset Arch Footbridge & Grandstand',
+    landmarkLabel: 'Sunridge Arch Footbridge & Grandstand',
   },
   suzuka: {
     trackId: 'suzuka',
     locationLabel: 'Blossom Ridge · Alpine Valley',
-    backdropSummary: 'Cedar & blossom hills, Apex Loop Ferris wheel, crossover grandstands',
+    backdropSummary: 'Cedar & blossom hills, Helix Loop Ferris wheel, crossover grandstands',
     backgroundId: 'alpine_day',
     terrainMode: 'grass',
     horizonMode: 'alpine',
@@ -145,12 +145,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'suzuka_ferris_wheel',
-    landmarkLabel: 'Apex Loop Ferris Wheel & Blossom Hills',
+    landmarkLabel: 'Helix Loop Ferris Wheel & Blossom Hills',
   },
   bathurst: {
     trackId: 'bathurst',
-    locationLabel: 'Skyline Ridge · Ochre Peaks',
-    backdropSummary: 'Sun-baked mountain ridge, Skyline Loop crest signboard, ochre cliffs',
+    locationLabel: 'Crestline Ridge · Ochre Peaks',
+    backdropSummary: 'Sun-baked mountain ridge, Crestline Loop crest signboard, ochre cliffs',
     backgroundId: 'desert_canyon',
     terrainMode: 'coastal',
     horizonMode: 'canyon',
@@ -170,7 +170,7 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'bathurst_panorama_sign',
-    landmarkLabel: 'Skyline Loop Hillside Signboard',
+    landmarkLabel: 'Crestline Loop Hillside Signboard',
   },
   interlagos: {
     trackId: 'interlagos',
@@ -199,8 +199,8 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
   },
   laguna_seca: {
     trackId: 'laguna_seca',
-    locationLabel: 'Redrock Canyon · High Desert',
-    backdropSummary: 'Golden red-rock canyon hills, canyon oaks & Blind Drop crest bridge',
+    locationLabel: 'Copper Canyon · High Desert',
+    backdropSummary: 'Golden copper-rock canyon hills, canyon oaks & Blind Drop crest bridge',
     backgroundId: 'desert_canyon',
     terrainMode: 'desert',
     horizonMode: 'canyon',
@@ -220,11 +220,11 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'laguna_corkscrew_crest',
-    landmarkLabel: 'Redrock Canyon & Blind Drop Crest',
+    landmarkLabel: 'Copper Canyon & Blind Drop Crest',
   },
   monza: {
     trackId: 'monza',
-    locationLabel: 'Velocity Park · Northern Pines',
+    locationLabel: 'Jetstream Park · Northern Pines',
     backdropSummary: 'High-speed park umbrella pines, emerald & crimson kerbs, grandstands',
     backgroundId: 'alpine_day',
     terrainMode: 'grass',
@@ -245,7 +245,7 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'monza_royal_grandstand',
-    landmarkLabel: 'Velocity Park & Speed Grandstand',
+    landmarkLabel: 'Jetstream Park & Speed Grandstand',
   },
   silverstone: {
     trackId: 'silverstone',
@@ -270,12 +270,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'silverstone_airfield_tower',
-    landmarkLabel: 'Storm Track Control Tower & Wing Hangars',
+    landmarkLabel: 'Crosswind Control Tower & Wing Hangars',
   },
   cota: {
     trackId: 'cota',
-    locationLabel: 'Dusk Mesa · Neon Basin',
-    backdropSummary: 'Limestone basin terrain, glowing dusk sky & 77m Neon Spire Tower',
+    locationLabel: 'Dusk Mesa · Pulse Basin',
+    backdropSummary: 'Limestone basin terrain, glowing dusk sky & 77m Pulse Spire Tower',
     backgroundId: 'golden_sunset',
     terrainMode: 'desert',
     horizonMode: 'sunset_ridge',
@@ -295,7 +295,7 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'cota_observation_spire',
-    landmarkLabel: 'Neon Spire Tower & Turn 1 Hill',
+    landmarkLabel: 'Pulse Spire Tower & Turn 1 Hill',
   },
 };
 
@@ -356,7 +356,7 @@ export function resolveRaceTreeFoliageHex(
   fallbackSeasonTint: number
 ): number {
   if (weatherId === 'snow') return fallbackSeasonTint;
-  // Apex Loop combines pink blossom broadleaf trees with dark green alpine pines
+  // Helix Loop combines pink blossom broadleaf trees with dark green alpine pines
   if (env.trackId === 'suzuka') {
     return species === 'broadleaf' ? 0xffe2ec : 0x356137;
   }

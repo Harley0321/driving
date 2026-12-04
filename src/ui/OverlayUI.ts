@@ -646,6 +646,11 @@ export class OverlayUI {
   private pauseEl!: HTMLElement;
   private reportEl!: HTMLElement;
   private calibrationEl!: HTMLElement;
+  private transitionLoaderEl!: HTMLElement;
+  private transitionTitleEl!: HTMLElement;
+  private transitionSubEl!: HTMLElement;
+  private transitionPctEl!: HTMLElement;
+  private transitionFillEl!: HTMLElement;
   private calLiveGamepadsEl!: HTMLElement;
   private calPollTimer: number | null = null;
   private activeCalibrationDraft: WheelCalibration;
@@ -4199,6 +4204,47 @@ export class OverlayUI {
     this.calibrationEl.className = 'cc-modal cc-cal-modal';
     this.calibrationEl.hidden = true;
     this.root.appendChild(this.calibrationEl);
+
+    // =========================================================================
+    // 6. FAST STAGED TRANSITION LOADER (Scenario / Track / Showroom Switch)
+    // =========================================================================
+    this.transitionLoaderEl = document.createElement('section');
+    this.transitionLoaderEl.className = 'cc-transition-loader';
+    this.transitionLoaderEl.hidden = true;
+    this.transitionLoaderEl.setAttribute('role', 'status');
+    this.transitionLoaderEl.setAttribute('aria-live', 'polite');
+    this.transitionLoaderEl.innerHTML = `
+      <div class="cc-transition-card">
+        <div class="cc-transition-head">
+          <span class="cc-transition-title" data-ref="title">Preparing Session</span>
+          <span class="cc-transition-pct" data-ref="pct">0%</span>
+        </div>
+        <p class="cc-transition-sub" data-ref="sub">Configuring drivetrain &amp; circuit...</p>
+        <div class="cc-transition-bar-track">
+          <div class="cc-transition-bar-fill" data-ref="fill"></div>
+        </div>
+      </div>
+    `;
+    this.transitionTitleEl = this.transitionLoaderEl.querySelector('[data-ref="title"]')!;
+    this.transitionSubEl = this.transitionLoaderEl.querySelector('[data-ref="sub"]')!;
+    this.transitionPctEl = this.transitionLoaderEl.querySelector('[data-ref="pct"]')!;
+    this.transitionFillEl = this.transitionLoaderEl.querySelector('[data-ref="fill"]')!;
+    this.root.appendChild(this.transitionLoaderEl);
+  }
+
+  showTransitionLoader(title: string, subtitle: string, progress01: number): void {
+    if (!this.transitionLoaderEl) return;
+    const pct = Math.max(0, Math.min(100, Math.round(progress01 * 100)));
+    this.transitionTitleEl.textContent = title;
+    this.transitionSubEl.textContent = subtitle;
+    this.transitionPctEl.textContent = `${pct}%`;
+    this.transitionFillEl.style.transform = `scaleX(${Math.max(0.06, pct / 100)})`;
+    this.transitionLoaderEl.hidden = false;
+  }
+
+  hideTransitionLoader(): void {
+    if (!this.transitionLoaderEl) return;
+    this.transitionLoaderEl.hidden = true;
   }
 
   setMobileShowroomTab(tab: 'stage' | 'garage' | 'world' | 'setup'): void {
@@ -4861,7 +4907,7 @@ export class OverlayUI {
 
     this.raceModeBriefEl.innerHTML = `
       <div class="cc-rmb-top">
-        <strong>${escapeHtml(mode.name)}</strong>
+        <strong>${escapeHtml(mode.name)} · ${escapeHtml(track.shortName)}</strong>
         <span class="cc-rmb-tag">${escapeHtml(mode.lapsLabel)} · ${escapeHtml(opponentsText)}</span>
       </div>
       <div class="cc-rmb-rules">${escapeHtml(mode.rules)}</div>
@@ -6760,7 +6806,7 @@ export class OverlayUI {
       <div class="cc-modal-card cc-report-card">
         <div class="cc-report-header">
           <div>
-            <div class="cc-report-meta">${escapeHtml(report.carName)} · ${escapeHtml(scenarioName)}${report.raceModeName ? ` (${escapeHtml(report.raceModeName)})` : ''} · ${escapeHtml(weatherName)}</div>
+            <div class="cc-report-meta">${escapeHtml(report.carName)} · ${escapeHtml(scenarioName)}${report.raceTrackName ? ` · ${escapeHtml(report.raceTrackName)}` : ''}${report.raceModeName ? ` (${escapeHtml(report.raceModeName)})` : ''} · ${escapeHtml(weatherName)}</div>
             <h2>Driving Performance Debrief</h2>
           </div>
           <div class="cc-grade-badge" data-grade="${report.grade}">
