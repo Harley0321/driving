@@ -4798,9 +4798,9 @@ export class RoadWorld extends THREE.Group {
       this.raceLandmarkGroup.add(spire);
       this.raceLandmarks.push({group: spire, s: 102, lat: 21, alignBermGround: true});
     } else if (env.landmarkId === 'lemans_dunlop_bridge') {
-      addOverheadArchBridge(88, 'LE MANS · SARTHE', 'DUNLOP CHICANE ARCH', '#0f172a', '#facc15', true);
+      addOverheadArchBridge(88, 'SUNSET SPEEDWAY', 'TWILIGHT ENDURANCE ARCH', '#0f172a', '#facc15', true);
     } else if (env.landmarkId === 'laguna_corkscrew_crest') {
-      addOverheadArchBridge(90, 'LAGUNA SECA', 'MONTEREY CORKSCREW CREST', '#7c2d12', '#f8fafc', false);
+      addOverheadArchBridge(90, 'REDLINE CIRCUIT', 'REDROCK BLIND DROP CREST', '#7c2d12', '#f8fafc', false);
     } else if (env.landmarkId === 'nurburgring_eifel_castle') {
       const castle = new THREE.Group();
       const stoneMat = this.trackLmMat(
@@ -4831,7 +4831,7 @@ export class RoadWorld extends THREE.Group {
       const cab = new THREE.Mesh(this.trackLmGeo(new THREE.BoxGeometry(7.2, 4.2, 7.8)), glassTowerMat);
       cab.position.y = 20;
       const bandTex = this.trackLmTex(
-        createLandmarkBannerTexture('SPA-FRANCORCHAMPS', 'EAU ROUGE · ARDENNES', '#111827', '#facc15', '#dc2626')
+        createLandmarkBannerTexture('THUNDER RING', 'PINEHURST RIDGE · VALLEY', '#111827', '#facc15', '#dc2626')
       );
       const band = new THREE.Mesh(
         this.trackLmGeo(new THREE.BoxGeometry(5.8, 2.2, 6.8)),
@@ -4849,7 +4849,7 @@ export class RoadWorld extends THREE.Group {
       );
       ochreHill.position.y = 3.5;
       const boardTex = this.trackLmTex(
-        createLandmarkBannerTexture('MOUNT PANORAMA', 'BATHURST · NSW AUSTRALIA', '#f8fafc', '#0f172a', '#dc2626')
+        createLandmarkBannerTexture('SKYLINE LOOP', 'OCHRE PEAKS · SUMMIT', '#f8fafc', '#0f172a', '#dc2626')
       );
       const board = new THREE.Mesh(
         this.trackLmGeo(new THREE.BoxGeometry(22, 5.2, 0.8)),
@@ -4867,9 +4867,9 @@ export class RoadWorld extends THREE.Group {
         alignBermGround: true,
       });
     } else if (env.landmarkId === 'interlagos_sao_paulo_lake') {
-      addOverheadArchBridge(96, 'INTERLAGOS · SÃO PAULO', 'AUTÓDROMO JOSÉ CARLOS PACE', '#064e3b', '#facc15', false);
+      addOverheadArchBridge(96, 'COASTLINE CIRCUIT', 'EMERALD BAY WATERFRONT', '#064e3b', '#facc15', false);
     } else if (env.landmarkId === 'monza_royal_grandstand') {
-      addOverheadArchBridge(92, 'AUTODROMO DI MONZA', 'TEMPIO DELLA VELOCITÀ', '#14532d', '#dc2626', false);
+      addOverheadArchBridge(92, 'VELOCITY CIRCUIT', 'TEMPLE OF TOP SPEED', '#14532d', '#dc2626', false);
     } else if (env.landmarkId === 'silverstone_airfield_tower') {
       const airfield = new THREE.Group();
       const brickMat = this.trackLmMat(
@@ -4979,6 +4979,8 @@ export class RoadWorld extends THREE.Group {
       );
       this.rebuildRaceGrid();
       this.rebuildRaceLandmarks(this.raceTrackId);
+    } else {
+      this.releaseRaceAssets();
     }
 
     this.carS = 0;
@@ -5881,6 +5883,9 @@ export class RoadWorld extends THREE.Group {
   ): void {
     this.frameCounter++;
     this.skyClock += dt;
+    if (this.showroomMode && !playing) {
+      return;
+    }
     this.lastPlayerSpeedMs = playing ? speedMs : 0;
     this.trafficHonkToastCooldown = Math.max(0, this.trafficHonkToastCooldown - dt);
     this.trafficHonkAudioCooldown = Math.max(0, this.trafficHonkAudioCooldown - dt);
@@ -6353,7 +6358,7 @@ export class RoadWorld extends THREE.Group {
         );
       }
 
-      // Position Checkered Start/Finish line ahead of nose (s = 4) and overhead FIA 5-light gantry (s = 18)
+      // Position Checkered Start/Finish line ahead of nose (s = 4) and overhead 5-light gantry (s = 18)
       const maxLandmarkAheadM = Math.min(260, Math.max(150, this.farCullDistanceM + 25));
       const lineRel = signedWrappedDelta(4, wrappedS, loopLen);
       const lineInView = lineRel >= -40 && lineRel <= maxLandmarkAheadM;
@@ -6379,7 +6384,7 @@ export class RoadWorld extends THREE.Group {
         this.raceStartGantry.rotation.set(this.roadGradeAt(18), -gFrame.yaw, 0, 'YXZ');
       }
 
-      // Update 5 FIA starting gantry lights only when hex changes
+      // Update 5 starting gantry lights only when hex changes
       const celebrateOnFinish = this.raceState.raceFinished;
       for (let i = 0; i < this.raceLightMats.length; i++) {
         const nextHex = celebrateOnFinish
@@ -7498,16 +7503,46 @@ export class RoadWorld extends THREE.Group {
     }
   }
 
-  dispose(): void {
+  releaseRaceAssets(): void {
     this.clearRaceLandmarks();
+    for (const entry of this.raceCars) {
+      entry.group.removeFromParent();
+      entry.headMat.dispose();
+      entry.brakeMat.dispose();
+      entry.pursuerRedMat?.dispose();
+      entry.pursuerBlueMat?.dispose();
+    }
+    this.raceCars = [];
+    for (const bundle of this.raceGeoCache.values()) {
+      bundle.geoSet.bodyGeo.dispose();
+      bundle.geoSet.glassGeo.dispose();
+      bundle.geoSet.trimGeo.dispose();
+      bundle.geoSet.chromeGeo.dispose();
+      bundle.geoSet.headlightGeo.dispose();
+      bundle.geoSet.taillightGeo.dispose();
+      bundle.geoSet.leftSignalGeo.dispose();
+      bundle.geoSet.rightSignalGeo.dispose();
+      bundle.frontWheelGeos.tireGeo.dispose();
+      bundle.frontWheelGeos.rimGeo.dispose();
+      bundle.frontWheelGeos.brakeGeo.dispose();
+      bundle.frontWheelGeos.caliperGeo.dispose();
+      bundle.rearWheelGeos.tireGeo.dispose();
+      bundle.rearWheelGeos.rimGeo.dispose();
+      bundle.rearWheelGeos.brakeGeo.dispose();
+      bundle.rearWheelGeos.caliperGeo.dispose();
+      bundle.mergedPlates?.dispose();
+      bundle.mergedRotors?.dispose();
+      bundle.mergedCalipers?.dispose();
+    }
+    this.raceGeoCache.clear();
     for (const tex of this.raceKerbTextures.values()) {
       if (tex !== this.roadTexRace) tex.dispose();
     }
     this.raceKerbTextures.clear();
-    for (const entry of this.raceCars) {
-      entry.headMat.dispose();
-      entry.brakeMat.dispose();
-    }
+  }
+
+  dispose(): void {
+    this.releaseRaceAssets();
     for (const m of this.disposableInstancedMeshes) m.dispose();
     for (const g of this.disposableGeometries) g.dispose();
     for (const m of this.disposableMaterials) m.dispose();

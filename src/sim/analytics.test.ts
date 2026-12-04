@@ -95,7 +95,7 @@ test('analytics builds multi-lap telemetry series and attaches race winner metad
   analytics.update(0.25, state, makeInputs({throttle: 0.2, brake: 0.75, requestedGear: 3}), 2);
 
   analytics.setRaceSummary({
-    trackName: 'Suzuka',
+    trackName: 'Apex Loop',
     position: 1,
     totalCars: 9,
     bestLapSec: 34.2,

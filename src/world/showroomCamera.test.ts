@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
 import {
+  DEFAULT_SHOWROOM_ZOOM,
+  MAX_SHOWROOM_ZOOM,
+  MIN_SHOWROOM_ZOOM,
   SHOWROOM_CYCLORAMA_SAFE_RADIUS_M,
   SHOWROOM_ORBIT_RADIUS_M,
   SHOWROOM_STAGE_Z,
+  clampShowroomZoomFactor,
   getShowroomCameraPose,
   getShowroomHeightBoost,
   getShowroomOrbitPose,
@@ -170,4 +174,67 @@ test('solveShowroomCameraFrame pulls portrait camera back inside cyclorama bound
     'Mobile landscape raises lookAt.y and camera.y to lower the car below the top header card'
   );
 });
+
+test('clampShowroomZoomFactor and solveShowroomCameraFrame smoothly zoom inside cyclorama bounds', () => {
+  assert.equal(clampShowroomZoomFactor(Number.NaN), DEFAULT_SHOWROOM_ZOOM);
+  assert.equal(clampShowroomZoomFactor(0.1), MIN_SHOWROOM_ZOOM);
+  assert.equal(clampShowroomZoomFactor(4.0), MAX_SHOWROOM_ZOOM);
+  assert.equal(clampShowroomZoomFactor(0.5, 'cabin'), 0.78);
+  assert.equal(clampShowroomZoomFactor(2.0, 'cabin'), 1.30);
+
+  const hero = getShowroomCameraPose('hero', CAR_PRESETS.veltari_solen);
+  const normal = solveShowroomCameraFrame({
+    position: hero.position,
+    lookAt: hero.lookAt,
+    fovDeg: hero.fovDeg,
+    aspect: 16 / 9,
+    carLengthM: CAR_PRESETS.veltari_solen.lengthM,
+    preset: 'hero',
+    zoomFactor: 1.0,
+  });
+  assert.deepEqual(normal.position, hero.position);
+
+  const zoomedIn = solveShowroomCameraFrame({
+    position: hero.position,
+    lookAt: hero.lookAt,
+    fovDeg: hero.fovDeg,
+    aspect: 16 / 9,
+    carLengthM: CAR_PRESETS.veltari_solen.lengthM,
+    preset: 'hero',
+    zoomFactor: 0.65,
+  });
+  const zoomedOut = solveShowroomCameraFrame({
+    position: hero.position,
+    lookAt: hero.lookAt,
+    fovDeg: hero.fovDeg,
+    aspect: 390 / 844,
+    carLengthM: CAR_PRESETS.veltari_solen.lengthM,
+    preset: 'hero',
+    mobileLayout: true,
+    zoomFactor: 1.48,
+  });
+
+  const distNormal = Math.hypot(
+    normal.position[0] - normal.lookAt[0],
+    normal.position[1] - normal.lookAt[1],
+    normal.position[2] - normal.lookAt[2]
+  );
+  const distIn = Math.hypot(
+    zoomedIn.position[0] - zoomedIn.lookAt[0],
+    zoomedIn.position[1] - zoomedIn.lookAt[1],
+    zoomedIn.position[2] - zoomedIn.lookAt[2]
+  );
+  assert.ok(distIn < distNormal * 0.75, 'Zooming in moves camera smoothly closer');
+
+  const radialOutXZ = Math.hypot(
+    zoomedOut.position[0],
+    zoomedOut.position[2] - SHOWROOM_STAGE_Z
+  );
+  assert.ok(
+    radialOutXZ <= SHOWROOM_CYCLORAMA_SAFE_RADIUS_M,
+    `Zoomed-out mobile portrait radialXZ (${radialOutXZ.toFixed(2)}m) stays inside cyclorama`
+  );
+  assert.ok(zoomedOut.position[1] >= 0.78, 'Zoomed camera stays safely above floor');
+});
+
 

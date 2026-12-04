@@ -119,7 +119,7 @@ import {OverlayUI} from './ui/OverlayUI';
 import type {OpeningSplash} from './ui/OpeningSplash';
 import {CockpitRig} from './world/CockpitRig';
 import {RoadWorld} from './world/RoadWorld';
-import {ShowroomCarStage} from './world/ShowroomCarStage';
+import {ShowroomCarStage, type ShowroomPanelKey} from './world/ShowroomCarStage';
 import {
   BACKGROUND_PRESETS,
   SCENARIO_DEFAULT_BACKGROUNDS,
@@ -151,8 +151,10 @@ import {
   clampTrafficVehicleCount,
 } from './world/trafficFlow';
 import {
+  DEFAULT_SHOWROOM_ZOOM,
   SHOWROOM_ORBIT_SPEED_RAD_S,
   SHOWROOM_STAGE_Z,
+  clampShowroomZoomFactor,
   getShowroomCameraPose,
   getShowroomOrbitPose,
   solveShowroomCameraFrame,
@@ -281,6 +283,8 @@ export class DrivingSimApp extends xb.Script {
   private titleWaitTime = 0;
   private userHonkTimer = 0;
   private showroomPreset: ShowroomCameraPreset = 'hero';
+  private showroomZoomFactor = DEFAULT_SHOWROOM_ZOOM;
+  private showroomRevTimer: number | null = null;
   private showroomSpinActive = false;
   private showroomOrbitAngle = 0;
   private showroomTargetPos = SHOWROOM_EYE_POS.clone();
@@ -482,6 +486,9 @@ export class DrivingSimApp extends xb.Script {
       onHapticsIntensityChange: (pct) => this.setHapticsIntensity(pct),
       onRotateShowroom: (deltaRad, inertiaVelRadS = 0) =>
         this.showroomStage.rotateBy(deltaRad, inertiaVelRadS),
+      onZoomShowroom: (value, mode = 'multiply') => this.adjustShowroomZoom(value, mode),
+      onToggleShowroomPanel: (panel) => this.toggleShowroomPanel(panel),
+      onPreviewShowroomEngine: () => this.triggerShowroomEnginePreview(),
       onStepCar: (delta) => this.cycleCar(delta),
       onSelectShowroomView: (preset) => this.applyShowroomView(preset),
       onToggleShowroomSpin: () => this.toggleShowroomSpin(),
@@ -496,6 +503,8 @@ export class DrivingSimApp extends xb.Script {
       onReturnToTitle: () => this.returnToTitle(),
       onPauseToggle: () => this.togglePause(),
       onMuteToggle: () => this.toggleMute(),
+      onMusicToggle: () => this.toggleMusic(),
+      onPlayUiSound: (kind = 'tap') => this.audio.playUiSound(kind),
       onIgnition: () => this.handleIgnition(),
       onHandbrakeToggle: () => this.input.toggleHandbrake(),
       onToggleSignal: (side: 'left' | 'right') => this.input.toggleTurnSignal(side),
@@ -657,6 +666,8 @@ export class DrivingSimApp extends xb.Script {
     this.ui.setHapticsIntensity(this.hapticsIntensityPct);
     this.applyShowroomView('hero');
     this.ui.setShowroomBeams(this.showroomStage.isHeadlightsHighBeam());
+    this.ui.setShowroomPanels(this.showroomStage.getOpenPanelsState());
+    this.ui.setMusicEnabled(this.audio.isMusicEnabled());
     const urlTouch = params.get('touch');
     if (urlTouch === '1') {
       this.ui.setTouchCockpitMode(true, true);
@@ -674,6 +685,8 @@ export class DrivingSimApp extends xb.Script {
     window.addEventListener('touchstart', this.handleFirstGesture, {passive: true});
     window.addEventListener('keydown', this.handleFirstGesture, {passive: true});
     document.addEventListener('visibilitychange', this.handleVisibilityAudioResume);
+    window.addEventListener('pagehide', this.handlePageHideSuspend);
+    window.addEventListener('pageshow', this.handleVisibilityAudioResume);
     if (renderer instanceof THREE.WebGLRenderer) {
       this.driverLookCanvas = renderer.domElement;
       this.driverLookCanvas.addEventListener('pointerdown', this.handleDriverLookStart);
@@ -789,17 +802,38 @@ export class DrivingSimApp extends xb.Script {
   };
 
   private handleVisibilityAudioResume = (): void => {
-    if (document.visibilityState === 'visible' && this.gameState === 'playing') {
-      this.audio.unlock();
-      void this.displayManager?.ensureWakeLock();
+    if (document.visibilityState === 'hidden') {
+      this.audio.suspendForBackground();
+      if (this.showroomRevTimer !== null) {
+        window.clearTimeout(this.showroomRevTimer);
+        this.showroomRevTimer = null;
+      }
+      this.ui?.setShowroomEnginePreviewActive(false);
+    } else if (document.visibilityState === 'visible') {
+      this.audio.resumeFromBackground(!this.audio.isMuted());
+      if (this.gameState === 'playing') {
+        this.audio.unlock();
+        void this.displayManager?.ensureWakeLock();
+      }
     }
+  };
+
+  private handlePageHideSuspend = (): void => {
+    this.audio.suspendForBackground();
   };
 
   private handleVisibilityChange(hidden: boolean): void {
     if (hidden) {
       this.lastPerfFrameMs = 0;
+      this.audio.suspendForBackground();
+      if (this.showroomRevTimer !== null) {
+        window.clearTimeout(this.showroomRevTimer);
+        this.showroomRevTimer = null;
+      }
+      this.ui?.setShowroomEnginePreviewActive(false);
     } else {
       this.lastPerfFrameMs = performance.now();
+      this.audio.resumeFromBackground(!this.audio.isMuted());
       if (this.gameState === 'playing') {
         this.audio.unlock();
       }
@@ -1809,6 +1843,12 @@ export class DrivingSimApp extends xb.Script {
     if (!fromAutostart || navigator.userActivation?.hasBeenActive) {
       this.audio.unlock();
     }
+    this.audio.stopShowroomEnginePreview();
+    if (this.showroomRevTimer !== null) {
+      window.clearTimeout(this.showroomRevTimer);
+      this.showroomRevTimer = null;
+    }
+    this.ui?.setShowroomEnginePreviewActive(false);
     this.resetSessionState();
     this.perfTracker.reset();
     this.lastPerfFrameMs = 0;
@@ -1820,6 +1860,7 @@ export class DrivingSimApp extends xb.Script {
     }
     this.cockpit.visible = true;
     this.showroomStage.visible = false;
+    this.showroomStage.releaseTransientCaches();
     this.world.setShowroomMode(false);
     const activeAtm = this.world.getActiveAtmosphere();
     this.showroomStage.setShadowContext(activeAtm.nightFactor, false, activeAtm.sunHex);
@@ -1833,7 +1874,7 @@ export class DrivingSimApp extends xb.Script {
       attemptIgnition(this.drivetrain, 1.0, true, car);
       const raceToast =
         this.scenarioId === 'race'
-          ? `${getRaceModeSpec(this.raceModeId).name}: ${getRaceModeSpec(this.raceModeId).rules}`
+          ? `${getRaceModeSpec(this.raceModeId).name} · ${RACE_TRACK_PRESETS[this.raceTrackId].shortName}: ${getRaceModeSpec(this.raceModeId).rules}`
           : `${car.shortName}: ${WEATHER_PRESETS[this.weatherId].advisory}`;
       this.showToast(raceToast, 'info');
     } else {
@@ -1967,12 +2008,50 @@ export class DrivingSimApp extends xb.Script {
     this.showroomSpinActive = false;
     this.ui?.setShowroomSpin(false);
     this.showroomPreset = preset;
+    this.showroomZoomFactor = DEFAULT_SHOWROOM_ZOOM;
+    this.ui?.setShowroomZoom(DEFAULT_SHOWROOM_ZOOM);
     this.ui?.setShowroomView(preset);
     const pose = getShowroomCameraPose(preset, this.getActiveCar());
     this.showroomTargetPos.set(pose.position[0], pose.position[1], pose.position[2]);
     this.showroomTargetLook.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2]);
     this.showroomTargetFov = pose.fovDeg;
     this.showroomStage.setTurntableTarget(pose.turntableAngleRad, pose.autoRotate);
+  }
+
+  private adjustShowroomZoom(
+    value: number,
+    mode: 'multiply' | 'set' = 'multiply'
+  ): number {
+    const preset = this.showroomSpinActive ? undefined : this.showroomPreset;
+    const raw = mode === 'set' ? value : this.showroomZoomFactor * value;
+    this.showroomZoomFactor = clampShowroomZoomFactor(raw, preset);
+    this.ui?.setShowroomZoom(this.showroomZoomFactor);
+    return this.showroomZoomFactor;
+  }
+
+  private toggleShowroomPanel(panel: ShowroomPanelKey): boolean {
+    this.audio.unlock();
+    this.audio.playUiSound('toggle');
+    const open = this.showroomStage.togglePanel(panel);
+    this.ui?.setShowroomPanels(this.showroomStage.getOpenPanelsState());
+    return open;
+  }
+
+  private triggerShowroomEnginePreview(): number {
+    if (this.showroomRevTimer !== null) {
+      window.clearTimeout(this.showroomRevTimer);
+      this.showroomRevTimer = null;
+    }
+    const car = this.getActiveCar();
+    const durationMs = this.audio.playShowroomEnginePreview(car);
+    this.ui?.setShowroomEnginePreviewActive(durationMs > 0);
+    if (durationMs > 0) {
+      this.showroomRevTimer = window.setTimeout(() => {
+        this.showroomRevTimer = null;
+        this.ui?.setShowroomEnginePreviewActive(false);
+      }, durationMs);
+    }
+    return durationMs;
   }
 
   private toggleShowroomSpin(): boolean {
@@ -2018,6 +2097,7 @@ export class DrivingSimApp extends xb.Script {
       this.previewCarPaint,
       this.previewCarWheels
     );
+    this.ui?.setShowroomPanels(this.showroomStage.getOpenPanelsState());
     this.ui?.syncCarCustomizationState(
       this.carId,
       this.previewCarDesign,
@@ -2037,6 +2117,17 @@ export class DrivingSimApp extends xb.Script {
     const nextMuted = !this.audio.isMuted();
     this.audio.setMuted(nextMuted);
     this.ui.setMuted(nextMuted);
+    if (nextMuted) {
+      this.ui?.setShowroomEnginePreviewActive(false);
+    }
+  }
+
+  private toggleMusic(): void {
+    this.audio.unlock();
+    const nextMusic = !this.audio.isMusicEnabled();
+    this.audio.setMusicEnabled(nextMusic);
+    this.audio.playUiSound('toggle');
+    this.ui.setMusicEnabled(nextMusic);
   }
 
   private handleIgnition(): void {
@@ -2166,8 +2257,9 @@ export class DrivingSimApp extends xb.Script {
           carLengthM: this.getActiveCar().lengthM,
           preset: this.showroomSpinActive ? undefined : this.showroomPreset,
           mobileLayout: isMobileStage,
+          zoomFactor: this.showroomZoomFactor,
         });
-        if (isMobileStage) {
+        if (isMobileStage || Math.abs(this.showroomZoomFactor - 1.0) > 0.002) {
           cam.position.set(framed.position[0], framed.position[1], framed.position[2]);
         }
         this._tmpLookDir.set(framed.lookAt[0], framed.lookAt[1], framed.lookAt[2]);
@@ -2385,10 +2477,8 @@ export class DrivingSimApp extends xb.Script {
     const car = this.getActiveCar();
 
     if (this.gameState !== 'playing') {
-      // Gentle scenic world & turntable animation behind title/pause/report screens
+      // Only animate active showroom stage on title; avoid redundant road world updates while paused/in-showroom
       this.titleWaitTime += dt;
-      const idleSpeed = 0;
-      this.world.updateWorld(dt, idleSpeed, 0, false);
       if (this.gameState === 'title') {
         this.showroomStage.update(dt);
       }

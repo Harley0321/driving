@@ -47,6 +47,8 @@ import {
 import {
   computeCarDesignSignature,
   getShowroomSpecForCar,
+  type ShowroomOpenPanelsState,
+  type ShowroomPanelKey,
 } from '../world/ShowroomCarStage';
 import type {
   BackgroundId,
@@ -184,6 +186,9 @@ export interface OverlayActions {
   onTrafficDensityChange: (count: number) => void;
   onHapticsIntensityChange: (pct: number) => void;
   onRotateShowroom: (deltaRad: number, inertiaVelRadS?: number) => void;
+  onZoomShowroom?: (value: number, mode?: 'multiply' | 'set') => number;
+  onToggleShowroomPanel?: (panel: ShowroomPanelKey) => boolean;
+  onPreviewShowroomEngine?: () => number;
   onStepCar?: (delta: -1 | 1) => void;
   onSelectShowroomView: (preset: ShowroomCameraPreset) => void;
   onToggleShowroomSpin: () => boolean;
@@ -194,6 +199,8 @@ export interface OverlayActions {
   onReturnToTitle: () => void;
   onPauseToggle: () => void;
   onMuteToggle: () => void;
+  onMusicToggle?: () => void;
+  onPlayUiSound?: (kind?: 'tap' | 'confirm' | 'toggle') => void;
   onIgnition: () => void;
   onHandbrakeToggle: () => void;
   onToggleSignal: (side: 'left' | 'right') => void;
@@ -269,6 +276,9 @@ export class OverlayUI {
   private activeGarageFilter: 'all' | 'Hypercar' | 'Supercar' | 'Luxury' | 'JDM' = 'all';
   private hasInitializedCarScroll = false;
   private showroomViewButtons = new Map<ShowroomCameraPreset, HTMLButtonElement>();
+  private showroomPanelButtons = new Map<ShowroomPanelKey, HTMLButtonElement>();
+  private showroomZoomResetBtn!: HTMLButtonElement;
+  private showroomRevBtn!: HTMLButtonElement;
   private showroomSpinBtn!: HTMLButtonElement;
   private showroomBeamsBtn!: HTMLButtonElement;
   private stagePrevBtn!: HTMLButtonElement;
@@ -420,6 +430,9 @@ export class OverlayUI {
   private titleDriftValEl!: HTMLElement;
   private titleGfxButtons = new Map<GraphicsQuality, HTMLButtonElement>();
   private titleAdaptiveGfxBtn!: HTMLButtonElement;
+  private titleMusicBtn!: HTMLButtonElement;
+  private hudDrawerMusicBtn!: HTMLButtonElement;
+  private pauseMusicBtn!: HTMLButtonElement;
   private titleClutchManualBtn!: HTMLButtonElement;
   private titleClutchAssistBtn!: HTMLButtonElement;
   private titleHandRightBtn!: HTMLButtonElement;
@@ -563,6 +576,7 @@ export class OverlayUI {
 
   // Overhead track minimap refs
   private hudMapContainerEl!: HTMLElement;
+  private hudMapTitleEl!: HTMLElement;
   private hudMapSvgEl!: SVGSVGElement;
   private hudMapWorldGroupEl!: SVGGElement;
   private hudMapCompassNeedleEl!: HTMLElement;
@@ -645,6 +659,24 @@ export class OverlayUI {
     this.touchCockpitMode = OverlayUI.detectTouchDevice();
     this.mapVisible = !OverlayUI.isCompactViewport();
     this.buildDom();
+    this.root.addEventListener(
+      'click',
+      (ev) => {
+        const target = ev.target as HTMLElement | null;
+        const btn = target?.closest('button');
+        if (!btn) return;
+        if (
+          btn.closest(
+            '.cc-touch-cockpit, .cc-shifter-card, [data-no-ui-click]'
+          )
+        ) {
+          return;
+        }
+        const kind = btn.classList.contains('cc-btn-primary') ? 'confirm' : 'tap';
+        this.actions.onPlayUiSound?.(kind);
+      },
+      {passive: true}
+    );
     this.setTouchCockpitMode(this.touchCockpitMode);
     this.setGameState('title');
   }
@@ -1117,6 +1149,86 @@ export class OverlayUI {
     });
     stageToolbar.appendChild(this.showroomBeamsBtn);
 
+    const panelDivider = document.createElement('span');
+    panelDivider.className = 'cc-stage-divider';
+    panelDivider.setAttribute('aria-hidden', 'true');
+    stageToolbar.appendChild(panelDivider);
+
+    const panelControls: Array<{panel: ShowroomPanelKey; label: string}> = [
+      {panel: 'doors', label: 'Doors'},
+      {panel: 'hood', label: 'Hood'},
+      {panel: 'trunk', label: 'Trunk'},
+    ];
+    for (const {panel, label} of panelControls) {
+      const pBtn = document.createElement('button');
+      pBtn.type = 'button';
+      pBtn.className = 'cc-stage-pill cc-stage-panel-btn';
+      pBtn.dataset.panel = panel;
+      pBtn.dataset.testid = `showroom-panel-${panel}`;
+      pBtn.textContent = label;
+      pBtn.setAttribute('aria-pressed', 'false');
+      pBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      pBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.actions.onToggleShowroomPanel?.(panel);
+      });
+      this.showroomPanelButtons.set(panel, pBtn);
+      stageToolbar.appendChild(pBtn);
+    }
+
+    this.showroomRevBtn = document.createElement('button');
+    this.showroomRevBtn.type = 'button';
+    this.showroomRevBtn.className = 'cc-stage-pill cc-stage-rev-btn';
+    this.showroomRevBtn.dataset.testid = 'showroom-rev-btn';
+    this.showroomRevBtn.dataset.noUiClick = '1';
+    this.showroomRevBtn.textContent = 'Rev Engine';
+    this.showroomRevBtn.setAttribute('aria-label', 'Preview vehicle crank and engine exhaust sound');
+    this.showroomRevBtn.setAttribute('aria-pressed', 'false');
+    this.showroomRevBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.showroomRevBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.actions.onPreviewShowroomEngine?.();
+    });
+    stageToolbar.appendChild(this.showroomRevBtn);
+
+    const zoomOutBtn = document.createElement('button');
+    zoomOutBtn.type = 'button';
+    zoomOutBtn.className = 'cc-stage-pill cc-stage-zoom-btn';
+    zoomOutBtn.dataset.testid = 'showroom-zoom-out';
+    zoomOutBtn.textContent = '−';
+    zoomOutBtn.setAttribute('aria-label', 'Zoom out camera');
+    zoomOutBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    zoomOutBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.actions.onZoomShowroom?.(1.14, 'multiply');
+    });
+
+    this.showroomZoomResetBtn = document.createElement('button');
+    this.showroomZoomResetBtn.type = 'button';
+    this.showroomZoomResetBtn.className = 'cc-stage-pill cc-stage-zoom-reset';
+    this.showroomZoomResetBtn.dataset.testid = 'showroom-zoom-reset';
+    this.showroomZoomResetBtn.textContent = '1.0×';
+    this.showroomZoomResetBtn.setAttribute('aria-label', 'Reset showroom camera zoom');
+    this.showroomZoomResetBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.showroomZoomResetBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.actions.onZoomShowroom?.(1.0, 'set');
+    });
+
+    const zoomInBtn = document.createElement('button');
+    zoomInBtn.type = 'button';
+    zoomInBtn.className = 'cc-stage-pill cc-stage-zoom-btn';
+    zoomInBtn.dataset.testid = 'showroom-zoom-in';
+    zoomInBtn.textContent = '+';
+    zoomInBtn.setAttribute('aria-label', 'Zoom in camera');
+    zoomInBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    zoomInBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.actions.onZoomShowroom?.(0.88, 'multiply');
+    });
+
+    stageToolbar.append(zoomOutBtn, this.showroomZoomResetBtn, zoomInBtn);
+
     // Compact Carousel Controls (placed inside slim customizer dock header to keep circular platform clear)
     this.stagePrevBtn = document.createElement('button');
     this.stagePrevBtn.type = 'button';
@@ -1152,19 +1264,46 @@ export class OverlayUI {
 
     stageViewport.append(stageToolbar);
 
+    const activeStagePointers = new Map<number, {x: number; y: number}>();
+    let prevPinchDist = 0;
     let draggingStage = false;
     let lastStageX = 0;
     let lastStageTime = 0;
     let dragVelocityRadS = 0;
+    const getPinchDistance = (): number => {
+      if (activeStagePointers.size < 2) return 0;
+      const pts = Array.from(activeStagePointers.values());
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    };
     stageViewport.addEventListener('pointerdown', (ev) => {
-      draggingStage = true;
-      lastStageX = ev.clientX;
-      lastStageTime = performance.now();
-      dragVelocityRadS = 0;
-      stageViewport.classList.add('is-dragging');
+      activeStagePointers.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
       stageViewport.setPointerCapture?.(ev.pointerId);
+      if (activeStagePointers.size >= 2) {
+        draggingStage = false;
+        dragVelocityRadS = 0;
+        prevPinchDist = getPinchDistance();
+        stageViewport.classList.remove('is-dragging');
+      } else {
+        draggingStage = true;
+        lastStageX = ev.clientX;
+        lastStageTime = performance.now();
+        dragVelocityRadS = 0;
+        stageViewport.classList.add('is-dragging');
+      }
     });
     stageViewport.addEventListener('pointermove', (ev) => {
+      if (activeStagePointers.has(ev.pointerId)) {
+        activeStagePointers.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+      }
+      if (activeStagePointers.size >= 2) {
+        const nextDist = getPinchDistance();
+        if (prevPinchDist > 8 && nextDist > 8) {
+          const zoomDelta = prevPinchDist / nextDist;
+          this.actions.onZoomShowroom?.(zoomDelta, 'multiply');
+        }
+        prevPinchDist = nextDist;
+        return;
+      }
       if (!draggingStage) return;
       const now = performance.now();
       const dtSec = Math.max(0.004, (now - lastStageTime) / 1000);
@@ -1178,10 +1317,24 @@ export class OverlayUI {
       }
     });
     const endStageDrag = (ev: PointerEvent) => {
-      if (!draggingStage) return;
+      activeStagePointers.delete(ev.pointerId);
+      stageViewport.releasePointerCapture?.(ev.pointerId);
+      if (activeStagePointers.size < 2) {
+        prevPinchDist = 0;
+      }
+      if (activeStagePointers.size === 1) {
+        const remaining = Array.from(activeStagePointers.values())[0];
+        lastStageX = remaining.x;
+        lastStageTime = performance.now();
+        dragVelocityRadS = 0;
+        return;
+      }
+      if (!draggingStage) {
+        stageViewport.classList.remove('is-dragging');
+        return;
+      }
       draggingStage = false;
       stageViewport.classList.remove('is-dragging');
-      stageViewport.releasePointerCapture?.(ev.pointerId);
       const staleMs = performance.now() - lastStageTime;
       const inertia = staleMs < 85 ? dragVelocityRadS : 0;
       if (Math.abs(inertia) > 0.14) {
@@ -1191,6 +1344,16 @@ export class OverlayUI {
     };
     stageViewport.addEventListener('pointerup', endStageDrag);
     stageViewport.addEventListener('pointercancel', endStageDrag);
+    stageViewport.addEventListener(
+      'wheel',
+      (ev) => {
+        if (Math.abs(ev.deltaY) < 0.5) return;
+        ev.preventDefault();
+        const factor = ev.deltaY > 0 ? 1.07 : 0.93;
+        this.actions.onZoomShowroom?.(factor, 'multiply');
+      },
+      {passive: false}
+    );
 
     const bodyDesignCard = document.createElement('div');
     bodyDesignCard.className = 'cc-body-design-card';
@@ -2366,6 +2529,16 @@ export class OverlayUI {
     titleGfxGroup.appendChild(titleAdaptiveBtn);
     this.titleAdaptiveGfxBtn = titleAdaptiveBtn;
 
+    this.titleMusicBtn = document.createElement('button');
+    this.titleMusicBtn.type = 'button';
+    this.titleMusicBtn.className = 'cc-mini-btn is-active';
+    this.titleMusicBtn.dataset.testid = 'title-music-btn';
+    this.titleMusicBtn.dataset.noUiClick = '1';
+    this.titleMusicBtn.textContent = 'Music: ON';
+    this.titleMusicBtn.setAttribute('aria-pressed', 'true');
+    this.titleMusicBtn.addEventListener('click', () => this.actions.onMusicToggle?.());
+    titleGfxGroup.appendChild(this.titleMusicBtn);
+
     this.titleSteerSensSlider.addEventListener('input', () => {
       this.emitDrivingSettings({steeringSensitivity: Number(this.titleSteerSensSlider.value)});
     });
@@ -2650,7 +2823,7 @@ export class OverlayUI {
     `;
     hud.appendChild(this.tutorialBoxEl);
 
-    // Top-center: Race Circuit Telemetry Banner (FIA 5-Light Start, Position, Lap & Corner Callout)
+    // Top-center: Race Circuit Telemetry Banner (5-Light Start, Position, Lap & Corner Callout)
     this.raceBannerEl = document.createElement('div');
     this.raceBannerEl.className = 'cc-race-banner';
     this.raceBannerEl.setAttribute('data-testid', 'race-banner');
@@ -2658,11 +2831,11 @@ export class OverlayUI {
     this.raceBannerEl.innerHTML = `
       <div class="cc-race-head">
         <div class="cc-race-title-wrap">
-          <span class="cc-race-track-name" data-ref="raceTrack">Spa-Francorchamps</span>
+          <span class="cc-race-track-name" data-ref="raceTrack">${escapeHtml(RACE_TRACK_PRESETS[DEFAULT_RACE_TRACK_ID].shortName)}</span>
           <span class="cc-race-class-pill" data-ref="raceClassPill">Mixed Field</span>
         </div>
         <div class="cc-race-lights-wrap">
-          <div class="cc-fia-lights" aria-label="FIA starting gantry lights">
+          <div class="cc-fia-lights" aria-label="Race starting gantry lights">
             <span class="cc-fia-bulb"></span>
             <span class="cc-fia-bulb"></span>
             <span class="cc-fia-bulb"></span>
@@ -2681,8 +2854,8 @@ export class OverlayUI {
         <div class="cc-race-stat"><span data-ref="raceM5Lbl">CHECKPTS</span><strong data-ref="raceM5Val">S1/3</strong></div>
       </div>
       <div class="cc-race-sector" data-testid="race-messages">
-        <strong data-ref="raceCorner">La Source</strong>
-        <span data-ref="raceCornerAdv">Hairpin · Heavy Braking</span>
+        <strong data-ref="raceCorner">Timberline Hairpin</strong>
+        <span data-ref="raceCornerAdv">2nd Gear · Late Apex</span>
       </div>
     `;
     this.raceLightEls = Array.from(this.raceBannerEl.querySelectorAll('.cc-fia-bulb'));
@@ -3386,7 +3559,8 @@ export class OverlayUI {
         <button type="button" class="cc-mini-btn" data-ref="drawerCleanHud" aria-pressed="false">Clean HUD</button>
         <button type="button" class="cc-mini-btn" data-ref="drawerCabinGlance" aria-pressed="false">Rear Cabin</button>
         <button type="button" class="cc-mini-btn" data-ref="drawerControlsDock" aria-pressed="false">Shifter Dock</button>
-        <button type="button" class="cc-mini-btn is-active" data-ref="drawerMute" data-testid="drawer-mute-btn" aria-pressed="true">Audio: ON</button>
+        <button type="button" class="cc-mini-btn is-active" data-ref="drawerMute" data-testid="drawer-mute-btn" data-no-ui-click="1" aria-pressed="true">Audio: ON</button>
+        <button type="button" class="cc-mini-btn is-active" data-ref="drawerMusic" data-testid="drawer-music-btn" data-no-ui-click="1" aria-pressed="true">Music: ON</button>
         <button type="button" class="cc-mini-btn" data-ref="drawerWheelCal">Wheel Setup</button>
         <button type="button" class="cc-mini-btn cc-drawer-end-btn" data-ref="drawerEndSession" data-testid="drawer-end-btn">End &amp; Report</button>
       </div>
@@ -3432,6 +3606,7 @@ export class OverlayUI {
     this.hudDrawerCabinGlanceBtn = systemBlock.querySelector('[data-ref="drawerCabinGlance"]')!;
     const drawerControlsDockBtn = systemBlock.querySelector<HTMLButtonElement>('[data-ref="drawerControlsDock"]')!;
     this.hudDrawerMuteBtn = systemBlock.querySelector('[data-ref="drawerMute"]')!;
+    this.hudDrawerMusicBtn = systemBlock.querySelector('[data-ref="drawerMusic"]')!;
     const drawerWheelBtn = systemBlock.querySelector<HTMLButtonElement>('[data-ref="drawerWheelCal"]')!;
     const drawerEndBtn = systemBlock.querySelector<HTMLButtonElement>('[data-ref="drawerEndSession"]')!;
 
@@ -3456,6 +3631,10 @@ export class OverlayUI {
     this.hudDrawerMuteBtn.addEventListener('click', () => {
       this.actions.onMuteToggle();
       this.hudDrawerMuteBtn.blur();
+    });
+    this.hudDrawerMusicBtn.addEventListener('click', () => {
+      this.actions.onMusicToggle?.();
+      this.hudDrawerMusicBtn.blur();
     });
     drawerWheelBtn.addEventListener('click', () => {
       this.actions.onOpenCalibration();
@@ -3506,7 +3685,7 @@ export class OverlayUI {
     this.hudMapContainerEl.innerHTML = `
       <div class="cc-map-head">
         <div class="cc-map-head-left">
-          <span class="cc-map-title">Track Map</span>
+          <span class="cc-map-title" data-ref="mapTitle">Track Map</span>
           <span class="cc-map-meta" data-ref="mapProgress">0 / 480 m</span>
         </div>
         <div class="cc-map-controls">
@@ -3559,6 +3738,7 @@ export class OverlayUI {
         </div>
       </div>
     `;
+    this.hudMapTitleEl = this.hudMapContainerEl.querySelector('[data-ref="mapTitle"]')!;
     this.hudMapSvgEl = this.hudMapContainerEl.querySelector('[data-ref="mapSvg"]')!;
     this.hudMapWorldGroupEl = this.hudMapContainerEl.querySelector('[data-ref="mapWorld"]')!;
     this.hudMapCompassNeedleEl = this.hudMapContainerEl.querySelector('[data-ref="mapCompassNeedle"]')!;
@@ -3942,6 +4122,7 @@ export class OverlayUI {
           <button type="button" class="cc-btn cc-btn-secondary" data-action="hand" data-testid="pause-handedness-btn" aria-pressed="false">Touch Layout: Right-Handed</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="shifter" data-testid="pause-shifter-mode-btn" aria-pressed="false">H-Gate Style: Direct Drag + Flick</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="steer" data-testid="pause-steer-mode-btn" aria-pressed="false">Touch Steering: Virtual Wheel</button>
+          <button type="button" class="cc-btn cc-btn-secondary" data-action="music" data-testid="pause-music-btn" data-no-ui-click="1" aria-pressed="true">Background Music: On</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="cal">Wheel &amp; Pedals Setup</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="restart">Restart Scenario</button>
           <button type="button" class="cc-btn cc-btn-secondary" data-action="end">Finish &amp; View Analytics</button>
@@ -3956,6 +4137,8 @@ export class OverlayUI {
     this.pauseHandBtn = this.pauseEl.querySelector('[data-action="hand"]')!;
     this.pauseShifterBtn = this.pauseEl.querySelector('[data-action="shifter"]')!;
     this.pauseSteerBtn = this.pauseEl.querySelector('[data-action="steer"]')!;
+    this.pauseMusicBtn = this.pauseEl.querySelector('[data-action="music"]')!;
+    this.pauseMusicBtn.addEventListener('click', () => this.actions.onMusicToggle?.());
     this.pauseEl
       .querySelector('[data-action="resume"]')!
       .addEventListener('click', () => this.actions.onResume());
@@ -4781,6 +4964,31 @@ export class OverlayUI {
     this.showroomBeamsBtn.textContent = enabled ? 'Beams: High' : 'Beams: DRL';
   }
 
+  setShowroomZoom(zoomFactor: number): void {
+    if (!this.showroomZoomResetBtn) return;
+    const displayMul = zoomFactor > 0 ? 1 / zoomFactor : 1;
+    const isDefault = Math.abs(zoomFactor - 1.0) <= 0.03;
+    this.showroomZoomResetBtn.textContent = isDefault
+      ? '1.0×'
+      : `${displayMul.toFixed(1)}×`;
+    this.showroomZoomResetBtn.classList.toggle('is-active', !isDefault);
+  }
+
+  setShowroomPanels(state: ShowroomOpenPanelsState): void {
+    for (const [panel, btn] of this.showroomPanelButtons.entries()) {
+      const open = Boolean(state[panel]);
+      btn.classList.toggle('is-active', open);
+      btn.setAttribute('aria-pressed', open ? 'true' : 'false');
+    }
+  }
+
+  setShowroomEnginePreviewActive(active: boolean): void {
+    if (!this.showroomRevBtn) return;
+    this.showroomRevBtn.classList.toggle('is-active', active);
+    this.showroomRevBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    this.showroomRevBtn.textContent = active ? 'Revving...' : 'Rev Engine';
+  }
+
   setMinimalHud(minimal: boolean): void {
     this.hudMinimalFocus = minimal;
     if (this.hudEl) {
@@ -5337,6 +5545,24 @@ export class OverlayUI {
       this.hudDrawerMuteBtn.textContent = muted ? 'Audio: OFF' : 'Audio: ON';
       this.hudDrawerMuteBtn.classList.toggle('is-active', !muted);
       this.hudDrawerMuteBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    }
+  }
+
+  setMusicEnabled(enabled: boolean): void {
+    if (this.titleMusicBtn) {
+      this.titleMusicBtn.textContent = enabled ? 'Music: ON' : 'Music: OFF';
+      this.titleMusicBtn.classList.toggle('is-active', enabled);
+      this.titleMusicBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    if (this.hudDrawerMusicBtn) {
+      this.hudDrawerMusicBtn.textContent = enabled ? 'Music: ON' : 'Music: OFF';
+      this.hudDrawerMusicBtn.classList.toggle('is-active', enabled);
+      this.hudDrawerMusicBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    if (this.pauseMusicBtn) {
+      this.pauseMusicBtn.textContent = `Background Music: ${enabled ? 'On' : 'Off'}`;
+      this.pauseMusicBtn.classList.toggle('is-active', enabled);
+      this.pauseMusicBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     }
   }
 
@@ -6102,6 +6328,11 @@ export class OverlayUI {
     );
     this.lapTimerCardEl.hidden = !lapVm.visible;
     if (lapVm.visible) {
+      this.setAttrCached(
+        this.lapTimerCardEl,
+        'aria-label',
+        `${lapVm.trackName || 'Circuit'} lap timer`
+      );
       this.setTextCached('lapTLap', this.lapTimerLapEl, lapVm.headerLabel);
       this.setTextCached('lapTSt', this.lapTimerStatusEl, lapVm.statusLabel);
       this.setDatasetCached('lapTSt', this.lapTimerStatusEl, 'tone', lapVm.statusTone);
@@ -6138,6 +6369,25 @@ export class OverlayUI {
     this.renderedMapScenario = scenarioId;
     this.renderedMapTrackId = raceTrackId;
     this.renderedMapModeId = raceModeId;
+    const trackTitle =
+      scenarioId === 'race'
+        ? RACE_TRACK_PRESETS[raceTrackId]?.shortName ?? 'Track Map'
+        : 'Track Map';
+    const mapTitle =
+      scenarioId === 'race' && raceModeId === 'drag'
+        ? `${trackTitle} Strip`
+        : trackTitle;
+    if (this.hudMapTitleEl) {
+      this.setTextCached('mapTitle', this.hudMapTitleEl, mapTitle);
+    }
+    this.setAttrCached(
+      this.hudMapSvgEl,
+      'aria-label',
+      scenarioId === 'race'
+        ? `Real-time overhead view of ${mapTitle} and vehicle location`
+        : 'Real-time overhead view of the driving track and vehicle location'
+    );
+
     const d = buildTrackOutlineSvgPath(scenarioId, 96, raceTrackId, raceModeId);
     this.hudMapTrackShoulderEl.setAttribute('d', d);
     this.hudMapTrackRoadEl.setAttribute('d', d);

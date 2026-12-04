@@ -12,7 +12,7 @@ import {
   shouldShowRaceStreetlamps,
 } from './raceEnvironments';
 
-test('Every race track has a distinct real-life location environment and aligned biome preset', () => {
+test('Every race track has a distinct original environment and aligned biome preset', () => {
   const landmarks = new Set<string>();
   for (const trackId of RACE_TRACK_ORDER) {
     const env = RACE_ENVIRONMENTS[trackId];
@@ -32,7 +32,7 @@ test('Every race track has a distinct real-life location environment and aligned
   }
 });
 
-test('Circuit-specific authentic attributes match real-life locations', () => {
+test('Circuit-specific attributes match each original biome environment', () => {
   assert.equal(getRaceEnvironmentSpec('interlagos').showLake, true);
   assert.equal(getRaceEnvironmentSpec('interlagos').showSkyline, true);
   assert.equal(getRaceEnvironmentSpec('interlagos').kerbPrimaryHex, '#16a34a');
@@ -56,12 +56,12 @@ test('resolveRaceBackgroundPreset preserves authentic biome defaults and respect
   assert.equal(nightRace.bg.zenithHex, BACKGROUND_PRESETS.night_city.zenithHex);
 });
 
-test('Suzuka keeps cherry blossoms on broadleaf trees while pines and bushes stay evergreen', () => {
-  const suzuka = getRaceEnvironmentSpec('suzuka');
-  assert.equal(resolveRaceTreeFoliageHex(suzuka, 'broadleaf', 'clear', 0xffffff), 0xffe2ec);
-  assert.equal(resolveRaceTreeFoliageHex(suzuka, 'pine', 'clear', 0xffffff), 0x356137);
-  assert.equal(resolveRaceBushFoliageHex(suzuka, 'clear', 0xffffff), 0x46733f);
-  assert.equal(resolveRaceTreeFoliageHex(suzuka, 'broadleaf', 'snow', 0xe2e8f0), 0xe2e8f0);
+test('Apex Loop keeps cherry blossoms on broadleaf trees while pines and bushes stay evergreen', () => {
+  const apexLoop = getRaceEnvironmentSpec('suzuka');
+  assert.equal(resolveRaceTreeFoliageHex(apexLoop, 'broadleaf', 'clear', 0xffffff), 0xffe2ec);
+  assert.equal(resolveRaceTreeFoliageHex(apexLoop, 'pine', 'clear', 0xffffff), 0x356137);
+  assert.equal(resolveRaceBushFoliageHex(apexLoop, 'clear', 0xffffff), 0x46733f);
+  assert.equal(resolveRaceTreeFoliageHex(apexLoop, 'broadleaf', 'snow', 0xe2e8f0), 0xe2e8f0);
 });
 
 test('Rural daytime circuits hide highway streetlamps while night and fog show track lighting', () => {

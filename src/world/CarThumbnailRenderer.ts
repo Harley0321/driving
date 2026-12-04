@@ -563,7 +563,10 @@ export class CarThumbnailRenderer {
     let dataUrl: string | null = null;
     try {
       this.renderer.render(this.scene, this.camera);
-      dataUrl = this.renderer.domElement.toDataURL('image/png');
+      const webpUrl = this.renderer.domElement.toDataURL('image/webp', 0.84);
+      dataUrl = webpUrl.startsWith('data:image/webp')
+        ? webpUrl
+        : this.renderer.domElement.toDataURL('image/png');
       this.cache.set(car.id, {signature: sig, dataUrl});
     } catch {
       this.unavailable = true;

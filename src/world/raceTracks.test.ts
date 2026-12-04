@@ -11,8 +11,37 @@ import {
   getTotalCircuitLengthKm,
 } from './raceTracks';
 
-test('defines all 10 iconic real-world racetracks with unique names and valid specs', () => {
+test('defines all 10 original race circuits with unique names, clean branding, and valid specs', () => {
   assert.equal(RACE_TRACK_ORDER.length, 10);
+  const expectedNames = [
+    'Thunder Ring',
+    'Iron Ridge Circuit',
+    'Sunset Speedway',
+    'Apex Loop',
+    'Skyline Loop',
+    'Coastline Circuit',
+    'Redline Circuit',
+    'Velocity Circuit',
+    'Storm Track',
+    'Neon Circuit',
+  ];
+  const forbiddenTerms = [
+    'spa-francorchamps',
+    'nürburgring',
+    'le mans',
+    'suzuka',
+    'bathurst',
+    'interlagos',
+    'laguna seca',
+    'monza',
+    'silverstone',
+    'cota',
+    'weathertech',
+    'dunlop',
+    'fia',
+    'eau rouge',
+    'corkscrew',
+  ];
   const names = new Set<string>();
 
   for (const id of RACE_TRACK_ORDER) {
@@ -25,6 +54,15 @@ test('defines all 10 iconic real-world racetracks with unique names and valid sp
     assert.ok(preset.simLengthM >= 1400 && preset.simLengthM <= 2500);
     assert.ok(preset.cornerCount >= 10);
     assert.ok(preset.defaultLaps >= 2);
+
+    const hay = `${preset.name} ${preset.shortName} ${preset.country} ${preset.famousCorners} ${preset.summary}`.toLowerCase();
+    for (const term of forbiddenTerms) {
+      assert.equal(hay.includes(term), false, `${id} should not contain "${term}"`);
+    }
+  }
+
+  for (const expectedName of expectedNames) {
+    assert.ok(names.has(expectedName), `Missing expected circuit name: ${expectedName}`);
   }
 });
 

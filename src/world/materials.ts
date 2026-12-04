@@ -469,7 +469,7 @@ export function createRaceRoadTexture(
   const ctx = canvas.getContext('2d')!;
   const rand = seededRand(4096);
 
-  // Rich FIA Grade 1 dark tarmac
+  // Rich championship Grade 1 dark tarmac
   ctx.fillStyle = '#1e232b';
   ctx.fillRect(0, 0, 512, 512);
 
@@ -492,7 +492,7 @@ export function createRaceRoadTexture(
   ctx.fillStyle = groove;
   ctx.fillRect(58, 0, 396, 512);
 
-  // Circuit-specific FIA rumble kerbs on outer shoulders with subtle 3D camber & grout bevel
+  // Circuit-specific rumble kerbs on outer shoulders with subtle 3D camber & grout bevel
   const kerbWidth = 32;
   const blockH = 64;
   for (let y = 0; y < 512; y += blockH) {

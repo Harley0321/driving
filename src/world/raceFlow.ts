@@ -884,7 +884,7 @@ export function stepRaceFlow(
     }
   }
 
-  // 1. FIA 5-light start countdown
+  // 1. Race 5-light start countdown
   if (!race.raceStarted) {
     race.countdownSec = Math.max(0, race.countdownSec - safeDt);
     const elapsed = 3.2 - race.countdownSec;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CAR_ORDER, CAR_PRESETS} from '../constants';
 import {getMaxForwardGear} from './shifterLayouts';
-import {computeOutsideNoiseIsolation} from '../systems/AudioEngine';
+import {computeOutsideNoiseIsolation, computeShowroomPreviewEnvelope} from '../systems/AudioEngine';
 import type {AiAudioVehicleSnapshot, CarPreset} from '../types';
 import {TRAFFIC_CAR_FLEET} from '../world/trafficCars';
 import {
@@ -615,5 +615,23 @@ test('AI vehicle engine estimation and distance-tiered spatial audio optimize di
   assert.equal(chosen[0].id, 'closest');
   assert.equal(chosen[1].id, 'mid');
 });
+
+test('computeShowroomPreviewEnvelope produces starter crank, flare, throttle sweep, overrun decay, and clean auto-stop', () => {
+  const car = CAR_PRESETS.veltari_solen;
+  const crank = computeShowroomPreviewEnvelope(car, 0.12);
+  const flare = computeShowroomPreviewEnvelope(car, 0.35);
+  const sweep = computeShowroomPreviewEnvelope(car, 1.32);
+  const drop = computeShowroomPreviewEnvelope(car, 1.85);
+  const end = computeShowroomPreviewEnvelope(car, 3.0);
+
+  assert.equal(crank.active, true);
+  assert.ok(crank.rpm > 0 && crank.rpm < flare.rpm);
+  assert.equal(flare.active, true);
+  assert.ok(sweep.rpm > car.idleRpm * 2.5 && sweep.throttle > 0.8);
+  assert.ok(drop.rpm < sweep.rpm && drop.throttle === 0);
+  assert.equal(end.active, false);
+  assert.equal(end.rpm, 0);
+});
+
 
 

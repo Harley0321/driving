@@ -3516,7 +3516,8 @@ export type TransientVoiceKind =
   | 'traffic_horn'
   | 'relay_tick'
   | 'fanfare'
-  | 'race_light';
+  | 'race_light'
+  | 'ui';
 
 interface ActiveVoiceEntry {
   kind: TransientVoiceKind;

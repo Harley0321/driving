@@ -49,8 +49,8 @@ export interface RaceEnvironmentSpec {
 export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
   spa: {
     trackId: 'spa',
-    locationLabel: 'Stavelot, Ardennes Forest, Belgium',
-    backdropSummary: 'Misty Ardennes pine ridges, Spa timing tower, red & yellow Belgian kerbs',
+    locationLabel: 'Pinehurst Ridge · Thunder Valley',
+    backdropSummary: 'Misty pine valley ridges, Thunder Ring timing tower, red & gold kerbs',
     backgroundId: 'misty_valley',
     terrainMode: 'grass',
     horizonMode: 'misty_ridge',
@@ -70,12 +70,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'spa_ardenne_tower',
-    landmarkLabel: 'Spa Timing Tower & Eau Rouge Grandstand',
+    landmarkLabel: 'Thunder Ring Timing Tower & Pine Stand',
   },
   nurburgring: {
     trackId: 'nurburgring',
-    locationLabel: 'Nürburg, Eifel Mountains, Germany',
-    backdropSummary: 'Dense "Green Hell" Eifel pines, medieval Nürburg hilltop castle, red/white kerbs',
+    locationLabel: 'Iron Ridge Highlands',
+    backdropSummary: 'Dense mountain pines, Iron Ridge hilltop citadel, red & white kerbs',
     backgroundId: 'misty_valley',
     terrainMode: 'grass',
     horizonMode: 'alpine',
@@ -95,12 +95,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'nurburgring_eifel_castle',
-    landmarkLabel: 'Nürburg Eifel Hilltop Castle',
+    landmarkLabel: 'Iron Ridge Hilltop Citadel',
   },
   lemans: {
     trackId: 'lemans',
-    locationLabel: 'Le Mans, Pays de la Loire, France',
-    backdropSummary: 'Golden Sarthe countryside dusk, French pine avenues, Dunlop-style circuit arch',
+    locationLabel: 'Golden Mesa · Westbound Plains',
+    backdropSummary: 'Golden dusk plains, sweeping pine avenues, Sunset Speedway arch bridge',
     backgroundId: 'golden_sunset',
     terrainMode: 'grass',
     horizonMode: 'sunset_ridge',
@@ -120,12 +120,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'lemans_dunlop_bridge',
-    landmarkLabel: 'Sarthe Tire-Arch Footbridge & Grandstand',
+    landmarkLabel: 'Sunset Arch Footbridge & Grandstand',
   },
   suzuka: {
     trackId: 'suzuka',
-    locationLabel: 'Suzuka, Mie Prefecture, Japan',
-    backdropSummary: 'Mie cedar & sakura blossom hills, iconic Suzuka Ferris wheel, Japanese grandstands',
+    locationLabel: 'Blossom Ridge · Alpine Valley',
+    backdropSummary: 'Cedar & blossom hills, Apex Loop Ferris wheel, crossover grandstands',
     backgroundId: 'alpine_day',
     terrainMode: 'grass',
     horizonMode: 'alpine',
@@ -145,12 +145,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'suzuka_ferris_wheel',
-    landmarkLabel: 'Suzuka Circuit Ferris Wheel & Sakura Hills',
+    landmarkLabel: 'Apex Loop Ferris Wheel & Blossom Hills',
   },
   bathurst: {
     trackId: 'bathurst',
-    locationLabel: 'Mount Panorama, NSW, Australia',
-    backdropSummary: 'Australian sun-baked eucalyptus hillside, Mt. Panorama crest sign, ochre ridges',
+    locationLabel: 'Skyline Ridge · Ochre Peaks',
+    backdropSummary: 'Sun-baked mountain ridge, Skyline Loop crest signboard, ochre cliffs',
     backgroundId: 'desert_canyon',
     terrainMode: 'coastal',
     horizonMode: 'canyon',
@@ -170,12 +170,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'bathurst_panorama_sign',
-    landmarkLabel: 'Mount Panorama Hillside Signboard',
+    landmarkLabel: 'Skyline Loop Hillside Signboard',
   },
   interlagos: {
     trackId: 'interlagos',
-    locationLabel: 'São Paulo, Brazil',
-    backdropSummary: 'Guarapiranga reservoir waterfront, São Paulo high-rise skyline, green & gold kerbs',
+    locationLabel: 'Emerald Bay Waterfront',
+    backdropSummary: 'Emerald Bay reservoir waterfront, harbor high-rise skyline, green & gold kerbs',
     backgroundId: 'coastal_pacific',
     terrainMode: 'coastal',
     horizonMode: 'coastal_ocean',
@@ -195,12 +195,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x1a788c,
     showSkyline: true,
     landmarkId: 'interlagos_sao_paulo_lake',
-    landmarkLabel: 'Guarapiranga Lake & São Paulo Skyline',
+    landmarkLabel: 'Emerald Bay & Harbor Skyline',
   },
   laguna_seca: {
     trackId: 'laguna_seca',
-    locationLabel: 'Monterey, California, USA',
-    backdropSummary: 'Golden California coastal chaparral hills, Monterey oaks & Corkscrew crest bridge',
+    locationLabel: 'Redrock Canyon · High Desert',
+    backdropSummary: 'Golden red-rock canyon hills, canyon oaks & Blind Drop crest bridge',
     backgroundId: 'desert_canyon',
     terrainMode: 'desert',
     horizonMode: 'canyon',
@@ -220,12 +220,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'laguna_corkscrew_crest',
-    landmarkLabel: 'Monterey Chaparral Hills & Corkscrew Crest',
+    landmarkLabel: 'Redrock Canyon & Blind Drop Crest',
   },
   monza: {
     trackId: 'monza',
-    locationLabel: 'Parco di Monza, Lombardy, Italy',
-    backdropSummary: 'Historic Royal Park umbrella pines, Italian Tricolore kerbs, Autodromo grandstand',
+    locationLabel: 'Velocity Park · Northern Pines',
+    backdropSummary: 'High-speed park umbrella pines, emerald & crimson kerbs, grandstands',
     backgroundId: 'alpine_day',
     terrainMode: 'grass',
     horizonMode: 'alpine',
@@ -245,12 +245,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'monza_royal_grandstand',
-    landmarkLabel: 'Monza Royal Park & Autodromo Grandstand',
+    landmarkLabel: 'Velocity Park & Speed Grandstand',
   },
   silverstone: {
     trackId: 'silverstone',
-    locationLabel: 'Northamptonshire, United Kingdom',
-    backdropSummary: 'Historic WWII RAF airfield meadows, control tower & hangars, crisp British sky',
+    locationLabel: 'Northwind Airfield Meadows',
+    backdropSummary: 'Sweeping airfield meadows, control tower & wing hangars, brooding storm sky',
     backgroundId: 'misty_valley',
     terrainMode: 'grass',
     horizonMode: 'misty_ridge',
@@ -270,12 +270,12 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'silverstone_airfield_tower',
-    landmarkLabel: 'Silverstone Airfield Control Tower & Wing Hangars',
+    landmarkLabel: 'Storm Track Control Tower & Wing Hangars',
   },
   cota: {
     trackId: 'cota',
-    locationLabel: 'Austin, Texas, USA',
-    backdropSummary: 'Texas Hill Country limestone terrain, warm dusk sky & iconic 77m COTA Observation Spire',
+    locationLabel: 'Dusk Mesa · Neon Basin',
+    backdropSummary: 'Limestone basin terrain, glowing dusk sky & 77m Neon Spire Tower',
     backgroundId: 'golden_sunset',
     terrainMode: 'desert',
     horizonMode: 'sunset_ridge',
@@ -295,7 +295,7 @@ export const RACE_ENVIRONMENTS: Record<RaceTrackId, RaceEnvironmentSpec> = {
     lakeColorHex: 0x176273,
     showSkyline: false,
     landmarkId: 'cota_observation_spire',
-    landmarkLabel: 'COTA Observation Tower & Big Red Turn 1 Hill',
+    landmarkLabel: 'Neon Spire Tower & Turn 1 Hill',
   },
 };
 
@@ -321,7 +321,7 @@ export function resolveRaceBackgroundPreset(
   const selected = presets[selectedBackgroundId] ?? presets[env.backgroundId];
   const biomeBase = presets[env.backgroundId] ?? selected;
 
-  // When using the circuit's matched biome or daytime defaults, preserve authentic real-life
+  // When using the circuit's matched biome or daytime defaults, preserve distinct
   // sky/sun/terrain/horizon colors from env while keeping biome lighting physics aligned.
   const userChoseDifferentBiome = selectedBackgroundId !== env.backgroundId;
   const base = userChoseDifferentBiome ? selected : biomeBase;
@@ -356,7 +356,7 @@ export function resolveRaceTreeFoliageHex(
   fallbackSeasonTint: number
 ): number {
   if (weatherId === 'snow') return fallbackSeasonTint;
-  // Suzuka combines pink cherry blossom broadleaf trees with dark green Japanese cedar pines
+  // Apex Loop combines pink blossom broadleaf trees with dark green alpine pines
   if (env.trackId === 'suzuka') {
     return species === 'broadleaf' ? 0xffe2ec : 0x356137;
   }

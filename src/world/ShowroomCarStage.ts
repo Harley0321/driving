@@ -47,6 +47,17 @@ import {getFrontDesignSignature, resolveFrontDesignProfile} from './frontDesignP
 import {getRearDesignSignature, resolveRearDesignProfile} from './rearDesignProfiles';
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
 import {ShowroomEnvironmentRig} from './showroomBackgrounds';
+import {
+  applyShowroomPanelPose,
+  partitionShowroomArticulatedPanels,
+  type ShowroomArticulatedPanels,
+  type ShowroomOpenPanelsState,
+  type ShowroomPanelAnimState,
+  type ShowroomPanelGroupRig,
+  type ShowroomPanelKey,
+} from './showroomPanels';
+
+export type {ShowroomOpenPanelsState, ShowroomPanelKey};
 
 const WINGED_CAR_IDS = new Set<CarId>([
   'veltari_solen',
@@ -676,6 +687,18 @@ export class ShowroomCarStage extends THREE.Group {
   // High-beam toggle & shared procedural car PBR textures
   private highBeamsEnabled = false;
   private activeTier: ResolvedGraphicsTier = 'high';
+  private activeSpec: TrafficCarSpec | null = null;
+  private openPanels: ShowroomOpenPanelsState = {
+    doors: false,
+    hood: false,
+    trunk: false,
+  };
+  private panelAnim: ShowroomPanelAnimState = {
+    doors: 0,
+    hood: 0,
+    trunk: 0,
+  };
+  private activePanelRig: ShowroomPanelGroupRig | null = null;
   private activeBodyMat: THREE.Material | null = null;
   private activeRimMat: THREE.Material | null = null;
   private activeTireMat: THREE.MeshStandardMaterial | null = null;
@@ -702,6 +725,7 @@ export class ShowroomCarStage extends THREE.Group {
     {
       signature: string;
       geoSet: TrafficBodyGeometrySet;
+      panels: ShowroomArticulatedPanels;
       forgedCarbonGeo: THREE.BufferGeometry | null;
       brushedAluminumGeo: THREE.BufferGeometry | null;
       frontWheelGeos: ReturnType<typeof buildWheelArchetype>;
@@ -1157,6 +1181,7 @@ export class ShowroomCarStage extends THREE.Group {
     }
     this.activeCarId = car.id;
     this.activeGeoSig = geoSig;
+    this.activeSpec = spec;
     this.clearActiveCarMeshes();
 
     let cached = this.cachedGeos.get(car.id);
@@ -1171,6 +1196,7 @@ export class ShowroomCarStage extends THREE.Group {
     }
     if (!cached) {
       const showroomGeos = buildShowroomCarGeometries(spec);
+      const panels = partitionShowroomArticulatedPanels(showroomGeos.geoSet, spec);
       const frontDim = getAxleWheelDimensions(spec, 'front');
       const rearDim = getAxleWheelDimensions(spec, 'rear');
       const wheelOpts =
@@ -1192,13 +1218,14 @@ export class ShowroomCarStage extends THREE.Group {
       cached = {
         signature: geoSig,
         geoSet: showroomGeos.geoSet,
+        panels,
         forgedCarbonGeo: showroomGeos.forgedCarbonGeo,
         brushedAluminumGeo: showroomGeos.brushedAluminumGeo,
         frontWheelGeos,
         rearWheelGeos,
       };
       this.cachedGeos.set(car.id, cached);
-      while (this.cachedGeos.size > 6) {
+      while (this.cachedGeos.size > 4) {
         const oldestKey = this.cachedGeos.keys().next().value;
         if (oldestKey === undefined || oldestKey === car.id) break;
         const oldest = this.cachedGeos.get(oldestKey);
@@ -1395,9 +1422,9 @@ export class ShowroomCarStage extends THREE.Group {
     carShadowMesh.renderOrder = 3;
     carGroup.add(carShadowMesh);
 
-    const {geoSet, forgedCarbonGeo, brushedAluminumGeo, frontWheelGeos, rearWheelGeos} = cached;
-    const bodyMesh = new THREE.Mesh(geoSet.bodyGeo, bodyMat);
-    const glassMesh = new THREE.Mesh(geoSet.glassGeo, glassMat);
+    const {geoSet, panels, forgedCarbonGeo, brushedAluminumGeo, frontWheelGeos, rearWheelGeos} = cached;
+    const bodyMesh = new THREE.Mesh(panels.staticBodyGeo, bodyMat);
+    const glassMesh = new THREE.Mesh(panels.staticGlassGeo, glassMat);
     const trimMesh = new THREE.Mesh(geoSet.trimGeo, trimMat);
     const chromeMesh = new THREE.Mesh(geoSet.chromeGeo, chromeMat);
     const headMesh = new THREE.Mesh(geoSet.headlightGeo, headMat);
@@ -1414,6 +1441,81 @@ export class ShowroomCarStage extends THREE.Group {
     chromeMesh.receiveShadow = true;
 
     carGroup.add(bodyMesh, glassMesh, trimMesh, chromeMesh, headMesh, tailMesh);
+
+    // Recessed cabin interior, sport seats & engine/cargo bay hardware
+    const interiorDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x111622,
+      roughness: 0.72,
+      metalness: 0.14,
+      envMapIntensity: 0.55,
+    });
+    const bayMetalMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.28,
+      metalness: 0.88,
+      envMapIntensity: 1.25,
+    });
+    const bayAccentMat = new THREE.MeshStandardMaterial({
+      color: spec.caliperHex,
+      roughness: 0.34,
+      metalness: 0.42,
+      envMapIntensity: 0.95,
+    });
+    this.activeMaterials.push(interiorDarkMat, bayMetalMat, bayAccentMat);
+    const interiorMesh = new THREE.Mesh(panels.interiorDarkGeo, interiorDarkMat);
+    const bayMetalMesh = new THREE.Mesh(panels.bayMetalGeo, bayMetalMat);
+    const bayAccentMesh = new THREE.Mesh(panels.bayAccentGeo, bayAccentMat);
+    interiorMesh.receiveShadow = true;
+    bayMetalMesh.receiveShadow = true;
+    carGroup.add(interiorMesh, bayMetalMesh, bayAccentMesh);
+
+    const buildPanelPivotGroup = (
+      pivot: [number, number, number],
+      panelBodyGeo: THREE.BufferGeometry | null,
+      panelGlassGeo: THREE.BufferGeometry | null
+    ): THREE.Group | null => {
+      if (!panelBodyGeo && !panelGlassGeo) return null;
+      const g = new THREE.Group();
+      g.position.set(pivot[0], pivot[1], pivot[2]);
+      if (panelBodyGeo) {
+        const m = new THREE.Mesh(panelBodyGeo, bodyMat);
+        m.position.set(-pivot[0], -pivot[1], -pivot[2]);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        g.add(m);
+      }
+      if (panelGlassGeo) {
+        const gm = new THREE.Mesh(panelGlassGeo, glassMat);
+        gm.position.set(-pivot[0], -pivot[1], -pivot[2]);
+        gm.castShadow = true;
+        gm.receiveShadow = true;
+        gm.renderOrder = 1;
+        g.add(gm);
+      }
+      carGroup.add(g);
+      return g;
+    };
+
+    const panelRig: ShowroomPanelGroupRig = {
+      leftDoorGroup: buildPanelPivotGroup(
+        panels.leftDoorPivot,
+        panels.leftDoorBodyGeo,
+        panels.leftDoorGlassGeo
+      ),
+      rightDoorGroup: buildPanelPivotGroup(
+        panels.rightDoorPivot,
+        panels.rightDoorBodyGeo,
+        panels.rightDoorGlassGeo
+      ),
+      hoodGroup: buildPanelPivotGroup(panels.hoodPivot, panels.hoodBodyGeo, null),
+      trunkGroup: buildPanelPivotGroup(
+        panels.trunkPivot,
+        panels.trunkBodyGeo,
+        panels.trunkGlassGeo
+      ),
+    };
+    this.activePanelRig = panelRig;
+    applyShowroomPanelPose(panelRig, spec, this.panelAnim);
 
     if (forgedCarbonGeo) {
       const forgedCarbonMat = this.isSoftwareGl
@@ -1594,11 +1696,15 @@ export class ShowroomCarStage extends THREE.Group {
       this._tmpPearlSheenColor.setHex(tintHex),
       nightFactor >= 0.5 ? 0.28 : 0.65
     );
-    this.studioKeyLight.castShadow = cfg.castShadow;
-    this.studioKeyLight.intensity = cfg.castShadow
-      ? spec.keyIntensity
-      : Math.max(1.25, spec.keyIntensity * 0.72);
-    this.studioKeyLight.shadow.mapSize.set(cfg.mapSize, cfg.mapSize);
+    const tierAllowsShadows = this.activeTier !== 'low';
+    this.studioKeyLight.castShadow = cfg.castShadow && tierAllowsShadows;
+    this.studioKeyLight.intensity =
+      cfg.castShadow && tierAllowsShadows
+        ? spec.keyIntensity
+        : Math.max(1.25, spec.keyIntensity * 0.72);
+    const cappedMapSize =
+      this.activeTier === 'medium' ? Math.min(cfg.mapSize, 512) : cfg.mapSize;
+    this.studioKeyLight.shadow.mapSize.set(cappedMapSize, cappedMapSize);
     this.studioKeyLight.shadow.camera.left = -cfg.frustumHalfExtent;
     this.studioKeyLight.shadow.camera.right = cfg.frustumHalfExtent;
     this.studioKeyLight.shadow.camera.top = cfg.frustumHalfExtent;
@@ -1624,6 +1730,27 @@ export class ShowroomCarStage extends THREE.Group {
 
   isHeadlightsHighBeam(): boolean {
     return this.highBeamsEnabled;
+  }
+
+  togglePanel(panel: ShowroomPanelKey): boolean {
+    const next = !this.openPanels[panel];
+    this.openPanels[panel] = next;
+    return next;
+  }
+
+  setPanelOpen(panel: ShowroomPanelKey, open: boolean): boolean {
+    this.openPanels[panel] = open;
+    return open;
+  }
+
+  getOpenPanelsState(): ShowroomOpenPanelsState {
+    return {...this.openPanels};
+  }
+
+  closeAllPanels(): void {
+    this.openPanels.doors = false;
+    this.openPanels.hood = false;
+    this.openPanels.trunk = false;
   }
 
   setTurntableTarget(angleRad: number | null, autoRotate: boolean): void {
@@ -1808,19 +1935,43 @@ export class ShowroomCarStage extends THREE.Group {
     this.applyCurrentPaintToActiveMaterial();
   }
 
+  private updatePanelAnimation(dt: number): void {
+    if (!this.activePanelRig || !this.activeSpec) return;
+    const rate = 1 - Math.exp(-9.5 * Math.max(0.001, Math.min(dt, 0.08)));
+    const keys: ShowroomPanelKey[] = ['doors', 'hood', 'trunk'];
+    let dirty = false;
+    for (const k of keys) {
+      const target = this.openPanels[k] ? 1 : 0;
+      const cur = this.panelAnim[k];
+      if (Math.abs(target - cur) > 0.001) {
+        const next = cur + (target - cur) * rate;
+        this.panelAnim[k] = Math.abs(target - next) < 0.002 ? target : next;
+        dirty = true;
+      }
+    }
+    if (dirty) {
+      applyShowroomPanelPose(this.activePanelRig, this.activeSpec, this.panelAnim);
+    }
+  }
+
   update(dt: number): void {
     if (!this.visible) return;
 
     this.updatePaintTransition(dt);
+    this.updatePanelAnimation(dt);
     this.environmentRig.update(dt);
 
-    // Advance volumetric beam light-shaft drift and subtle studio spotlight breathing
-    this.beamAnimTime += dt;
-    this.volumetricMat.uniforms.uTime.value = this.beamAnimTime;
-    const breathe = 1.0 + Math.sin(this.beamAnimTime * 1.45) * 0.06;
-    this.overheadSpotLight.intensity = this.baseSpotIntensity * breathe;
-    this.volumetricMat.uniforms.uOpacity.value = this.baseBeamOpacity * (0.94 + 0.06 * breathe);
-    this.floorPoolMat.opacity = (0.22 + 0.04 * breathe) * this.activeBackgroundSpec.beamOpacityMultiplier;
+    // Advance volumetric beam light-shaft drift cleanly when quality tier enables volumetric glow
+    if (this.activeTier !== 'low') {
+      this.beamAnimTime += dt;
+      this.volumetricMat.uniforms.uTime.value = this.beamAnimTime;
+      const breathe = 1.0 + Math.sin(this.beamAnimTime * 1.45) * 0.06;
+      this.overheadSpotLight.intensity = this.baseSpotIntensity * breathe;
+      this.volumetricMat.uniforms.uOpacity.value =
+        this.baseBeamOpacity * (0.94 + 0.06 * breathe);
+      this.floorPoolMat.opacity =
+        (0.22 + 0.04 * breathe) * this.activeBackgroundSpec.beamOpacityMultiplier;
+    }
 
     if (this.targetTurntableAngle !== null) {
       // Shortest-angle damped turntable alignment for inspection views
@@ -1859,8 +2010,17 @@ export class ShowroomCarStage extends THREE.Group {
   setGraphicsProfile(tier: ResolvedGraphicsTier): void {
     this.activeTier = tier;
     const fullLights = tier === 'high' || tier === 'ultra';
+    const allowVolumetric = tier !== 'low';
     if (this.softFillLight) this.softFillLight.visible = fullLights;
     if (this.lowFrontBounceLight) this.lowFrontBounceLight.visible = fullLights;
+    if (this.volumetricConeMesh) this.volumetricConeMesh.visible = allowVolumetric;
+    if (this.floorPoolMesh) this.floorPoolMesh.visible = allowVolumetric;
+    if (this.studioKeyLight) {
+      this.studioKeyLight.castShadow = allowVolumetric && !this.isSoftwareGl;
+      if (tier === 'medium' && !this.isSoftwareGl) {
+        this.studioKeyLight.shadow.mapSize.set(512, 512);
+      }
+    }
     if (this.rearRightRimLight) {
       this.rearRightRimLight.intensity = fullLights
         ? this.activeBackgroundSpec.rimRightIntensity
@@ -1881,12 +2041,36 @@ export class ShowroomCarStage extends THREE.Group {
     }
   }
 
+  /**
+   * Releases cached showroom geometries when leaving the showroom (or trims idle entries
+   * while visible) so driving sessions keep maximum GPU/RAM headroom on mobile devices.
+   */
+  releaseTransientCaches(): void {
+    if (!this.visible) {
+      this.clearActiveCarMeshes();
+      for (const entry of this.cachedGeos.values()) {
+        this.disposeCachedGeoEntry(entry);
+      }
+      this.cachedGeos.clear();
+      this.activeCarId = null;
+      this.activeGeoSig = null;
+      return;
+    }
+    for (const [id, entry] of this.cachedGeos.entries()) {
+      if (id !== this.activeCarId) {
+        this.disposeCachedGeoEntry(entry);
+        this.cachedGeos.delete(id);
+      }
+    }
+  }
+
   private clearActiveCarMeshes(): void {
     this.activeHeadMat = null;
     this.headBeamConeMat = null;
     this.activeBodyMat = null;
     this.activeRimMat = null;
     this.activeTireMat = null;
+    this.activePanelRig = null;
     this.wheelShadowMeshes = [];
     this.carMount.clear();
     for (const mat of this.activeMaterials) {
@@ -1906,6 +2090,7 @@ export class ShowroomCarStage extends THREE.Group {
       leftSignalGeo: THREE.BufferGeometry;
       rightSignalGeo: THREE.BufferGeometry;
     };
+    panels?: ShowroomArticulatedPanels;
     forgedCarbonGeo?: THREE.BufferGeometry | null;
     brushedAluminumGeo?: THREE.BufferGeometry | null;
     frontWheelGeos: {
@@ -1929,6 +2114,7 @@ export class ShowroomCarStage extends THREE.Group {
     entry.geoSet.taillightGeo.dispose();
     entry.geoSet.leftSignalGeo.dispose();
     entry.geoSet.rightSignalGeo.dispose();
+    entry.panels?.dispose();
     entry.forgedCarbonGeo?.dispose();
     entry.brushedAluminumGeo?.dispose();
     entry.frontWheelGeos.tireGeo.dispose();

@@ -64,7 +64,7 @@ test('overtaking fast player improves live standing and completes laps cleanly',
   }
   assert.equal(race.playerPosition, 1);
 
-  // Advance smoothly in realistic frame steps past lap 1 finish (simLengthM = 1440 for Laguna Seca)
+  // Advance smoothly in realistic frame steps past lap 1 finish (simLengthM = 1440 for Redline Circuit)
   const L = race.loopLengthM;
   while (s < L - 5) {
     s = Math.min(L - 5, s + 25);

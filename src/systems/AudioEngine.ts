@@ -6,6 +6,7 @@ import type {
   WeatherId,
 } from '../types';
 import {DEFAULT_CAR} from '../constants';
+import {createInitialDrivetrainState} from '../sim/drivetrain';
 import {
   type AiVehicleAudioMix,
   AudioDeviceProfile,
@@ -108,6 +109,89 @@ interface AiCarVoice {
   lowCostActive: boolean;
 }
 
+const MUSIC_STORAGE_KEY = 'clutchcraft.musicEnabled';
+const MUSIC_CHORD_PROGRESSION_HZ: ReadonlyArray<readonly [number, number, number]> = [
+  [110.0, 220.0, 329.63], // Am
+  [98.0, 196.0, 293.66],  // G
+  [87.31, 174.61, 261.63], // Fmaj
+  [98.0, 246.94, 293.66], // G6
+];
+
+function readStoredMusicEnabled(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return true;
+    const raw = window.localStorage.getItem(MUSIC_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function persistMusicEnabled(enabled: boolean): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(MUSIC_STORAGE_KEY, enabled ? '1' : '0');
+    }
+  } catch {
+    // ignore storage limits
+  }
+}
+
+export function computeShowroomPreviewEnvelope(
+  car: CarPreset,
+  elapsedSec: number
+): {rpm: number; throttle: number; boostBar: number; active: boolean} {
+  if (elapsedSec < 0 || elapsedSec > 2.75) {
+    return {rpm: 0, throttle: 0, boostBar: 0, active: false};
+  }
+  const idle = Math.max(700, car.idleRpm);
+  const peak = Math.min(car.maxRpm, idle + (car.redlineRpm - idle) * 0.78);
+  const flare = Math.min(car.redlineRpm, idle + (car.redlineRpm - idle) * 0.32);
+
+  if (elapsedSec < 0.28) {
+    // Starter crank rising to flare
+    const u = elapsedSec / 0.28;
+    return {rpm: idle * (0.45 + u * 0.65), throttle: 0.25, boostBar: 0, active: true};
+  }
+  if (elapsedSec < 0.72) {
+    // Ignition flare settling into warm idle
+    const u = (elapsedSec - 0.28) / 0.44;
+    const rpm = flare + (idle * 1.08 - flare) * Math.min(1, u * 1.1);
+    return {rpm, throttle: 0.08, boostBar: 0.05, active: true};
+  }
+  if (elapsedSec < 1.38) {
+    // Crisp throttle rev sweep
+    const u = (elapsedSec - 0.72) / 0.66;
+    const ease = 1 - Math.pow(1 - u, 2.2);
+    return {
+      rpm: idle * 1.08 + (peak - idle * 1.08) * ease,
+      throttle: 0.92,
+      boostBar: 0.85 * ease,
+      active: true,
+    };
+  }
+  if (elapsedSec < 2.25) {
+    // Fast off-throttle overrun drop back to warm idle
+    const u = (elapsedSec - 1.38) / 0.87;
+    const decay = Math.exp(-3.1 * u);
+    return {
+      rpm: idle + (peak - idle) * decay,
+      throttle: 0.0,
+      boostBar: 0.25 * decay,
+      active: true,
+    };
+  }
+  // Gentle fade-out on idle
+  const u = (elapsedSec - 2.25) / 0.50;
+  return {
+    rpm: idle * (1 - u * 0.04),
+    throttle: 0,
+    boostBar: 0,
+    active: true,
+  };
+}
+
 /**
  * Procedural Hypercar, Supercar & Luxury Acoustic Synthesizer:
  * - 5-band RPM crossfaded engine synthesis (idle, low, medium, high, maximum)
@@ -126,6 +210,12 @@ export class AudioEngine {
   private envBus: GainNode | null = null;
   private envDuckGain: GainNode | null = null;
   private sfxBus: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private musicFilter: BiquadFilterNode | null = null;
+  private musicOscs: OscillatorNode[] = [];
+  private musicBarTimerSec = 0;
+  private musicBarIndex = 0;
+  private musicEnabled = readStoredMusicEnabled();
 
   private driveGain: GainNode | null = null;
   private exhaustShaper: WaveShaperNode | null = null;
@@ -196,6 +286,13 @@ export class AudioEngine {
 
   private muted = false;
   private unlocked = false;
+  private backgroundSuspended = false;
+  private continuousSilenced = false;
+  private showroomPreviewStartedMs = 0;
+  private showroomPreviewUntilMs = 0;
+  private showroomPreviewCar: CarPreset | null = null;
+  private showroomPreviewScratch: DrivetrainState | null = null;
+  private lastUiSoundMs = 0;
   private smoothedRpm = 0;
   private signalTimer = 0;
   private signalPhase = false;
@@ -289,6 +386,31 @@ export class AudioEngine {
       sfxBus.gain.value = 1.0;
       sfxBus.connect(compressor);
       this.sfxBus = sfxBus;
+
+      // Lightweight toggleable ambient showroom/racing synth pad (max 3 sine oscillators -> 1 lowpass -> compressor)
+      const musicBus = ctx.createGain();
+      musicBus.gain.value = this.musicEnabled && !this.muted ? 0.028 : 0;
+      const musicFilter = ctx.createBiquadFilter();
+      musicFilter.type = 'lowpass';
+      musicFilter.frequency.value = 640;
+      musicFilter.Q.value = 0.65;
+      musicFilter.connect(musicBus);
+      musicBus.connect(compressor);
+      this.musicBus = musicBus;
+      this.musicFilter = musicFilter;
+
+      const initialChord = MUSIC_CHORD_PROGRESSION_HZ[0];
+      for (let i = 0; i < initialChord.length; i++) {
+        const mOsc = ctx.createOscillator();
+        mOsc.type = 'sine';
+        mOsc.frequency.value = initialChord[i];
+        const voiceMix = ctx.createGain();
+        voiceMix.gain.value = i === 0 ? 0.48 : i === 1 ? 0.30 : 0.22;
+        mOsc.connect(voiceMix);
+        voiceMix.connect(musicFilter);
+        mOsc.start();
+        this.musicOscs.push(mOsc);
+      }
 
       // Band-limited PeriodicWave harmonic tables are built lazily per crank architecture
       // in getOrCreateWaveSet() so first-tap audio unlock has zero synchronous stall.
@@ -705,16 +827,144 @@ export class AudioEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) {
+      this.stopShowroomEnginePreview();
+    }
     if (this.masterGain && this.ctx) {
-      const target = muted
-        ? 0
-        : computeMasterDynamicsConfig(this.deviceProfile.isMobileOrTablet).masterGain;
+      const target =
+        muted || this.backgroundSuspended
+          ? 0
+          : computeMasterDynamicsConfig(this.deviceProfile.isMobileOrTablet).masterGain;
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.04);
     }
   }
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    persistMusicEnabled(enabled);
+    if (this.ctx && this.musicBus) {
+      const target = enabled && !this.muted && !this.backgroundSuspended ? 0.026 : 0;
+      this.setParam('musicGain', this.musicBus.gain, target, this.ctx.currentTime, 0.12, 0, 0.12);
+    }
+  }
+
+  isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  suspendForBackground(): void {
+    this.backgroundSuspended = true;
+    this.stopShowroomEnginePreview();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(0, now, 0.02);
+    }
+    if (this.ctx.state === 'running') {
+      void this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resumeFromBackground(shouldRestoreAudio = true): void {
+    this.backgroundSuspended = false;
+    if (!this.ctx) return;
+    if (shouldRestoreAudio && this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+    if (this.masterGain) {
+      const target =
+        this.muted || !shouldRestoreAudio
+          ? 0
+          : computeMasterDynamicsConfig(this.deviceProfile.isMobileOrTablet).masterGain;
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  playShowroomEnginePreview(car: CarPreset): number {
+    this.unlock();
+    if (!this.ctx || this.muted || this.backgroundSuspended) {
+      return 0;
+    }
+    const spec = getAcousticSpecForCar(car);
+    this.applyCarWaves(spec.crankType);
+    this.playStarterCrank(car);
+    const nowMs = performance.now();
+    this.showroomPreviewCar = car;
+    this.showroomPreviewStartedMs = nowMs;
+    this.showroomPreviewUntilMs = nowMs + 2750;
+    if (!this.showroomPreviewScratch || this.showroomPreviewScratch.gear !== 0) {
+      this.showroomPreviewScratch = createInitialDrivetrainState(true, car);
+    }
+    this.showroomPreviewScratch.engineRunning = true;
+    this.showroomPreviewScratch.gear = 0;
+    this.continuousSilenced = false;
+    return 2750;
+  }
+
+  stopShowroomEnginePreview(): void {
+    this.showroomPreviewUntilMs = 0;
+    this.showroomPreviewCar = null;
+  }
+
+  isShowroomPreviewActive(nowMs = performance.now()): boolean {
+    return this.showroomPreviewUntilMs > nowMs && this.showroomPreviewCar !== null;
+  }
+
+  playUiSound(kind: 'tap' | 'confirm' | 'toggle' = 'tap'): void {
+    if (!this.ctx || !this.sfxBus || this.muted || this.backgroundSuspended) return;
+    const perfNow = performance.now();
+    if (perfNow - this.lastUiSoundMs < 38) return;
+    this.lastUiSoundMs = perfNow;
+    const now = this.ctx.currentTime;
+    if (!this.voiceBudget.acquire('ui', 2, now, 0.05, 0.035, 1)) return;
+
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    const startHz = kind === 'confirm' ? 740 : kind === 'toggle' ? 620 : 520;
+    const endHz = kind === 'confirm' ? 980 : kind === 'toggle' ? 780 : 410;
+    const dur = kind === 'confirm' ? 0.075 : 0.042;
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(endHz, now + dur);
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime(kind === 'confirm' ? 0.055 : 0.038, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+    osc.connect(g);
+    g.connect(this.sfxBus);
+    osc.start(now);
+    osc.stop(now + dur + 0.012);
+  }
+
+  private updateBackgroundMusic(dt: number, isDrivingActive: boolean): void {
+    if (!this.ctx || !this.musicBus || this.musicOscs.length === 0) return;
+    const now = this.ctx.currentTime;
+    if (!this.musicEnabled || this.muted || this.backgroundSuspended) {
+      this.setParam('musicGain', this.musicBus.gain, 0, now, 0.08, 0, 0.12);
+      return;
+    }
+    const targetVol = isDrivingActive ? 0.014 : 0.028;
+    this.setParam('musicGain', this.musicBus.gain, targetVol, now, 0.18, 0, 0.12);
+    this.musicBarTimerSec += dt;
+    if (this.musicBarTimerSec >= 4.2) {
+      this.musicBarTimerSec = 0;
+      this.musicBarIndex = (this.musicBarIndex + 1) % MUSIC_CHORD_PROGRESSION_HZ.length;
+      const chord = MUSIC_CHORD_PROGRESSION_HZ[this.musicBarIndex];
+      for (let i = 0; i < this.musicOscs.length; i++) {
+        this.setParam(
+          `musicOsc_${i}`,
+          this.musicOscs[i].frequency,
+          chord[i % chord.length],
+          now,
+          0.45,
+          40,
+          1600
+        );
+      }
+    }
   }
 
   update(
@@ -729,21 +979,67 @@ export class AudioEngine {
     if (!this.ctx || !this.engineGain || !this.engineFilter) return;
     const now = this.ctx.currentTime;
     const dt = Number.isFinite(rawDt) ? Math.min(0.05, Math.max(0.001, rawDt)) : 0.016;
-    const throttle = Number.isFinite(rawThrottle) ? Math.min(1, Math.max(0, rawThrottle)) : 0;
+    const perfNow = performance.now();
 
-    if (!active || this.muted) {
-      this.setParam('engineGain', this.engineGain.gain, 0, now, 0.05, 0, 1);
-      this.setParam('intakeGain', this.intakeGain?.gain, 0, now, 0.05, 0, 1);
-      this.setParam('turboGain', this.turboGain?.gain, 0, now, 0.05, 0, 1);
-      this.setParam('turboAirGain', this.turboAirGain?.gain, 0, now, 0.05, 0, 1);
-      this.setParam('hybridGain', this.hybridGain?.gain, 0, now, 0.05, 0, 1);
-      this.setParam('transGain', this.transGain?.gain, 0, now, 0.05, 0, 1);
-      this.setParam('roadGain', this.roadGain?.gain, 0, now, 0.05, 0, 1);
-      this.setParam('skidGain', this.skidGain?.gain, 0, now, 0.05, 0, 1);
-      this.setParam('biteGain', this.biteGain?.gain, 0, now, 0.05, 0, 1);
-      this.smoothedRpm = 0;
+    this.updateBackgroundMusic(dt, active);
+
+    let effectiveActive = active;
+    let effectiveState = state;
+    let effectiveCar = car;
+    let throttle = Number.isFinite(rawThrottle) ? Math.min(1, Math.max(0, rawThrottle)) : 0;
+
+    if (!active && this.showroomPreviewUntilMs > perfNow && this.showroomPreviewCar) {
+      const previewCar = this.showroomPreviewCar;
+      const env = computeShowroomPreviewEnvelope(
+        previewCar,
+        (perfNow - this.showroomPreviewStartedMs) * 0.001
+      );
+      if (env.active) {
+        effectiveActive = true;
+        effectiveCar = previewCar;
+        throttle = env.throttle;
+        const scratch =
+          this.showroomPreviewScratch ??
+          (this.showroomPreviewScratch = createInitialDrivetrainState(true, previewCar));
+        scratch.engineRunning = true;
+        scratch.rpm = env.rpm;
+        scratch.boostBar = env.boostBar;
+        scratch.speedMs = 0;
+        scratch.speedKmh = 0;
+        scratch.gear = 0;
+        scratch.clutchEngagement = 1;
+        scratch.inBiteZone = false;
+        scratch.biteHapticStrength = 0;
+        scratch.hybridPowerKw = 0;
+        scratch.wheelTorqueNm = 0;
+        scratch.isLugging = false;
+        scratch.revMatchBlipActive = false;
+        effectiveState = scratch;
+      } else {
+        this.stopShowroomEnginePreview();
+      }
+    }
+
+    if (!effectiveActive || this.muted || this.backgroundSuspended) {
+      if (!this.continuousSilenced) {
+        this.continuousSilenced = true;
+        this.setParam('engineGain', this.engineGain.gain, 0, now, 0.05, 0, 1);
+        this.setParam('intakeGain', this.intakeGain?.gain, 0, now, 0.05, 0, 1);
+        this.setParam('turboGain', this.turboGain?.gain, 0, now, 0.05, 0, 1);
+        this.setParam('turboAirGain', this.turboAirGain?.gain, 0, now, 0.05, 0, 1);
+        this.setParam('hybridGain', this.hybridGain?.gain, 0, now, 0.05, 0, 1);
+        this.setParam('transGain', this.transGain?.gain, 0, now, 0.05, 0, 1);
+        this.setParam('roadGain', this.roadGain?.gain, 0, now, 0.05, 0, 1);
+        this.setParam('skidGain', this.skidGain?.gain, 0, now, 0.05, 0, 1);
+        this.setParam('biteGain', this.biteGain?.gain, 0, now, 0.05, 0, 1);
+        this.smoothedRpm = 0;
+      }
       return;
     }
+    this.continuousSilenced = false;
+
+    state = effectiveState;
+    car = effectiveCar;
 
     if (this.ctx.state === 'suspended') {
       // Wait for user activation if suspended, without resetting internal timers harshly
@@ -2018,6 +2314,10 @@ export class AudioEngine {
       this.roadSrc?.stop();
       this.skidSrc?.stop();
       this.biteSrc?.stop();
+      for (const mOsc of this.musicOscs) {
+        mOsc.stop();
+      }
+      this.musicOscs.length = 0;
       for (const v of this.aiVoices) {
         v.primaryOsc.stop();
         v.secondaryOsc.stop();

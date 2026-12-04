@@ -332,14 +332,14 @@ test('ShowroomCarStage enforces bounded LRU geometry cache when browsing many ca
   }
 
   assert.ok(
-    internal.cachedGeos.size <= 6,
-    `Expected bounded LRU geometry cache <= 6 entries, got ${internal.cachedGeos.size}`
+    internal.cachedGeos.size <= 4,
+    `Expected bounded LRU geometry cache <= 4 entries, got ${internal.cachedGeos.size}`
   );
-  // First 4 cars should have been evicted while the most recent 6 remain cached
-  for (const evictedId of sampleIds.slice(0, 4)) {
+  // First 6 cars should have been evicted while the most recent 4 remain cached
+  for (const evictedId of sampleIds.slice(0, 6)) {
     assert.equal(internal.cachedGeos.has(evictedId), false, `${evictedId} should be evicted`);
   }
-  for (const keptId of sampleIds.slice(4)) {
+  for (const keptId of sampleIds.slice(6)) {
     assert.equal(internal.cachedGeos.has(keptId), true, `${keptId} should remain cached`);
   }
 
@@ -446,5 +446,47 @@ test('ShowroomCarStage applies all 16 showroom garage backgrounds cleanly with m
 
   stage.dispose();
 });
+
+test('ShowroomCarStage toggles panels without geometry rebuilds, scales graphics tiers, and releases caches when hidden', () => {
+  const stage = new ShowroomCarStage(false);
+  stage.applyCar(CAR_PRESETS.veltari_solen);
+
+  assert.equal(stage.togglePanel('doors'), true);
+  assert.equal(stage.togglePanel('hood'), true);
+  assert.deepEqual(stage.getOpenPanelsState(), {doors: true, hood: true, trunk: false});
+
+  // Live paint update must preserve open panel state and update smoothly without rebuilding car
+  stage.setPaintPreview(CAR_PRESETS.veltari_solen, {colorHex: 0xef4444, finish: 'satin'});
+  stage.update(0.35);
+  assert.deepEqual(stage.getOpenPanelsState(), {doors: true, hood: true, trunk: false});
+
+  // Low graphics tier disables spotlight shadows & volumetric beams cleanly
+  stage.setGraphicsProfile('low');
+  const internal = stage as unknown as {
+    studioKeyLight: {castShadow: boolean};
+    volumetricConeMesh: {visible: boolean};
+    floorPoolMesh: {visible: boolean};
+    cachedGeos: Map<string, unknown>;
+  };
+  assert.equal(internal.studioKeyLight.castShadow, false);
+  assert.equal(internal.volumetricConeMesh.visible, false);
+  assert.equal(internal.floorPoolMesh.visible, false);
+
+  stage.setGraphicsProfile('high');
+  assert.equal(internal.studioKeyLight.castShadow, true);
+  assert.equal(internal.volumetricConeMesh.visible, true);
+
+  // Hiding showroom and releasing transient caches frees geometry RAM cleanly
+  stage.applyCar(CAR_PRESETS.bellerive_lumiere);
+  assert.ok(internal.cachedGeos.size >= 2);
+  stage.visible = false;
+  stage.releaseTransientCaches();
+  assert.equal(internal.cachedGeos.size, 0);
+
+  stage.closeAllPanels();
+  assert.deepEqual(stage.getOpenPanelsState(), {doors: false, hood: false, trunk: false});
+  stage.dispose();
+});
+
 
 

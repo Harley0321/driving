@@ -3222,14 +3222,14 @@ export const SCENARIO_PRESETS: Record<ScenarioId, ScenarioPreset> = {
   race: {
     id: 'race',
     title: 'Race Circuit',
-    subtitle: '10 Iconic Tracks · AI Grid',
+    subtitle: '10 Original Tracks · AI Grid',
     speedLimitKmh: 380,
     hasTraffic: true,
     hasTrafficLights: false,
     hasStopSigns: false,
     maxGradePercent: 14,
     description:
-      'Race across 10 legendary world circuits against AI Hypercars, Supercars, JDM Legends, and Luxury grand tourers with 5-light grid starts, FIA kerbs, elevation drops, and live lap telemetry.',
+      'Race across 10 original circuits against AI Hypercars, Supercars, JDM Legends, and Luxury grand tourers with 5-light grid starts, racing kerbs, elevation drops, and live lap telemetry.',
   },
 };
 

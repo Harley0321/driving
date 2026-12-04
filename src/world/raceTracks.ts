@@ -18,153 +18,153 @@ export const DEFAULT_RACE_TRACK_ID: RaceTrackId = 'spa';
 export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   spa: {
     id: 'spa',
-    name: 'Circuit de Spa-Francorchamps',
-    shortName: 'Spa-Francorchamps',
-    country: 'Belgium',
+    name: 'Thunder Ring',
+    shortName: 'Thunder Ring',
+    country: 'Pine Valley',
     realLengthKm: 7.004,
     simLengthM: 1800,
     elevationGainM: 102,
     cornerCount: 19,
-    famousCorners: 'Eau Rouge · Raidillon · Pouhon · Blanchimont',
+    famousCorners: 'Timberline · Thunder Climb · Quarry Chicane · Ridge Sweep',
     defaultBackgroundId: 'misty_valley',
     defaultLaps: 3,
     summary:
-      'High-speed Ardennes forest roller coaster featuring the iconic Eau Rouge uphill sweep and flat-out Kemmel Straight.',
+      'High-speed pine valley roller coaster featuring the steep Thunder Climb uphill sweep and flat-out Ridge Straight.',
   },
   nurburgring: {
     id: 'nurburgring',
-    name: 'Nürburgring Nordschleife',
-    shortName: 'Nürburgring',
-    country: 'Germany',
+    name: 'Iron Ridge Circuit',
+    shortName: 'Iron Ridge Circuit',
+    country: 'Iron Highlands',
     realLengthKm: 20.832,
     simLengthM: 2400,
     elevationGainM: 300,
     cornerCount: 73,
-    famousCorners: 'Flugplatz · Karussell · Brünnchen · Döttinger Höhe',
+    famousCorners: 'Highland Crest · Banked Bowl · Summit Jump · Highland Straight',
     defaultBackgroundId: 'misty_valley',
     defaultLaps: 2,
     summary:
-      'The Green Hell: relentless crests, blind apexes, steep Eifel forest climbs, and the long Döttinger Höhe full-throttle straight.',
+      'Mountain forest endurance gauntlet packed with relentless crests, blind apexes, steep highland climbs, and a flat-out final straight.',
   },
   lemans: {
     id: 'lemans',
-    name: 'Circuit de la Sarthe (Le Mans)',
-    shortName: 'Le Mans',
-    country: 'France',
+    name: 'Sunset Speedway',
+    shortName: 'Sunset Speedway',
+    country: 'Golden Mesa',
     realLengthKm: 13.626,
     simLengthM: 2000,
     elevationGainM: 37,
     cornerCount: 38,
-    famousCorners: 'Dunlop · Mulsanne Straight · Indianapolis · Karting Curves',
+    famousCorners: 'Twilight Arch · Horizon Straight · Mesa Hairpin · Dusk Curves',
     defaultBackgroundId: 'golden_sunset',
     defaultLaps: 3,
     summary:
-      'Endurance temple built for 350+ km/h hypercar top speeds down the Mulsanne Straight into heavy-braking chicanes and sweeping final curves.',
+      'Dusk endurance circuit built for 350+ km/h hypercar top speeds down Horizon Straight into heavy-braking chicanes and sweeping final curves.',
   },
   suzuka: {
     id: 'suzuka',
-    name: 'Suzuka International Circuit',
-    shortName: 'Suzuka',
-    country: 'Japan',
+    name: 'Apex Loop',
+    shortName: 'Apex Loop',
+    country: 'Blossom Valley',
     realLengthKm: 5.807,
     simLengthM: 1680,
     elevationGainM: 40,
     cornerCount: 18,
-    famousCorners: 'S-Curves · Degner · Spoon · 130R · Casio Triangle',
+    famousCorners: 'S-Curves · Crossover Dip · Summit Hairpin · Overpass Sweeper',
     defaultBackgroundId: 'alpine_day',
     defaultLaps: 3,
     summary:
-      'The only figure-eight Grand Prix circuit, demanding surgical manual downshifts through rhythmic S-Curves and fearless commitment at 130R.',
+      'Signature figure-eight crossover circuit demanding surgical manual downshifts through rhythmic S-Curves and fearless commitment at the Overpass Sweeper.',
   },
   bathurst: {
     id: 'bathurst',
-    name: 'Mount Panorama (Bathurst)',
-    shortName: 'Mount Panorama',
-    country: 'Australia',
+    name: 'Skyline Loop',
+    shortName: 'Skyline Loop',
+    country: 'Ochre Peaks',
     realLengthKm: 6.213,
     simLengthM: 1720,
     elevationGainM: 174,
     cornerCount: 23,
-    famousCorners: 'Hell Corner · The Cutting · Skyline · The Dipper · Conrod',
+    famousCorners: 'Canyon Gate · Summit Cutting · Skyline Crest · Ridge Chase',
     defaultBackgroundId: 'desert_canyon',
     defaultLaps: 3,
     summary:
-      'Dramatic 174 m climb up Mountain Straight, precision wall-lined Esses over Skyline and The Dipper, then flat-out down Conrod Straight.',
+      'Dramatic 174 m mountain climb up Canyon Straight, precision wall-lined Esses over Skyline Crest and Valley Dip, then flat-out down Ridge Straight.',
   },
   interlagos: {
     id: 'interlagos',
-    name: 'Autódromo José Carlos Pace (Interlagos)',
-    shortName: 'Interlagos',
-    country: 'Brazil',
+    name: 'Coastline Circuit',
+    shortName: 'Coastline Circuit',
+    country: 'Emerald Bay',
     realLengthKm: 4.309,
     simLengthM: 1520,
     elevationGainM: 44,
     cornerCount: 15,
-    famousCorners: 'Senna S · Curva do Sol · Ferradura · Junção',
+    famousCorners: 'Harbor S-Bend · Sunburst Curve · Bayside · Seawall Launch',
     defaultBackgroundId: 'coastal_pacific',
     defaultLaps: 3,
     summary:
-      'Clockwise-inverting São Paulo amphitheater famous for late braking into the plunging Senna S and sweeping uphill Junção traction.',
+      'Waterfront stadium amphitheater famous for late braking into the plunging Harbor S-Bend and sweeping uphill Seawall Launch traction.',
   },
   laguna_seca: {
     id: 'laguna_seca',
-    name: 'WeatherTech Raceway Laguna Seca',
-    shortName: 'Laguna Seca',
-    country: 'USA',
+    name: 'Redline Circuit',
+    shortName: 'Redline Circuit',
+    country: 'Redrock Canyon',
     realLengthKm: 3.602,
     simLengthM: 1440,
     elevationGainM: 55,
     cornerCount: 11,
-    famousCorners: 'Andretti Hairpin · Rahal Straight · The Corkscrew · Rainey',
+    famousCorners: 'Canyon Hairpin · High Climb · Blind Drop · Redrock Sweeper',
     defaultBackgroundId: 'desert_canyon',
     defaultLaps: 3,
     summary:
-      'Monterey canyon classic anchored by the legendary blind 5-story Corkscrew plunge demanding crisp heel-and-toe downshifts.',
+      'Red-rock canyon classic anchored by a legendary blind 5-story canyon plunge demanding crisp heel-and-toe downshifts.',
   },
   monza: {
     id: 'monza',
-    name: 'Autodromo Nazionale Monza',
-    shortName: 'Monza',
-    country: 'Italy',
+    name: 'Velocity Circuit',
+    shortName: 'Velocity Circuit',
+    country: 'Velocity Park',
     realLengthKm: 5.793,
     simLengthM: 1640,
     elevationGainM: 12,
     cornerCount: 11,
-    famousCorners: 'Rettifilo · Curva Grande · Lesmo · Ascari · Parabolica',
+    famousCorners: 'Main Chicane · Grand Sweeper · Twin Pines · Final Velocity Arc',
     defaultBackgroundId: 'alpine_day',
     defaultLaps: 3,
     summary:
-      'The Temple of Speed: towering sixth-gear slipstream battles interrupted by brutal Rettifilo, Roggia, and Ascari chicane braking zones.',
+      'Built for pure top speed: towering sixth-gear slipstream battles interrupted by brutal chicane braking zones.',
   },
   silverstone: {
     id: 'silverstone',
-    name: 'Silverstone Circuit',
-    shortName: 'Silverstone',
-    country: 'UK',
+    name: 'Storm Track',
+    shortName: 'Storm Track',
+    country: 'Northwind Field',
     realLengthKm: 5.891,
     simLengthM: 1680,
     elevationGainM: 14,
     cornerCount: 18,
-    famousCorners: 'Copse · Maggots · Becketts · Chapel · Stowe · Club',
+    famousCorners: 'Stormbreak · Aero Flow · Tailwind · Hangar Straight',
     defaultBackgroundId: 'misty_valley',
     defaultLaps: 3,
     summary:
-      'High-downforce aerodynamic showcase where Maggots, Becketts, and Chapel test flat-out directional changes and throttle modulation.',
+      'High-downforce aerodynamic airfield showcase where rapid Aero Flow sweepers test flat-out directional changes and throttle modulation.',
   },
   cota: {
     id: 'cota',
-    name: 'Circuit of the Americas (COTA)',
-    shortName: 'COTA Austin',
-    country: 'USA',
+    name: 'Neon Circuit',
+    shortName: 'Neon Circuit',
+    country: 'Neon Basin',
     realLengthKm: 5.513,
     simLengthM: 1640,
     elevationGainM: 41,
     cornerCount: 20,
-    famousCorners: 'Big Red Hill T1 · The Esses · Hairpin T11 · Stadium',
+    famousCorners: 'Neon Crest T1 · Basin Esses · Hairpin T11 · Arena Complex',
     defaultBackgroundId: 'golden_sunset',
     defaultLaps: 3,
     summary:
-      'Sweeping Austin amphitheater opening with a 41 m uphill climb to blind Turn 1, flowing Esses, and long DRS-style back straight.',
+      'Sweeping dusk amphitheater opening with a 41 m uphill climb to blind Turn 1, flowing Basin Esses, and a long back straight.',
   },
 };
 
@@ -199,25 +199,25 @@ interface TrackGeometryDefinition {
 const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   spa: {
     outlinePoints: [
-      {x: 68, y: 92},   // La Source exit / Start-Finish straight
-      {x: 42, y: 74},   // La Source hairpin
-      {x: 78, y: 58},   // Eau Rouge dip
-      {x: 108, y: 34},  // Raidillon crest -> Kemmel straight
-      {x: 178, y: 20},  // Les Combes entry
-      {x: 222, y: 30},  // Malmedy / Bruxelles
-      {x: 202, y: 54},  // Speakers Corner
-      {x: 224, y: 78},  // Pouhon / Campus
-      {x: 176, y: 96},  // Stavelot
-      {x: 122, y: 100}, // Blanchimont
-      {x: 92, y: 104},  // Bus Stop chicane
+      {x: 68, y: 92},   // Start-Finish straight
+      {x: 42, y: 74},   // Timberline hairpin
+      {x: 78, y: 58},   // Thunder dip
+      {x: 108, y: 34},  // Thunder crest -> Ridge straight
+      {x: 178, y: 20},  // Quarry Chicane entry
+      {x: 222, y: 30},  // North bend
+      {x: 202, y: 54},  // Pine bend
+      {x: 224, y: 78},  // Timber Double-Left
+      {x: 176, y: 96},  // South curve
+      {x: 122, y: 100}, // Ridge Sweeper
+      {x: 92, y: 104},  // Pitfall chicane
     ],
     corners: [
-      {tStart: 0.04, tEnd: 0.13, name: 'La Source Hairpin', curvature: 0.015, advisory: '2nd Gear · Late Apex'},
-      {tStart: 0.16, tEnd: 0.28, name: 'Eau Rouge & Raidillon', curvature: -0.012, advisory: 'Flat-Out Uphill Climb'},
-      {tStart: 0.38, tEnd: 0.48, name: 'Les Combes Chicane', curvature: 0.013, advisory: 'Heavy Braking · 3rd Gear'},
-      {tStart: 0.56, tEnd: 0.68, name: 'Pouhon Double-Left', curvature: -0.014, advisory: 'High-Speed Sweeper'},
-      {tStart: 0.76, tEnd: 0.85, name: 'Blanchimont', curvature: -0.008, advisory: '6th Gear Commit'},
-      {tStart: 0.89, tEnd: 0.96, name: 'Bus Stop Chicane', curvature: 0.016, advisory: 'Braking Zone · 2nd Gear'},
+      {tStart: 0.04, tEnd: 0.13, name: 'Timberline Hairpin', curvature: 0.015, advisory: '2nd Gear · Late Apex'},
+      {tStart: 0.16, tEnd: 0.28, name: 'Thunder Climb & Crest', curvature: -0.012, advisory: 'Flat-Out Uphill Climb'},
+      {tStart: 0.38, tEnd: 0.48, name: 'Quarry Chicane', curvature: 0.013, advisory: 'Heavy Braking · 3rd Gear'},
+      {tStart: 0.56, tEnd: 0.68, name: 'Timber Double-Left', curvature: -0.014, advisory: 'High-Speed Sweeper'},
+      {tStart: 0.76, tEnd: 0.85, name: 'Ridge Sweeper', curvature: -0.008, advisory: '6th Gear Commit'},
+      {tStart: 0.89, tEnd: 0.96, name: 'Pitfall Chicane', curvature: 0.016, advisory: 'Braking Zone · 2nd Gear'},
     ],
     elevationWaves: [
       {freq: 1, amp: 0.55, phase: -0.9},
@@ -228,25 +228,25 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   },
   nurburgring: {
     outlinePoints: [
-      {x: 56, y: 96},   // Tiergarten / T13 straight
-      {x: 34, y: 66},   // Hatzenbach
-      {x: 48, y: 36},   // Quiddelbacher / Flugplatz
-      {x: 92, y: 20},   // Schwedenkreuz / Aremberg
-      {x: 138, y: 34},  // Fuchsröhre / Adenauer Forst
-      {x: 176, y: 24},  // Bergwerk
-      {x: 220, y: 36},  // Karussell / Hohe Acht
-      {x: 226, y: 68},  // Wippermann / Brünnchen
-      {x: 192, y: 92},  // Pflanzgarten / Schwalbenschwanz
-      {x: 138, y: 102}, // Döttinger Höhe straight
-      {x: 92, y: 104},  // Antoniusbuche
+      {x: 56, y: 96},   // Start straight
+      {x: 34, y: 66},   // Ironwood Esses
+      {x: 48, y: 36},   // Highland Crest
+      {x: 92, y: 20},   // North Ridge
+      {x: 138, y: 34},  // Basalt Drop
+      {x: 176, y: 24},  // Mine Bend
+      {x: 220, y: 36},  // Banked Bowl
+      {x: 226, y: 68},  // Summit Jump
+      {x: 192, y: 92},  // Timber Crest
+      {x: 138, y: 102}, // Highland Straight
+      {x: 92, y: 104},  // Final Entry
     ],
     corners: [
-      {tStart: 0.05, tEnd: 0.14, name: 'Hatzenbach Esses', curvature: -0.012, advisory: 'Rhythmic S-Bends'},
-      {tStart: 0.21, tEnd: 0.30, name: 'Flugplatz Crest', curvature: 0.010, advisory: 'Fast Crest · Stay Left'},
-      {tStart: 0.37, tEnd: 0.46, name: 'Fuchsröhre & Adenauer', curvature: -0.014, advisory: 'Compression Drop'},
-      {tStart: 0.55, tEnd: 0.65, name: 'Caracciola Karussell', curvature: -0.016, advisory: 'Banked Concrete Bowl'},
-      {tStart: 0.72, tEnd: 0.82, name: 'Brünnchen & Pflanzgarten', curvature: 0.013, advisory: 'Double Crest Jump'},
-      {tStart: 0.88, tEnd: 0.96, name: 'Döttinger Höhe', curvature: 0.002, advisory: 'Top Speed Straight'},
+      {tStart: 0.05, tEnd: 0.14, name: 'Ironwood Esses', curvature: -0.012, advisory: 'Rhythmic S-Bends'},
+      {tStart: 0.21, tEnd: 0.30, name: 'Highland Crest', curvature: 0.010, advisory: 'Fast Crest · Stay Left'},
+      {tStart: 0.37, tEnd: 0.46, name: 'Basalt Drop', curvature: -0.014, advisory: 'Compression Drop'},
+      {tStart: 0.55, tEnd: 0.65, name: 'Banked Bowl', curvature: -0.016, advisory: 'Banked Concrete Bowl'},
+      {tStart: 0.72, tEnd: 0.82, name: 'Summit Jump', curvature: 0.013, advisory: 'Double Crest Jump'},
+      {tStart: 0.88, tEnd: 0.96, name: 'Highland Straight', curvature: 0.002, advisory: 'Top Speed Straight'},
     ],
     elevationWaves: [
       {freq: 1, amp: 0.48, phase: -0.3},
@@ -258,21 +258,21 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   lemans: {
     outlinePoints: [
       {x: 78, y: 98},   // Main Pit Straight
-      {x: 42, y: 84},   // Dunlop Curve / Chicane
-      {x: 46, y: 48},   // Tertre Rouge
-      {x: 106, y: 24},  // Mulsanne Straight Pt1
-      {x: 172, y: 22},  // Mulsanne Chicane 2
-      {x: 222, y: 34},  // Mulsanne Hairpin
-      {x: 214, y: 72},  // Indianapolis / Arnage
-      {x: 168, y: 94},  // Karting Curves
+      {x: 42, y: 84},   // Twilight Arch Chicane
+      {x: 46, y: 48},   // Amber Bend
+      {x: 106, y: 24},  // Horizon Straight Pt1
+      {x: 172, y: 22},  // Horizon Chicane
+      {x: 222, y: 34},  // Mesa Hairpin
+      {x: 214, y: 72},  // Sunset Sweepers
+      {x: 168, y: 94},  // Dusk Curves
       {x: 122, y: 102}, // Pit Chicanes
     ],
     corners: [
-      {tStart: 0.06, tEnd: 0.14, name: 'Dunlop Bridge Chicane', curvature: 0.012, advisory: 'Uphill Crest · 3rd Gear'},
-      {tStart: 0.18, tEnd: 0.26, name: 'Tertre Rouge', curvature: 0.011, advisory: 'Critical Mulsanne Exit'},
-      {tStart: 0.34, tEnd: 0.43, name: 'Mulsanne Chicane', curvature: -0.012, advisory: '350 km/h Heavy Brake'},
-      {tStart: 0.52, tEnd: 0.62, name: 'Mulsanne Corner', curvature: 0.016, advisory: '2nd Gear Hairpin'},
-      {tStart: 0.70, tEnd: 0.80, name: 'Arnage & Le Mans Curves', curvature: -0.011, advisory: 'High-G Flowing Sweepers'},
+      {tStart: 0.06, tEnd: 0.14, name: 'Twilight Arch Chicane', curvature: 0.012, advisory: 'Uphill Crest · 3rd Gear'},
+      {tStart: 0.18, tEnd: 0.26, name: 'Amber Bend', curvature: 0.011, advisory: 'Critical Horizon Exit'},
+      {tStart: 0.34, tEnd: 0.43, name: 'Horizon Braking Chicane', curvature: -0.012, advisory: '350 km/h Heavy Brake'},
+      {tStart: 0.52, tEnd: 0.62, name: 'Mesa Hairpin', curvature: 0.016, advisory: '2nd Gear Hairpin'},
+      {tStart: 0.70, tEnd: 0.80, name: 'Dusk Sweepers', curvature: -0.011, advisory: 'High-G Flowing Sweepers'},
       {tStart: 0.88, tEnd: 0.95, name: 'Pit Chicanes', curvature: 0.013, advisory: 'Tight Kerb Entry'},
     ],
     elevationWaves: [
@@ -287,22 +287,22 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
       {x: 138, y: 92},  // Main Pit Straight
       {x: 196, y: 98},  // Turn 1 / Turn 2
       {x: 224, y: 74},  // S-Curves
-      {x: 196, y: 50},  // Dunlop Curve
-      {x: 154, y: 54},  // Degner 1 & 2 (under crossover)
+      {x: 196, y: 50},  // Arch Curve
+      {x: 154, y: 54},  // Crossover Curves 1 & 2 (under crossover)
       {x: 112, y: 72},  // Hairpin
-      {x: 54, y: 74},   // 200R -> Spoon Entry
-      {x: 36, y: 42},   // Spoon Curve
+      {x: 54, y: 74},   // Fast Bend -> Double-Apex Entry
+      {x: 36, y: 42},   // Double-Apex Sweep
       {x: 78, y: 24},   // Back Straight
-      {x: 126, y: 42},  // 130R (over crossover)
-      {x: 110, y: 78},  // Casio Triangle -> Main Straight
+      {x: 126, y: 42},  // Overpass Sweeper (over crossover)
+      {x: 110, y: 78},  // Final Triangle -> Main Straight
     ],
     corners: [
-      {tStart: 0.06, tEnd: 0.16, name: 'First Corner & S-Curves', curvature: 0.013, advisory: 'Rhythmic Throttle Control'},
-      {tStart: 0.22, tEnd: 0.34, name: 'Degner Curves 1 & 2', curvature: -0.014, advisory: 'Commit on Kerb'},
-      {tStart: 0.42, tEnd: 0.51, name: 'Hairpin Turn 11', curvature: 0.017, advisory: 'Trail-Brake · 2nd Gear'},
-      {tStart: 0.60, tEnd: 0.72, name: 'Spoon Curve', curvature: -0.013, advisory: 'Double-Apex Exit'},
-      {tStart: 0.80, tEnd: 0.88, name: '130R Sweeper', curvature: -0.010, advisory: 'Flat-Out 5th/6th Gear'},
-      {tStart: 0.90, tEnd: 0.96, name: 'Casio Triangle Chicane', curvature: 0.015, advisory: 'Heavy Final Braking'},
+      {tStart: 0.06, tEnd: 0.16, name: 'First Turn & S-Curves', curvature: 0.013, advisory: 'Rhythmic Throttle Control'},
+      {tStart: 0.22, tEnd: 0.34, name: 'Crossover Curves 1 & 2', curvature: -0.014, advisory: 'Commit on Kerb'},
+      {tStart: 0.42, tEnd: 0.51, name: 'Summit Hairpin', curvature: 0.017, advisory: 'Trail-Brake · 2nd Gear'},
+      {tStart: 0.60, tEnd: 0.72, name: 'Double-Apex Sweep', curvature: -0.013, advisory: 'Double-Apex Exit'},
+      {tStart: 0.80, tEnd: 0.88, name: 'Overpass Sweeper', curvature: -0.010, advisory: 'Flat-Out 5th/6th Gear'},
+      {tStart: 0.90, tEnd: 0.96, name: 'Final Triangle Chicane', curvature: 0.015, advisory: 'Heavy Final Braking'},
     ],
     elevationWaves: [
       {freq: 1, amp: 0.5, phase: 0.6},
@@ -313,22 +313,22 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   bathurst: {
     outlinePoints: [
       {x: 82, y: 102},  // Pit Straight
-      {x: 40, y: 92},   // Hell Corner
-      {x: 38, y: 56},   // Mountain Straight
-      {x: 54, y: 28},   // Quarry / The Cutting
-      {x: 102, y: 22},  // Reid Park / Sulman Park
-      {x: 158, y: 28},  // McPhillamy / Skyline
-      {x: 186, y: 52},  // The Dipper / Forrest's Elbow
-      {x: 224, y: 76},  // Conrod Straight top
-      {x: 190, y: 100}, // The Chase
+      {x: 40, y: 92},   // Canyon Gate
+      {x: 38, y: 56},   // Canyon Straight
+      {x: 54, y: 28},   // Summit Cutting
+      {x: 102, y: 22},  // High Ridge Park
+      {x: 158, y: 28},  // Skyline Crest
+      {x: 186, y: 52},  // Valley Dip / Elbow
+      {x: 224, y: 76},  // Ridge Straight top
+      {x: 190, y: 100}, // Ridge Chase
       {x: 136, y: 104}, // Final Hairpin
     ],
     corners: [
-      {tStart: 0.05, tEnd: 0.12, name: 'Hell Corner', curvature: -0.015, advisory: 'Tight Left · 2nd Gear'},
-      {tStart: 0.20, tEnd: 0.30, name: 'The Cutting', curvature: 0.015, advisory: 'Steep Wall Climb'},
-      {tStart: 0.42, tEnd: 0.54, name: 'Skyline & The Esses', curvature: -0.014, advisory: 'Blind Downhill Drop'},
-      {tStart: 0.58, tEnd: 0.68, name: "The Dipper & Forrest's Elbow", curvature: 0.016, advisory: 'Steep Compression Exit'},
-      {tStart: 0.78, tEnd: 0.88, name: 'The Chase', curvature: 0.011, advisory: '300+ km/h Right-Left'},
+      {tStart: 0.05, tEnd: 0.12, name: 'Canyon Gate Hairpin', curvature: -0.015, advisory: 'Tight Left · 2nd Gear'},
+      {tStart: 0.20, tEnd: 0.30, name: 'Summit Cutting', curvature: 0.015, advisory: 'Steep Wall Climb'},
+      {tStart: 0.42, tEnd: 0.54, name: 'Skyline Crest & Esses', curvature: -0.014, advisory: 'Blind Downhill Drop'},
+      {tStart: 0.58, tEnd: 0.68, name: 'Valley Dip & Elbow', curvature: 0.016, advisory: 'Steep Compression Exit'},
+      {tStart: 0.78, tEnd: 0.88, name: 'Ridge Chase', curvature: 0.011, advisory: '300+ km/h Right-Left'},
       {tStart: 0.91, tEnd: 0.97, name: 'Final Hairpin', curvature: -0.014, advisory: '2nd Gear Onto Pit Straight'},
     ],
     elevationWaves: [
@@ -339,22 +339,22 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   },
   interlagos: {
     outlinePoints: [
-      {x: 92, y: 98},   // Main Straight / Arquibancadas
-      {x: 46, y: 84},   // Senna S
-      {x: 42, y: 44},   // Curva do Sol -> Reta Oposta
-      {x: 98, y: 22},   // Descida do Lago
-      {x: 162, y: 24},  // Ferradura
-      {x: 212, y: 42},  // Laranjinha / Pinheirinho
-      {x: 184, y: 66},  // Bico de Pato
-      {x: 214, y: 90},  // Mergulho
-      {x: 158, y: 100}, // Junção -> Subida dos Boxes
+      {x: 92, y: 98},   // Main Waterfront Straight
+      {x: 46, y: 84},   // Harbor S-Bend
+      {x: 42, y: 44},   // Sunburst Curve -> Back Straight
+      {x: 98, y: 22},   // Lagoon Drop
+      {x: 162, y: 24},  // Bayside Hairpin
+      {x: 212, y: 42},  // Infield Loop
+      {x: 184, y: 66},  // Coastal Switchback
+      {x: 214, y: 90},  // Seawall Dive
+      {x: 158, y: 100}, // Seawall Launch -> Pit Climb
     ],
     corners: [
-      {tStart: 0.06, tEnd: 0.15, name: 'Senna S', curvature: -0.015, advisory: 'Downhill Left-Right'},
-      {tStart: 0.20, tEnd: 0.28, name: 'Curva do Sol', curvature: -0.010, advisory: 'Long 4th Gear Sweeper'},
-      {tStart: 0.38, tEnd: 0.48, name: 'Descida do Lago', curvature: 0.012, advisory: 'Fast Braking Double Left'},
-      {tStart: 0.58, tEnd: 0.69, name: 'Ferradura & Laranjinha', curvature: 0.014, advisory: 'Tight Infield Hairpins'},
-      {tStart: 0.78, tEnd: 0.88, name: 'Mergulho & Junção', curvature: -0.013, advisory: 'Uphill Full-Throttle Launch'},
+      {tStart: 0.06, tEnd: 0.15, name: 'Harbor S-Bend', curvature: -0.015, advisory: 'Downhill Left-Right'},
+      {tStart: 0.20, tEnd: 0.28, name: 'Sunburst Curve', curvature: -0.010, advisory: 'Long 4th Gear Sweeper'},
+      {tStart: 0.38, tEnd: 0.48, name: 'Lagoon Drop', curvature: 0.012, advisory: 'Fast Braking Double Left'},
+      {tStart: 0.58, tEnd: 0.69, name: 'Bayside Hairpins', curvature: 0.014, advisory: 'Tight Infield Hairpins'},
+      {tStart: 0.78, tEnd: 0.88, name: 'Seawall Dive & Launch', curvature: -0.013, advisory: 'Uphill Full-Throttle Launch'},
     ],
     elevationWaves: [
       {freq: 1, amp: 0.55, phase: 0.3},
@@ -365,20 +365,20 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   laguna_seca: {
     outlinePoints: [
       {x: 82, y: 98},   // Pit Straight
-      {x: 40, y: 86},   // Andretti Hairpin
+      {x: 40, y: 86},   // Canyon Hairpin
       {x: 46, y: 54},   // Turn 3 & 4
       {x: 78, y: 34},   // Turn 5 uphill
-      {x: 132, y: 20},  // Rahal Straight / Turn 6
-      {x: 196, y: 24},  // The Corkscrew crest
-      {x: 224, y: 50},  // Corkscrew plunge -> Rainey Curve
+      {x: 132, y: 20},  // Ridge Straight / Turn 6
+      {x: 196, y: 24},  // Blind Drop crest
+      {x: 224, y: 50},  // Blind Drop plunge -> Redrock Sweeper
       {x: 198, y: 80},  // Turn 10
       {x: 146, y: 98},  // Turn 11 Hairpin
     ],
     corners: [
-      {tStart: 0.07, tEnd: 0.16, name: 'Andretti Hairpin (T2)', curvature: -0.016, advisory: '2nd Gear Double Apex'},
+      {tStart: 0.07, tEnd: 0.16, name: 'Canyon Hairpin (T2)', curvature: -0.016, advisory: '2nd Gear Double Apex'},
       {tStart: 0.26, tEnd: 0.36, name: 'Turn 5 Uphill', curvature: -0.011, advisory: 'Steep Canyon Climb'},
-      {tStart: 0.52, tEnd: 0.64, name: 'The Corkscrew (T8/8A)', curvature: -0.017, advisory: 'Blind Drop Left-Right!'},
-      {tStart: 0.68, tEnd: 0.78, name: 'Rainey Curve (T9)', curvature: -0.012, advisory: 'Fast Sweeping Left'},
+      {tStart: 0.52, tEnd: 0.64, name: 'The Blind Drop (T8/8A)', curvature: -0.017, advisory: 'Blind Drop Left-Right!'},
+      {tStart: 0.68, tEnd: 0.78, name: 'Redrock Sweeper (T9)', curvature: -0.012, advisory: 'Fast Sweeping Left'},
       {tStart: 0.86, tEnd: 0.94, name: 'Turn 11 Hairpin', curvature: -0.016, advisory: '1st/2nd Gear Exit'},
     ],
     elevationWaves: [
@@ -389,46 +389,46 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   },
   monza: {
     outlinePoints: [
-      {x: 90, y: 98},   // Main Rettifilo Straight
-      {x: 40, y: 94},   // Prima Variante Chicane
-      {x: 44, y: 54},   // Curva Grande
-      {x: 92, y: 24},   // Variante della Roggia
-      {x: 154, y: 22},  // Lesmo 1
-      {x: 204, y: 32},  // Lesmo 2 -> Serraglio
-      {x: 222, y: 66},  // Variante Ascari
-      {x: 186, y: 94},  // Back straight -> Parabolica
-      {x: 138, y: 100}, // Parabolica exit
+      {x: 90, y: 98},   // Main Velocity Straight
+      {x: 40, y: 94},   // Main Chicane
+      {x: 44, y: 54},   // Grand Sweeper
+      {x: 92, y: 24},   // North Forest Chicane
+      {x: 154, y: 22},  // Twin Pines 1
+      {x: 204, y: 32},  // Twin Pines 2 -> Back Straight
+      {x: 222, y: 66},  // High-Speed S-Chicane
+      {x: 186, y: 94},  // Final Straight -> Velocity Arc
+      {x: 138, y: 100}, // Final Arc exit
     ],
     corners: [
-      {tStart: 0.06, tEnd: 0.13, name: 'Variante del Rettifilo', curvature: 0.016, advisory: '340->70 km/h Braking!'},
-      {tStart: 0.18, tEnd: 0.28, name: 'Curva Grande', curvature: 0.007, advisory: 'Flat-Out 6th Gear Arc'},
-      {tStart: 0.34, tEnd: 0.42, name: 'Variante della Roggia', curvature: -0.014, advisory: '2nd Gear Chicane'},
-      {tStart: 0.50, tEnd: 0.62, name: 'Lesmo 1 & Lesmo 2', curvature: 0.012, advisory: '4th Gear Track-Out'},
-      {tStart: 0.70, tEnd: 0.79, name: 'Variante Ascari', curvature: -0.011, advisory: 'Left-Right-Left Flow'},
-      {tStart: 0.84, tEnd: 0.95, name: 'Curva Alboreto (Parabolica)', curvature: 0.010, advisory: 'Long Acceleration Apex'},
+      {tStart: 0.06, tEnd: 0.13, name: 'Main Chicane', curvature: 0.016, advisory: '340->70 km/h Braking!'},
+      {tStart: 0.18, tEnd: 0.28, name: 'Grand Sweeper', curvature: 0.007, advisory: 'Flat-Out 6th Gear Arc'},
+      {tStart: 0.34, tEnd: 0.42, name: 'North Forest Chicane', curvature: -0.014, advisory: '2nd Gear Chicane'},
+      {tStart: 0.50, tEnd: 0.62, name: 'Twin Pines 1 & 2', curvature: 0.012, advisory: '4th Gear Track-Out'},
+      {tStart: 0.70, tEnd: 0.79, name: 'High-Speed S-Chicane', curvature: -0.011, advisory: 'Left-Right-Left Flow'},
+      {tStart: 0.84, tEnd: 0.95, name: 'Final Velocity Arc', curvature: 0.010, advisory: 'Long Acceleration Apex'},
     ],
     elevationWaves: [{freq: 1, amp: 0.35, phase: 0.2}],
     elevationScaleM: 4,
   },
   silverstone: {
     outlinePoints: [
-      {x: 94, y: 98},   // Hamilton Straight
-      {x: 48, y: 88},   // Abbey / Farm / Village
-      {x: 38, y: 52},   // Wellington Straight
-      {x: 78, y: 24},   // Brooklands / Luffield
-      {x: 138, y: 22},  // Woodcote -> Copse
-      {x: 196, y: 28},  // Maggots / Becketts / Chapel
+      {x: 94, y: 98},   // Main Grid Straight
+      {x: 48, y: 88},   // Hangar / Runway Loop
+      {x: 38, y: 52},   // Back Runway Straight
+      {x: 78, y: 24},   // Crosswind Hairpin
+      {x: 138, y: 22},  // Stormbreak Corner
+      {x: 196, y: 28},  // Aero Flow Chicane
       {x: 224, y: 58},  // Hangar Straight
-      {x: 204, y: 92},  // Stowe
-      {x: 152, y: 100}, // Vale / Club
+      {x: 204, y: 92},  // Tailwind Corner
+      {x: 152, y: 100}, // Final Chicane
     ],
     corners: [
-      {tStart: 0.06, tEnd: 0.15, name: 'Abbey & Village Loop', curvature: 0.012, advisory: 'Trail-Brake Infield'},
-      {tStart: 0.26, tEnd: 0.36, name: 'Brooklands & Luffield', curvature: 0.013, advisory: 'Long Hairpin Exit'},
-      {tStart: 0.45, tEnd: 0.53, name: 'Copse Corner', curvature: 0.009, advisory: '290 km/h Apex Commit'},
-      {tStart: 0.58, tEnd: 0.70, name: 'Maggots, Becketts & Chapel', curvature: -0.013, advisory: 'High-G Chicane Complex'},
-      {tStart: 0.79, tEnd: 0.87, name: 'Stowe Corner', curvature: 0.011, advisory: '4th Gear Braking'},
-      {tStart: 0.90, tEnd: 0.96, name: 'Vale & Club', curvature: -0.012, advisory: 'Final Chicane Launch'},
+      {tStart: 0.06, tEnd: 0.15, name: 'Hangar & Runway Loop', curvature: 0.012, advisory: 'Trail-Brake Infield'},
+      {tStart: 0.26, tEnd: 0.36, name: 'Crosswind Hairpin', curvature: 0.013, advisory: 'Long Hairpin Exit'},
+      {tStart: 0.45, tEnd: 0.53, name: 'Stormbreak Corner', curvature: 0.009, advisory: '290 km/h Apex Commit'},
+      {tStart: 0.58, tEnd: 0.70, name: 'Aero Flow Chicane', curvature: -0.013, advisory: 'High-G Chicane Complex'},
+      {tStart: 0.79, tEnd: 0.87, name: 'Tailwind Corner', curvature: 0.011, advisory: '4th Gear Braking'},
+      {tStart: 0.90, tEnd: 0.96, name: 'Final Chicane', curvature: -0.012, advisory: 'Final Chicane Launch'},
     ],
     elevationWaves: [
       {freq: 1, amp: 0.45, phase: -0.5},
@@ -439,20 +439,20 @@ const TRACK_DEFINITIONS: Record<RaceTrackId, TrackGeometryDefinition> = {
   cota: {
     outlinePoints: [
       {x: 78, y: 98},   // Main Straight
-      {x: 36, y: 86},   // Big Red Hill Turn 1
-      {x: 56, y: 52},   // High-speed Esses (T3-T6)
+      {x: 36, y: 86},   // Neon Crest Turn 1
+      {x: 56, y: 52},   // Basin Esses (T3-T6)
       {x: 96, y: 24},   // Turn 7-9
       {x: 146, y: 22},  // Hairpin Turn 11
       {x: 214, y: 34},  // Long Back Straight
-      {x: 222, y: 68},  // Turn 12 Braking -> Stadium T13-15
+      {x: 222, y: 68},  // Turn 12 Braking -> Arena T13-15
       {x: 184, y: 94},  // Triple-Apex T16-18
       {x: 132, y: 100}, // Turn 19-20
     ],
     corners: [
-      {tStart: 0.06, tEnd: 0.14, name: 'Big Red Hill (Turn 1)', curvature: -0.016, advisory: '41 m Steep Uphill Blind Apex'},
-      {tStart: 0.18, tEnd: 0.31, name: 'Austin Esses (T3–T6)', curvature: 0.012, advisory: '5th Gear Direction Changes'},
+      {tStart: 0.06, tEnd: 0.14, name: 'Neon Crest (Turn 1)', curvature: -0.016, advisory: '41 m Steep Uphill Blind Apex'},
+      {tStart: 0.18, tEnd: 0.31, name: 'Basin Esses (T3–T6)', curvature: 0.012, advisory: '5th Gear Direction Changes'},
       {tStart: 0.44, tEnd: 0.53, name: 'Hairpin Turn 11', curvature: -0.016, advisory: '1st/2nd Gear Back Straight Exit'},
-      {tStart: 0.68, tEnd: 0.79, name: 'Stadium Complex (T12–T15)', curvature: 0.014, advisory: 'Technical Infield Braking'},
+      {tStart: 0.68, tEnd: 0.79, name: 'Arena Complex (T12–T15)', curvature: 0.014, advisory: 'Technical Infield Braking'},
       {tStart: 0.83, tEnd: 0.93, name: 'Triple-Apex Carousel', curvature: 0.009, advisory: 'Patient Throttle Feed'},
     ],
     elevationWaves: [

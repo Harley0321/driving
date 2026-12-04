@@ -108,6 +108,21 @@ export function getShowroomOrbitPose(
 }
 
 export const SHOWROOM_CYCLORAMA_SAFE_RADIUS_M = 14.2;
+export const DEFAULT_SHOWROOM_ZOOM = 1.0;
+export const MIN_SHOWROOM_ZOOM = 0.56;
+export const MAX_SHOWROOM_ZOOM = 1.52;
+
+export function clampShowroomZoomFactor(
+  zoomFactor: number,
+  preset?: ShowroomCameraPreset
+): number {
+  if (!Number.isFinite(zoomFactor) || zoomFactor <= 0) {
+    return DEFAULT_SHOWROOM_ZOOM;
+  }
+  const minZoom = preset === 'cabin' ? 0.78 : MIN_SHOWROOM_ZOOM;
+  const maxZoom = preset === 'cabin' ? 1.30 : MAX_SHOWROOM_ZOOM;
+  return Math.max(minZoom, Math.min(maxZoom, zoomFactor));
+}
 
 export interface ShowroomFrameInput {
   position: [number, number, number];
@@ -117,6 +132,7 @@ export interface ShowroomFrameInput {
   carLengthM: number;
   preset?: ShowroomCameraPreset;
   mobileLayout?: boolean;
+  zoomFactor?: number;
 }
 
 export interface ShowroomFrameResult {
@@ -125,8 +141,34 @@ export interface ShowroomFrameResult {
   fovDeg: number;
 }
 
+function applyShowroomZoomToFrame(
+  result: ShowroomFrameResult,
+  zoom: number
+): ShowroomFrameResult {
+  if (Math.abs(zoom - 1.0) <= 0.002) {
+    return result;
+  }
+  let scaledX = result.lookAt[0] + (result.position[0] - result.lookAt[0]) * zoom;
+  const scaledY = Math.max(
+    0.72,
+    result.lookAt[1] + (result.position[1] - result.lookAt[1]) * zoom
+  );
+  let scaledZ = result.lookAt[2] + (result.position[2] - result.lookAt[2]) * zoom;
+  const radialXZ = Math.hypot(scaledX, scaledZ - SHOWROOM_STAGE_Z);
+  if (radialXZ > SHOWROOM_CYCLORAMA_SAFE_RADIUS_M && radialXZ > 1e-4) {
+    const clampScale = SHOWROOM_CYCLORAMA_SAFE_RADIUS_M / radialXZ;
+    scaledX *= clampScale;
+    scaledZ = SHOWROOM_STAGE_Z + (scaledZ - SHOWROOM_STAGE_Z) * clampScale;
+  }
+  return {
+    position: [scaledX, scaledY, scaledZ],
+    lookAt: result.lookAt,
+    fovDeg: result.fovDeg,
+  };
+}
+
 /**
- * Adjusts showroom camera distance, FOV, and vertical framing for mobile/portrait
+ * Adjusts showroom camera distance, FOV, zoom, and vertical framing for mobile/portrait
  * viewports so the full vehicle + circular turntable platform stay inside horizontal
  * bounds, safely within the studio cyclorama radius, and vertically centered inside
  * the open stage window below the top car card and above the compact customizer dock.
@@ -136,12 +178,20 @@ export function solveShowroomCameraFrame(
 ): ShowroomFrameResult {
   const safeAspect = input.aspect > 0 ? input.aspect : 1.6;
   const isMobile = Boolean(input.mobileLayout);
+  const zoom = clampShowroomZoomFactor(
+    input.zoomFactor ?? DEFAULT_SHOWROOM_ZOOM,
+    input.preset
+  );
+
   if (safeAspect >= 0.95 && !isMobile) {
-    return {
-      position: [...input.position],
-      lookAt: [...input.lookAt],
-      fovDeg: input.fovDeg,
-    };
+    return applyShowroomZoomToFrame(
+      {
+        position: [...input.position],
+        lookAt: [...input.lookAt],
+        fovDeg: input.fovDeg,
+      },
+      zoom
+    );
   }
 
   const dx = input.position[0] - input.lookAt[0];
@@ -156,15 +206,18 @@ export function solveShowroomCameraFrame(
     const halfVertSpan = baseDist * Math.tan(halfFovRad);
     const shiftRatio = input.preset === 'cabin' ? 0.05 : 0.24;
     const lookLiftY = halfVertSpan * shiftRatio;
-    return {
-      position: [
-        input.position[0],
-        input.position[1] + lookLiftY * 0.78,
-        input.position[2],
-      ],
-      lookAt: [input.lookAt[0], input.lookAt[1] + lookLiftY, input.lookAt[2]],
-      fovDeg: input.fovDeg,
-    };
+    return applyShowroomZoomToFrame(
+      {
+        position: [
+          input.position[0],
+          input.position[1] + lookLiftY * 0.78,
+          input.position[2],
+        ],
+        lookAt: [input.lookAt[0], input.lookAt[1] + lookLiftY, input.lookAt[2]],
+        fovDeg: input.fovDeg,
+      },
+      zoom
+    );
   }
 
   const portraitFactor = Math.min(1, (0.95 - safeAspect) / 0.5);
@@ -195,10 +248,14 @@ export function solveShowroomCameraFrame(
     input.lookAt[2] + dz * distScale,
   ];
 
-  return {
-    position: scaledPos,
-    lookAt: [input.lookAt[0], framedLookY, input.lookAt[2]],
-    fovDeg: framedFov,
-  };
+  return applyShowroomZoomToFrame(
+    {
+      position: scaledPos,
+      lookAt: [input.lookAt[0], framedLookY, input.lookAt[2]],
+      fovDeg: framedFov,
+    },
+    zoom
+  );
 }
+
 

@@ -39,7 +39,7 @@ test('wrapCorridorRel stays strictly continuous across Start/Finish lap crossing
 });
 
 test('clampCurvedLateralOffset prevents inner-corner inversion on tight hairpins', () => {
-  const hairpinRight = 0.017; // R = 58.82m (e.g. Suzuka Hairpin / Corkscrew magnitude)
+  const hairpinRight = 0.017; // R = 58.82m (tight circuit hairpin curvature magnitude)
   const insideRight = clampCurvedLateralOffset(153.75, 1, hairpinRight);
   assert.ok(insideRight < 1 / hairpinRight, 'Inside terrain wing must remain inside curvature radius');
   assert.ok(insideRight > 40);

@@ -5,61 +5,22 @@ import type {
   DriveModeId,
 } from '../types';
 
-export type PowertrainArchitecture =
-  | 'NA'
-  | 'TWIN_TURBO'
-  | 'NA_HYBRID'
-  | 'TT_HYBRID';
-
-export type DrivetrainLayout = 'RWD' | 'AWD';
-
+export type DrivetrainLayout = 'RWD' | 'AWD' | 'FWD';
 export type AeroSystemType =
   | 'passive'
   | 'active_wing'
   | 'active_drs'
-  | 'airbrake'
   | 'ground_fan';
-
-export type BrakeSystemType =
-  | 'carbon_carbon'
-  | 'ccm_r'
-  | 'carbon_ceramic'
-  | 'vented_steel';
-
-export interface VehicleTechProfile {
-  id: CarId;
-  layout: DrivetrainLayout;
-  architecture: PowertrainArchitecture;
-  powertrainBadge: string;
-  maxBoostBar: number;
-  hasAntiLagFill: boolean;
-  hybridPeakKw: number;
-  hybridPeakTorqueNm: number;
-  hybridLabel: string;
-  aeroSystem: AeroSystemType;
-  aeroLabel: string;
-  drsCapable: boolean;
-  airbrakeCapable: boolean;
-  brakeSystem: BrakeSystemType;
-  brakeLabel: string;
-  brakeFadeTempC: number;
-  rearWheelSteerDeg: number;
-  chassisBadge: string;
-  defaultDriveMode: DriveModeId;
-}
 
 export interface DriveModeCalibration {
   id: DriveModeId;
   label: string;
   shortLabel: string;
   throttleExponent: number;
-  shiftScale: number;
-  tcsSlipTolerance: number;
-  hybridDeployGain: number;
-  regenGain: number;
-  exhaustValveBias: number;
   steeringResponseGain: number;
-  activeAeroBias: number;
+  shiftScale: number;
+  tcsHeadroom: number;
+  hybridDeployScale: number;
 }
 
 export const DRIVE_MODE_ORDER: DriveModeId[] = ['comfort', 'sport', 'track'];
@@ -68,43 +29,39 @@ export const DRIVE_MODE_PRESETS: Record<DriveModeId, DriveModeCalibration> = {
   comfort: {
     id: 'comfort',
     label: 'Comfort',
-    shortLabel: 'COMFORT',
-    throttleExponent: 1.32,
-    shiftScale: 0.82,
-    tcsSlipTolerance: 1.0,
-    hybridDeployGain: 0.45,
-    regenGain: 1.15,
-    exhaustValveBias: -0.18,
+    shortLabel: 'CMFT',
+    throttleExponent: 1.24,
     steeringResponseGain: 0.9,
-    activeAeroBias: 0.4,
+    shiftScale: 0.84,
+    tcsHeadroom: 0.9,
+    hybridDeployScale: 0.72,
   },
   sport: {
     id: 'sport',
     label: 'Sport',
-    shortLabel: 'SPORT',
-    throttleExponent: 1.04,
-    shiftScale: 1.0,
-    tcsSlipTolerance: 1.06,
-    hybridDeployGain: 0.8,
-    regenGain: 1.0,
-    exhaustValveBias: 0.08,
+    shortLabel: 'SPRT',
+    throttleExponent: 1.0,
     steeringResponseGain: 1.0,
-    activeAeroBias: 0.85,
+    shiftScale: 1.0,
+    tcsHeadroom: 0.95,
+    hybridDeployScale: 0.95,
   },
   track: {
     id: 'track',
     label: 'Track',
-    shortLabel: 'TRACK',
+    shortLabel: 'TRCK',
     throttleExponent: 0.86,
+    steeringResponseGain: 1.1,
     shiftScale: 1.15,
-    tcsSlipTolerance: 1.14,
-    hybridDeployGain: 1.0,
-    regenGain: 0.85,
-    exhaustValveBias: 0.34,
-    steeringResponseGain: 1.12,
-    activeAeroBias: 1.15,
+    tcsHeadroom: 0.98,
+    hybridDeployScale: 1.12,
   },
 };
+
+export function getNextDriveMode(current: DriveModeId): DriveModeId {
+  const idx = DRIVE_MODE_ORDER.indexOf(current);
+  return DRIVE_MODE_ORDER[(idx + 1) % DRIVE_MODE_ORDER.length];
+}
 
 export interface VehicleTechOptions {
   driveMode?: DriveModeId;
@@ -112,940 +69,732 @@ export interface VehicleTechOptions {
   autoRevMatchEnabled?: boolean;
 }
 
+export interface VehicleTechProfile {
+  layout: DrivetrainLayout;
+  defaultDriveMode: DriveModeId;
+  maxBoostBar: number;
+  boostSpoolRpm: number;
+  hybridPeakKw: number;
+  hybridMaxTorqueNm: number;
+  aeroSystem: AeroSystemType;
+  rearWheelSteerDeg: number;
+  brakeFadeTempC: number;
+  brakeThermalCapacity: number;
+  powertrainBadge: string;
+  aeroLabel: string;
+  brakeLabel: string;
+  chassisBadge: string;
+}
+
 export const VEHICLE_TECH_PROFILES: Record<CarId, VehicleTechProfile> = {
   veltari_solen: {
-    id: 'veltari_solen',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.0L Twin-Turbo V12',
-    maxBoostBar: 1.35,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure Mechanical',
-    aeroSystem: 'airbrake',
-    aeroLabel: '4-Flap Active Aero',
-    drsCapable: false,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '410mm Carbon-Ceramic',
-    brakeFadeTempC: 940,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Carbo-Titanium Monocoque',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.35,
+    boostSpoolRpm: 2400,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.2,
+    brakeFadeTempC: 1080,
+    brakeThermalCapacity: 1.15,
+    powertrainBadge: '6.2L TT V12',
+    aeroLabel: 'Active Split Wing',
+    brakeLabel: 'CCM-R Ceramic',
+    chassisBadge: 'Carbo-Ti Monocoque',
   },
   nordmark_skagen: {
-    id: 'nordmark_skagen',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '5.0L Flat-Plane TT V8',
-    maxBoostBar: 2.2,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: '9-Speed Air-Injection',
-    aeroSystem: 'active_drs',
-    aeroLabel: 'Active Twin-Blade DRS',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '410mm Ceramic Composite',
-    brakeFadeTempC: 950,
-    rearWheelSteerDeg: 3.0,
-    chassisBadge: 'Triplex Damper + RWS',
     defaultDriveMode: 'track',
+    maxBoostBar: 1.85,
+    boostSpoolRpm: 2900,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 1.8,
+    brakeFadeTempC: 1120,
+    brakeThermalCapacity: 1.2,
+    powertrainBadge: '4.8L TT V8',
+    aeroLabel: 'Low-Drag Active DRS',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Carbon Airframe',
   },
   bellerive_couronne: {
-    id: 'bellerive_couronne',
     layout: 'AWD',
-    architecture: 'NA_HYBRID',
-    powertrainBadge: '7.2L Twin-Scroll V12 + Tri-Motor',
-    maxBoostBar: 0,
-    hasAntiLagFill: true,
-    hybridPeakKw: 588,
-    hybridPeakTorqueNm: 260,
-    hybridLabel: '800V Tri-Motor e-Axle',
-    aeroSystem: 'airbrake',
-    aeroLabel: 'Active Telemetry Wing',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '420mm Carbon-Ceramic',
-    brakeFadeTempC: 960,
-    rearWheelSteerDeg: 2.0,
-    chassisBadge: 'e-Torque Vector AWD',
     defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 295,
+    hybridMaxTorqueNm: 360,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.5,
+    brakeFadeTempC: 1100,
+    brakeThermalCapacity: 1.22,
+    powertrainBadge: '6.8L V12 + e-Axle',
+    aeroLabel: 'Active Twin-Fin DRS',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Tri-Motor AWD Tub',
   },
   valcaro_breva: {
-    id: 'valcaro_breva',
     layout: 'AWD',
-    architecture: 'NA_HYBRID',
-    powertrainBadge: '6.2L NA V12 + Tri-Motor',
-    maxBoostBar: 0,
-    hasAntiLagFill: true,
-    hybridPeakKw: 140,
-    hybridPeakTorqueNm: 150,
-    hybridLabel: 'Tri-Motor e-AWD',
-    aeroSystem: 'active_wing',
-    aeroLabel: '3-Pos Active Wing',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'ccm_r',
-    brakeLabel: '410mm CCM-R 10-Piston',
-    brakeFadeTempC: 940,
-    rearWheelSteerDeg: 3.0,
-    chassisBadge: 'Torque-Vector AWD + RWS',
     defaultDriveMode: 'sport',
-  },
-  morven_stratum: {
-    id: 'morven_stratum',
-    layout: 'RWD',
-    architecture: 'NA_HYBRID',
-    powertrainBadge: '6.5L NA V12 + KERS',
     maxBoostBar: 0,
-    hasAntiLagFill: true,
-    hybridPeakKw: 119,
-    hybridPeakTorqueNm: 140,
-    hybridLabel: 'KERS High-Output Boost',
-    aeroSystem: 'ground_fan',
-    aeroLabel: 'Venturi Ground Tunnels',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_carbon',
-    brakeLabel: 'Track Carbon-Carbon',
-    brakeFadeTempC: 1120,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Active Pushrod Suspension',
-    defaultDriveMode: 'track',
-  },
-  nordmark_kalmar: {
-    id: 'nordmark_kalmar',
-    layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '3.9L NA V12 12.1k',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure NA Mechanical',
-    aeroSystem: 'ground_fan',
-    aeroLabel: 'Underbody Venturi Strakes',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'ccm_r',
-    brakeLabel: '400mm Carbon-Ceramic',
-    brakeFadeTempC: 960,
-    rearWheelSteerDeg: 0,
-    chassisBadge: '986 kg Ground-Suction Tub',
-    defaultDriveMode: 'track',
-  },
-  veltari_astrale: {
-    id: 'veltari_astrale',
-    layout: 'RWD',
-    architecture: 'NA_HYBRID',
-    powertrainBadge: '6.1L NA V12 KERS',
-    maxBoostBar: 0,
-    hasAntiLagFill: true,
-    hybridPeakKw: 120,
-    hybridPeakTorqueNm: 145,
-    hybridLabel: 'Kinetic MGU-K Hybrid',
+    boostSpoolRpm: 0,
+    hybridPeakKw: 155,
+    hybridMaxTorqueNm: 220,
     aeroSystem: 'active_drs',
-    aeroLabel: 'Active Diffuser + Wing',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'ccm_r',
-    brakeLabel: '398mm Track CCM',
-    brakeFadeTempC: 960,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Traction Vector + Active Diff',
-    defaultDriveMode: 'track',
-  },
-  morven_cairn: {
-    id: 'morven_cairn',
-    layout: 'RWD',
-    architecture: 'TT_HYBRID',
-    powertrainBadge: '4.2L TT V8 + E-Assist',
-    maxBoostBar: 2.4,
-    hasAntiLagFill: true,
-    hybridPeakKw: 131,
-    hybridPeakTorqueNm: 170,
-    hybridLabel: 'Instant Torque-Fill E-Motor',
-    aeroSystem: 'active_drs',
-    aeroLabel: 'Hydraulic DRS + Airbrake',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'ccm_r',
-    brakeLabel: '390mm SiC Ceramic',
-    brakeFadeTempC: 990,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'RaceActive Hydraulic Roll',
-    defaultDriveMode: 'track',
-  },
-  tauern_grat9: {
-    id: 'tauern_grat9',
-    layout: 'AWD',
-    architecture: 'NA_HYBRID',
-    powertrainBadge: '4.4L NA V8 + Dual E-Drive',
-    maxBoostBar: 0,
-    hasAntiLagFill: true,
-    hybridPeakKw: 210,
-    hybridPeakTorqueNm: 180,
-    hybridLabel: 'Dual-Motor e-AWD',
-    aeroSystem: 'airbrake',
-    aeroLabel: 'Active Rear Wing Flap',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '410mm Ceramic Regen',
-    brakeFadeTempC: 950,
-    rearWheelSteerDeg: 3.0,
-    chassisBadge: 'Track Pack E-AWD + RWS',
-    defaultDriveMode: 'sport',
-  },
-  caldera_mojave: {
-    id: 'caldera_mojave',
-    layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.8L Twin-Turbo V8',
-    maxBoostBar: 1.6,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure Twin-Turbo',
-    aeroSystem: 'active_wing',
-    aeroLabel: 'Low-Drag Vmax Aero',
-    drsCapable: true,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '390mm Carbon-Ceramic',
-    brakeFadeTempC: 930,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Featherweight Carbon Tub',
-    defaultDriveMode: 'sport',
+    rearWheelSteerDeg: 2.8,
+    brakeFadeTempC: 1090,
+    brakeThermalCapacity: 1.18,
+    powertrainBadge: '6.3L V12 Hybrid',
+    aeroLabel: 'Delta Active Aero',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Axial e-AWD Tub',
   },
   veltari_rubino: {
-    id: 'veltari_rubino',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '6.5L NA 65° V12',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure NA V12',
-    aeroSystem: 'passive',
-    aeroLabel: 'Underbody Venturi Louvres',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '398mm Carbon-Ceramic',
-    brakeFadeTempC: 930,
-    rearWheelSteerDeg: 1.5,
-    chassisBadge: 'Side-Slip Control 6.1',
     defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 2.4,
+    brakeFadeTempC: 1050,
+    brakeThermalCapacity: 1.12,
+    powertrainBadge: '6.3L NA V12',
+    aeroLabel: 'Vortex Active Flap',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Bonded Alloy Spaceframe',
   },
   morven_severn: {
-    id: 'morven_severn',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '4.0L Twin-Scroll TT V8',
-    maxBoostBar: 1.8,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Twin-Scroll Turbo',
-    aeroSystem: 'active_drs',
-    aeroLabel: 'Active Carbon Airbrake',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '390mm Ceramic Airbrake',
-    brakeFadeTempC: 940,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Proactive Electro-Hydraulic',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.45,
+    boostSpoolRpm: 2500,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 1060,
+    brakeThermalCapacity: 1.14,
+    powertrainBadge: '4.2L TT V8',
+    aeroLabel: 'Active Airbrake Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'MonoCage Carbon Tub',
   },
   tauern_karst6: {
-    id: 'tauern_karst6',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '4.2L NA Flat-6 8.8k',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure NA Motorsport',
-    aeroSystem: 'active_drs',
-    aeroLabel: 'Hydraulic Swan-Neck DRS',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '410mm Ceramic Composite',
-    brakeFadeTempC: 960,
-    rearWheelSteerDeg: 2.5,
-    chassisBadge: 'Active Dampers + RWS',
     defaultDriveMode: 'track',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.6,
+    brakeFadeTempC: 1080,
+    brakeThermalCapacity: 1.18,
+    powertrainBadge: '4.1L NA Flat-6',
+    aeroLabel: 'Swan-Neck DRS Wing',
+    brakeLabel: 'PCCB Ceramic',
+    chassisBadge: 'Track Double-Wishbone',
+  },
+  morven_stratum: {
+    layout: 'AWD',
+    defaultDriveMode: 'track',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 185,
+    hybridMaxTorqueNm: 210,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.0,
+    brakeFadeTempC: 1180,
+    brakeThermalCapacity: 1.32,
+    powertrainBadge: '6.1L V12 KERS',
+    aeroLabel: 'Underfloor Venturi DRS',
+    brakeLabel: 'Carbon-Carbon',
+    chassisBadge: 'F1-Spec Monocoque',
+  },
+  nordmark_kalmar: {
+    layout: 'RWD',
+    defaultDriveMode: 'track',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'ground_fan',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 1100,
+    brakeThermalCapacity: 1.24,
+    powertrainBadge: '4.1L 11.2k V12',
+    aeroLabel: 'Ground-Effect Fan',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: '1,040kg Carbon Tub',
+  },
+  veltari_astrale: {
+    layout: 'RWD',
+    defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 145,
+    hybridMaxTorqueNm: 195,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.2,
+    brakeFadeTempC: 1080,
+    brakeThermalCapacity: 1.16,
+    powertrainBadge: '6.2L V12 HY-KERS',
+    aeroLabel: 'Active Nose & Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Composite Monocoque',
+  },
+  morven_cairn: {
+    layout: 'RWD',
+    defaultDriveMode: 'sport',
+    maxBoostBar: 1.35,
+    boostSpoolRpm: 2550,
+    hybridPeakKw: 175,
+    hybridMaxTorqueNm: 240,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 1.6,
+    brakeFadeTempC: 1100,
+    brakeThermalCapacity: 1.2,
+    powertrainBadge: '4.3L TT V8 Hybrid',
+    aeroLabel: 'Hydraulic Aero DRS',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'RaceActive Monocoque',
+  },
+  tauern_grat9: {
+    layout: 'AWD',
+    defaultDriveMode: 'track',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 210,
+    hybridMaxTorqueNm: 280,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.7,
+    brakeFadeTempC: 1110,
+    brakeThermalCapacity: 1.22,
+    powertrainBadge: '4.5L V8 e-AWD',
+    aeroLabel: 'Slot Extractor DRS',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Carbon-CFRP Tub',
+  },
+  caldera_mojave: {
+    layout: 'RWD',
+    defaultDriveMode: 'sport',
+    maxBoostBar: 2.05,
+    boostSpoolRpm: 2950,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 1090,
+    brakeThermalCapacity: 1.18,
+    powertrainBadge: '6.4L TT V8',
+    aeroLabel: 'High-Speed Trim Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Carbon Monocoque',
   },
   tauern_kamm: {
-    id: 'tauern_kamm',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '5.4L NA Motorsport V10',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure Analog Ceramic Clutch',
-    aeroSystem: 'airbrake',
-    aeroLabel: 'Speed-Deploy Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '380mm Carbon-Ceramic',
-    brakeFadeTempC: 910,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Twin-Plate Ceramic Clutch',
     defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 980,
+    brakeThermalCapacity: 1.08,
+    powertrainBadge: '5.3L NA V10',
+    aeroLabel: 'Twin-Fairing Deck',
+    brakeLabel: 'Forged Ceramic',
+    chassisBadge: 'Open-Gate Carbon',
   },
   kurogane_raijin: {
-    id: 'kurogane_raijin',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '4.8L NA Acoustic V10',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure Acoustic V10',
-    aeroSystem: 'airbrake',
-    aeroLabel: 'Speed-Deploy Gurney',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '390mm Carbon-Ceramic',
-    brakeFadeTempC: 920,
-    rearWheelSteerDeg: 0,
-    chassisBadge: '65% CFRP Transaxle',
     defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 1020,
+    brakeThermalCapacity: 1.1,
+    powertrainBadge: '4.9L NA V10',
+    aeroLabel: 'Deployable Rear Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'CFRP Cabin Cell',
   },
   valcaro_saetta: {
-    id: 'valcaro_saetta',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '5.0L NA Odd-Fire V10',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure NA V10',
-    aeroSystem: 'active_wing',
-    aeroLabel: 'Clamshell + High Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'ccm_r',
-    brakeLabel: '390mm CCM-R Racing',
-    brakeFadeTempC: 980,
-    rearWheelSteerDeg: 2.5,
-    chassisBadge: 'Magnetic Ride + RWS',
     defaultDriveMode: 'track',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.3,
+    brakeFadeTempC: 1070,
+    brakeThermalCapacity: 1.16,
+    powertrainBadge: '5.3L NA V10',
+    aeroLabel: 'Dual-Tier Aero Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Hybrid Alu-Carbon',
   },
   caldera_redrock: {
-    id: 'caldera_redrock',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '3.8L Anti-Lag TT V6',
-    maxBoostBar: 1.65,
-    hasAntiLagFill: true,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Anti-Lag Twin-Turbo',
-    aeroSystem: 'airbrake',
-    aeroLabel: 'Hydraulic Active Wing',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '394mm Carbon-Ceramic',
-    brakeFadeTempC: 940,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Torsion-Bar Track Drop',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.45,
+    boostSpoolRpm: 2350,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 1060,
+    brakeThermalCapacity: 1.15,
+    powertrainBadge: '3.9L TT V6',
+    aeroLabel: 'Buttress Active Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Endurance Carbon Tub',
   },
   caldera_riptide: {
-    id: 'caldera_riptide',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '5.5L NA Flat-Plane V8',
+    defaultDriveMode: 'track',
     maxBoostBar: 0,
-    hasAntiLagFill: false,
+    boostSpoolRpm: 0,
     hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure NA 8,600 RPM',
+    hybridMaxTorqueNm: 0,
     aeroSystem: 'active_wing',
-    aeroLabel: 'Track Pack Carbon Aero',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '398mm Track Ceramic',
-    brakeFadeTempC: 940,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Adaptive Magnetic Dampers',
-    defaultDriveMode: 'sport',
+    rearWheelSteerDeg: 1.5,
+    brakeFadeTempC: 1040,
+    brakeThermalCapacity: 1.14,
+    powertrainBadge: '5.4L Flat-Plane V8',
+    aeroLabel: 'High-Downforce Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Widebody Carbon Spine',
   },
   eisenhart_sturm: {
-    id: 'eisenhart_sturm',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '4.0L Flat-Plane TT V8',
-    maxBoostBar: 1.9,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: '9-Stage Traction Control',
-    aeroSystem: 'active_drs',
-    aeroLabel: 'Dual-Plane Active Flap',
-    drsCapable: true,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '402mm Ceramic Composite',
-    brakeFadeTempC: 950,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Coilover Adaptive Ride',
     defaultDriveMode: 'track',
+    maxBoostBar: 1.38,
+    boostSpoolRpm: 2300,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_drs',
+    rearWheelSteerDeg: 2.0,
+    brakeFadeTempC: 1050,
+    brakeThermalCapacity: 1.15,
+    powertrainBadge: '4.3L TT V8',
+    aeroLabel: 'Dual-Plane GT Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Transaxle Aluminum',
   },
   veltari_svelto: {
-    id: 'veltari_svelto',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '3.0L Pre-Chamber TT V6',
-    maxBoostBar: 2.0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Twin-Spark Pre-Chamber',
-    aeroSystem: 'passive',
-    aeroLabel: 'Venturi Underfloor Aero',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '390mm Carbon-Ceramic',
-    brakeFadeTempC: 920,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Structural Carbon Monocoque',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.55,
+    boostSpoolRpm: 2450,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 2.2,
+    brakeFadeTempC: 1020,
+    brakeThermalCapacity: 1.1,
+    powertrainBadge: '3.1L TT V6',
+    aeroLabel: 'Active Rear Spoiler',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Composite Monocoque',
   },
   margrave_palladian: {
-    id: 'margrave_palladian',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.6L Twin-Turbo V12',
-    maxBoostBar: 1.05,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Predictive Gear Torque',
-    aeroSystem: 'passive',
-    aeroLabel: 'Acoustic Smooth Underbody',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '400mm Acoustic Vented',
-    brakeFadeTempC: 760,
-    rearWheelSteerDeg: 2.5,
-    chassisBadge: 'Road-Scan Air Ride + RWS',
     defaultDriveMode: 'comfort',
+    maxBoostBar: 1.15,
+    boostSpoolRpm: 1650,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 2.0,
+    brakeFadeTempC: 760,
+    brakeThermalCapacity: 0.96,
+    powertrainBadge: '6.6L TT V12',
+    aeroLabel: 'Planar Underbody',
+    brakeLabel: 'Ventilated Steel',
+    chassisBadge: 'Architecture of Luxury',
   },
   margrave_nocturne: {
-    id: 'margrave_nocturne',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.6L Nocturne TT V12',
-    maxBoostBar: 1.15,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Dynamic Low-Gear Torque',
-    aeroSystem: 'passive',
-    aeroLabel: 'Clean Aero Sill Channels',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '410mm Vented Discs',
-    brakeFadeTempC: 780,
-    rearWheelSteerDeg: 2.5,
-    chassisBadge: 'Planar Upper-Wishbone + RWS',
     defaultDriveMode: 'comfort',
+    maxBoostBar: 1.2,
+    boostSpoolRpm: 1700,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 2.4,
+    brakeFadeTempC: 780,
+    brakeThermalCapacity: 1.0,
+    powertrainBadge: '6.6L TT V12 AWD',
+    aeroLabel: 'Acoustic Fairing',
+    brakeLabel: 'Ventilated Steel',
+    chassisBadge: 'Planar AWD Air',
   },
   margrave_bastion: {
-    id: 'margrave_bastion',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.6L Nocturne TT V12',
-    maxBoostBar: 1.2,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'All-Wheel Torque Split',
-    aeroSystem: 'passive',
-    aeroLabel: 'Acoustic Underbody Shielding',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '410mm Acoustic Vented',
-    brakeFadeTempC: 790,
-    rearWheelSteerDeg: 2.5,
-    chassisBadge: 'Road-Scan Air + AWD + RWS',
     defaultDriveMode: 'comfort',
+    maxBoostBar: 1.22,
+    boostSpoolRpm: 1700,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 2.2,
+    brakeFadeTempC: 780,
+    brakeThermalCapacity: 1.02,
+    powertrainBadge: '6.6L TT V12 AWD',
+    aeroLabel: 'Active Air Curtain',
+    brakeLabel: 'Heavy-Duty Iron',
+    chassisBadge: 'All-Terrain Air AWD',
   },
   eisenhart_archon: {
-    id: 'eisenhart_archon',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.0L Twin-Turbo V12',
-    maxBoostBar: 1.15,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Active Torque Split AWD',
-    aeroSystem: 'passive',
-    aeroLabel: 'Cd 0.23 Flush Aero',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '400mm Perforated Steel',
-    brakeFadeTempC: 770,
-    rearWheelSteerDeg: 4.5,
-    chassisBadge: 'Active Hydro Body + 4.5° RWS',
     defaultDriveMode: 'comfort',
+    maxBoostBar: 1.25,
+    boostSpoolRpm: 1750,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 2.5,
+    brakeFadeTempC: 790,
+    brakeThermalCapacity: 1.0,
+    powertrainBadge: '6.1L TT V12 AWD',
+    aeroLabel: 'Executive Smooth Floor',
+    brakeLabel: 'Ventilated Steel',
+    chassisBadge: 'E-Active Air Body',
   },
   eisenhart_colossus: {
-    id: 'eisenhart_colossus',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '4.0L Twin-Turbo V8',
-    maxBoostBar: 1.4,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Active AWD Vectoring',
-    aeroSystem: 'passive',
-    aeroLabel: 'Active Air Curtain Floor',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '400mm Perforated Steel',
-    brakeFadeTempC: 785,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Active Curve-Tilt Air Ride',
     defaultDriveMode: 'comfort',
+    maxBoostBar: 1.32,
+    boostSpoolRpm: 1850,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 2.4,
+    brakeFadeTempC: 810,
+    brakeThermalCapacity: 1.04,
+    powertrainBadge: '4.2L TT V8 AWD',
+    aeroLabel: 'Active Grille Shutters',
+    brakeLabel: 'Composite Iron',
+    chassisBadge: 'Active Roll AWD',
   },
   margrave_belgravia: {
-    id: 'margrave_belgravia',
     layout: 'AWD',
-    architecture: 'TT_HYBRID',
-    powertrainBadge: '4.2L TT V8 PHEV',
-    maxBoostBar: 1.5,
-    hasAntiLagFill: true,
-    hybridPeakKw: 140,
-    hybridPeakTorqueNm: 185,
-    hybridLabel: 'High-Output PHEV Motor',
-    aeroSystem: 'passive',
-    aeroLabel: 'Flush Diffuser Floor',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '440mm SiC Ceramic',
-    brakeFadeTempC: 920,
-    rearWheelSteerDeg: 3.0,
-    chassisBadge: '48V e-Roll + eLSD + RWS',
-    defaultDriveMode: 'sport',
+    defaultDriveMode: 'comfort',
+    maxBoostBar: 1.38,
+    boostSpoolRpm: 1900,
+    hybridPeakKw: 135,
+    hybridMaxTorqueNm: 260,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 2.6,
+    brakeFadeTempC: 960,
+    brakeThermalCapacity: 1.08,
+    powertrainBadge: '4.2L V8 PHEV AWD',
+    aeroLabel: 'Flush Deck Spoiler',
+    brakeLabel: 'Carbon-Silicon',
+    chassisBadge: '48V Active Roll AWD',
   },
   margrave_savile: {
-    id: 'margrave_savile',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '6.2L Twin-Turbo W12',
-    maxBoostBar: 1.35,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Twin-Scroll W12 AWD',
-    aeroSystem: 'passive',
-    aeroLabel: 'Bi-Plane Roof Spoiler',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '440mm SiC Ceramic',
-    brakeFadeTempC: 930,
-    rearWheelSteerDeg: 2.5,
-    chassisBadge: '48V Dynamic Ride + RWS',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.35,
+    boostSpoolRpm: 1800,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 2.2,
+    brakeFadeTempC: 980,
+    brakeThermalCapacity: 1.08,
+    powertrainBadge: '6.1L TT W12 AWD',
+    aeroLabel: 'Twin-Vortex Roof Lip',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: '48V Anti-Roll AWD',
   },
   margrave_henley: {
-    id: 'margrave_henley',
     layout: 'AWD',
-    architecture: 'TT_HYBRID',
-    powertrainBadge: '4.2L TT V8 PHEV',
-    maxBoostBar: 1.5,
-    hasAntiLagFill: true,
-    hybridPeakKw: 140,
-    hybridPeakTorqueNm: 185,
-    hybridLabel: 'High-Output PHEV Motor',
-    aeroSystem: 'airbrake',
-    aeroLabel: 'Active Trunk Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '440mm SiC Ceramic',
-    brakeFadeTempC: 930,
-    rearWheelSteerDeg: 3.0,
-    chassisBadge: '48V Dynamic Ride + RWS',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.4,
+    boostSpoolRpm: 1950,
+    hybridPeakKw: 140,
+    hybridMaxTorqueNm: 265,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 2.5,
+    brakeFadeTempC: 1020,
+    brakeThermalCapacity: 1.12,
+    powertrainBadge: '4.2L V8 PHEV AWD',
+    aeroLabel: 'Deployable GT Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Torque-Vector AWD',
   },
   morven_cambria: {
-    id: 'morven_cambria',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '4.0L Hot-V TT V8',
-    maxBoostBar: 1.4,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Twin-Turbo e-Diff',
-    aeroSystem: 'airbrake',
-    aeroLabel: 'Slot-Vent Virtual Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '400mm CCM Ceramic',
-    brakeFadeTempC: 920,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Adaptive DTX + e-Diff',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.35,
+    boostSpoolRpm: 2100,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 1.8,
+    brakeFadeTempC: 990,
+    brakeThermalCapacity: 1.08,
+    powertrainBadge: '4.2L TT V8',
+    aeroLabel: 'Integrated Tail Blade',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Bonded Aluminum GT',
   },
   veltari_lario: {
-    id: 'veltari_lario',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '3.9L Flat-Plane TT V8',
-    maxBoostBar: 1.3,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Variable Boost Mgmt',
-    aeroSystem: 'airbrake',
-    aeroLabel: '3-Stage Active Spoiler',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '390mm Carbon-Ceramic',
-    brakeFadeTempC: 920,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Side-Slip Control 6.0',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.3,
+    boostSpoolRpm: 2150,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 1.5,
+    brakeFadeTempC: 960,
+    brakeThermalCapacity: 1.06,
+    powertrainBadge: '4.1L TT V8',
+    aeroLabel: 'Concealed Rear Wing',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Front-Mid Alloy GT',
   },
   tauern_brenner: {
-    id: 'tauern_brenner',
     layout: 'AWD',
-    architecture: 'TT_HYBRID',
-    powertrainBadge: '4.0L TT V8 PHEV',
-    maxBoostBar: 1.5,
-    hasAntiLagFill: true,
-    hybridPeakKw: 140,
-    hybridPeakTorqueNm: 185,
-    hybridLabel: 'E-Hybrid Torque-Fill',
-    aeroSystem: 'airbrake',
-    aeroLabel: '3-Way Split Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '420mm Carbon-Ceramic',
-    brakeFadeTempC: 940,
-    rearWheelSteerDeg: 2.8,
-    chassisBadge: 'Active Ride + RWS',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.38,
+    boostSpoolRpm: 1950,
+    hybridPeakKw: 140,
+    hybridMaxTorqueNm: 255,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 2.8,
+    brakeFadeTempC: 1020,
+    brakeThermalCapacity: 1.12,
+    powertrainBadge: '4.2L V8 PHEV AWD',
+    aeroLabel: '3-Stage Split Wing',
+    brakeLabel: 'PCCB Ceramic',
+    chassisBadge: 'Active Ride AWD',
   },
   eisenhart_greif: {
-    id: 'eisenhart_greif',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '4.4L Cross-V TT V8',
-    maxBoostBar: 1.55,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Active Rear-Bias AWD',
-    aeroSystem: 'passive',
-    aeroLabel: 'Carbon Splitter + Lip',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '400mm Carbon-Ceramic',
-    brakeFadeTempC: 920,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'AWD Bias + Brake-by-Wire',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.36,
+    boostSpoolRpm: 2050,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 2.0,
+    brakeFadeTempC: 1000,
+    brakeThermalCapacity: 1.1,
+    powertrainBadge: '4.4L TT V8 AWD',
+    aeroLabel: 'Active Lip & Diffuser',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Rear-Biased M-AWD',
   },
   kurogane_akira: {
-    id: 'kurogane_akira',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '5.0L NA V8',
+    defaultDriveMode: 'comfort',
     maxBoostBar: 0,
-    hasAntiLagFill: false,
+    boostSpoolRpm: 0,
     hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Pure NA V8',
-    aeroSystem: 'active_wing',
-    aeroLabel: 'Speed-Deploy Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '6-Pot Vented Steel',
-    brakeFadeTempC: 790,
-    rearWheelSteerDeg: 2.0,
-    chassisBadge: 'Variable-Ratio Steer + RWS',
-    defaultDriveMode: 'sport',
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 1.5,
+    brakeFadeTempC: 820,
+    brakeThermalCapacity: 1.0,
+    powertrainBadge: '5.1L NA V8',
+    aeroLabel: 'Flush Touring Aero',
+    brakeLabel: 'Brembo Slotted Steel',
+    chassisBadge: 'GA-L Rigid Coupe',
   },
   bellerive_lumiere: {
-    id: 'bellerive_lumiere',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '6.3L Front-Mid NA V12',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Dry-Sump RWD e-Diff',
-    aeroSystem: 'active_wing',
-    aeroLabel: 'Forged-Carbon Active Aero',
-    drsCapable: false,
-    airbrakeCapable: true,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '410mm Carbon-Ceramic',
-    brakeFadeTempC: 940,
-    rearWheelSteerDeg: 2.2,
-    chassisBadge: 'Magnetorheological + RWS',
     defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'active_wing',
+    rearWheelSteerDeg: 2.2,
+    brakeFadeTempC: 1010,
+    brakeThermalCapacity: 1.1,
+    powertrainBadge: '6.6L NA V12',
+    aeroLabel: 'Active Coachwork Lip',
+    brakeLabel: 'Carbon-Ceramic',
+    chassisBadge: 'Coachbuilt Aluminum',
   },
   asagiri_hakone_lt: {
-    id: 'asagiri_hakone_lt',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '1.8L NA Twin-Cam I4',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: '2-Way Mechanical LSD',
-    aeroSystem: 'passive',
-    aeroLabel: 'Touge Ducktail & Chin Lip',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '4-Pot Vented Steel',
-    brakeFadeTempC: 720,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'MacPherson Front + 4-Link Live Axle',
     defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 740,
+    brakeThermalCapacity: 0.92,
+    powertrainBadge: '1.8L Twin-Cam I4',
+    aeroLabel: 'Touge Ducktail',
+    brakeLabel: 'Vented Touge Discs',
+    chassisBadge: '1,020kg Live-Axle RWD',
   },
   tatsumi_suisei_r: {
-    id: 'tatsumi_suisei_r',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '3.0L Sequential TT Inline-6',
-    maxBoostBar: 1.35,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Torsen RWD Differential',
-    aeroSystem: 'active_wing',
-    aeroLabel: 'Wangan Active Rear Spoiler',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '360mm 6-Pot Vented Steel',
-    brakeFadeTempC: 800,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Double-Wishbone Alloy GT',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.32,
+    boostSpoolRpm: 2800,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 830,
+    brakeThermalCapacity: 1.02,
+    powertrainBadge: '3.0L TT I6',
+    aeroLabel: 'Wangan High Wing',
+    brakeLabel: '4-Pot Forged Steel',
+    chassisBadge: 'Torsen LSD RWD',
   },
   shiden_kaze_r2: {
-    id: 'shiden_kaze_r2',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '1.3L Twin-Rotor Seq Turbo',
-    maxBoostBar: 1.15,
-    hasAntiLagFill: false,
+    defaultDriveMode: 'sport',
+    maxBoostBar: 1.18,
+    boostSpoolRpm: 3000,
     hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: '50:50 Front-Mid Torsen',
+    hybridMaxTorqueNm: 0,
     aeroSystem: 'passive',
-    aeroLabel: 'Drift Blade Wing & Undertray',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '355mm Slotted Iron',
-    brakeFadeTempC: 780,
     rearWheelSteerDeg: 0,
-    chassisBadge: 'Ultra-Low Center-of-Gravity Monocoque',
-    defaultDriveMode: 'track',
+    brakeFadeTempC: 810,
+    brakeThermalCapacity: 0.98,
+    powertrainBadge: '1.3L Seq TT Rotary',
+    aeroLabel: '99-Spec Fixed Wing',
+    brakeLabel: 'Slotted Alloy-Hat',
+    chassisBadge: '50:50 Double-Wishbone',
   },
   asagiri_hayate_drift: {
-    id: 'asagiri_hayate_drift',
     layout: 'RWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '2.2L Big-Turbo I4',
-    maxBoostBar: 1.65,
-    hasAntiLagFill: true,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Spool Lock Drift Diff',
-    aeroSystem: 'passive',
-    aeroLabel: 'Widebody Canards & Drift GT Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '370mm 6-Pot + Hydro Drift',
-    brakeFadeTempC: 810,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'High-Angle Drift Knuckles',
     defaultDriveMode: 'track',
+    maxBoostBar: 1.65,
+    boostSpoolRpm: 3100,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 860,
+    brakeThermalCapacity: 1.02,
+    powertrainBadge: '2.2L Big-Turbo I4',
+    aeroLabel: 'Chassis-Mount GT Wing',
+    brakeLabel: '6-Pot Drift Spec',
+    chassisBadge: 'High-Angle 2-Way LSD',
   },
   kurogane_raiju_awd: {
-    id: 'kurogane_raiju_awd',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '2.8L Twin-Turbo Inline-6',
-    maxBoostBar: 1.45,
-    hasAntiLagFill: false,
+    defaultDriveMode: 'sport',
+    maxBoostBar: 1.42,
+    boostSpoolRpm: 2950,
     hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Electronic Torque-Split AWD',
+    hybridMaxTorqueNm: 0,
     aeroSystem: 'passive',
-    aeroLabel: 'Bi-Plane Forged Carbon Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '390mm Forged 6-Pot Track',
-    brakeFadeTempC: 890,
-    rearWheelSteerDeg: 2.0,
-    chassisBadge: 'Active Yaw AWD + RWS',
-    defaultDriveMode: 'track',
+    rearWheelSteerDeg: 1.8,
+    brakeFadeTempC: 880,
+    brakeThermalCapacity: 1.05,
+    powertrainBadge: '2.8L TT I6 AWD',
+    aeroLabel: 'Carbon Diffuser Wing',
+    brakeLabel: 'Brembo Gold Iron',
+    chassisBadge: 'ATTESA E-TS Pro AWD',
   },
   hoshino_arashi_b4: {
-    id: 'hoshino_arashi_b4',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '2.5L Turbo Boxer-4',
-    maxBoostBar: 1.4,
-    hasAntiLagFill: true,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Driver-Controlled Center Diff',
-    aeroSystem: 'passive',
-    aeroLabel: 'Homologation Rally Box Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '355mm Gravel-Spec 6-Pot',
-    brakeFadeTempC: 820,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Symmetrical Rally AWD + Inverted Coilovers',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.38,
+    boostSpoolRpm: 2700,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 840,
+    brakeThermalCapacity: 1.02,
+    powertrainBadge: '2.5L Turbo Boxer-4',
+    aeroLabel: 'Rally Box Wing',
+    brakeLabel: 'Brembo 4-Pot Rally',
+    chassisBadge: 'Symmetrical DCCD AWD',
   },
   tatsumi_rekka_rs: {
-    id: 'tatsumi_rekka_rs',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '2.0L Twin-Scroll Turbo I4',
-    maxBoostBar: 1.55,
-    hasAntiLagFill: true,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Active Super-Yaw AWD',
-    aeroSystem: 'passive',
-    aeroLabel: 'Dual-Tier Tarmac Carbon Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '365mm Twin-Scroll Track Spec',
-    brakeFadeTempC: 840,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Active Center Diff + Yaw Vectoring',
     defaultDriveMode: 'track',
+    maxBoostBar: 1.52,
+    boostSpoolRpm: 2800,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 870,
+    brakeThermalCapacity: 1.04,
+    powertrainBadge: '2.0L Twin-Scroll AWD',
+    aeroLabel: 'Carbon Gurney Wing',
+    brakeLabel: '2-Piece Slotted Steel',
+    chassisBadge: 'AYC Active Yaw AWD',
   },
   shiden_hibiki_cs: {
-    id: 'shiden_hibiki_cs',
-    layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '2.0L High-Cam NA I4',
+    layout: 'FWD',
+    defaultDriveMode: 'sport',
     maxBoostBar: 0,
-    hasAntiLagFill: false,
+    boostSpoolRpm: 0,
     hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Helical Mechanical LSD',
+    hybridMaxTorqueNm: 0,
     aeroSystem: 'passive',
-    aeroLabel: 'Roofline Gurney Hatch Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '340mm Lightweight 4-Pot',
-    brakeFadeTempC: 770,
     rearWheelSteerDeg: 0,
-    chassisBadge: 'Seam-Welded Featherweight Hatch',
-    defaultDriveMode: 'track',
+    brakeFadeTempC: 770,
+    brakeThermalCapacity: 0.94,
+    powertrainBadge: '2.0L High-Cam I4',
+    aeroLabel: 'Hatch Roof Spoiler',
+    brakeLabel: 'Track Vented Steel',
+    chassisBadge: 'Helical LSD Seam-Weld',
   },
   hoshino_kurokaze_4w: {
-    id: 'hoshino_kurokaze_4w',
     layout: 'AWD',
-    architecture: 'TWIN_TURBO',
-    powertrainBadge: '1.8L Rally Turbo I4',
-    maxBoostBar: 1.5,
-    hasAntiLagFill: true,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Torsen Front & Rear AWD',
-    aeroSystem: 'passive',
-    aeroLabel: 'Carbon Rally Roof Wing',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'vented_steel',
-    brakeLabel: '356mm Two-Piece Slotted Steel',
-    brakeFadeTempC: 830,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'Homologation Wide-Fender AWD',
     defaultDriveMode: 'sport',
+    maxBoostBar: 1.48,
+    boostSpoolRpm: 2650,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 850,
+    brakeThermalCapacity: 1.02,
+    powertrainBadge: '1.8L Turbo I4 AWD',
+    aeroLabel: 'Wide-Fender Rally Aero',
+    brakeLabel: '4-Pot Slotted Steel',
+    chassisBadge: 'Torsen Twin-LSD AWD',
   },
   tatsumi_sora_m: {
-    id: 'tatsumi_sora_m',
     layout: 'RWD',
-    architecture: 'NA',
-    powertrainBadge: '3.5L High-Rev NA V6',
-    maxBoostBar: 0,
-    hasAntiLagFill: false,
-    hybridPeakKw: 0,
-    hybridPeakTorqueNm: 0,
-    hybridLabel: 'Titanium-Rod Mid-Engine LSD',
-    aeroSystem: 'passive',
-    aeroLabel: 'Integrated Aero Ducktail',
-    drsCapable: false,
-    airbrakeCapable: false,
-    brakeSystem: 'carbon_ceramic',
-    brakeLabel: '380mm Track Carbon-Ceramic',
-    brakeFadeTempC: 910,
-    rearWheelSteerDeg: 0,
-    chassisBadge: 'All-Aluminum Mid-Engine Tub',
     defaultDriveMode: 'sport',
+    maxBoostBar: 0,
+    boostSpoolRpm: 0,
+    hybridPeakKw: 0,
+    hybridMaxTorqueNm: 0,
+    aeroSystem: 'passive',
+    rearWheelSteerDeg: 0,
+    brakeFadeTempC: 840,
+    brakeThermalCapacity: 1.0,
+    powertrainBadge: '3.5L High-Rev NA V6',
+    aeroLabel: 'Integrated Rear Wing',
+    brakeLabel: 'Forged Monoblock',
+    chassisBadge: 'All-Aluminum Mid-RWD',
   },
 };
 
 export function getVehicleTechProfile(carId: CarId): VehicleTechProfile {
-  return VEHICLE_TECH_PROFILES[carId];
-}
-
-export function getNextDriveMode(current: DriveModeId): DriveModeId {
-  const idx = DRIVE_MODE_ORDER.indexOf(current);
-  return DRIVE_MODE_ORDER[(idx + 1) % DRIVE_MODE_ORDER.length];
+  return VEHICLE_TECH_PROFILES[carId] ?? VEHICLE_TECH_PROFILES.bellerive_lumiere;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -1056,11 +805,6 @@ function clamp01(v: number): number {
   return clamp(v, 0, 1);
 }
 
-/**
- * Simulates transient turbocharger boost spool and hybrid anti-lag torque fill.
- * Designed so sustained full throttle quickly reaches rated boost (= 1.0x rated torque)
- * while producing realistic off-boost spool delay & live bar pressure.
- */
 export interface TurboBoostResult {
   boostBar: number;
   boostFrac: number;
@@ -1077,39 +821,44 @@ export function stepTurboBoostInto(
   engineRunning: boolean,
   dt: number
 ): TurboBoostResult {
-  if (profile.maxBoostBar <= 0 || !engineRunning) {
+  if (profile.maxBoostBar <= 0) {
     out.boostBar = 0;
     out.boostFrac = 0;
     out.torqueMultiplier = 1;
     return out;
   }
 
-  const rpmNorm = clamp01((rpm - car.idleRpm) / Math.max(1000, car.redlineRpm - car.idleRpm));
-  const t = clamp01(throttle);
-  const spoolBand = clamp01((rpmNorm - 0.08) / 0.34);
-  const targetFrac = clamp01(spoolBand * (0.14 + 0.86 * t));
-  const targetBar = targetFrac * profile.maxBoostBar;
+  const safeDt = clamp(dt, 0.0001, 0.1);
+  if (!engineRunning) {
+    const bleed = Math.exp(-12 * safeDt);
+    out.boostBar = currentBoostBar * bleed;
+    out.boostFrac = clamp01(out.boostBar / profile.maxBoostBar);
+    out.torqueMultiplier = 1;
+    return out;
+  }
 
-  const rate =
-    targetBar >= currentBoostBar
-      ? profile.hasAntiLagFill
-        ? 14.0
-        : 7.5
-      : 10.5;
-  const alpha = 1 - Math.exp(-rate * dt);
-  const nextBoostBar = clamp(
-    currentBoostBar + (targetBar - currentBoostBar) * alpha,
+  const spoolSpan = Math.max(800, car.redlineRpm * 0.55 - profile.boostSpoolRpm * 0.45);
+  const rpmSpoolFactor = clamp01(
+    (rpm - profile.boostSpoolRpm * 0.45) / spoolSpan
+  );
+  const smoothRpmFactor = rpmSpoolFactor * rpmSpoolFactor * (3 - 2 * rpmSpoolFactor);
+  const loadDemand = clamp01(throttle);
+  const targetBoost =
+    profile.maxBoostBar * smoothRpmFactor * Math.pow(loadDemand, 0.72);
+
+  const tau = targetBoost >= currentBoostBar ? 0.18 : 0.085;
+  const alpha = 1 - Math.exp(-safeDt / tau);
+  const nextBoost = clamp(
+    currentBoostBar + (targetBoost - currentBoostBar) * alpha,
     0,
     profile.maxBoostBar
   );
-  const boostFrac = clamp01(nextBoostBar / profile.maxBoostBar);
+  const boostFrac = clamp01(nextBoost / profile.maxBoostBar);
 
-  const offBoostFloor = profile.hasAntiLagFill ? 0.95 : 0.86;
-  const torqueMultiplier = offBoostFloor + (1 - offBoostFloor) * Math.min(1, boostFrac * 1.15);
-
-  out.boostBar = nextBoostBar;
+  out.boostBar = nextBoost;
   out.boostFrac = boostFrac;
-  out.torqueMultiplier = torqueMultiplier;
+  // Reflect mild turbo lag at low boost and full rated dyno curve at target boost
+  out.torqueMultiplier = 0.88 + 0.12 * boostFrac;
   return out;
 }
 
@@ -1162,45 +911,44 @@ export function stepHybridSystemInto(
     return out;
   }
 
-  const cal = DRIVE_MODE_PRESETS[driveMode];
-  const soc = clamp(currentSocPct, 8, 98);
+  const safeDt = clamp(dt, 0.0001, 0.25);
+  const modeCal = DRIVE_MODE_PRESETS[driveMode] ?? DRIVE_MODE_PRESETS.sport;
+  const soc = clamp(currentSocPct, 0, 100);
+  const thr = clamp01(throttle);
+  const brk = clamp01(brake);
   const absSpeed = Math.abs(speedMs);
-  const rpmRatio = clamp01(rpm / Math.max(1000, car.redlineRpm));
-  const t = clamp01(throttle);
-  const b = clamp01(brake);
 
-  let hybridPowerKw = 0;
-  let eMotorTorqueNm = 0;
-  let regenBrakeForceN = 0;
+  let powerKw = 0;
+  let eTorqueNm = 0;
+  let regenForceN = 0;
+  let nextSoc = soc;
 
-  if (b > 0.04 && absSpeed > 1.8 && soc < 98) {
-    const regenFrac = clamp01(b * 1.15) * clamp01(absSpeed / 18) * cal.regenGain;
-    const regenKw = Math.min(profile.hybridPeakKw * 0.72, profile.hybridPeakKw * 0.65 * regenFrac);
-    hybridPowerKw = -regenKw;
-    regenBrakeForceN = (regenKw * 1000) / Math.max(4.5, absSpeed);
-  } else if (engineRunning && t > 0.12 && soc > 10) {
-    const deployAllow = clamp01((soc - 10) / 14);
-    const lowRpmFill = clamp01(1 - Math.max(0, rpmRatio - 0.62) / 0.34);
-    const deployFrac = t * cal.hybridDeployGain * deployAllow * (0.25 + 0.75 * lowRpmFill);
-    hybridPowerKw = profile.hybridPeakKw * deployFrac;
-    eMotorTorqueNm = profile.hybridPeakTorqueNm * deployFrac;
-  } else if (engineRunning && absSpeed > 8 && t < 0.05 && soc < 88) {
-    hybridPowerKw = -Math.min(18, profile.hybridPeakKw * 0.08 * cal.regenGain);
-    regenBrakeForceN = Math.abs(hybridPowerKw * 1000) / Math.max(8, absSpeed);
+  if (brk > 0.05 && absSpeed > 1.5 && soc < 99.5) {
+    // Regenerative braking harvests kinetic energy into the HV battery
+    const speedFactor = clamp01(absSpeed / 22);
+    const maxRegenKw = profile.hybridPeakKw * 0.72;
+    const regenKw = maxRegenKw * brk * speedFactor;
+    powerKw = -regenKw;
+    regenForceN = clamp((regenKw * 1000) / Math.max(4, absSpeed), 0, car.brakeForceN * 0.35);
+    // Scaled battery capacity (~4.2 kWh usable buffer) for visible session SoC dynamics
+    nextSoc = clamp(soc + (regenKw * safeDt) / 14, 0, 100);
+  } else if (engineRunning && thr > 0.15 && soc > 2.0) {
+    const socAvailability = clamp01((soc - 2) / 10);
+    const rpmNorm = clamp01(rpm / Math.max(1000, car.redlineRpm));
+    const torqueFill = 0.75 + 0.25 * (1 - rpmNorm);
+    const deployFraction = clamp01((thr - 0.1) / 0.9) * modeCal.hybridDeployScale * socAvailability;
+    powerKw = profile.hybridPeakKw * deployFraction * (0.75 + 0.25 * rpmNorm);
+    eTorqueNm = profile.hybridMaxTorqueNm * deployFraction * torqueFill;
+    nextSoc = clamp(soc - (powerKw * safeDt) / 18, 0, 100);
   }
 
-  const deltaSoc = (-hybridPowerKw / Math.max(80, profile.hybridPeakKw)) * 0.42 * dt;
-  out.batterySocPct = clamp(soc + deltaSoc, 8, 98);
-  out.hybridPowerKw = hybridPowerKw;
-  out.eMotorTorqueNm = eMotorTorqueNm;
-  out.regenBrakeForceN = regenBrakeForceN;
+  out.batterySocPct = nextSoc;
+  out.hybridPowerKw = powerKw;
+  out.eMotorTorqueNm = eTorqueNm;
+  out.regenBrakeForceN = regenForceN;
   return out;
 }
 
-/**
- * Simulates hybrid electric torque-fill at low RPM and regenerative braking recharging SoC.
- * Tapers e-boost near high-RPM redline so top speed stays faithful to rated `topSpeedKmh`.
- */
 export function stepHybridSystem(params: {
   currentSocPct: number;
   profile: VehicleTechProfile;
@@ -1228,9 +976,14 @@ export function stepHybridSystem(params: {
   );
 }
 
-/**
- * Evaluates active aerodynamics mode, wing extension [0..1], drag multiplier, and downforce multiplier.
- */
+export interface ActiveAeroResult {
+  activeAeroMode: ActiveAeroMode;
+  aeroWingDeploy: number;
+  downforceKg: number;
+  dragMultiplier: number;
+  downforceMultiplier: number;
+}
+
 export function stepActiveAero(params: {
   currentDeploy: number;
   profile: VehicleTechProfile;
@@ -1241,126 +994,92 @@ export function stepActiveAero(params: {
   steer: number;
   driveMode: DriveModeId;
   dt: number;
-}): {
-  activeAeroMode: ActiveAeroMode;
-  aeroWingDeploy: number;
-  dragMultiplier: number;
-  downforceMultiplier: number;
-  downforceKg: number;
-} {
-  const {currentDeploy, profile, car, speedMs, brake, throttle, steer, driveMode, dt} = params;
-  const cal = DRIVE_MODE_PRESETS[driveMode];
-  const speedKmh = Math.abs(speedMs) * 3.6;
-  const b = clamp01(brake);
-  const t = clamp01(throttle);
+}): ActiveAeroResult {
+  const {
+    currentDeploy,
+    profile,
+    car,
+    speedMs,
+    brake,
+    throttle,
+    steer,
+    driveMode,
+    dt,
+  } = params;
+  const safeDt = clamp(dt, 0.0001, 0.25);
+  const absSpeed = Math.abs(speedMs);
   const absSteer = Math.abs(steer);
+  const baseDynamicDownforceKg =
+    (0.5 * 1.225 * car.downforceCoeff * 2.1 * absSpeed * absSpeed) / 9.81;
 
+  if (profile.aeroSystem === 'ground_fan') {
+    const fanAuthority = driveMode === 'track' ? 1.0 : driveMode === 'sport' ? 0.88 : 0.72;
+    const targetDeploy = absSpeed > 2 ? fanAuthority : 0.45 * fanAuthority;
+    const deploy = clamp01(
+      currentDeploy + (targetDeploy - currentDeploy) * (1 - Math.exp(-10 * safeDt))
+    );
+    // Dedicated rear suction fan provides huge speed-independent ground-effect downforce
+    const fanSuctionKg = 260 * fanAuthority + 95 * deploy;
+    const downforceMultiplier = 1.35 + 0.35 * deploy;
+    return {
+      activeAeroMode: 'GROUND_FAN',
+      aeroWingDeploy: deploy,
+      downforceKg: baseDynamicDownforceKg * downforceMultiplier + fanSuctionKg,
+      dragMultiplier: 1.02,
+      downforceMultiplier,
+    };
+  }
+
+  if (profile.aeroSystem === 'passive') {
+    return {
+      activeAeroMode: 'STOWED',
+      aeroWingDeploy: 0,
+      downforceKg: baseDynamicDownforceKg,
+      dragMultiplier: 1.0,
+      downforceMultiplier: 1.0,
+    };
+  }
+
+  // Active wing / DRS systems
   let mode: ActiveAeroMode = 'STOWED';
   let targetDeploy = 0;
   let dragMultiplier = 1.0;
   let downforceMultiplier = 1.0;
-  let staticFanDownforceN = 0;
 
-  if (profile.aeroSystem === 'ground_fan') {
-    mode = 'GROUND_FAN';
-    targetDeploy = speedKmh > 60 ? 0.75 : 0.45;
-    staticFanDownforceN = (driveMode === 'track' ? 320 : 190) * 9.81;
-    if (profile.airbrakeCapable && b > 0.42 && speedKmh > 95) {
-      mode = 'AIRBRAKE';
-      targetDeploy = 1.0;
-      dragMultiplier = 1.28;
-      downforceMultiplier = 1.38;
-    } else if (profile.drsCapable && speedKmh > 190 && absSteer < 0.14 && t > 0.7 && driveMode !== 'comfort') {
-      mode = 'DRS';
-      targetDeploy = 0.22;
-      dragMultiplier = 0.94;
-      downforceMultiplier = 0.86;
-    } else {
-      downforceMultiplier = 1.15 * cal.activeAeroBias;
-    }
-  } else if (profile.aeroSystem === 'passive') {
-    mode = 'STOWED';
-    targetDeploy = 0;
-  } else {
-    if (profile.airbrakeCapable && b > 0.42 && speedKmh > 95) {
-      mode = 'AIRBRAKE';
-      targetDeploy = 1.0;
-      dragMultiplier = 1.34;
-      downforceMultiplier = 1.48;
-    } else if (
-      profile.drsCapable &&
-      speedKmh > 185 &&
-      absSteer < 0.14 &&
-      t > 0.72 &&
-      driveMode !== 'comfort'
-    ) {
-      mode = 'DRS';
-      targetDeploy = 0.25;
-      dragMultiplier = 0.94;
-      downforceMultiplier = 0.84;
-    } else if (speedKmh > 85 || (driveMode === 'track' && speedKmh > 35)) {
-      mode = 'ACTIVE';
-      const speedFrac = clamp01((speedKmh - 70) / 170);
-      targetDeploy = clamp01((0.35 + 0.5 * speedFrac) * cal.activeAeroBias);
-      dragMultiplier = 1.0 + targetDeploy * 0.04;
-      downforceMultiplier = 1.0 + targetDeploy * 0.24;
-    } else {
-      mode = 'STOWED';
-      targetDeploy = 0;
-    }
+  if (brake >= 0.45 && absSpeed >= 22) {
+    mode = 'AIRBRAKE';
+    targetDeploy = 1.0;
+    dragMultiplier = 1.48;
+    downforceMultiplier = 1.56;
+  } else if (
+    profile.aeroSystem === 'active_drs' &&
+    absSpeed >= 48 &&
+    throttle >= 0.75 &&
+    absSteer < 0.14 &&
+    brake < 0.05 &&
+    driveMode !== 'comfort'
+  ) {
+    mode = 'DRS';
+    targetDeploy = 0.85;
+    dragMultiplier = 0.82;
+    downforceMultiplier = 0.78;
+  } else if (absSpeed >= 26 || (absSteer >= 0.18 && absSpeed >= 18)) {
+    mode = 'ACTIVE';
+    targetDeploy = clamp01(0.35 + (absSpeed - 20) / 70 + absSteer * 0.4);
+    dragMultiplier = 1.04 + 0.06 * targetDeploy;
+    downforceMultiplier = 1.15 + 0.25 * targetDeploy;
   }
 
-  const nextDeploy = clamp01(
-    currentDeploy + (targetDeploy - currentDeploy) * (1 - Math.exp(-8 * dt))
+  const deploy = clamp01(
+    currentDeploy + (targetDeploy - currentDeploy) * (1 - Math.exp(-9.5 * safeDt))
   );
-  const dynamicDownforceN =
-    car.downforceCoeff * speedMs * speedMs * downforceMultiplier + staticFanDownforceN;
-  const downforceKg = dynamicDownforceN / 9.81;
 
   return {
     activeAeroMode: mode,
-    aeroWingDeploy: nextDeploy,
+    aeroWingDeploy: deploy,
+    downforceKg: baseDynamicDownforceKg * downforceMultiplier,
     dragMultiplier,
     downforceMultiplier,
-    downforceKg,
-  };
-}
-
-/**
- * Models brake rotor thermal state and high-temperature brake fade.
- */
-export function stepBrakeThermal(params: {
-  currentBrakeTempC: number;
-  profile: VehicleTechProfile;
-  speedMs: number;
-  brake: number;
-  massKg: number;
-  dt: number;
-}): {
-  brakeTempC: number;
-  brakeEfficiency: number;
-} {
-  const {currentBrakeTempC, profile, speedMs, brake, massKg, dt} = params;
-  const ambientC = 28;
-  const b = clamp01(brake);
-  const absSpeed = Math.abs(speedMs);
-
-  // Kinetic energy dissipated into rotors during braking
-  const heatRate = b * absSpeed * (massKg / 1500) * 1.45;
-  // Forced air cooling increases smoothly with vehicle speed
-  const coolCoeff = 0.032 + absSpeed * 0.0024;
-  const nextTemp = clamp(
-    currentBrakeTempC + (heatRate - (currentBrakeTempC - ambientC) * coolCoeff) * dt,
-    ambientC,
-    1200
-  );
-
-  // Fade only starts noticeably past material fade temperature
-  const overTemp = Math.max(0, nextTemp - profile.brakeFadeTempC);
-  const fadeLoss = clamp(overTemp / 320, 0, 0.34);
-  return {
-    brakeTempC: nextTemp,
-    brakeEfficiency: 1 - fadeLoss,
   };
 }
 
@@ -1381,40 +1100,53 @@ export function evaluateTractionAndTcsInto(
   weatherGripMultiplier: number,
   speedMs: number
 ): TractionAndTcsResult {
-  const isLowSpeed = Math.abs(speedMs) < 28;
-  const awdLaunchBonus =
-    profile.layout === 'AWD'
-      ? 1.12 + (1 - clamp01(weatherGripMultiplier)) * 0.45 + (isLowSpeed ? 0.08 : 0)
-      : 1.0;
-
-  const effectiveGripLimit = maxTireForceN * awdLaunchBonus;
+  const modeCal = DRIVE_MODE_PRESETS[driveMode] ?? DRIVE_MODE_PRESETS.sport;
   const absRaw = Math.abs(rawDriveForceN);
+  const sign = Math.sign(rawDriveForceN);
+  const safeMax = Math.max(400, maxTireForceN);
 
-  if (absRaw <= effectiveGripLimit) {
+  // AWD splits longitudinal torque across 4 contact patches, yielding superior wet/launch traction
+  // over single-axle RWD or FWD weight transfer limits.
+  const layoutGripFactor =
+    profile.layout === 'AWD'
+      ? 1.08 + (1 - clamp01(weatherGripMultiplier)) * 0.16
+      : profile.layout === 'FWD'
+        ? 0.86
+        : 0.94;
+  const effectiveGripLimit = safeMax * layoutGripFactor;
+
+  const isExceeding = absRaw > effectiveGripLimit && engagement > 0.18;
+
+  if (!isExceeding) {
     out.driveForceN = rawDriveForceN;
     out.tractionSlip = false;
     out.tcsIntervening = false;
     return out;
   }
 
-  const cal = DRIVE_MODE_PRESETS[driveMode];
-  if (tcsEnabled && engagement > 0.35) {
-    const tcsCap = effectiveGripLimit * Math.min(1.04, 0.96 * cal.tcsSlipTolerance);
-    out.driveForceN = Math.sign(rawDriveForceN) * Math.min(absRaw, tcsCap);
-    out.tractionSlip = cal.tcsSlipTolerance > 1.08 && absRaw > effectiveGripLimit * 1.12;
+  if (tcsEnabled) {
+    // Electronic TCS trims excess torque just below peak tire saturation so the car stays stable
+    const speedBlend = clamp01(Math.abs(speedMs) / 35);
+    const tcsCapRatio = clamp(modeCal.tcsHeadroom - (1 - speedBlend) * 0.03, 0.82, 0.97);
+    const cappedForce = Math.min(effectiveGripLimit * tcsCapRatio, safeMax * 0.96);
+    out.driveForceN = sign * cappedForce;
+    out.tractionSlip = true;
     out.tcsIntervening = true;
     return out;
   }
 
-  out.driveForceN = Math.sign(rawDriveForceN) * effectiveGripLimit;
-  out.tractionSlip = absRaw > effectiveGripLimit * 1.05 && engagement > 0.4;
+  // With TCS off, wheelspin drops longitudinal traction below peak static grip
+  const excessRatio = clamp((absRaw - effectiveGripLimit) / effectiveGripLimit, 0, 1.5);
+  const spinLossFactor =
+    profile.layout === 'AWD'
+      ? clamp(0.95 - excessRatio * 0.08, 0.82, 0.95)
+      : clamp(0.84 - excessRatio * 0.16, 0.62, 0.84);
+  out.driveForceN = sign * effectiveGripLimit * spinLossFactor;
+  out.tractionSlip = true;
   out.tcsIntervening = false;
   return out;
 }
 
-/**
- * Computes AWD vs RWD wet/launch traction scaling and Drive-Mode-calibrated TCS torque modulation.
- */
 export function evaluateTractionAndTcs(params: {
   rawDriveForceN: number;
   maxTireForceN: number;
@@ -1436,4 +1168,47 @@ export function evaluateTractionAndTcs(params: {
     params.weatherGripMultiplier,
     params.speedMs
   );
+}
+
+export interface BrakeThermalResult {
+  brakeTempC: number;
+  brakeEfficiency: number;
+}
+
+export function stepBrakeThermal(params: {
+  currentBrakeTempC: number;
+  profile: VehicleTechProfile;
+  speedMs: number;
+  brake: number;
+  massKg: number;
+  dt: number;
+}): BrakeThermalResult {
+  const {currentBrakeTempC, profile, speedMs, brake, massKg, dt} = params;
+  const safeDt = clamp(dt, 0.0001, 0.25);
+  const ambientC = 28;
+  const absSpeed = Math.abs(speedMs);
+  const brk = clamp01(brake);
+
+  const thermalCap = Math.max(0.75, profile.brakeThermalCapacity);
+  const massFactor = clamp(massKg / 1550, 0.65, 1.75);
+  const heatInputRate = (brk * absSpeed * 3.8 * massFactor) / thermalCap;
+  const airflowCoolingRate =
+    ((0.05 + absSpeed * 0.0022) * (currentBrakeTempC - ambientC)) / thermalCap;
+
+  const nextTemp = clamp(
+    currentBrakeTempC + (heatInputRate - airflowCoolingRate) * safeDt,
+    ambientC,
+    1350
+  );
+
+  let efficiency = 1.0;
+  if (nextTemp > profile.brakeFadeTempC) {
+    const overTemp = nextTemp - profile.brakeFadeTempC;
+    efficiency = clamp(1.0 - overTemp / 420, 0.52, 1.0);
+  }
+
+  return {
+    brakeTempC: nextTemp,
+    brakeEfficiency: efficiency,
+  };
 }
