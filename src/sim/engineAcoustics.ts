@@ -3648,23 +3648,28 @@ export interface EstimateAiEngineInput {
   car?: CarPreset;
 }
 
-export function estimateAiVehicleEngineState(input: EstimateAiEngineInput): {
+export interface AiVehicleEngineStateEstimate {
   rpm: number;
   throttle: number;
-} {
+}
+
+export function estimateAiVehicleEngineStateInto(
+  input: EstimateAiEngineInput,
+  out: AiVehicleEngineStateEstimate
+): AiVehicleEngineStateEstimate {
   const speedMs = Math.max(0, Number.isFinite(input.speedMs) ? input.speedMs : 0);
   const speedKmh = speedMs * 3.6;
 
   if (input.engineType === 'electric') {
-    const motorRpm = clampRange(speedMs * 245, 0, input.redlineRpm);
-    const throttle = input.braking
+    out.rpm = clampRange(speedMs * 245, 0, input.redlineRpm);
+    out.throttle = input.braking
       ? 0
       : input.accelerating
         ? 0.82
         : speedMs > 1.0
           ? 0.32
           : 0.02;
-    return {rpm: motorRpm, throttle};
+    return out;
   }
 
   let rpm = input.idleRpm;
@@ -3673,7 +3678,7 @@ export function estimateAiVehicleEngineState(input: EstimateAiEngineInput): {
     const wheelCirc = 2 * Math.PI * Math.max(0.25, car.wheelRadiusM);
     const wheelRpm = (speedMs / wheelCirc) * 60;
     let bestRpm = car.idleRpm;
-    for (const g of [1, 2, 3, 4, 5, 6, 7] as const) {
+    for (let g = 1; g <= 7; g++) {
       const ratio = car.gearRatios[g];
       if (!ratio) continue;
       const candidateRpm = wheelRpm * ratio * car.finalDriveRatio;
@@ -3703,7 +3708,8 @@ export function estimateAiVehicleEngineState(input: EstimateAiEngineInput): {
     rpm = clampRange(rawRpm, input.idleRpm, input.maxRpm);
   }
 
-  const throttle = input.braking
+  out.rpm = rpm;
+  out.throttle = input.braking
     ? 0
     : input.accelerating
       ? input.car
@@ -3712,8 +3718,12 @@ export function estimateAiVehicleEngineState(input: EstimateAiEngineInput): {
       : speedMs > 1.2
         ? 0.3
         : 0.05;
+  return out;
+}
 
-  return {rpm, throttle};
+/** Allocation-friendly compatibility wrapper for callers outside realtime loops. */
+export function estimateAiVehicleEngineState(input: EstimateAiEngineInput): AiVehicleEngineStateEstimate {
+  return estimateAiVehicleEngineStateInto(input, {rpm: 0, throttle: 0});
 }
 
 export function resolveAiCrankArchitecture(
