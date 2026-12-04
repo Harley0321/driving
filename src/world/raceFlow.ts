@@ -18,7 +18,7 @@ import {
 } from './raceModes';
 import {
   RACE_TRACK_PRESETS,
-  evaluateRaceTrackCurvature,
+  sampleRaceTrackCurvature,
   getRaceTrackSectorInfo,
 } from './raceTracks';
 import {wrapLoopS, wrappedForwardDistance} from './trafficFlow';
@@ -1183,7 +1183,7 @@ export function stepRaceFlow(
     let cornerLimitMs = ai.topSpeedMs;
     let maxCurv = 0;
     if (!isStraight) {
-      const cImmediate = Math.abs(evaluateRaceTrackCurvature(ai.s + 6, race.trackId));
+      const cImmediate = Math.abs(sampleRaceTrackCurvature(ai.s + 6, race.trackId));
       if (cImmediate > 0.0022) {
         const vImmediate = Math.max(15, Math.sqrt(latGrip / cImmediate));
         cornerLimitMs = Math.min(cornerLimitMs, vImmediate);
@@ -1192,7 +1192,7 @@ export function stepRaceFlow(
       const probeDists = RACE_AI_CURVE_PROBE_DISTANCES;
       for (let pi = 0; pi < probeDists.length; pi++) {
         const d = probeDists[pi];
-        const c = Math.abs(evaluateRaceTrackCurvature(ai.s + d, race.trackId));
+        const c = Math.abs(sampleRaceTrackCurvature(ai.s + d, race.trackId));
         if (c > 0.0022) {
           const vCorner = Math.max(15, Math.sqrt(latGrip / c));
           const maxSafeApproach = Math.sqrt(vCorner * vCorner + 2 * aiBraking * d);
@@ -1309,7 +1309,7 @@ export function stepRaceFlow(
         }
       } else if (minGapAhead >= 22 && ai.overtakeCooldownSec <= 0) {
         // Steer cleanly toward the inside corner apex when track ahead is open
-        const apexCurv = evaluateRaceTrackCurvature(ai.s + 36, race.trackId);
+        const apexCurv = sampleRaceTrackCurvature(ai.s + 36, race.trackId);
         if (Math.abs(apexCurv) > 0.0032) {
           const apexOffset = Math.min(3.6, Math.max(1.2, Math.abs(apexCurv) * 240));
           const candidateApexX = Math.sign(apexCurv) * apexOffset;

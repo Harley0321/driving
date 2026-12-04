@@ -155,7 +155,7 @@ import {
 } from './grass';
 import {
   DEFAULT_RACE_TRACK_ID,
-  evaluateRaceTrackCurvature,
+  sampleRaceTrackCurvature,
   evaluateRaceTrackElevation,
   rebaseRaceCurveFrame,
   type RaceCurveFrame,
@@ -239,7 +239,7 @@ import {
 const RACE_RIBBON_MIN_REL_M = -36;
 const RACE_RIBBON_STEP_M = 2;
 const RACE_RIBBON_RINGS = 149; // -36m .. +260m inclusive in 2m steps
-const RACE_LUT_REFRESH_DISTANCE_M = 2.0;
+const RACE_LUT_REFRESH_DISTANCE_M = 8.0;
 const MOBILE_RACE_RENDER_BUDGETS: Record<
   ResolvedGraphicsConfig['tier'],
   {
@@ -2811,9 +2811,18 @@ export class RoadWorld extends THREE.Group {
         }
       }
       const geo = this.trackGeo(new THREE.BufferGeometry());
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const posAttr = new THREE.BufferAttribute(pos, 3);
+      const normAttr = new THREE.BufferAttribute(norm, 3);
+      const uvAttr = new THREE.BufferAttribute(uv, 2);
+      // These camera-relative ribbon buffers are rewritten while driving. Dynamic
+      // usage lets mobile GPU drivers optimize recurring uploads instead of
+      // treating every frame as a one-time static mesh upload.
+      posAttr.setUsage(THREE.DynamicDrawUsage);
+      normAttr.setUsage(THREE.DynamicDrawUsage);
+      uvAttr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('position', posAttr);
+      geo.setAttribute('normal', normAttr);
+      geo.setAttribute('uv', uvAttr);
       geo.setIndex(indices);
 
       const mesh = new THREE.Mesh(geo, mat);
@@ -3131,7 +3140,7 @@ export class RoadWorld extends THREE.Group {
     lwUv.needsUpdate = true;
     // The moving ribbon positions still update every frame; expensive finite-difference
     // normals refresh less often because the surface changes only slightly frame-to-frame.
-    const normalRefreshFrames = this.isMobileDevice ? 3 : 2;
+    const normalRefreshFrames = this.isMobileDevice ? 4 : 2;
     if (this.frameCounter - this.lastRaceRibbonNormalsFrame >= normalRefreshFrames) {
       this.writeRibbonGridNormals(lbPos, lbNorm, activeRings, 9);
       this.writeRibbonGridNormals(rbPos, rbNorm, activeRings, 9);
@@ -3951,7 +3960,7 @@ export class RoadWorld extends THREE.Group {
     let yaw = 0;
     for (let i = zeroIdx + 1; i < this.raceLutX.length; i++) {
       const sPrev = (i - 1 - zeroIdx) * ds;
-      const curv = evaluateRaceTrackCurvature(baseS + sPrev + ds * 0.5, this.raceTrackId);
+      const curv = sampleRaceTrackCurvature(baseS + sPrev + ds * 0.5, this.raceTrackId);
       this.raceLutCurvature[i - 1] = curv;
       const dYaw = curv * ds;
       const midYaw = yaw + dYaw * 0.5;
@@ -3968,7 +3977,7 @@ export class RoadWorld extends THREE.Group {
     yaw = 0;
     for (let i = zeroIdx - 1; i >= 0; i--) {
       const sPrev = (i + 1 - zeroIdx) * ds;
-      const curv = evaluateRaceTrackCurvature(baseS + sPrev - ds * 0.5, this.raceTrackId);
+      const curv = sampleRaceTrackCurvature(baseS + sPrev - ds * 0.5, this.raceTrackId);
       this.raceLutCurvature[i] = curv;
       const dYaw = -curv * ds;
       const midYaw = yaw + dYaw * 0.5;
@@ -4006,7 +4015,7 @@ export class RoadWorld extends THREE.Group {
           (this.raceLutCurvature[i0 + 1] - this.raceLutCurvature[i0]) * t;
       }
     }
-    return evaluateRaceTrackCurvature(baseS + relS, this.raceTrackId);
+    return sampleRaceTrackCurvature(baseS + relS, this.raceTrackId);
   }
 
   private evaluateRaceCurveFrame(
@@ -4052,7 +4061,7 @@ export class RoadWorld extends THREE.Group {
     while (remaining > 1e-4) {
       const ds = Math.min(step, remaining);
       const midS = baseS + dir * (s + ds * 0.5);
-      const curv = evaluateRaceTrackCurvature(midS, this.raceTrackId);
+      const curv = sampleRaceTrackCurvature(midS, this.raceTrackId);
       const dYaw = dir * curv * ds;
       const midYaw = yaw + dYaw * 0.5;
       x += dir * Math.sin(midYaw) * ds;
@@ -6776,7 +6785,7 @@ export class RoadWorld extends THREE.Group {
         );
         const trackCurv =
           isRace && !this.isStraightRaceMode()
-            ? evaluateRaceTrackCurvature(this.carS, this.raceTrackId)
+            ? sampleRaceTrackCurvature(this.carS, this.raceTrackId)
             : 0;
         if (
           Math.abs(steer) < 0.03 &&

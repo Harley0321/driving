@@ -4,6 +4,7 @@ import {
   RACE_TRACK_ORDER,
   RACE_TRACK_PRESETS,
   evaluateRaceTrackCurvature,
+  sampleRaceTrackCurvature,
   rebaseRaceCurveFrame,
   evaluateRaceTrackElevation,
   evaluateRaceTrackOutline,
@@ -126,6 +127,27 @@ test('elevation and curvature are periodic at loop boundary and corner sector in
     assert.ok(sector.cornerName.length > 0);
     assert.ok(sector.advisory.length > 0);
   }
+});
+
+test('sampled curvature stays accurate and continuous across all circuit lap seams', () => {
+  for (const id of RACE_TRACK_ORDER) {
+    const lengthM = RACE_TRACK_PRESETS[id].simLengthM;
+    for (let s = -lengthM * 1.25; s < lengthM * 1.75; s += 0.73) {
+      const expected = evaluateRaceTrackCurvature(s, id);
+      const sampled = sampleRaceTrackCurvature(s, id);
+      assert.ok(
+        Math.abs(sampled - expected) < 0.00002,
+        `${id} sampled curvature drift at ${s.toFixed(2)}m: ${sampled} vs ${expected}`
+      );
+    }
+
+    for (const seamS of [-lengthM - 0.25, -0.01, 0, 0.01, lengthM - 0.01, lengthM, lengthM + 0.01]) {
+      const direct = evaluateRaceTrackCurvature(seamS, id);
+      const sampled = sampleRaceTrackCurvature(seamS, id);
+      assert.ok(Math.abs(sampled - direct) < 0.00002, `${id} curvature seam mismatch at ${seamS}`);
+    }
+  }
+  assert.equal(sampleRaceTrackCurvature(Number.NaN, 'spa'), 0);
 });
 
 test('computes and formats total circuit track length in kilometers for all tracks', () => {
