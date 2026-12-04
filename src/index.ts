@@ -32,5 +32,13 @@ document.addEventListener('DOMContentLoaded', () => {
   );
 
   xb.add(new DrivingSimApp(isSoftwareGl, openingSplash));
-  void xb.init(options);
+  void xb.init(options).catch((error: unknown) => {
+    // Do not leave a rejected initialization promise unhandled or show a
+    // permanently animated loading screen with no explanation.
+    console.error('[ClutchCraft XR] Application initialization failed:', error);
+    openingSplash.setProgress(
+      1,
+      'Unable to start ClutchCraft XR. Check your connection and refresh the page.'
+    );
+  });
 });
