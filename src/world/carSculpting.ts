@@ -1078,6 +1078,36 @@ export function buildWheelArchetypeWithStyle(
     tireGeo.computeVertexNormals();
   }
 
+  // 1b. Molded sidewall bead + rim-protector ribs.
+  // These shallow circumferential details catch studio highlights without changing
+  // tire dimensions or adding per-frame draw calls (they are merged into tireGeo).
+  const sidewallDetails: THREE.BufferGeometry[] = [tireGeo];
+  for (const side of [-1, 1]) {
+    const sidewallX = side * hw * 0.84;
+
+    const shoulderRib = new THREE.TorusGeometry(
+      sidewallMidR * 1.035,
+      Math.max(0.0028, effectiveRadius * 0.008),
+      6,
+      48
+    );
+    shoulderRib.rotateY(Math.PI / 2);
+    shoulderRib.translate(sidewallX, 0, 0);
+    sidewallDetails.push(shoulderRib);
+
+    const beadGuard = new THREE.TorusGeometry(
+      rimR * 1.045,
+      Math.max(0.0022, effectiveRadius * 0.0055),
+      5,
+      48
+    );
+    beadGuard.rotateY(Math.PI / 2);
+    beadGuard.translate(sidewallX, 0, 0);
+    sidewallDetails.push(beadGuard);
+  }
+  tireGeo = mergeCarParts(sidewallDetails);
+  tireGeo.computeVertexNormals();
+
   // 2. Concave / Stepped Sculpted Alloy Rim
   const rimParts: THREE.BufferGeometry[] = [];
   const barrelWidth = width * 0.82;
