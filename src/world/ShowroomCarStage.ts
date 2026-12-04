@@ -1253,7 +1253,7 @@ export class ShowroomCarStage extends THREE.Group {
       iridescenceIOR: paintSpec.iridescenceIOR,
       sheen: paintSpec.sheen,
       sheenRoughness: paintSpec.sheenRoughness,
-      envMapIntensity: paintSpec.envMapIntensity * 0.88,
+      envMapIntensity: paintSpec.envMapIntensity,
     };
     this.paintTargetParams = {...this.paintCurrentParams};
 
@@ -1264,7 +1264,7 @@ export class ShowroomCarStage extends THREE.Group {
           color: resolvedPaint.colorHex,
           roughness: paintSpec.softwareRoughness,
           metalness: paintSpec.softwareMetalness,
-          envMapIntensity: paintSpec.envMapIntensity * 0.88,
+          envMapIntensity: paintSpec.envMapIntensity,
         })
       : new THREE.MeshPhysicalMaterial({
           color: resolvedPaint.colorHex,
@@ -1283,7 +1283,7 @@ export class ShowroomCarStage extends THREE.Group {
           sheen: paintSpec.sheen,
           sheenRoughness: paintSpec.sheenRoughness,
           sheenColor: sheenTint,
-          envMapIntensity: paintSpec.envMapIntensity * 0.88,
+          envMapIntensity: paintSpec.envMapIntensity,
         });
     this.activeBodyMat = bodyMat;
     const glassMat = this.isSoftwareGl
@@ -1303,7 +1303,7 @@ export class ShowroomCarStage extends THREE.Group {
           ior: 1.52,
           clearcoat: 1.0,
           clearcoatRoughness: 0.025,
-          envMapIntensity: 1.78,
+          envMapIntensity: 2.05,
           transparent: true,
           opacity: 0.56,
           depthWrite: false,
