@@ -170,6 +170,8 @@ export interface GraphicsEnvironmentHint {
   hardwareConcurrency?: number;
   deviceMemoryGb?: number;
   devicePixelRatio?: number;
+  /** GPU renderer string, when exposed by WEBGL_debug_renderer_info. */
+  gpuRenderer?: string;
   mobileTier?: MobileDeviceTier;
 }
 
@@ -177,6 +179,7 @@ export function detectMobileDeviceTier(env?: {
   hardwareConcurrency?: number;
   deviceMemoryGb?: number;
   devicePixelRatio?: number;
+  gpuRenderer?: string;
 }): MobileDeviceTier {
   const cores =
     env?.hardwareConcurrency ??
@@ -189,6 +192,19 @@ export function detectMobileDeviceTier(env?: {
   const dpr =
     env?.devicePixelRatio ??
     (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+  const gpu = (env?.gpuRenderer ?? '').toLowerCase();
+
+  // Known mobile GPUs override RAM/CPU heuristics. The Mali-G57 MC2 found in
+  // phones such as the itel RS4 is a mid-range graphics part, not flagship GPU.
+  if (/mali[-\\s]?g57/.test(gpu)) {
+    return 'mid';
+  }
+  if (/mali[-\\s]?(g31|g51|g52)|adreno[-\\s]?5[0-9]{2}/.test(gpu)) {
+    return 'low';
+  }
+  if (/immortalis|mali[-\\s]?g7[0-9]{2}|adreno[-\\s]?7[0-9]{2}/.test(gpu)) {
+    return 'high';
+  }
 
   if (
     cores <= 2 ||
@@ -198,13 +214,13 @@ export function detectMobileDeviceTier(env?: {
     return 'low';
   }
 
-  // Only classify a phone as high-end when the browser exposes enough memory
-  // to support a sustained high-resolution 3D workload. Unknown memory is treated
-  // as mid-range rather than optimistically over-driving an unmeasured GPU.
+  // Require a high-resolution display and real reported memory before assuming
+  // an unknown GPU can sustain flagship rendering budgets.
   if (
     memGb !== undefined &&
-    memGb >= 6 &&
-    ((cores >= 8 && dpr >= 2.0) || (cores >= 6 && dpr >= 2.5))
+    memGb >= 8 &&
+    cores >= 8 &&
+    dpr >= 2.5
   ) {
     return 'high';
   }
@@ -250,6 +266,7 @@ export function resolveGraphicsConfig(
         hardwareConcurrency: hint.hardwareConcurrency,
         deviceMemoryGb: hint.deviceMemoryGb,
         devicePixelRatio: nativeDpr,
+        gpuRenderer: hint.gpuRenderer,
       })
     : 'high';
 
