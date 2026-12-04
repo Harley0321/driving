@@ -42,6 +42,125 @@ export const BUILDING_ARCHETYPE_ORDER: BuildingArchetypeId[] = [
   'retail_plaza',
 ];
 
+export type SkylineLayerId = 'near' | 'middle' | 'outer' | 'distant';
+
+export interface DistantSkylineTowerPlacement {
+  layer: SkylineLayerId;
+  layerIndex: 0 | 1 | 2 | 3;
+  angleRad: number;
+  distanceM: number;
+  heightM: number;
+  widthM: number;
+  depthM: number;
+  geometryVariant: 0 | 1 | 2 | 3;
+  warmWindows: boolean;
+}
+
+const DISTANT_SKYLINE_LAYER_SPECS: ReadonlyArray<{
+  id: SkylineLayerId;
+  count: number;
+  phase: number;
+  minDistanceM: number;
+  maxDistanceM: number;
+  minHeightM: number;
+  maxHeightM: number;
+  minWidthM: number;
+  maxWidthM: number;
+}> = [
+  {
+    id: 'near',
+    count: 42,
+    phase: 0,
+    minDistanceM: 148,
+    maxDistanceM: 181,
+    minHeightM: 18,
+    maxHeightM: 66,
+    minWidthM: 7.5,
+    maxWidthM: 14.5,
+  },
+  {
+    id: 'middle',
+    count: 54,
+    phase: 0.43,
+    minDistanceM: 210,
+    maxDistanceM: 272,
+    minHeightM: 22,
+    maxHeightM: 78,
+    minWidthM: 7.0,
+    maxWidthM: 16.0,
+  },
+  {
+    id: 'outer',
+    count: 66,
+    phase: 0.17,
+    minDistanceM: 292,
+    maxDistanceM: 374,
+    minHeightM: 19,
+    maxHeightM: 70,
+    minWidthM: 6.0,
+    maxWidthM: 15.0,
+  },
+  {
+    id: 'distant',
+    count: 78,
+    phase: 0.59,
+    minDistanceM: 390,
+    maxDistanceM: 482,
+    minHeightM: 15,
+    maxHeightM: 52,
+    minWidthM: 6.0,
+    maxWidthM: 13.5,
+  },
+];
+
+/**
+ * Builds a deterministic, four-depth urban skyline. The road-facing corridor stays
+ * open; additional depth bands increase the city's perceived scale without adding
+ * draw calls because RoadWorld batches these placements into the same eight pools.
+ */
+export function createDistantSkylineLayout(seed = 8801): DistantSkylineTowerPlacement[] {
+  const rand = mulberry32(seed);
+  const placements: DistantSkylineTowerPlacement[] = [];
+
+  for (let layerIndex = 0; layerIndex < DISTANT_SKYLINE_LAYER_SPECS.length; layerIndex++) {
+    const spec = DISTANT_SKYLINE_LAYER_SPECS[layerIndex];
+    for (let i = 0; i < spec.count; i++) {
+      const angleRad = ((i + spec.phase) / spec.count) * Math.PI * 2;
+      // Preserve a clear opening on the forward and rear road axes.
+      if (Math.abs(Math.cos(angleRad)) > 0.96) continue;
+
+      const widthM = spec.minWidthM + rand() * (spec.maxWidthM - spec.minWidthM);
+      placements.push({
+        layer: spec.id,
+        layerIndex: layerIndex as 0 | 1 | 2 | 3,
+        angleRad,
+        distanceM: spec.minDistanceM + rand() * (spec.maxDistanceM - spec.minDistanceM),
+        heightM: spec.minHeightM + rand() * (spec.maxHeightM - spec.minHeightM),
+        widthM,
+        depthM: widthM * (0.62 + rand() * 0.42),
+        geometryVariant: Math.floor(rand() * 4) as 0 | 1 | 2 | 3,
+        warmWindows: rand() > 0.72,
+      });
+    }
+  }
+
+  return placements;
+}
+
+/** Number of skyline depth bands retained at each graphics tier. */
+export function getSkylineLayerLimit(tier: 'low' | 'medium' | 'high' | 'ultra'): number {
+  switch (tier) {
+    case 'low':
+      return 1;
+    case 'medium':
+      return 2;
+    case 'high':
+      return 3;
+    case 'ultra':
+      return 4;
+  }
+}
+
 export function getBuildingArchetypeForPlot(
   plotIndex: number,
   side: number
