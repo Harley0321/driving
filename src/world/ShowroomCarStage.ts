@@ -1332,8 +1332,8 @@ export class ShowroomCarStage extends THREE.Group {
 
     const tailMat = new THREE.MeshStandardMaterial({
       color: 0x991b1b,
-      emissive: new THREE.Color(0xef4444),
-      emissiveIntensity: 1.65,
+      emissive: new THREE.Color(0xff3430),
+      emissiveIntensity: 3.4,
       roughness: 0.15,
     });
     const tireTypeSpec = spec.tireType ? TIRE_TYPE_SPECS[spec.tireType] : null;

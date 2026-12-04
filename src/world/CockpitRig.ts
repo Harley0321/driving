@@ -61,6 +61,7 @@ import {
   createCarbonWeaveTexture,
   createCarpetPBRMaps,
   createCrystalGalleryTexture,
+  createDashboardSurfaceMaps,
   createDefrosterGrilleTexture,
   createForgedCarbonTexture,
   createGuillocheMetalTexture,
@@ -76,6 +77,7 @@ import {
   resolveCarWeatherSurfaceState,
   updateCarWeatherUniforms,
   type CarWeatherSurfaceUniforms,
+  type DashboardSurfaceMaps,
   type SeatPBRTextureSet,
 } from './materials';
 import {
@@ -227,6 +229,12 @@ export class CockpitRig extends xb.Script {
   private smoothNappaPbr!: SeatPBRTextureSet;
   private seatQuiltedPbr!: SeatPBRTextureSet;
   private seatRibbedPbr!: SeatPBRTextureSet;
+  private dashPolymerPbr!: DashboardSurfaceMaps;
+  private dashCarbonPbr!: DashboardSurfaceMaps;
+  private dashForgedCarbonPbr!: DashboardSurfaceMaps;
+  private dashWalnutPbr!: DashboardSurfaceMaps;
+  private dashMetalPbr!: DashboardSurfaceMaps;
+  private defrosterPbr!: DashboardSurfaceMaps;
   private knurledTex!: THREE.CanvasTexture;
   private speakerTex!: THREE.CanvasTexture;
   private gatePlateTex!: THREE.CanvasTexture;
@@ -405,8 +413,10 @@ export class CockpitRig extends xb.Script {
     setClearcoat(this.starterCoverMat, 0.85);
 
     if (changed) {
+      // Interior depth & crevice shading use baked AO + normal maps instead of real-time cockpit shadows.
       for (const mesh of this.detailShadowMeshes) {
-        mesh.castShadow = detailShadows;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
       }
       this.resetDashScreenDirtyKeys();
     }
@@ -477,94 +487,14 @@ export class CockpitRig extends xb.Script {
   }
 
   private configureCockpitShadows(): void {
-    const isDescendantOfVrCard = (obj: THREE.Object3D): boolean => {
-      let curr: THREE.Object3D | null = obj;
-      while (curr) {
-        if (curr === this.vrCard) return true;
-        curr = curr.parent;
-      }
-      return false;
-    };
-
-    const excludedMats = new Set<THREE.Material | undefined>([
-      this.clusterScreenMat,
-      this.infoScreenMat,
-      this.passengerScreenMat,
-      this.phudScreenMat,
-      this.galleryArtMat,
-    ]);
-
-    const microHardwareMats = new Set<THREE.Material | undefined>([
-      this.stitchAccentMat,
-      this.pipingMat,
-      this.horologyBrassMat,
-      this.dashButtonBacklightMat,
-      this.steeringButtonBacklightMat,
-      this.startBtnGlowMat,
-      this.ambientLedMat,
-      this.ambientSecondaryLedMat,
-      this.reverseCollarMat,
-    ]);
-    const heroControlRoots = new Set<THREE.Object3D | undefined>([
-      this.wheelObject,
-      this.shifterPivot,
-      this.clutchPedalPivot,
-      this.brakePedalPivot,
-      this.throttlePedalPivot,
-      this.handbrakePivot,
-    ]);
-    const isHeroControlDescendant = (obj: THREE.Object3D): boolean => {
-      let curr: THREE.Object3D | null = obj;
-      while (curr) {
-        if (heroControlRoots.has(curr)) return true;
-        curr = curr.parent;
-      }
-      return false;
-    };
-    const tmpSize = new THREE.Vector3();
-
+    // Cockpit depth & crevice contrast are provided by baked aoMap/normalMap + procedural interiorAO,
+    // avoiding expensive real-time shadow-map passes inside the cabin.
     this.detailShadowMeshes.length = 0;
     this.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
-      if (obj.userData?.noShadow || isDescendantOfVrCard(obj)) {
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        return;
-      }
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const skipShadow = mats.some(
-        (m) =>
-          !m ||
-          excludedMats.has(m) ||
-          m.transparent ||
-          m.depthWrite === false ||
-          m instanceof THREE.MeshBasicMaterial
-      );
-      if (skipShadow) {
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        return;
-      }
-
-      let isDetailShadow = mats.some((m) => microHardwareMats.has(m));
-      if (!isDetailShadow && !isHeroControlDescendant(obj) && obj.geometry) {
-        if (!obj.geometry.boundingBox) {
-          obj.geometry.computeBoundingBox();
-        }
-        if (obj.geometry.boundingBox) {
-          obj.geometry.boundingBox.getSize(tmpSize);
-          const maxDim = Math.max(tmpSize.x, tmpSize.y, tmpSize.z);
-          if (maxDim <= 0.14) {
-            isDetailShadow = true;
-          }
-        }
-      }
-      obj.userData.detailShadow = isDetailShadow;
-      if (isDetailShadow) {
-        this.detailShadowMeshes.push(obj);
-      }
-      obj.castShadow = isDetailShadow ? this.detailShadowsEnabled : true;
-      obj.receiveShadow = true;
+      obj.userData.detailShadow = false;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
     });
   }
 
@@ -584,32 +514,51 @@ export class CockpitRig extends xb.Script {
     this.trackTex(this.alcantaraPbr.colorMap);
     this.trackTex(this.alcantaraPbr.normalMap);
     this.trackTex(this.alcantaraPbr.roughnessMap);
+    this.trackTex(this.alcantaraPbr.aoMap);
 
     this.carpetPbr = createCarpetPBRMaps(4);
     this.trackTex(this.carpetPbr.colorMap);
     this.trackTex(this.carpetPbr.normalMap);
     this.trackTex(this.carpetPbr.roughnessMap);
+    this.trackTex(this.carpetPbr.aoMap);
     this.defrosterGrilleTex = this.trackTex(createDefrosterGrilleTexture(4));
 
     this.seatBolsterPbr = createSeatLeatherPBRMaps('bolster', 4);
     this.trackTex(this.seatBolsterPbr.colorMap);
     this.trackTex(this.seatBolsterPbr.normalMap);
     this.trackTex(this.seatBolsterPbr.roughnessMap);
+    this.trackTex(this.seatBolsterPbr.aoMap);
 
     this.smoothNappaPbr = createSeatLeatherPBRMaps('smooth_nappa', 4);
     this.trackTex(this.smoothNappaPbr.colorMap);
     this.trackTex(this.smoothNappaPbr.normalMap);
     this.trackTex(this.smoothNappaPbr.roughnessMap);
+    this.trackTex(this.smoothNappaPbr.aoMap);
 
     this.seatQuiltedPbr = createSeatLeatherPBRMaps('quilted_diamond', 4);
     this.trackTex(this.seatQuiltedPbr.colorMap);
     this.trackTex(this.seatQuiltedPbr.normalMap);
     this.trackTex(this.seatQuiltedPbr.roughnessMap);
+    this.trackTex(this.seatQuiltedPbr.aoMap);
 
     this.seatRibbedPbr = createSeatLeatherPBRMaps('ribbed_sport', 4);
     this.trackTex(this.seatRibbedPbr.colorMap);
     this.trackTex(this.seatRibbedPbr.normalMap);
     this.trackTex(this.seatRibbedPbr.roughnessMap);
+    this.trackTex(this.seatRibbedPbr.aoMap);
+
+    const trackDashSurface = (kind: Parameters<typeof createDashboardSurfaceMaps>[0]): DashboardSurfaceMaps => {
+      const maps = createDashboardSurfaceMaps(kind, 4);
+      this.trackTex(maps.normalMap);
+      this.trackTex(maps.aoMap);
+      return maps;
+    };
+    this.dashPolymerPbr = trackDashSurface('polymer');
+    this.dashCarbonPbr = trackDashSurface('carbon');
+    this.dashForgedCarbonPbr = trackDashSurface('forged_carbon');
+    this.dashWalnutPbr = trackDashSurface('walnut');
+    this.dashMetalPbr = trackDashSurface('brushed_metal');
+    this.defrosterPbr = trackDashSurface('defroster');
 
     this.knurledTex = this.trackTex(createKnurledMetalTexture(4));
     this.speakerTex = this.trackTex(createSpeakerMeshTexture(4));
@@ -624,8 +573,10 @@ export class CockpitRig extends xb.Script {
           color: 0x1a1e26,
           map: this.smoothNappaPbr.colorMap,
           normalMap: this.smoothNappaPbr.normalMap,
-          normalScale: new THREE.Vector2(0.45, 0.45),
+          normalScale: new THREE.Vector2(0.55, 0.55),
           roughnessMap: this.smoothNappaPbr.roughnessMap,
+          aoMap: this.smoothNappaPbr.aoMap,
+          aoMapIntensity: 0.72,
           roughness: 0.72,
           metalness: 0.05,
         })
@@ -640,8 +591,10 @@ export class CockpitRig extends xb.Script {
           color: 0x6b442a,
           map: this.smoothNappaPbr.colorMap,
           normalMap: this.smoothNappaPbr.normalMap,
-          normalScale: new THREE.Vector2(0.50, 0.50),
+          normalScale: new THREE.Vector2(0.58, 0.58),
           roughnessMap: this.smoothNappaPbr.roughnessMap,
+          aoMap: this.smoothNappaPbr.aoMap,
+          aoMapIntensity: 0.74,
           roughness: 0.68,
           metalness: 0.06,
         })
@@ -658,6 +611,8 @@ export class CockpitRig extends xb.Script {
           normalMap: this.seatBolsterPbr.normalMap,
           normalScale: new THREE.Vector2(1.0, 1.0),
           roughnessMap: this.seatBolsterPbr.roughnessMap,
+          aoMap: this.seatBolsterPbr.aoMap,
+          aoMapIntensity: 0.78,
           roughness: 0.68,
           metalness: 0.05,
         })
@@ -674,6 +629,8 @@ export class CockpitRig extends xb.Script {
           normalMap: this.seatQuiltedPbr.normalMap,
           normalScale: new THREE.Vector2(1.28, 1.28),
           roughnessMap: this.seatQuiltedPbr.roughnessMap,
+          aoMap: this.seatQuiltedPbr.aoMap,
+          aoMapIntensity: 0.84,
           roughness: 0.72,
           metalness: 0.04,
         })
@@ -690,6 +647,8 @@ export class CockpitRig extends xb.Script {
           normalMap: this.alcantaraPbr.normalMap,
           normalScale: new THREE.Vector2(0.75, 0.75),
           roughnessMap: this.alcantaraPbr.roughnessMap,
+          aoMap: this.alcantaraPbr.aoMap,
+          aoMapIntensity: 0.72,
           roughness: 0.92,
           metalness: 0.02,
         })
@@ -727,6 +686,10 @@ export class CockpitRig extends xb.Script {
         new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
           map: this.carbonTex,
+          normalMap: this.dashCarbonPbr.normalMap,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          aoMap: this.dashCarbonPbr.aoMap,
+          aoMapIntensity: 0.76,
           roughness: 0.24,
           metalness: 0.35,
           clearcoat: 0.85,
@@ -743,6 +706,10 @@ export class CockpitRig extends xb.Script {
         new THREE.MeshStandardMaterial({
           color: 0x94a3b8,
           map: this.brushedMetalTex,
+          normalMap: this.dashMetalPbr.normalMap,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          aoMap: this.dashMetalPbr.aoMap,
+          aoMapIntensity: 0.62,
           roughness: 0.34,
           metalness: 0.76,
           envMapIntensity: 1.34,
@@ -770,6 +737,10 @@ export class CockpitRig extends xb.Script {
         new THREE.MeshStandardMaterial({
           color: 0xcbd5e1,
           map: this.knurledTex,
+          normalMap: this.dashMetalPbr.normalMap,
+          normalScale: new THREE.Vector2(0.45, 0.45),
+          aoMap: this.dashMetalPbr.aoMap,
+          aoMapIntensity: 0.65,
           bumpMap: this.knurledTex,
           bumpScale: 0.004,
           roughness: 0.36,
@@ -902,6 +873,8 @@ export class CockpitRig extends xb.Script {
           normalMap: this.carpetPbr.normalMap,
           normalScale: new THREE.Vector2(0.75, 0.75),
           roughnessMap: this.carpetPbr.roughnessMap,
+          aoMap: this.carpetPbr.aoMap,
+          aoMapIntensity: 0.82,
           roughness: 0.94,
           metalness: 0.02,
         })
@@ -917,6 +890,8 @@ export class CockpitRig extends xb.Script {
           normalMap: this.carpetPbr.normalMap,
           normalScale: new THREE.Vector2(0.75, 0.75),
           roughnessMap: this.carpetPbr.roughnessMap,
+          aoMap: this.carpetPbr.aoMap,
+          aoMapIntensity: 0.82,
           roughness: 0.94,
           metalness: 0.02,
         })
@@ -932,6 +907,8 @@ export class CockpitRig extends xb.Script {
           normalMap: this.alcantaraPbr.normalMap,
           normalScale: new THREE.Vector2(0.75, 0.75),
           roughnessMap: this.alcantaraPbr.roughnessMap,
+          aoMap: this.alcantaraPbr.aoMap,
+          aoMapIntensity: 0.74,
           roughness: 0.92,
           metalness: 0.02,
         })
@@ -965,6 +942,10 @@ export class CockpitRig extends xb.Script {
       this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0x12151b,
+          normalMap: this.dashPolymerPbr.normalMap,
+          normalScale: new THREE.Vector2(0.45, 0.45),
+          aoMap: this.dashPolymerPbr.aoMap,
+          aoMapIntensity: 0.78,
           roughness: 0.78,
           metalness: 0.08,
         })
@@ -976,6 +957,10 @@ export class CockpitRig extends xb.Script {
       this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0x12151b,
+          normalMap: this.dashPolymerPbr.normalMap,
+          normalScale: new THREE.Vector2(0.48, 0.48),
+          aoMap: this.dashPolymerPbr.aoMap,
+          aoMapIntensity: 0.78,
           roughness: 0.78,
           metalness: 0.08,
         })
@@ -999,6 +984,10 @@ export class CockpitRig extends xb.Script {
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: this.defrosterGrilleTex,
+          normalMap: this.defrosterPbr.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          aoMap: this.defrosterPbr.aoMap,
+          aoMapIntensity: 0.84,
           roughness: 0.72,
           metalness: 0.08,
         })
@@ -1014,6 +1003,8 @@ export class CockpitRig extends xb.Script {
           normalMap: this.alcantaraPbr.normalMap,
           normalScale: new THREE.Vector2(0.55, 0.55),
           roughnessMap: this.alcantaraPbr.roughnessMap,
+          aoMap: this.alcantaraPbr.aoMap,
+          aoMapIntensity: 0.68,
           roughness: 0.92,
           metalness: 0.03,
         })
@@ -4854,6 +4845,8 @@ export class CockpitRig extends xb.Script {
     this.seatInsertMat.map = seatMaps.colorMap;
     this.seatInsertMat.normalMap = seatMaps.normalMap;
     this.seatInsertMat.roughnessMap = seatMaps.roughnessMap;
+    this.seatInsertMat.aoMap = seatMaps.aoMap;
+    this.seatInsertMat.aoMapIntensity = 0.84;
     this.seatInsertMat.roughness =
       spec.seatPattern === 'quilted_diamond' ? 0.68 : 0.78;
     this.seatInsertMat.needsUpdate = true;
@@ -4871,34 +4864,54 @@ export class CockpitRig extends xb.Script {
     this.steeringButtonBacklightMat.emissive.set(spec.dialAccentHex);
     this.galleryArtMat.emissive.setHex(spec.ambientSecondaryHex);
 
-    // Swap inlay texture based on car's authentic interior material
+    // Swap inlay texture + matched baked normal & AO maps based on car's authentic interior material
     const allowTrimClearcoat = this.lightBudgetMode === 'full';
     if (spec.trimKind === 'walnut') {
       this.trimInlayMat.map = this.walnutTex;
+      this.trimInlayMat.normalMap = this.dashWalnutPbr.normalMap;
+      this.trimInlayMat.normalScale.set(0.35, 0.35);
+      this.trimInlayMat.aoMap = this.dashWalnutPbr.aoMap;
+      this.trimInlayMat.aoMapIntensity = 0.65;
       this.trimInlayMat.color.setHex(0xffffff);
       this.trimInlayMat.roughness = 0.16;
       this.trimInlayMat.metalness = 0.08;
       this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.95 : 0;
     } else if (spec.trimKind === 'forged_carbon') {
       this.trimInlayMat.map = this.forgedCarbonTex;
+      this.trimInlayMat.normalMap = this.dashForgedCarbonPbr.normalMap;
+      this.trimInlayMat.normalScale.set(0.45, 0.45);
+      this.trimInlayMat.aoMap = this.dashForgedCarbonPbr.aoMap;
+      this.trimInlayMat.aoMapIntensity = 0.72;
       this.trimInlayMat.color.setHex(0xffffff);
       this.trimInlayMat.roughness = 0.28;
       this.trimInlayMat.metalness = 0.28;
       this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.78 : 0;
     } else if (spec.trimKind === 'titanium') {
       this.trimInlayMat.map = this.guillocheTex;
+      this.trimInlayMat.normalMap = this.dashMetalPbr.normalMap;
+      this.trimInlayMat.normalScale.set(0.40, 0.40);
+      this.trimInlayMat.aoMap = this.dashMetalPbr.aoMap;
+      this.trimInlayMat.aoMapIntensity = 0.64;
       this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.84);
       this.trimInlayMat.roughness = 0.28;
       this.trimInlayMat.metalness = 0.78;
       this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.45 : 0;
     } else if (spec.trimKind === 'aluminum') {
       this.trimInlayMat.map = this.brushedMetalTex;
+      this.trimInlayMat.normalMap = this.dashMetalPbr.normalMap;
+      this.trimInlayMat.normalScale.set(0.42, 0.42);
+      this.trimInlayMat.aoMap = this.dashMetalPbr.aoMap;
+      this.trimInlayMat.aoMapIntensity = 0.62;
       this.trimInlayMat.color.setHex(spec.metalHex).multiplyScalar(0.72);
       this.trimInlayMat.roughness = 0.36;
       this.trimInlayMat.metalness = 0.68;
       this.trimInlayMat.clearcoat = allowTrimClearcoat ? 0.24 : 0;
     } else {
       this.trimInlayMat.map = this.carbonTex;
+      this.trimInlayMat.normalMap = this.dashCarbonPbr.normalMap;
+      this.trimInlayMat.normalScale.set(0.55, 0.55);
+      this.trimInlayMat.aoMap = this.dashCarbonPbr.aoMap;
+      this.trimInlayMat.aoMapIntensity = 0.76;
       this.trimInlayMat.color.setHex(0xffffff);
       this.trimInlayMat.roughness = 0.24;
       this.trimInlayMat.metalness = 0.32;
@@ -4968,35 +4981,52 @@ export class CockpitRig extends xb.Script {
     // Stripped sound deadening (exposed woven/forged carbon monocoque tub) vs acoustic plush carpet
     if (spec.strippedDeadening) {
       const useForged = spec.trimKind === 'forged_carbon';
+      const carbonPbr = useForged ? this.dashForgedCarbonPbr : this.dashCarbonPbr;
       this.cabinFloorSurfaceMat.map = useForged ? this.forgedCarbonTex : this.carbonTex;
-      this.cabinFloorSurfaceMat.normalMap = null;
+      this.cabinFloorSurfaceMat.normalMap = carbonPbr.normalMap;
+      this.cabinFloorSurfaceMat.normalScale.set(0.50, 0.50);
       this.cabinFloorSurfaceMat.roughnessMap = null;
+      this.cabinFloorSurfaceMat.aoMap = carbonPbr.aoMap;
+      this.cabinFloorSurfaceMat.aoMapIntensity = 0.78;
       this.cabinFloorSurfaceMat.color.setHex(useForged ? 0x2a2f3a : 0x222731);
       this.cabinFloorSurfaceMat.roughness = 0.36;
       this.cabinFloorSurfaceMat.metalness = 0.28;
 
       this.rearBulkheadAcousticMat.map = useForged ? this.forgedCarbonTex : this.carbonTex;
-      this.rearBulkheadAcousticMat.normalMap = null;
+      this.rearBulkheadAcousticMat.normalMap = carbonPbr.normalMap;
+      this.rearBulkheadAcousticMat.normalScale.set(0.50, 0.50);
       this.rearBulkheadAcousticMat.roughnessMap = null;
+      this.rearBulkheadAcousticMat.aoMap = carbonPbr.aoMap;
+      this.rearBulkheadAcousticMat.aoMapIntensity = 0.76;
       this.rearBulkheadAcousticMat.color.setHex(useForged ? 0x2c323e : 0x242a35);
       this.rearBulkheadAcousticMat.roughness = 0.34;
       this.rearBulkheadAcousticMat.metalness = 0.26;
 
       this.structuralTrimMat.map = useForged ? this.forgedCarbonTex : this.carbonTex;
+      this.structuralTrimMat.normalMap = carbonPbr.normalMap;
+      this.structuralTrimMat.normalScale.set(0.48, 0.48);
+      this.structuralTrimMat.aoMap = carbonPbr.aoMap;
+      this.structuralTrimMat.aoMapIntensity = 0.78;
       this.structuralTrimMat.color.setHex(useForged ? 0x2a303c : 0x232833);
       this.structuralTrimMat.roughness = 0.34;
       this.structuralTrimMat.metalness = 0.28;
     } else {
       this.cabinFloorSurfaceMat.map = this.carpetPbr.colorMap;
       this.cabinFloorSurfaceMat.normalMap = this.carpetPbr.normalMap;
+      this.cabinFloorSurfaceMat.normalScale.set(0.75, 0.75);
       this.cabinFloorSurfaceMat.roughnessMap = this.carpetPbr.roughnessMap;
+      this.cabinFloorSurfaceMat.aoMap = this.carpetPbr.aoMap;
+      this.cabinFloorSurfaceMat.aoMapIntensity = 0.82;
       this.cabinFloorSurfaceMat.color.setHex(0x101319);
       this.cabinFloorSurfaceMat.roughness = 0.94;
       this.cabinFloorSurfaceMat.metalness = 0.02;
 
       this.rearBulkheadAcousticMat.map = this.alcantaraPbr.colorMap;
       this.rearBulkheadAcousticMat.normalMap = this.alcantaraPbr.normalMap;
+      this.rearBulkheadAcousticMat.normalScale.set(0.75, 0.75);
       this.rearBulkheadAcousticMat.roughnessMap = this.alcantaraPbr.roughnessMap;
+      this.rearBulkheadAcousticMat.aoMap = this.alcantaraPbr.aoMap;
+      this.rearBulkheadAcousticMat.aoMapIntensity = 0.74;
       this.rearBulkheadAcousticMat.color.setHex(
         spec.hasRearLounge ? 0x1e222b : 0x161920
       );
@@ -5004,6 +5034,10 @@ export class CockpitRig extends xb.Script {
       this.rearBulkheadAcousticMat.metalness = 0.02;
 
       this.structuralTrimMat.map = null;
+      this.structuralTrimMat.normalMap = this.dashPolymerPbr.normalMap;
+      this.structuralTrimMat.normalScale.set(0.48, 0.48);
+      this.structuralTrimMat.aoMap = this.dashPolymerPbr.aoMap;
+      this.structuralTrimMat.aoMapIntensity = 0.78;
       this.structuralTrimMat.color.setHex(0x12151b);
       this.structuralTrimMat.roughness = 0.78;
       this.structuralTrimMat.metalness = 0.08;

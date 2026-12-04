@@ -162,4 +162,40 @@ test('computeTexelSnappedShadowOffset keeps moving world locked to exact light-s
   }
 });
 
+test('mobile enforces single directional sun light with <=1024 shadow map and tight near-car frustum', () => {
+  const mobileHigh = computeSunShadowLightConfig({
+    backgroundId: 'alpine_day',
+    weatherId: 'clear',
+    nightFactor: 0,
+    isShowroomMode: false,
+    isSoftwareGl: false,
+    isMobile: true,
+    shadowMapSizeOverride: 2048,
+    shadowDistanceM: 38,
+  });
+  const desktop = computeSunShadowLightConfig({
+    backgroundId: 'alpine_day',
+    weatherId: 'clear',
+    nightFactor: 0,
+    isShowroomMode: false,
+    isSoftwareGl: false,
+    isMobile: false,
+    shadowMapSizeOverride: 2048,
+    shadowDistanceM: 54,
+  });
+
+  assert.equal(mobileHigh.castShadow, true);
+  assert.ok(mobileHigh.mapSize <= 1024, `Expected mobile mapSize <= 1024, got ${mobileHigh.mapSize}`);
+  assert.ok(mobileHigh.frustumHalfWidth <= 16, `Expected tight mobile frustum width, got ${mobileHigh.frustumHalfWidth}`);
+  assert.ok(mobileHigh.frustumHalfHeight <= 18, `Expected tight mobile frustum height, got ${mobileHigh.frustumHalfHeight}`);
+  assert.equal(mobileHigh.target[2], -10);
+  assert.ok(mobileHigh.frustumHalfWidth < desktop.frustumHalfWidth);
+
+  const keyCfg = computeShowroomKeyShadowConfig({
+    nightFactor: 0,
+    isShowroomMode: false,
+    isSoftwareGl: false,
+  });
+  assert.equal(Number(mobileHigh.castShadow) + Number(keyCfg.castShadow), 1);
+});
 

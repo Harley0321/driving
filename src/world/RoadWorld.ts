@@ -416,7 +416,10 @@ export class RoadWorld extends THREE.Group {
   private tireSmokeTex!: THREE.CanvasTexture;
   private skidMarkTex!: THREE.CanvasTexture;
   private roadBumpTex?: THREE.DataTexture;
+  private roadNormalTex?: THREE.DataTexture;
   private roadRoughnessTex?: THREE.DataTexture;
+  private roadAoTex?: THREE.DataTexture;
+  private trafficShadowMat?: THREE.MeshBasicMaterial;
   private roadWetnessUniforms: RoadWetnessUniforms = createRoadWetnessUniforms();
   private biomeSurfaceUniforms: BiomeSurfaceUniforms = createBiomeSurfaceUniforms();
   private _roadSkyScratch = new THREE.Color();
@@ -1383,7 +1386,9 @@ export class RoadWorld extends THREE.Group {
     this.skidMarkTex = createSkidMarkTexture();
     const asphaltMaps = createAsphaltSurfaceMaps(maxAnisotropy);
     this.roadBumpTex = asphaltMaps.bumpMap;
+    this.roadNormalTex = asphaltMaps.normalMap;
     this.roadRoughnessTex = asphaltMaps.roughnessMap;
+    this.roadAoTex = asphaltMaps.aoMap;
     this.stopSignTex = createStopSignTexture();
     this.roadStopTextTex = createRoadStopTextTexture();
     this.carTireTex = createTireSidewallTexture();
@@ -1397,6 +1402,10 @@ export class RoadWorld extends THREE.Group {
           color: 0xffffff,
           map: this.roadTex2Lane,
           roughnessMap: this.roadRoughnessTex,
+          normalMap: this.roadNormalTex,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          aoMap: this.roadAoTex,
+          aoMapIntensity: 0.78,
           bumpMap: this.activeEnableBumpMaps ? this.roadBumpTex : null,
           bumpScale: this.activeEnableBumpMaps ? 0.045 : 0,
           roughness: 0.84,
@@ -1748,6 +1757,7 @@ export class RoadWorld extends THREE.Group {
         nightFactor: 0,
         isShowroomMode: this.showroomMode,
         isSoftwareGl: this.softwareGl,
+        isMobile: this.isMobileDevice,
       });
       this.sunLight.position.set(cfg.position[0], cfg.position[1], cfg.position[2]);
       this.sunLight.castShadow = cfg.castShadow;
@@ -3172,9 +3182,13 @@ export class RoadWorld extends THREE.Group {
       shadowMat: this.trackMat(
         new THREE.MeshBasicMaterial({
           map: this.contactShadowTex,
+          color: 0xffffff,
           transparent: true,
           depthWrite: false,
-          opacity: 0.44,
+          opacity: this.isMobileDevice ? 0.72 : 0.62,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
         })
       ),
       shadowGeo: this.trackGeo(new THREE.PlaneGeometry(1, 1)).rotateX(-Math.PI / 2),
@@ -3308,7 +3322,8 @@ export class RoadWorld extends THREE.Group {
 
       const shadow = new THREE.Mesh(mats.shadowGeo, mats.shadowMat);
       shadow.scale.set(spec.widthM + 0.65, 1, spec.lengthM + 0.6);
-      shadow.position.y = 0.035;
+      shadow.position.y = 0.025;
+      shadow.renderOrder = 2;
       group.add(shadow);
 
       const headlightPool = new THREE.Mesh(mats.poolGeo, this.headlightPoolMat);
@@ -4206,11 +4221,16 @@ export class RoadWorld extends THREE.Group {
     const shadowMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.contactShadowTex,
+        color: 0xffffff,
         transparent: true,
         depthWrite: false,
-        opacity: 0.44,
+        opacity: this.isMobileDevice ? 0.72 : 0.62,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
       })
     );
+    this.trafficShadowMat = shadowMat;
 
     const shadowGeo = this.trackGeo(new THREE.PlaneGeometry(1, 1));
     shadowGeo.rotateX(-Math.PI / 2);
@@ -4372,7 +4392,8 @@ export class RoadWorld extends THREE.Group {
 
       const shadow = new THREE.Mesh(shadowGeo, shadowMat);
       shadow.scale.set(spec.widthM + 0.65, 1, spec.lengthM + 0.6);
-      shadow.position.y = 0.035;
+      shadow.position.y = 0.025;
+      shadow.renderOrder = 2;
       group.add(shadow);
 
       const headlightPool = new THREE.Mesh(poolGeo, this.headlightPoolMat);
@@ -5205,6 +5226,10 @@ export class RoadWorld extends THREE.Group {
     applyCap(this.roadTex2Lane);
     applyCap(this.roadTex3Lane);
     applyCap(this.roadTexRace);
+    applyCap(this.roadBumpTex);
+    applyCap(this.roadNormalTex);
+    applyCap(this.roadRoughnessTex);
+    applyCap(this.roadAoTex);
     for (const tex of this.raceKerbTextures.values()) applyCap(tex);
     applyCap(this.grassTex);
     applyCap(this.mountainTex);
@@ -5469,6 +5494,18 @@ export class RoadWorld extends THREE.Group {
       this.boulderInstancedMesh.castShadow = propShadowActive;
     }
     if (this.iceInstancedMesh) this.iceInstancedMesh.castShadow = sceneryShadowActive;
+
+    const blobShadowOpacity = !cfg.shadowsEnabled
+      ? 0.8
+      : this.isMobileDevice
+        ? 0.72
+        : 0.62;
+    if (this.trafficShadowMat) {
+      this.trafficShadowMat.opacity = blobShadowOpacity;
+    }
+    if (this.raceSharedMats?.shadowMat instanceof THREE.MeshBasicMaterial) {
+      this.raceSharedMats.shadowMat.opacity = blobShadowOpacity;
+    }
 
     const wantClearcoat = cfg.trafficUseClearcoat ? 0.94 : 0;
     const toggleClearcoat = (mat: THREE.Material | undefined, val: number) => {
@@ -6058,6 +6095,7 @@ export class RoadWorld extends THREE.Group {
       isSoftwareGl:
         this.softwareGl ||
         (this.activeGraphicsTier !== 'high' && this.activeGraphicsTier !== 'ultra'),
+      isMobile: this.isMobileDevice,
       shadowMapSizeOverride: this.shadowMapSizeOverride,
       shadowDistanceM: this.shadowDistanceM,
     });
@@ -6876,6 +6914,7 @@ export class RoadWorld extends THREE.Group {
           }
         }
         const castSecondary =
+          !this.isMobileDevice &&
           carLod.castShadow &&
           isHighTier &&
           this.carShadowAllowedScratch[i] === 2 &&
@@ -7177,6 +7216,7 @@ export class RoadWorld extends THREE.Group {
           }
         }
         const castSecondary =
+          !this.isMobileDevice &&
           carLod.castShadow &&
           isHighTier &&
           this.carShadowAllowedScratch[i] === 2 &&

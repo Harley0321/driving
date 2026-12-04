@@ -319,14 +319,18 @@ export function createSkyDomeShaderMaterial(): THREE.ShaderMaterial {
         sunPow64 *= sunPow64; // ^16
         sunPow64 *= sunPow64; // ^32
         sunPow64 *= sunPow64; // ^64
-        float halo = sunPow10 * (0.34 + lowSunWeight * 0.18) + sunPow64 * 0.54;
+        float halo = sunPow10 * (0.34 + lowSunWeight * 0.18) + sunPow64 * 0.62;
+        float sunPow256 = sunPow64 * sunPow64;
+        sunPow256 *= sunPow256; // ^256
+        float sunGlare = sunPow256 * (0.95 + lowSunWeight * 0.55) * (1.0 - uNightFactor * 0.92);
         float disc = smoothstep(0.9985, 0.99945, sunCos);
         float celestialMask = smoothstep(-0.04, 0.06, elev);
-        float sunVis = (1.0 - uFogBlend * 0.85) * celestialMask;
+        float sunVis = (1.0 - uFogBlend * 0.82) * celestialMask;
         float sunScale = clamp(uSunIntensity * 0.46, 0.25, 1.55);
         vec3 celestialCol = mix(uSunColor, vec3(0.84, 0.90, 1.0), uNightFactor * 0.55);
-        float lunarHaloScale = mix(1.0, 0.55, uNightFactor);
-        sky += celestialCol * (halo * sunScale * lunarHaloScale + disc * (1.95 * sunScale)) * sunVis;
+        float lunarHaloScale = mix(1.0, 0.52, uNightFactor);
+        float discRadiance = 2.65 * sunScale * mix(1.0, 0.38, uNightFactor);
+        sky += celestialCol * ((halo + sunGlare) * sunScale * lunarHaloScale + disc * discRadiance) * sunVis;
 
         // Crisp anti-aliased multi-magnitude starfield + faint zenith galactic mist at night
         if (uNightFactor > 0.14 && elev > 0.04) {
@@ -566,14 +570,17 @@ export function createRaceRoadTexture(
 
 export interface AsphaltSurfaceMaps {
   bumpMap: THREE.DataTexture;
+  normalMap: THREE.DataTexture;
   roughnessMap: THREE.DataTexture;
+  aoMap: THREE.DataTexture;
 }
 
 const asphaltSurfaceMapCache = new Map<number, AsphaltSurfaceMaps>();
 
 /**
- * Generates deterministic tileable asphalt micro-relief bump + tire-groove roughness
- * DataTextures (Node/SSR-safe, cached by anisotropy cap) so roads look tactile up close.
+ * Generates deterministic tileable asphalt micro-relief bump, tangent-space normal,
+ * tire-groove roughness, and aggregate crevice AO DataTextures (Node/SSR-safe,
+ * cached by anisotropy cap) so roads show tactile surface grain and pores at minimal GPU cost.
  */
 export function createAsphaltSurfaceMaps(maxAnisotropy = 4): AsphaltSurfaceMaps {
   const capAniso = Math.max(1, Math.min(8, maxAnisotropy));
@@ -581,26 +588,39 @@ export function createAsphaltSurfaceMaps(maxAnisotropy = 4): AsphaltSurfaceMaps 
   if (cached) return cached;
 
   const size = 256;
+  const heights = new Float32Array(size * size);
   const bumpData = new Uint8Array(size * size * 4);
   const roughData = new Uint8Array(size * size * 4);
+  const aoData = new Uint8Array(size * size * 4);
   const rand = seededRand(9187);
 
   for (let y = 0; y < size; y++) {
+    const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
       // Smooth tire-track sheen bands down road lanes (lower roughness in wheel grooves)
       const laneDist = Math.abs(((u * 2) % 1) - 0.5);
       const trackPolish = Math.exp(-Math.pow((laneDist - 0.22) / 0.11, 2));
       const grain = rand();
-      const coarse = Math.sin(u * Math.PI * 12 + (y / size) * Math.PI * 8) * 0.5 + 0.5;
-      const bumpVal = Math.round(
-        clamp01(0.28 + grain * 0.56 + coarse * 0.16 - trackPolish * 0.14) * 255
-      );
+      const coarse = Math.sin(u * Math.PI * 12 + v * Math.PI * 8) * 0.5 + 0.5;
+      const microPit = grain < 0.16 ? (0.16 - grain) * 2.2 : 0;
+      const h = clamp01(0.28 + grain * 0.56 + coarse * 0.16 - trackPolish * 0.14 - microPit * 0.25);
+      const bumpVal = Math.round(h * 255);
       const roughVal = Math.round(
         clamp01(0.76 - trackPolish * 0.24 + (grain - 0.5) * 0.22) * 255
       );
+      // Baked crevice AO: darkens interstitial mineral aggregate pores, bitumen tar seam & edge curb joints
+      const jointSeam =
+        Math.exp(-Math.pow((u - 0.5) / 0.012, 2)) * 0.24 +
+        (Math.exp(-Math.pow(u / 0.035, 2)) + Math.exp(-Math.pow((1 - u) / 0.035, 2))) * 0.18;
+      const ao = clamp01(
+        0.74 + grain * 0.24 + coarse * 0.06 - microPit * 0.65 - jointSeam - trackPolish * 0.06
+      );
+      const aoVal = Math.round(ao * 255);
 
-      const p = (y * size + x) * 4;
+      const idx = y * size + x;
+      heights[idx] = h;
+      const p = idx * 4;
       bumpData[p] = bumpVal;
       bumpData[p + 1] = bumpVal;
       bumpData[p + 2] = bumpVal;
@@ -610,6 +630,11 @@ export function createAsphaltSurfaceMaps(maxAnisotropy = 4): AsphaltSurfaceMaps 
       roughData[p + 1] = roughVal;
       roughData[p + 2] = roughVal;
       roughData[p + 3] = 255;
+
+      aoData[p] = aoVal;
+      aoData[p + 1] = aoVal;
+      aoData[p + 2] = aoVal;
+      aoData[p + 3] = 255;
     }
   }
 
@@ -633,7 +658,20 @@ export function createAsphaltSurfaceMaps(maxAnisotropy = 4): AsphaltSurfaceMaps 
   roughnessMap.anisotropy = capAniso;
   roughnessMap.needsUpdate = true;
 
-  const maps = {bumpMap, roughnessMap};
+  const aoMap = new THREE.DataTexture(aoData, size, size, THREE.RGBAFormat);
+  aoMap.colorSpace = THREE.NoColorSpace;
+  aoMap.channel = 0;
+  aoMap.wrapS = THREE.RepeatWrapping;
+  aoMap.wrapT = THREE.RepeatWrapping;
+  aoMap.magFilter = THREE.LinearFilter;
+  aoMap.minFilter = THREE.LinearMipmapLinearFilter;
+  aoMap.generateMipmaps = true;
+  aoMap.anisotropy = capAniso;
+  aoMap.needsUpdate = true;
+
+  const normalMap = buildNormalMapFromHeightfield(heights, size, 3.6, capAniso);
+
+  const maps: AsphaltSurfaceMaps = {bumpMap, normalMap, roughnessMap, aoMap};
   asphaltSurfaceMapCache.set(capAniso, maps);
   return maps;
 }
@@ -1857,7 +1895,7 @@ export function createOceanShaderMaterial(): THREE.ShaderMaterial {
           float specExp = mix(205.0, 52.0, clamp(uWeatherRoughness, 0.0, 1.0));
           float spec = pow(ndh, specExp) * (0.28 + 0.72 * rippleAtten);
           float broadSpec = pow(ndh, 22.0) * 0.22;
-          color += uSunColor * (spec * 1.95 + broadSpec) * clamp(uSunIntensity * 0.48, 0.18, 1.55);
+          color += uSunColor * (spec * 2.25 + broadSpec) * clamp(uSunIntensity * 0.48, 0.18, 1.55);
         }
 
         // Organic breaking surf foam along the beach edge + subtle offshore crest whitecaps
@@ -1975,16 +2013,38 @@ export function createCheckeredLineTexture(): THREE.CanvasTexture {
 }
 
 export function createContactShadowTexture(): THREE.CanvasTexture {
+  const size = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(0,0,0,0.68)');
-  grad.addColorStop(0.55, 'rgba(0,0,0,0.32)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.clearRect(0, 0, size, size);
+
+  // Soft outer elliptical penumbra + denser underbody core for chassis blob shadow grounding
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.5);
+  ctx.scale(0.84, 1.0);
+  const outer = ctx.createRadialGradient(0, 0, 18, 0, 0, size * 0.48);
+  outer.addColorStop(0.0, 'rgba(2, 6, 14, 0.84)');
+  outer.addColorStop(0.38, 'rgba(2, 6, 14, 0.62)');
+  outer.addColorStop(0.72, 'rgba(2, 6, 14, 0.24)');
+  outer.addColorStop(1.0, 'rgba(2, 6, 14, 0.0)');
+  ctx.fillStyle = outer;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.scale(0.82, 0.84);
+  const core = ctx.createRadialGradient(0, 0, 8, 0, 0, size * 0.40);
+  core.addColorStop(0.0, 'rgba(0, 0, 0, 0.45)');
+  core.addColorStop(0.7, 'rgba(0, 0, 0, 0.20)');
+  core.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.40, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   const tex = new THREE.CanvasTexture(canvas);
   return configureWorldTexture(tex, {isColor: true, maxAnisotropy: 2, anisotropyLimit: 2});
 }
@@ -3398,6 +3458,7 @@ export interface SeatPBRTextureSet {
   colorMap: THREE.DataTexture;
   normalMap: THREE.DataTexture;
   roughnessMap: THREE.DataTexture;
+  aoMap: THREE.DataTexture;
 }
 
 function clamp01(v: number): number {
@@ -3546,6 +3607,7 @@ export function createSeatLeatherPBRMaps(
   const heights = new Float32Array(size * size);
   const colorData = new Uint8Array(size * size * 4);
   const roughData = new Uint8Array(size * size * 4);
+  const aoData = new Uint8Array(size * size * 4);
 
   for (let y = 0; y < size; y++) {
     const v = y / size;
@@ -3559,6 +3621,7 @@ export function createSeatLeatherPBRMaps(
       let rough = 0.62 + (1.0 - grain) * 0.22;
       let stitchMask = 0;
       let seamShade = 0;
+      let perfPit = 0;
 
       if (style === 'quilted_diamond') {
         const k = 3.0; // integer tiling for seamless edges
@@ -3594,6 +3657,7 @@ export function createSeatLeatherPBRMaps(
         const perfDist = Math.hypot(pPhaseA, pPhaseB);
         const innerZone = smoothstepRange(0.08, 0.18, dLine);
         const perfHole = (1.0 - smoothstepRange(0.06, 0.14, perfDist)) * innerZone;
+        perfPit = perfHole;
         h -= perfHole * 0.12;
         albedoLum -= perfHole * 0.18;
         rough += perfHole * 0.24;
@@ -3633,6 +3697,7 @@ export function createSeatLeatherPBRMaps(
           const hole =
             (1.0 - smoothstepRange(0.11, 0.22, Math.hypot(pu, pv))) *
             smoothstepRange(0.08, 0.16, ribDist);
+          perfPit = hole;
           h -= hole * 0.09;
           albedoLum -= hole * 0.14;
           rough += hole * 0.20;
@@ -3668,10 +3733,16 @@ export function createSeatLeatherPBRMaps(
       albedoLum = clamp01(albedoLum * (1.0 - seamShade) + stitchMask * 0.22);
       rough = clamp01(rough * (1.0 - stitchMask * 0.25) + seamShade * 0.35);
 
+      // Baked ambient occlusion: dermis grain valleys + deep seam ditches + perforation holes
+      const ao = clamp01(
+        0.84 + (grain - 0.5) * 0.28 - seamShade * 1.65 - perfPit * 0.45 + stitchMask * 0.10
+      );
+
       heights[idx] = h;
 
       const c = Math.round(albedoLum * 255);
       const rVal = Math.round(rough * 255);
+      const aoVal = Math.round(ao * 255);
       const pIdx = idx * 4;
       colorData[pIdx] = c;
       colorData[pIdx + 1] = c;
@@ -3682,6 +3753,11 @@ export function createSeatLeatherPBRMaps(
       roughData[pIdx + 1] = rVal;
       roughData[pIdx + 2] = rVal;
       roughData[pIdx + 3] = 255;
+
+      aoData[pIdx] = aoVal;
+      aoData[pIdx + 1] = aoVal;
+      aoData[pIdx + 2] = aoVal;
+      aoData[pIdx + 3] = 255;
     }
   }
 
@@ -3705,6 +3781,17 @@ export function createSeatLeatherPBRMaps(
   roughMap.anisotropy = Math.min(8, maxAnisotropy);
   roughMap.needsUpdate = true;
 
+  const aoMap = new THREE.DataTexture(aoData, size, size, THREE.RGBAFormat);
+  aoMap.colorSpace = THREE.NoColorSpace;
+  aoMap.channel = 0;
+  aoMap.wrapS = THREE.RepeatWrapping;
+  aoMap.wrapT = THREE.RepeatWrapping;
+  aoMap.magFilter = THREE.LinearFilter;
+  aoMap.minFilter = THREE.LinearMipmapLinearFilter;
+  aoMap.generateMipmaps = true;
+  aoMap.anisotropy = Math.min(8, maxAnisotropy);
+  aoMap.needsUpdate = true;
+
   const slopeStrength =
     style === 'smooth_nappa' ? 3.2 : style === 'bolster' ? 3.8 : 4.8;
   const normalMap = buildNormalMapFromHeightfield(heights, size, slopeStrength, maxAnisotropy);
@@ -3714,8 +3801,9 @@ export function createSeatLeatherPBRMaps(
   colorMap.repeat.set(repeatX, repeatY);
   roughMap.repeat.set(repeatX, repeatY);
   normalMap.repeat.set(repeatX, repeatY);
+  aoMap.repeat.set(repeatX, repeatY);
 
-  return {colorMap, normalMap, roughnessMap: roughMap};
+  return {colorMap, normalMap, roughnessMap: roughMap, aoMap};
 }
 
 /**
@@ -3941,6 +4029,7 @@ export function createAlcantaraPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
   const heights = new Float32Array(size * size);
   const colorData = new Uint8Array(size * size * 4);
   const roughData = new Uint8Array(size * size * 4);
+  const aoData = new Uint8Array(size * size * 4);
 
   let s = 202611;
   const rand = () => {
@@ -3963,9 +4052,11 @@ export function createAlcantaraPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
 
       const albedoLum = clamp01(0.84 + (h - 0.5) * 0.14);
       const rough = clamp01(0.86 + (1.0 - h) * 0.11);
+      const ao = clamp01(0.76 + h * 0.24);
 
       const c = Math.round(albedoLum * 255);
       const rVal = Math.round(rough * 255);
+      const aoVal = Math.round(ao * 255);
       const pIdx = idx * 4;
       colorData[pIdx] = c;
       colorData[pIdx + 1] = c;
@@ -3976,6 +4067,11 @@ export function createAlcantaraPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
       roughData[pIdx + 1] = rVal;
       roughData[pIdx + 2] = rVal;
       roughData[pIdx + 3] = 255;
+
+      aoData[pIdx] = aoVal;
+      aoData[pIdx + 1] = aoVal;
+      aoData[pIdx + 2] = aoVal;
+      aoData[pIdx + 3] = 255;
     }
   }
 
@@ -4001,14 +4097,26 @@ export function createAlcantaraPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
   roughMap.repeat.set(5, 5);
   roughMap.needsUpdate = true;
 
+  const aoMap = new THREE.DataTexture(aoData, size, size, THREE.RGBAFormat);
+  aoMap.colorSpace = THREE.NoColorSpace;
+  aoMap.channel = 0;
+  aoMap.wrapS = THREE.RepeatWrapping;
+  aoMap.wrapT = THREE.RepeatWrapping;
+  aoMap.magFilter = THREE.LinearFilter;
+  aoMap.minFilter = THREE.LinearMipmapLinearFilter;
+  aoMap.generateMipmaps = true;
+  aoMap.anisotropy = Math.min(8, maxAnisotropy);
+  aoMap.repeat.set(5, 5);
+  aoMap.needsUpdate = true;
+
   const normalMap = buildNormalMapFromHeightfield(heights, size, 2.2, maxAnisotropy);
   normalMap.repeat.set(5, 5);
 
-  return {colorMap, normalMap, roughnessMap: roughMap};
+  return {colorMap, normalMap, roughnessMap: roughMap, aoMap};
 }
 
 /**
- * Generates tileable PBR maps (sRGB color, tangent-space normal, linear roughness)
+ * Generates tileable PBR maps (sRGB color, tangent-space normal, linear roughness, linear AO)
  * simulating dense automotive loop-pile velour cabin carpeting.
  */
 export function createCarpetPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
@@ -4016,6 +4124,7 @@ export function createCarpetPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
   const heights = new Float32Array(size * size);
   const colorData = new Uint8Array(size * size * 4);
   const roughData = new Uint8Array(size * size * 4);
+  const aoData = new Uint8Array(size * size * 4);
 
   let s = 51923;
   const rand = () => {
@@ -4037,9 +4146,11 @@ export function createCarpetPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
 
       const albedoLum = clamp01(0.76 + (h - 0.5) * 0.22);
       const rough = clamp01(0.88 + (1.0 - tuft) * 0.08 + (grain - 0.5) * 0.04);
+      const ao = clamp01(0.68 + tuft * 0.26 + grain * 0.06);
 
       const c = Math.round(albedoLum * 255);
       const rVal = Math.round(rough * 255);
+      const aoVal = Math.round(ao * 255);
       const pIdx = idx * 4;
       colorData[pIdx] = c;
       colorData[pIdx + 1] = c;
@@ -4050,6 +4161,11 @@ export function createCarpetPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
       roughData[pIdx + 1] = rVal;
       roughData[pIdx + 2] = rVal;
       roughData[pIdx + 3] = 255;
+
+      aoData[pIdx] = aoVal;
+      aoData[pIdx + 1] = aoVal;
+      aoData[pIdx + 2] = aoVal;
+      aoData[pIdx + 3] = 255;
     }
   }
 
@@ -4075,10 +4191,192 @@ export function createCarpetPBRMaps(maxAnisotropy = 4): SeatPBRTextureSet {
   roughMap.repeat.set(8, 8);
   roughMap.needsUpdate = true;
 
+  const aoMap = new THREE.DataTexture(aoData, size, size, THREE.RGBAFormat);
+  aoMap.colorSpace = THREE.NoColorSpace;
+  aoMap.channel = 0;
+  aoMap.wrapS = THREE.RepeatWrapping;
+  aoMap.wrapT = THREE.RepeatWrapping;
+  aoMap.magFilter = THREE.LinearFilter;
+  aoMap.minFilter = THREE.LinearMipmapLinearFilter;
+  aoMap.generateMipmaps = true;
+  aoMap.anisotropy = Math.min(8, maxAnisotropy);
+  aoMap.repeat.set(8, 8);
+  aoMap.needsUpdate = true;
+
   const normalMap = buildNormalMapFromHeightfield(heights, size, 3.0, maxAnisotropy);
   normalMap.repeat.set(8, 8);
 
-  return {colorMap, normalMap, roughnessMap: roughMap};
+  return {colorMap, normalMap, roughnessMap: roughMap, aoMap};
+}
+
+export type DashboardSurfaceKind =
+  | 'polymer'
+  | 'carbon'
+  | 'forged_carbon'
+  | 'walnut'
+  | 'brushed_metal'
+  | 'defroster';
+
+export interface DashboardSurfaceMaps {
+  normalMap: THREE.DataTexture;
+  aoMap: THREE.DataTexture;
+}
+
+/**
+ * Generates pure DataTexture tangent-space normalMap and baked crevice aoMap
+ * (`THREE.NoColorSpace`, `channel = 0`) for cockpit dashboard polymers, inlays,
+ * brushed switchgear, and defroster louvers without runtime shadow passes.
+ */
+export function createDashboardSurfaceMaps(
+  kind: DashboardSurfaceKind,
+  maxAnisotropy = 4
+): DashboardSurfaceMaps {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+  const aoData = new Uint8Array(size * size * 4);
+  const capAniso = Math.max(1, Math.min(8, maxAnisotropy));
+
+  let s =
+    kind === 'polymer'
+      ? 14207
+      : kind === 'carbon'
+        ? 28411
+        : kind === 'forged_carbon'
+          ? 39103
+          : kind === 'walnut'
+            ? 47717
+            : kind === 'brushed_metal'
+              ? 59029
+              : 67819;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = y * size + x;
+      const n = rand();
+
+      let h = 0.5;
+      let ao = 0.9;
+
+      if (kind === 'polymer') {
+        // Fine molded soft-touch dash stipple + subtle perimeter molding bezel AO
+        const stipple =
+          0.5 +
+          0.25 * Math.sin(u * Math.PI * 2 * 32 + v * 7.0) * Math.cos(v * Math.PI * 2 * 32 - u * 5.0);
+        const grain = 0.45 * stipple + 0.55 * n;
+        const edgeX = Math.min(u, 1 - u);
+        const edgeY = Math.min(v, 1 - v);
+        const bezelJoint = 1.0 - smoothstepRange(0.0, 0.065, Math.min(edgeX, edgeY));
+        h = clamp01(0.42 + grain * 0.28 - bezelJoint * 0.14);
+        ao = clamp01(0.84 + grain * 0.14 - bezelJoint * 0.28);
+      } else if (kind === 'carbon') {
+        // 2x2 diagonal carbon twill fiber bundles + resin valley AO
+        const cells = 16;
+        const fx = fract(u * cells);
+        const fy = fract(v * cells);
+        const ix = Math.floor(u * cells);
+        const iy = Math.floor(v * cells);
+        const isWarp = (ix + iy) % 4 < 2;
+        const arch = isWarp ? Math.sin(Math.PI * fx) : Math.sin(Math.PI * fy);
+        const seam = Math.min(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy));
+        h = clamp01(0.35 + arch * 0.48 + (n - 0.5) * 0.06);
+        ao = clamp01(0.76 + arch * 0.20 * smoothstepRange(0.0, 0.18, seam));
+      } else if (kind === 'forged_carbon') {
+        const facet =
+          Math.sin(u * Math.PI * 2 * 5 + Math.cos(v * Math.PI * 2 * 4)) *
+          Math.cos(v * Math.PI * 2 * 6 - Math.sin(u * Math.PI * 2 * 3));
+        const shard = facet * 0.5 + 0.5;
+        h = clamp01(0.32 + shard * 0.46 + (n - 0.5) * 0.14);
+        ao = clamp01(0.75 + shard * 0.22);
+      } else if (kind === 'walnut') {
+        // Open-pore burl walnut swirl & dark wood vessel pores
+        const wave = Math.sin(v * Math.PI * 2 * 4 + Math.sin(u * Math.PI * 2 * 2) * 1.4);
+        const ring = wave * 0.5 + 0.5;
+        const pore = n < 0.08 ? 1.0 : 0.0;
+        h = clamp01(0.55 + (ring - 0.5) * 0.14 - pore * 0.26);
+        ao = clamp01(0.88 + (ring - 0.5) * 0.08 - pore * 0.34);
+      } else if (kind === 'brushed_metal') {
+        // Fine horizontal CNC brushed micro-grooves
+        const streak = 0.5 + 0.5 * Math.sin(v * Math.PI * 2 * 48 + n * 1.2);
+        h = clamp01(0.45 + (streak - 0.5) * 0.22 + (n - 0.5) * 0.08);
+        ao = clamp01(0.85 + streak * 0.13);
+      } else {
+        // Defroster louver slats + deep manifold recessed grooves
+        const slats = 5.0;
+        const fv = fract(v * slats);
+        const rib = smoothstepRange(0.18, 0.45, fv) * (1.0 - smoothstepRange(0.65, 0.88, fv));
+        h = clamp01(0.18 + rib * 0.72);
+        ao = clamp01(0.34 + rib * 0.64);
+      }
+
+      heights[idx] = h;
+      const aoVal = Math.round(ao * 255);
+      const pIdx = idx * 4;
+      aoData[pIdx] = aoVal;
+      aoData[pIdx + 1] = aoVal;
+      aoData[pIdx + 2] = aoVal;
+      aoData[pIdx + 3] = 255;
+    }
+  }
+
+  const repeatX =
+    kind === 'polymer'
+      ? 6
+      : kind === 'carbon'
+        ? 8
+        : kind === 'forged_carbon'
+          ? 3
+          : kind === 'walnut'
+            ? 2
+            : kind === 'brushed_metal'
+              ? 3
+              : 1;
+  const repeatY =
+    kind === 'polymer'
+      ? 6
+      : kind === 'carbon'
+        ? 8
+        : kind === 'forged_carbon'
+          ? 3
+          : kind === 'walnut'
+            ? 1
+            : kind === 'brushed_metal'
+              ? 3
+              : 1;
+
+  const aoMap = new THREE.DataTexture(aoData, size, size, THREE.RGBAFormat);
+  aoMap.colorSpace = THREE.NoColorSpace;
+  aoMap.channel = 0;
+  aoMap.wrapS = THREE.RepeatWrapping;
+  aoMap.wrapT = THREE.RepeatWrapping;
+  aoMap.magFilter = THREE.LinearFilter;
+  aoMap.minFilter = THREE.LinearMipmapLinearFilter;
+  aoMap.generateMipmaps = true;
+  aoMap.anisotropy = capAniso;
+  aoMap.repeat.set(repeatX, repeatY);
+  aoMap.needsUpdate = true;
+
+  const slopeStrength =
+    kind === 'polymer'
+      ? 2.2
+      : kind === 'carbon'
+        ? 3.0
+        : kind === 'forged_carbon'
+          ? 2.6
+          : kind === 'walnut'
+            ? 1.8
+            : kind === 'brushed_metal'
+              ? 1.9
+              : 4.5;
+  const normalMap = buildNormalMapFromHeightfield(heights, size, slopeStrength, capAniso);
+  normalMap.repeat.set(repeatX, repeatY);
+
+  return {normalMap, aoMap};
 }
 
 /**

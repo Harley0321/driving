@@ -56,18 +56,46 @@ function createRoadContactShadowTexture(): THREE.CanvasTexture | null {
   if (!ctx) return null;
 
   ctx.clearRect(0, 0, size, size);
+
+  // Outer soft penumbra blob under the full chassis silhouette
   ctx.save();
   ctx.translate(size / 2, size / 2);
-  ctx.scale(0.88, 1.28);
-  const grad = ctx.createRadialGradient(0, 0, 18, 0, 0, 96);
-  grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.85)');
-  grad.addColorStop(0.55, 'rgba(2, 6, 16, 0.48)');
-  grad.addColorStop(1.0, 'rgba(2, 6, 16, 0.0)');
-  ctx.fillStyle = grad;
+  ctx.scale(0.92, 1.32);
+  const outerGrad = ctx.createRadialGradient(0, 0, 14, 0, 0, 96);
+  outerGrad.addColorStop(0.0, 'rgba(2, 6, 14, 0.86)');
+  outerGrad.addColorStop(0.45, 'rgba(2, 6, 14, 0.56)');
+  outerGrad.addColorStop(0.78, 'rgba(2, 6, 14, 0.18)');
+  outerGrad.addColorStop(1.0, 'rgba(2, 6, 14, 0.0)');
+  ctx.fillStyle = outerGrad;
   ctx.beginPath();
   ctx.arc(0, 0, 96, 0, Math.PI * 2);
   ctx.fill();
+
+  // Denser underbody core directly beneath floorpan & sills
+  ctx.scale(0.8, 0.88);
+  const coreGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, 82);
+  coreGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.52)');
+  coreGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.24)');
+  coreGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
+
+  // Four subtle wheel contact patch anchors
+  for (const wx of [size * 0.24, size * 0.76]) {
+    for (const wz of [size * 0.22, size * 0.78]) {
+      const wheelGrad = ctx.createRadialGradient(wx, wz, 2, wx, wz, 28);
+      wheelGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.42)');
+      wheelGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.16)');
+      wheelGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+      ctx.fillStyle = wheelGrad;
+      ctx.beginPath();
+      ctx.arc(wx, wz, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -99,6 +127,7 @@ export class PlayerCarRig extends THREE.Group {
   private activeTailMat: THREE.MeshStandardMaterial | null = null;
   private activeLeftSignalMat: THREE.MeshStandardMaterial | null = null;
   private activeRightSignalMat: THREE.MeshStandardMaterial | null = null;
+  private shadowMat: THREE.MeshBasicMaterial | null = null;
   private headBeamPoolMesh: THREE.Mesh | null = null;
   private headBeamPoolMat: THREE.MeshBasicMaterial | null = null;
   private headlightBeamLeft: THREE.SpotLight | null = null;
@@ -164,6 +193,9 @@ export class PlayerCarRig extends THREE.Group {
     for (const mesh of this.wheelShadowMeshes) {
       mesh.castShadow = castWheelShadows;
     }
+    if (this.shadowMat) {
+      this.shadowMat.opacity = tier === 'low' ? 0.88 : 0.78;
+    }
   }
 
   private clearCarMeshes(): void {
@@ -178,6 +210,7 @@ export class PlayerCarRig extends THREE.Group {
     this.activeTailMat = null;
     this.activeLeftSignalMat = null;
     this.activeRightSignalMat = null;
+    this.shadowMat = null;
     this.headBeamPoolMesh = null;
     this.headBeamPoolMat = null;
 
@@ -348,8 +381,8 @@ export class PlayerCarRig extends THREE.Group {
 
     const tailMat = new THREE.MeshStandardMaterial({
       color: 0x991b1b,
-      emissive: new THREE.Color(0xef4444),
-      emissiveIntensity: 1.4,
+      emissive: new THREE.Color(0xff3430),
+      emissiveIntensity: 1.5,
       roughness: 0.16,
     });
     this.activeTailMat = tailMat;
@@ -404,12 +437,13 @@ export class PlayerCarRig extends THREE.Group {
       map: this.contactShadowTex,
       color: 0xffffff,
       transparent: true,
-      opacity: 0.72,
+      opacity: this.activeTier === 'low' ? 0.88 : 0.78,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
+    this.shadowMat = shadowMat;
     const beamPoolMat = new THREE.MeshBasicMaterial({
       map: this.headlightPoolTex,
       color: 0xe6f4ff,
@@ -634,15 +668,16 @@ export class PlayerCarRig extends THREE.Group {
 
     // 3. Dynamic brake lights & headlights
     const braking = inputs.brake > 0.08 || inputs.handbrake;
+    const headIntensity = atmosphere?.headlightIntensity ?? 0.2;
     if (this.activeTailMat) {
-      const targetTail = braking ? 4.1 : 1.35;
+      const idleTail = headIntensity > 1.2 ? 3.2 : 1.45;
+      const targetTail = braking ? 6.8 : idleTail;
       this.activeTailMat.emissiveIntensity +=
         (targetTail - this.activeTailMat.emissiveIntensity) * Math.min(1, dt * 18);
     }
 
-    const headIntensity = atmosphere?.headlightIntensity ?? 0.2;
     if (this.activeHeadMat) {
-      this.activeHeadMat.emissiveIntensity = 1.6 + headIntensity * 2.4;
+      this.activeHeadMat.emissiveIntensity = Math.min(5.2, 1.55 + headIntensity * 0.72);
     }
     if (this.headBeamPoolMesh && this.headBeamPoolMat) {
       const poolOpacity = THREE.MathUtils.clamp((headIntensity - 0.15) * 0.55, 0, 0.48);

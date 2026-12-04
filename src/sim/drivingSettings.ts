@@ -432,7 +432,7 @@ export function resolveGraphicsConfig(
           enableBumpMaps: true,
           envSwayThrottleFrames: 2,
           dashRedrawIntervalMs: 52,
-          shadowDistanceM: 42,
+          shadowDistanceM: 38,
           propLodDistanceM: 76,
           trafficLodDistanceM: 74,
           farCullDistanceM: 200,
@@ -468,7 +468,7 @@ export function resolveGraphicsConfig(
         maxAnisotropyCap: 8,
         trafficUseClearcoat: true,
         cockpitLightBudget: 'full',
-        cockpitDetailShadows: true,
+        cockpitDetailShadows: false,
         maxShadowCastingCars: 6,
         reflectionScale: 1.0,
       };
@@ -519,7 +519,7 @@ export function resolveGraphicsConfig(
             enableBumpMaps: true,
             envSwayThrottleFrames: 1,
             dashRedrawIntervalMs: 44,
-            shadowDistanceM: 46,
+            shadowDistanceM: 36,
             propLodDistanceM: 84,
             trafficLodDistanceM: 80,
             farCullDistanceM: 215,
@@ -527,12 +527,12 @@ export function resolveGraphicsConfig(
             maxAnisotropyCap: 8,
             trafficUseClearcoat: true,
             cockpitLightBudget: 'full',
-            cockpitDetailShadows: true,
+            cockpitDetailShadows: false,
             maxShadowCastingCars: 5,
             reflectionScale: 1.0,
           };
         }
-        // Flagship phones/tablets on Ultra unlock full 2048 shadow maps, max flora, and 1.65x DPR
+        // Flagship phones/tablets on Ultra cap real-time shadows at 1024x1024 with a tight near-car frustum while unlocking max flora & 1.65x DPR
         return {
           requested: quality,
           tier: 'ultra',
@@ -540,7 +540,7 @@ export function resolveGraphicsConfig(
           shadowsEnabled: true,
           sceneryShadowsEnabled: true,
           propShadowDetail: true,
-          shadowMapSize: 2048,
+          shadowMapSize: 1024,
           grassCount: 980,
           flowerCount: 210,
           weatherParticleRatio: 1.0,
@@ -548,7 +548,7 @@ export function resolveGraphicsConfig(
           enableBumpMaps: true,
           envSwayThrottleFrames: 1,
           dashRedrawIntervalMs: 36,
-          shadowDistanceM: 54,
+          shadowDistanceM: 38,
           propLodDistanceM: 94,
           trafficLodDistanceM: 90,
           farCullDistanceM: 250,
@@ -556,7 +556,7 @@ export function resolveGraphicsConfig(
           maxAnisotropyCap: 8,
           trafficUseClearcoat: true,
           cockpitLightBudget: 'full',
-          cockpitDetailShadows: true,
+          cockpitDetailShadows: false,
           maxShadowCastingCars: 6,
           reflectionScale: 1.0,
         };
@@ -584,7 +584,7 @@ export function resolveGraphicsConfig(
         maxAnisotropyCap: 16,
         trafficUseClearcoat: true,
         cockpitLightBudget: 'full',
-        cockpitDetailShadows: true,
+        cockpitDetailShadows: false,
         maxShadowCastingCars: 8,
         reflectionScale: 1.0,
       };

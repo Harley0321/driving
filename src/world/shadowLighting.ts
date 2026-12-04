@@ -64,6 +64,7 @@ export function computeSunShadowLightConfig(params: {
   solarElevationDeg?: number;
   isShowroomMode: boolean;
   isSoftwareGl: boolean;
+  isMobile?: boolean;
   shadowMapSizeOverride?: number;
   shadowDistanceM?: number;
 }): SunShadowLightConfig {
@@ -74,20 +75,26 @@ export function computeSunShadowLightConfig(params: {
   const isNightShowroom = params.isShowroomMode && params.nightFactor >= 0.5;
   const castShadow = !isNightShowroom;
 
+  const isMobileDriving = !params.isShowroomMode && Boolean(params.isMobile);
   const focusedDriving =
     !params.isShowroomMode &&
-    params.shadowDistanceM !== undefined &&
-    params.shadowDistanceM < 46;
+    (isMobileDriving ||
+      (params.shadowDistanceM !== undefined && params.shadowDistanceM < 46));
   const focusScale = focusedDriving
-    ? Math.max(0.58, Math.min(1, (params.shadowDistanceM ?? 54) / 54))
+    ? Math.max(
+        0.58,
+        Math.min(1, (params.shadowDistanceM ?? (isMobileDriving ? 38 : 54)) / 54)
+      )
     : 1;
 
   const target: [number, number, number] = params.isShowroomMode
     ? [0, 0.35, -12]
-    : focusedDriving
-      ? [0, 0, -Math.round(22 * focusScale)]
-      : [0, 0, -22];
-  const distance = params.isShowroomMode ? 56 : focusedDriving ? 56 : 64;
+    : isMobileDriving
+      ? [0, 0, -10]
+      : focusedDriving
+        ? [0, 0, -Math.round(22 * focusScale)]
+        : [0, 0, -22];
+  const distance = params.isShowroomMode ? 56 : isMobileDriving ? 48 : focusedDriving ? 56 : 64;
   const position: [number, number, number] = [
     target[0] + dir[0] * distance,
     target[1] + dir[1] * distance,
@@ -96,16 +103,20 @@ export function computeSunShadowLightConfig(params: {
 
   const frustumHalfWidth = params.isShowroomMode
     ? 18
-    : focusedDriving
-      ? Math.round(28 * focusScale)
-      : 28;
+    : isMobileDriving
+      ? Math.max(13, Math.min(16, Math.round(22 * focusScale)))
+      : focusedDriving
+        ? Math.round(28 * focusScale)
+        : 28;
   const frustumHalfHeight = params.isShowroomMode
     ? 20
-    : focusedDriving
-      ? Math.round(30 * focusScale)
-      : 30;
+    : isMobileDriving
+      ? Math.max(15, Math.min(18, Math.round(24 * focusScale)))
+      : focusedDriving
+        ? Math.round(30 * focusScale)
+        : 30;
   const near = 6;
-  const far = params.isShowroomMode ? 115 : focusedDriving ? 105 : 135;
+  const far = params.isShowroomMode ? 115 : isMobileDriving ? 96 : focusedDriving ? 105 : 135;
 
   let shadowRadius = params.isSoftwareGl ? 3.2 : 4.0;
   const lowSolarAngle =
@@ -121,12 +132,13 @@ export function computeSunShadowLightConfig(params: {
   else if (params.weatherId === 'fog') shadowRadius += 1.4;
   shadowRadius = Math.max(2.6, Math.min(6.2, Number(shadowRadius.toFixed(2))));
 
-  const mapSize =
+  const rawMapSize =
     params.shadowMapSizeOverride !== undefined
       ? params.shadowMapSizeOverride
       : params.isSoftwareGl
         ? 512
         : 2048;
+  const mapSize = params.isMobile ? Math.min(rawMapSize, 1024) : rawMapSize;
 
   return {
     direction: dir,

@@ -158,23 +158,23 @@ export function computeDynamicInteriorLighting(
   );
 
   // 4. Emissive Screens (Instrument Cluster, Infotainment, Analog Chronometer)
-  // Stay crisp against daylight glare without over-saturating; ramp smoothly at dusk/night.
+  // Stay crisp against daylight glare without blooming gauge text; ramp smoothly at dusk/night.
   const clusterEmissiveIntensity = Number(
     (engineRunning
-      ? 1.18 + darknessFactor * 0.34
-      : 0.78 + darknessFactor * 0.22
+      ? 1.04 + darknessFactor * 0.12
+      : 0.72 + darknessFactor * 0.16
     ).toFixed(3)
   );
   const infotainmentEmissiveIntensity = Number(
     (engineRunning
-      ? 1.24 + darknessFactor * 0.32
-      : 0.78 + darknessFactor * 0.22
+      ? 1.06 + darknessFactor * 0.11
+      : 0.72 + darknessFactor * 0.16
     ).toFixed(3)
   );
   const chronoEmissiveIntensity = Number(
     (engineRunning
-      ? 1.18 + darknessFactor * 0.30
-      : 0.76 + darknessFactor * 0.20
+      ? 1.04 + darknessFactor * 0.11
+      : 0.70 + darknessFactor * 0.16
     ).toFixed(3)
   );
 

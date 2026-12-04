@@ -123,7 +123,7 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
   assert.equal(desktopAuto.propLodDistanceM, 95);
   assert.equal(desktopAuto.trafficUseClearcoat, true);
   assert.equal(desktopAuto.cockpitLightBudget, 'full');
-  assert.equal(desktopAuto.cockpitDetailShadows, true);
+  assert.equal(desktopAuto.cockpitDetailShadows, false);
   assert.equal(desktopAuto.maxShadowCastingCars, 6);
   assert.equal(desktopAuto.tireVfxRatio, 1.0);
 
@@ -278,10 +278,12 @@ test('Low, Medium, High, Ultra presets and low-end Auto tier scale monotonically
   });
   assert.equal(highEndPhoneUltra.tier, 'ultra');
   assert.ok(highEndPhoneUltra.dprCap > highEndPhoneHigh.dprCap);
+  assert.ok(highEndPhoneUltra.shadowMapSize <= 1024);
   assert.ok(highEndPhoneUltra.shadowMapSize >= highEndPhoneHigh.shadowMapSize);
+  assert.ok(highEndPhoneUltra.shadowDistanceM <= 40);
   assert.ok(highEndPhoneUltra.grassCount > highEndPhoneHigh.grassCount);
   assert.ok(highEndPhoneUltra.farCullDistanceM > highEndPhoneHigh.farCullDistanceM);
-  assert.equal(highEndPhoneUltra.cockpitDetailShadows, true);
+  assert.equal(highEndPhoneUltra.cockpitDetailShadows, false);
 
   const desktopHigh = resolveGraphicsConfig('high', {
     isSoftwareGl: false,

@@ -8,6 +8,113 @@ import {
   evaluateCabinAmbientOcclusion,
   updateInteriorAOUniforms,
 } from './interiorAO';
+import {
+  createAsphaltSurfaceMaps,
+  createDashboardSurfaceMaps,
+  createSeatLeatherPBRMaps,
+} from './materials';
+import {RoadWorld} from './RoadWorld';
+import {CAR_PRESETS} from '../constants';
+
+async function withMockCanvasDocument<T>(fn: () => Promise<T> | T): Promise<T> {
+  const prevDoc = (globalThis as {document?: unknown}).document;
+  const prevWin = (globalThis as {window?: unknown}).window;
+  if (!(globalThis as {window?: unknown}).window) {
+    (globalThis as {window?: unknown}).window = {
+      AudioContext: class {
+        createGain() {
+          return {gain: {value: 1}, connect: () => {}, disconnect: () => {}};
+        }
+        close() {
+          return Promise.resolve();
+        }
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      location: {search: '', pathname: '/'},
+      devicePixelRatio: 1,
+    };
+  }
+  const makeNoopCtx2d = () => {
+    const grad = {addColorStop: () => {}};
+    return {
+      fillStyle: '#000',
+      strokeStyle: '#000',
+      lineWidth: 1,
+      font: '12px sans-serif',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      globalAlpha: 1,
+      shadowColor: 'transparent',
+      shadowBlur: 0,
+      fillRect: () => {},
+      strokeRect: () => {},
+      clearRect: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      bezierCurveTo: () => {},
+      arc: () => {},
+      ellipse: () => {},
+      rect: () => {},
+      fill: () => {},
+      stroke: () => {},
+      clip: () => {},
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      rotate: () => {},
+      scale: () => {},
+      setLineDash: () => {},
+      fillText: () => {},
+      strokeText: () => {},
+      measureText: () => ({width: 24}),
+      createLinearGradient: () => grad,
+      createRadialGradient: () => grad,
+      createImageData: (w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4),
+        width: w,
+        height: h,
+      }),
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(w * h * 4),
+        width: w,
+        height: h,
+      }),
+      putImageData: () => {},
+    };
+  };
+
+  (globalThis as {document?: unknown}).document = {
+    createElement: (tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 256,
+          height: 256,
+          style: {},
+          getContext: () => makeNoopCtx2d(),
+        };
+      }
+      return {style: {}};
+    },
+  };
+  try {
+    return await fn();
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as {document?: unknown}).document;
+    } else {
+      (globalThis as {document?: unknown}).document = prevDoc;
+    }
+    if (prevWin === undefined) {
+      delete (globalThis as {window?: unknown}).window;
+    } else {
+      (globalThis as {window?: unknown}).window = prevWin;
+    }
+  }
+}
 
 test('cabin ambient occlusion stays smoothly bounded without crushing darks across all interior zones', () => {
   const samplePoints = [
@@ -112,3 +219,118 @@ test('applyInteriorAOShader injects cabin AO GLSL and updates cockpit inverse ma
   assert.match(mockShader.fragmentShader, /ccEvaluateCabinAO/);
   assert.match(mockShader.fragmentShader, /ccCabinAo/);
 });
+
+test('dashboard, leather, and asphalt surface sets provide baked AO and normal maps on primary UV channel', () => {
+  const asphalt = createAsphaltSurfaceMaps(4);
+  assert.ok(asphalt.normalMap instanceof THREE.DataTexture);
+  assert.ok(asphalt.aoMap instanceof THREE.DataTexture);
+  assert.equal(asphalt.aoMap.colorSpace, THREE.NoColorSpace);
+  assert.equal(asphalt.aoMap.channel, 0);
+
+  for (const kind of [
+    'polymer',
+    'carbon',
+    'forged_carbon',
+    'walnut',
+    'brushed_metal',
+    'defroster',
+  ] as const) {
+    const dash = createDashboardSurfaceMaps(kind, 4);
+    assert.ok(dash.normalMap instanceof THREE.DataTexture, `${kind} should provide normalMap`);
+    assert.ok(dash.aoMap instanceof THREE.DataTexture, `${kind} should provide aoMap`);
+    assert.equal(dash.aoMap.colorSpace, THREE.NoColorSpace);
+    assert.equal(dash.aoMap.channel, 0);
+  }
+
+  for (const pattern of ['quilted_diamond', 'ribbed_sport', 'bolster', 'smooth_nappa'] as const) {
+    const leather = createSeatLeatherPBRMaps(pattern, 4);
+    assert.ok(leather.normalMap, `${pattern} should provide normalMap`);
+    assert.ok(leather.aoMap, `${pattern} should provide aoMap`);
+    assert.equal(leather.aoMap.colorSpace, THREE.NoColorSpace);
+    assert.equal(leather.aoMap.channel, 0);
+  }
+});
+
+test('CockpitRig disables all real-time interior shadows and binds baked AO/normal maps across dash and leather', async () => {
+  await withMockCanvasDocument(async () => {
+    const {CockpitRig} = await import('./CockpitRig');
+    const cockpit = new CockpitRig({
+      onIgnitionClick: () => {},
+      onShiftUp: () => {},
+      onShiftDown: () => {},
+      onCycleWeather: () => {},
+      onCycleCar: () => {},
+      onWheelSteerOverride: () => {},
+    });
+
+    cockpit.setGraphicsProfile('full', true, 1.0);
+    for (const car of Object.values(CAR_PRESETS).slice(0, 4)) {
+      cockpit.applyCar(car);
+    }
+
+    let shadowCastingOrReceivingMeshes = 0;
+    cockpit.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && (obj.castShadow || obj.receiveShadow)) {
+        shadowCastingOrReceivingMeshes++;
+      }
+    });
+    assert.equal(
+      shadowCastingOrReceivingMeshes,
+      0,
+      'CockpitRig must keep real-time shadows off inside the cabin'
+    );
+
+    const internal = cockpit as unknown as {
+      upholsteryMat: THREE.MeshStandardMaterial;
+      secondaryLeatherMat: THREE.MeshStandardMaterial;
+      seatBolsterMat: THREE.MeshStandardMaterial;
+      seatInsertMat: THREE.MeshStandardMaterial;
+      alcantaraMat: THREE.MeshStandardMaterial;
+      structuralTrimMat: THREE.MeshStandardMaterial;
+      trimInlayMat: THREE.MeshPhysicalMaterial;
+      metalTrimMat: THREE.MeshStandardMaterial;
+      cabinFloorSurfaceMat: THREE.MeshStandardMaterial;
+    };
+
+    for (const mat of [
+      internal.upholsteryMat,
+      internal.secondaryLeatherMat,
+      internal.seatBolsterMat,
+      internal.seatInsertMat,
+      internal.alcantaraMat,
+      internal.structuralTrimMat,
+      internal.trimInlayMat,
+      internal.metalTrimMat,
+      internal.cabinFloorSurfaceMat,
+    ]) {
+      assert.ok(mat.normalMap !== null, 'Interior material must bind normalMap');
+      assert.ok(mat.aoMap !== null, 'Interior material must bind aoMap');
+      assert.ok(mat.aoMapIntensity > 0, 'Interior material aoMapIntensity should be > 0');
+    }
+
+    cockpit.dispose();
+  });
+});
+
+test('RoadWorld asphalt material keeps baked normalMap and aoMap enabled', async () => {
+  await withMockCanvasDocument(() => {
+    const world = new RoadWorld(
+      {
+        onRedLightViolation: () => {},
+        onStopSignViolation: () => {},
+        onCollision: () => {},
+      },
+      4,
+      false,
+      false
+    );
+    const internal = world as unknown as {
+      roadMat: THREE.MeshStandardMaterial;
+    };
+    assert.ok(internal.roadMat.normalMap !== null);
+    assert.ok(internal.roadMat.aoMap !== null);
+    assert.ok(internal.roadMat.aoMapIntensity > 0);
+    world.dispose();
+  });
+});
+

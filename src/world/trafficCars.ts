@@ -413,9 +413,9 @@ export function computeTrafficLightingLevels(
   const lowVis = weatherId === 'fog' || weatherId === 'rain' || weatherId === 'snow';
   const darkBoost = Math.max(nightFactor, isDusk ? 0.55 : lowVis ? 0.45 : 0.08);
   return {
-    headlightEmissive: Number((0.45 + darkBoost * 2.4).toFixed(2)),
-    taillightIdleEmissive: Number((0.28 + darkBoost * 0.95).toFixed(2)),
-    taillightBrakeEmissive: Number((2.6 + darkBoost * 1.4).toFixed(2)),
+    headlightEmissive: Number((1.35 + darkBoost * 2.55).toFixed(2)),
+    taillightIdleEmissive: Number((0.55 + darkBoost * 3.2).toFixed(2)),
+    taillightBrakeEmissive: Number((5.8 + darkBoost * 2.4).toFixed(2)),
     headlightPoolOpacity: Number(
       Math.max(
         0,

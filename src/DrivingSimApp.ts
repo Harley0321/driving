@@ -176,6 +176,7 @@ import {
   RollingPerfTracker,
   buildPerformanceMonitorSnapshot,
 } from './world/performanceLod';
+import {SimPostProcessing, computeBloomProfile} from './world/postProcessing';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
@@ -233,6 +234,8 @@ export class DrivingSimApp extends xb.Script {
   private displayManager!: DisplayManager;
 
   private envCache = new EnvironmentMapCache<THREE.Texture>(10);
+  private postProcessing: SimPostProcessing | null = null;
+  private bloomActive = false;
   private perfTracker = new RollingPerfTracker(60);
   private adaptiveController: AdaptiveGraphicsController | null = null;
   private activeGfxConfig: ResolvedGraphicsConfig | null = null;
@@ -356,18 +359,67 @@ export class DrivingSimApp extends xb.Script {
       isSoftwareGl: this.isSoftwareGl,
     });
 
-    // 1. Renderer & PBR studio lighting configuration
+    // 1. Renderer & PBR studio lighting configuration (ACES Filmic + HDR Bloom)
     if (renderer instanceof THREE.WebGLRenderer) {
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setPixelRatio(initialGfx.dprCap);
       renderer.shadowMap.enabled = initialGfx.shadowsEnabled;
       renderer.shadowMap.type = THREE.PCFShadowMap;
+
+      if (!this.isSoftwareGl) {
+        const initBloom = computeBloomProfile({
+          isShowroom: true,
+          nightFactor: 0,
+          weatherId: this.weatherId,
+          fogBlend: 0.08,
+          tier: initialGfx.tier,
+          isSoftwareGl: this.isSoftwareGl,
+        });
+        this.bloomActive = initBloom.enabled;
+        this.postProcessing = new SimPostProcessing(renderer, scene, camera, initBloom);
+        xb.core.renderSceneOverride = (activeRenderer, activeScene, activeCamera) => {
+          if (
+            activeRenderer instanceof THREE.WebGLRenderer &&
+            !activeRenderer.xr?.isPresenting &&
+            this.postProcessing &&
+            this.bloomActive
+          ) {
+            this.postProcessing.render(activeScene, activeCamera);
+          } else {
+            activeRenderer.render(activeScene, activeCamera);
+          }
+        };
+      }
+
       renderer.domElement.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
         this.showToast('3D graphics context paused — restoring viewport...', 'warn');
       });
       renderer.domElement.addEventListener('webglcontextrestored', () => {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        if (!this.isSoftwareGl) {
+          this.postProcessing?.dispose();
+          const activeTier = this.activeGfxConfig?.tier ?? initialGfx.tier;
+          const restoredProfile = computeBloomProfile({
+            isShowroom: this.gameState === 'title',
+            nightFactor: 0,
+            weatherId: this.weatherId,
+            fogBlend: 0.08,
+            tier: activeTier,
+            isSoftwareGl: this.isSoftwareGl,
+          });
+          this.postProcessing = new SimPostProcessing(
+            renderer,
+            scene,
+            camera,
+            restoredProfile
+          );
+          this.syncBloomProfile();
+        }
         this.refreshEnvironmentMap();
         this.showToast('3D graphics context restored.', 'good');
       });
@@ -870,8 +922,10 @@ export class DrivingSimApp extends xb.Script {
     if (!isXr) {
       if (renderer instanceof THREE.WebGLRenderer) {
         const dprCap = this.activeGfxConfig?.dprCap ?? 1.5;
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+        const effectiveDpr = Math.min(window.devicePixelRatio || 1, dprCap);
+        renderer.setPixelRatio(effectiveDpr);
         renderer.setSize(snapshot.width, snapshot.height, false);
+        this.postProcessing?.resize(snapshot.width, snapshot.height, effectiveDpr);
       }
       if (camera instanceof THREE.PerspectiveCamera && snapshot.height > 0) {
         const nextAspect = snapshot.width / snapshot.height;
@@ -1829,7 +1883,12 @@ export class DrivingSimApp extends xb.Script {
       if (!prev || Math.abs(prev.dprCap - gfx.dprCap) > 0.005) {
         const nativeDpr =
           typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-        renderer.setPixelRatio(Math.min(nativeDpr, gfx.dprCap));
+        const effectiveDpr = Math.min(nativeDpr, gfx.dprCap);
+        renderer.setPixelRatio(effectiveDpr);
+        const snap = this.displayManager?.getSnapshot();
+        if (snap) {
+          this.postProcessing?.resize(snap.width, snap.height, effectiveDpr);
+        }
       }
       if (renderer.shadowMap.enabled !== gfx.shadowsEnabled) {
         renderer.shadowMap.enabled = gfx.shadowsEnabled;
@@ -1838,6 +1897,7 @@ export class DrivingSimApp extends xb.Script {
         renderer.shadowMap.needsUpdate = true;
       }
     }
+    this.syncBloomProfile();
     if (scene && 'environmentIntensity' in scene) {
       (scene as THREE.Scene).environmentIntensity = gfx.reflectionScale;
     }
@@ -1856,6 +1916,27 @@ export class DrivingSimApp extends xb.Script {
       gfx.cockpitDetailShadows,
       gfx.reflectionScale
     );
+  }
+
+  private syncBloomProfile(): void {
+    const isShowroom = this.gameState === 'title';
+    const atm = !isShowroom ? this.world?.getActiveAtmosphere() : undefined;
+    const stageAtm = isShowroom ? this.showroomStage?.getActiveSceneAtmosphere() : undefined;
+    const nightFactor = isShowroom
+      ? (stageAtm?.spec.nightFactor ?? 0)
+      : (atm?.nightFactor ?? 0);
+    const fogBlend = atm?.fogBlend ?? 0.08;
+    const tier = this.activeGfxConfig?.tier ?? 'high';
+    const profile = computeBloomProfile({
+      isShowroom,
+      nightFactor,
+      weatherId: this.weatherId,
+      fogBlend,
+      tier,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    this.bloomActive = profile.enabled;
+    this.postProcessing?.setProfile(profile);
   }
 
   private setDrivingSettings(next: DrivingSettings, persist = true): void {
@@ -2833,6 +2914,7 @@ export class DrivingSimApp extends xb.Script {
           );
         }
       }
+      this.syncBloomProfile();
       this.audio.update(dt, this.drivetrain, 0, this.weatherId, 'none', false, car);
       this.audio.updateAiVehicles(dt, [], car, false);
       return;
@@ -3158,6 +3240,7 @@ export class DrivingSimApp extends xb.Script {
         this.world.getActiveBackgroundId()
       );
     }
+    this.syncBloomProfile();
     if (this.playerCarRig.visible) {
       this.playerCarRig.update(
         totalDt,
@@ -3244,5 +3327,10 @@ export class DrivingSimApp extends xb.Script {
     this.ui?.dispose();
     this.openingSplash?.dispose();
     this.envCache.dispose();
+    if (xb.core) {
+      xb.core.renderSceneOverride = undefined;
+    }
+    this.postProcessing?.dispose();
+    this.postProcessing = null;
   }
 }
