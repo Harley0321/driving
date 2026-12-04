@@ -81,6 +81,15 @@ export function computeBloomProfile(input: BloomProfileInput): BloomProfile {
   };
 }
 
+/**
+ * Half-float color attachments are required by the HDR bloom render targets.
+ * Skip post-processing entirely on GPUs that cannot render to float textures;
+ * the normal scene renderer remains fully functional on those devices.
+ */
+export function canUseHdrBloom(isWebGL2: boolean, hasFloatColorBuffer: boolean): boolean {
+  return isWebGL2 && hasFloatColorBuffer;
+}
+
 export class SimPostProcessing {
   private readonly renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
