@@ -3637,6 +3637,8 @@ export interface AiVehicleAudioMix {
   attenuation: number;
 }
 
+const AI_ENGINE_GEAR_STEPS = [1, 2, 3, 4, 5, 6, 7] as const;
+
 export interface EstimateAiEngineInput {
   speedMs: number;
   accelerating: boolean;
@@ -3678,7 +3680,7 @@ export function estimateAiVehicleEngineStateInto(
     const wheelCirc = 2 * Math.PI * Math.max(0.25, car.wheelRadiusM);
     const wheelRpm = (speedMs / wheelCirc) * 60;
     let bestRpm = car.idleRpm;
-    for (let g = 1; g <= 7; g++) {
+    for (const g of AI_ENGINE_GEAR_STEPS) {
       const ratio = car.gearRatios[g];
       if (!ratio) continue;
       const candidateRpm = wheelRpm * ratio * car.finalDriveRatio;

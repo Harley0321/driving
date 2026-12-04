@@ -22,6 +22,7 @@ import {
   type VehicleDynamicsState,
 } from '../sim/vehicleDynamics';
 import {
+  estimateAiVehicleEngineState,
   estimateAiVehicleEngineStateInto,
   getAcousticSpecForCar,
   resolveCarEngineSoundType,
