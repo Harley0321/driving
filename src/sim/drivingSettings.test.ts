@@ -147,6 +147,7 @@ test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per 
     isSoftwareGl: false,
     isMobileOrTablet: true,
     hardwareConcurrency: 8,
+    deviceMemoryGb: 8,
     devicePixelRatio: 3,
   });
   assert.equal(mobileHigh.tier, 'high');

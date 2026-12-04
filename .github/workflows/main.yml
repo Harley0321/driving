@@ -1,1 +1,51 @@
+name: CI
 
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm install --no-package-lock --no-audit --no-fund
+
+      - name: Run TypeScript unit tests
+        shell: bash
+        run: |
+          mapfile -t test_files < <(find src -type f -name '*.test.ts' -print | sort)
+          if [ "${#test_files[@]}" -eq 0 ]; then
+            echo "::error::No TypeScript unit tests were found under src/"
+            exit 1
+          fi
+          npx --yes tsx@4.20.6 --test "${test_files[@]}"
+
+      - name: Run production build and strict TypeScript check
+        run: npm run build
