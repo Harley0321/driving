@@ -713,5 +713,42 @@ test('all 12 competition modes complete cleanly from countdown to finalized stan
   }
 });
 
+test('pursuit_escape AI separation preserves negative pursuer progress and 0-opponent elimination finishes cleanly', () => {
+  const pursuit = createRaceState('spa', 'mixed', 'veltari_solen', 2, undefined, {
+    modeId: 'pursuit_escape',
+    difficulty: 'pro',
+  });
+  pursuit.raceStarted = true;
+  pursuit.countdownSec = 0;
+  pursuit.opponents[0].s = pursuit.loopLengthM - 20;
+  pursuit.opponents[0].totalProgressM = -20;
+  pursuit.opponents[0].laneX = 0;
+  pursuit.opponents[0].launchDelaySec = 0;
+  pursuit.opponents[1].s = pursuit.loopLengthM - 19;
+  pursuit.opponents[1].totalProgressM = -19;
+  pursuit.opponents[1].laneX = 0.2;
+  pursuit.opponents[1].launchDelaySec = 0;
+
+  stepRaceFlow(pursuit, {s: 25, lateral: 0, speedMs: 40}, 0.05);
+  assert.ok(
+    pursuit.opponents.some((ai) => ai.totalProgressM < 0),
+    'Pursuit AI spawned behind start line must keep negative signed progress after separation'
+  );
+
+  const soloKo = createRaceState('spa', 'mixed', 'veltari_solen', 0, 1, {
+    modeId: 'last_car_standing',
+    difficulty: 'rookie',
+  });
+  soloKo.raceStarted = true;
+  soloKo.countdownSec = 0;
+  const targetDist = soloKo.gates[0].distanceM + 5;
+  for (let s = 200; s < targetDist; s += 200) {
+    stepRaceFlow(soloKo, {s, lateral: 0, speedMs: 65}, 0.1);
+  }
+  stepRaceFlow(soloKo, {s: targetDist, lateral: 0, speedMs: 65}, 0.1);
+  assert.equal(soloKo.raceFinished, true);
+  assert.equal(soloKo.winnerIsPlayer, true);
+});
+
 
 

@@ -859,7 +859,14 @@ function triggerLastPlaceElimination(race: RaceState, gateLabel: string): void {
       lowestAi = ai;
     }
   }
-  if (activeCount === 0) return;
+  if (activeCount === 0) {
+    race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+    race.raceFinished = true;
+    race.winnerIsPlayer = true;
+    race.winnerName = 'You';
+    setCallout(race, `CLEARED · ${gateLabel}`, 3.0);
+    return;
+  }
 
   race.eliminationCount += 1;
   if (lowestIsPlayer) {
@@ -1423,7 +1430,11 @@ export function stepRaceFlow(
           const trailer = aAhead ? b : a;
           const nudge = Math.min(2.4, 4.6 - absDs);
           trailer.s = wrapLoopS(trailer.s - nudge, L);
-          trailer.totalProgressM = Math.max(0, trailer.totalProgressM - nudge);
+          if (race.modeId === 'pursuit_escape') {
+            trailer.totalProgressM -= nudge;
+          } else {
+            trailer.totalProgressM = Math.max(0, trailer.totalProgressM - nudge);
+          }
           trailer.currentSpeedMs = Math.min(
             trailer.currentSpeedMs,
             Math.max(4, leader.currentSpeedMs * 0.88)

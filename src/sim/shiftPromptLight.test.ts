@@ -131,3 +131,48 @@ test('evaluateShiftPromptLight honors drivetrain shiftSuggestion up/down and cap
   assert.equal(topRedline.phase, 'redline');
   assert.equal(topRedline.label, 'REDLINE');
 });
+
+test('evaluateShiftPromptLight adapts dynamically to 5-speed and 7-speed transmissions', () => {
+  const sevenSpeedCar = CAR_PRESETS.veltari_solen;
+  const sevenState = createInitialDrivetrainState(true, sevenSpeedCar);
+  sevenState.driveMode = 'sport';
+  sevenState.gear = 6;
+  sevenState.shiftSuggestion = 'up';
+  sevenState.recommendedGear = 7;
+  sevenState.rpm = computeOptimalShiftRpm(sevenSpeedCar, 'sport') + 50;
+
+  const sixthUpshift = evaluateShiftPromptLight(sevenState, sevenSpeedCar);
+  assert.equal(sixthUpshift.phase, 'optimal_up');
+  assert.equal(sixthUpshift.targetGear, 7);
+  assert.equal(sixthUpshift.label, 'SHIFT ▲7');
+
+  sevenState.gear = 7;
+  sevenState.shiftSuggestion = 'ok';
+  sevenState.recommendedGear = 7;
+  sevenState.rpm = sevenSpeedCar.redlineRpm - 600;
+  const seventhTop = evaluateShiftPromptLight(sevenState, sevenSpeedCar);
+  assert.notEqual(seventhTop.phase, 'optimal_up');
+  assert.equal(seventhTop.targetGear, null);
+
+  sevenState.rpm = sevenSpeedCar.redlineRpm - 100;
+  const seventhRedline = evaluateShiftPromptLight(sevenState, sevenSpeedCar);
+  assert.equal(seventhRedline.phase, 'redline');
+  assert.equal(seventhRedline.targetGear, null);
+  assert.equal(seventhRedline.label, 'REDLINE');
+
+  const fiveSpeedCar = CAR_PRESETS.asagiri_hakone_lt;
+  const fiveState = createInitialDrivetrainState(true, fiveSpeedCar);
+  fiveState.gear = 5;
+  fiveState.shiftSuggestion = 'ok';
+  fiveState.recommendedGear = 5;
+  fiveState.rpm = fiveSpeedCar.redlineRpm - 550;
+  const fifthTop = evaluateShiftPromptLight(fiveState, fiveSpeedCar);
+  assert.notEqual(fifthTop.phase, 'optimal_up');
+  assert.equal(fifthTop.targetGear, null);
+
+  fiveState.rpm = fiveSpeedCar.redlineRpm - 100;
+  const fifthRedline = evaluateShiftPromptLight(fiveState, fiveSpeedCar);
+  assert.equal(fifthRedline.phase, 'redline');
+  assert.equal(fifthRedline.targetGear, null);
+  assert.equal(fifthRedline.label, 'REDLINE');
+});

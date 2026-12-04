@@ -312,6 +312,7 @@ export class DrivingSimApp extends xb.Script {
   private driverLookPitch = 0;
   private rearCabinGlanceActive = false;
   private isDriverDragging = false;
+  private activeLookPointerId: number | null = null;
   private driverDragLastX = 0;
   private driverDragLastY = 0;
   private driverLookCanvas: HTMLCanvasElement | null = null;
@@ -773,6 +774,11 @@ export class DrivingSimApp extends xb.Script {
       this.initialLoadTimeMs = Math.max(1, Math.round(performance.now()));
     }
 
+    this.openingSplash?.onFinish(() => {
+      const musicEnabled = this.audio.syncMusicPreferenceFromStorage();
+      this.ui.setMusicEnabled(musicEnabled);
+    });
+
     if (params.get('autostart') === '1' || params.get('skipSplash') === '1') {
       this.openingSplash?.skip();
     } else {
@@ -885,13 +891,18 @@ export class DrivingSimApp extends xb.Script {
   private handleDriverLookStart = (ev: PointerEvent): void => {
     if (this.gameState !== 'playing' || xb.core?.renderer?.xr?.isPresenting) return;
     if (ev.button !== 0 && ev.button !== 2) return;
+    if (this.isDriverDragging && this.activeLookPointerId !== null) return;
     this.isDriverDragging = true;
+    this.activeLookPointerId = ev.pointerId;
     this.driverDragLastX = ev.clientX;
     this.driverDragLastY = ev.clientY;
   };
 
   private handleDriverLookMove = (ev: PointerEvent): void => {
     if (!this.isDriverDragging || this.gameState !== 'playing') return;
+    if (this.activeLookPointerId !== null && ev.pointerId !== this.activeLookPointerId) {
+      return;
+    }
     const dx = ev.clientX - this.driverDragLastX;
     const dy = ev.clientY - this.driverDragLastY;
     this.driverDragLastX = ev.clientX;
@@ -909,8 +920,16 @@ export class DrivingSimApp extends xb.Script {
     this.syncRearCabinGlanceState();
   };
 
-  private handleDriverLookEnd = (): void => {
+  private handleDriverLookEnd = (ev?: PointerEvent): void => {
+    if (
+      ev &&
+      this.activeLookPointerId !== null &&
+      ev.pointerId !== this.activeLookPointerId
+    ) {
+      return;
+    }
     this.isDriverDragging = false;
+    this.activeLookPointerId = null;
   };
 
   private handleDriverLookReset = (): void => {
@@ -1808,7 +1827,9 @@ export class DrivingSimApp extends xb.Script {
     const scene = xb.core?.scene;
     if (renderer instanceof THREE.WebGLRenderer) {
       if (!prev || Math.abs(prev.dprCap - gfx.dprCap) > 0.005) {
-        renderer.setPixelRatio(gfx.dprCap);
+        const nativeDpr =
+          typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+        renderer.setPixelRatio(Math.min(nativeDpr, gfx.dprCap));
       }
       if (renderer.shadowMap.enabled !== gfx.shadowsEnabled) {
         renderer.shadowMap.enabled = gfx.shadowsEnabled;
@@ -2168,6 +2189,8 @@ export class DrivingSimApp extends xb.Script {
     resetClutchAssistTracker(this.clutchAssistTracker, this.drivetrain.gear);
     resetShiftShake(this.shiftShake);
     this.rearCabinGlanceActive = false;
+    this.isDriverDragging = false;
+    this.activeLookPointerId = null;
     this.driverLookYaw = 0;
     this.driverLookPitch = 0;
     this.input.setMaxForwardGear(getMaxForwardGear(car.id));
@@ -2419,6 +2442,7 @@ export class DrivingSimApp extends xb.Script {
       redlineRpm: car.redlineRpm,
       engineRunning: this.drivetrain.engineRunning,
       shiftQuality: 'grind',
+      carId: car.id,
     });
     if (grindProfile) {
       this.haptics.triggerShiftFeedback(grindProfile.haptic);
@@ -2926,6 +2950,7 @@ export class DrivingSimApp extends xb.Script {
           redlineRpm: car.redlineRpm,
           engineRunning: this.drivetrain.engineRunning,
           shiftQuality: this.drivetrain.lastShiftQuality,
+          carId: car.id,
         });
         if (shiftFeedback) {
           if (this.drivetrain.lastShiftQuality === 'grind') {

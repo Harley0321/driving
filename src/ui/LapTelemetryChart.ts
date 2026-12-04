@@ -26,6 +26,15 @@ export function renderLapTelemetryCharts(
   const wrapper = document.createElement('div');
   wrapper.className = 'cc-lap-charts';
 
+  const has7thGear =
+    Array.isArray(laps) &&
+    laps.some((lap) => lap.samples.some((pt) => pt.gear >= 7));
+  const topGear: Gear = has7thGear ? 7 : 6;
+  const gearDomain: readonly Gear[] = has7thGear
+    ? [-1, 0, 1, 2, 3, 4, 5, 6, 7]
+    : GEAR_DOMAIN;
+  const gearGridTicks = has7thGear ? [-1, 0, 2, 4, 6, 7] : [-1, 0, 2, 4, 6];
+
   const header = document.createElement('div');
   header.className = 'cc-lc-header';
   header.innerHTML = `
@@ -36,7 +45,7 @@ export function renderLapTelemetryCharts(
     <div class="cc-lc-legend" aria-label="Chart legend">
       <span class="cc-lc-leg-item"><i style="background:#10b981"></i>Throttle %</span>
       <span class="cc-lc-leg-item"><i style="background:#ef4444"></i>Brake %</span>
-      <span class="cc-lc-leg-item"><i style="background:#38bdf8"></i>Gear (R–6)</span>
+      <span class="cc-lc-leg-item"><i style="background:#38bdf8"></i>Gear (R–${topGear})</span>
     </div>
   `;
   wrapper.appendChild(header);
@@ -127,7 +136,7 @@ export function renderLapTelemetryCharts(
 
     const yPedalScale = d3.scaleLinear().domain([0, 100]).range([BAND1_BOTTOM, BAND1_TOP]);
 
-    const yGearScale = d3.scaleLinear().domain([-1, 6]).range([BAND2_BOTTOM, BAND2_TOP]);
+    const yGearScale = d3.scaleLinear().domain([-1, topGear]).range([BAND2_BOTTOM, BAND2_TOP]);
 
     // Band panel backdrops
     svg
@@ -163,11 +172,11 @@ export function renderLapTelemetryCharts(
       .attr('stroke', 'rgba(148, 163, 184, 0.16)')
       .attr('stroke-dasharray', '3 3');
 
-    // Band 2 horizontal gridlines for gears R, N, 2, 4, 6
+    // Band 2 horizontal gridlines for gears R, N, 2, 4, 6 (, 7)
     svg
       .append('g')
       .selectAll('line')
-      .data([-1, 0, 2, 4, 6])
+      .data(gearGridTicks)
       .enter()
       .append('line')
       .attr('x1', MARGIN.left)
@@ -212,10 +221,10 @@ export function renderLapTelemetryCharts(
       .attr('fill', '#94a3b8')
       .attr('font-size', 10);
 
-    // Y-axis Gear R, N, 1..6
+    // Y-axis Gear R, N, 1..topGear
     const yGearAxis = d3
       .axisLeft(yGearScale)
-      .tickValues(GEAR_DOMAIN as unknown as number[])
+      .tickValues(gearDomain as unknown as number[])
       .tickFormat((d) => GEAR_LABELS[Number(d) as Gear] ?? String(d))
       .tickSize(0)
       .tickPadding(6);

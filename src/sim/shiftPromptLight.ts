@@ -1,6 +1,7 @@
 import {DEFAULT_CAR, GEAR_LABELS} from '../constants';
 import type {CarPreset, DrivetrainState, Gear} from '../types';
 import {clamp, clamp01} from './drivetrain';
+import {getMaxForwardGear} from './shifterLayouts';
 
 export type ShiftPromptPhase =
   | 'off'
@@ -53,6 +54,25 @@ export function computeOptimalShiftRpm(
   return Math.round(clamp(raw, minRpm, maxRpm));
 }
 
+function resolveMaxForwardGear(
+  car: Partial<Pick<CarPreset, 'id' | 'gearRatios'>>
+): number {
+  if (car.gearRatios) {
+    let maxGear = 0;
+    for (const [gearKey, ratio] of Object.entries(car.gearRatios)) {
+      const g = Number(gearKey);
+      if (Number.isInteger(g) && g > 0 && typeof ratio === 'number' && ratio > 0) {
+        if (g > maxGear) maxGear = g;
+      }
+    }
+    if (maxGear >= 1) return maxGear;
+  }
+  if (car.id) {
+    return getMaxForwardGear(car.id);
+  }
+  return 6;
+}
+
 /**
  * Evaluates the center-console shift-light array and prompt beacon state
  * so players can anticipate and hit optimal upshift/downshift points cleanly.
@@ -74,9 +94,11 @@ export function evaluateShiftPromptLight(
   car: Pick<
     CarPreset,
     'idleRpm' | 'optimalRpmLow' | 'optimalRpmHigh' | 'redlineRpm' | 'maxRpm'
-  > = DEFAULT_CAR
+  > &
+    Partial<Pick<CarPreset, 'id' | 'gearRatios'>> = DEFAULT_CAR
 ): ShiftPromptEvaluation {
   const optimalShiftRpm = computeOptimalShiftRpm(car, state.driveMode);
+  const maxGear = resolveMaxForwardGear(car);
 
   if (state.stalled) {
     return {
@@ -135,10 +157,10 @@ export function evaluateShiftPromptLight(
     };
   }
 
-  // Forward gears (1..6)
+  // Forward gears (1..maxGear)
   const redlineThreshold = car.redlineRpm - 300;
   if (state.rpm >= redlineThreshold || state.targetSyncRpm >= car.redlineRpm) {
-    const nextGear = state.gear < 6 ? ((state.gear + 1) as Gear) : null;
+    const nextGear = state.gear < maxGear ? ((state.gear + 1) as Gear) : null;
     return {
       phase: 'redline',
       litCount: SHIFT_LED_COUNT,
@@ -151,7 +173,7 @@ export function evaluateShiftPromptLight(
   }
 
   if (
-    state.gear < 6 &&
+    state.gear < maxGear &&
     (state.rpm >= optimalShiftRpm || state.shiftSuggestion === 'up')
   ) {
     const nextGear: Gear =
@@ -189,7 +211,7 @@ export function evaluateShiftPromptLight(
   }
 
   const startRpm = car.idleRpm + 250;
-  if (state.gear === 6) {
+  if (state.gear >= maxGear) {
     const topProgress = clamp01(
       (state.rpm - startRpm) / Math.max(600, redlineThreshold - startRpm)
     );

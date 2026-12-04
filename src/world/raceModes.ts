@@ -362,33 +362,96 @@ export function createDefaultRaceProgression(): RaceProgressionState {
   };
 }
 
+function getSafeRaceStorage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+    if (typeof localStorage !== 'undefined') {
+      return localStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function sanitizeNumericRecord(
+  raw: unknown,
+  minValue: number,
+  roundInt: boolean
+): Record<string, number> {
+  if (!isPlainRecord(raw)) return {};
+  const result: Record<string, number> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val >= minValue) {
+      result[key] = roundInt ? Math.round(val) : val;
+    }
+  }
+  return result;
+}
+
+function sanitizePartialNumericRecord<K extends string>(
+  raw: unknown,
+  minValue: number,
+  roundInt: boolean
+): Partial<Record<K, number>> {
+  return sanitizeNumericRecord(raw, minValue, roundInt) as Partial<Record<K, number>>;
+}
+
 export function loadRaceProgression(): RaceProgressionState {
   const fallback = createDefaultRaceProgression();
-  if (typeof window === 'undefined' || !window.localStorage) {
+  const storage = getSafeRaceStorage();
+  if (!storage) {
     return fallback;
   }
   try {
-    const raw = window.localStorage.getItem(RACE_PROGRESSION_STORAGE_KEY);
+    const raw = storage.getItem(RACE_PROGRESSION_STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<RaceProgressionState>;
+    if (!isPlainRecord(parsed)) return fallback;
+
+    const rawTournament = isPlainRecord(parsed.tournament) ? parsed.tournament : null;
+    const validTrackOrder =
+      rawTournament &&
+      Array.isArray(rawTournament.trackOrder) &&
+      rawTournament.trackOrder.length === 3 &&
+      rawTournament.trackOrder.every(
+        (id): id is RaceTrackId =>
+          typeof id === 'string' && Object.prototype.hasOwnProperty.call(RACE_TRACK_PRESETS, id)
+      )
+        ? ([...rawTournament.trackOrder] as RaceTrackId[])
+        : buildTournamentTrackSequence('spa');
+
     return {
-      credits: typeof parsed.credits === 'number' && Number.isFinite(parsed.credits) ? Math.max(0, Math.round(parsed.credits)) : 0,
-      trophies: typeof parsed.trophies === 'number' && Number.isFinite(parsed.trophies) ? Math.max(0, Math.round(parsed.trophies)) : 0,
-      winsTotal: typeof parsed.winsTotal === 'number' && Number.isFinite(parsed.winsTotal) ? Math.max(0, Math.round(parsed.winsTotal)) : 0,
-      racesCompleted: typeof parsed.racesCompleted === 'number' && Number.isFinite(parsed.racesCompleted) ? Math.max(0, Math.round(parsed.racesCompleted)) : 0,
-      winsByMode: parsed.winsByMode && typeof parsed.winsByMode === 'object' ? {...parsed.winsByMode} : {},
-      bestLapByTrackCar:
-        parsed.bestLapByTrackCar && typeof parsed.bestLapByTrackCar === 'object'
-          ? {...parsed.bestLapByTrackCar}
-          : {},
-      bestTimeByModeTrack:
-        parsed.bestTimeByModeTrack && typeof parsed.bestTimeByModeTrack === 'object'
-          ? {...parsed.bestTimeByModeTrack}
-          : {},
-      bestDriftScoreByTrack:
-        parsed.bestDriftScoreByTrack && typeof parsed.bestDriftScoreByTrack === 'object'
-          ? {...parsed.bestDriftScoreByTrack}
-          : {},
+      credits:
+        typeof parsed.credits === 'number' && Number.isFinite(parsed.credits)
+          ? Math.max(0, Math.round(parsed.credits))
+          : 0,
+      trophies:
+        typeof parsed.trophies === 'number' && Number.isFinite(parsed.trophies)
+          ? Math.max(0, Math.round(parsed.trophies))
+          : 0,
+      winsTotal:
+        typeof parsed.winsTotal === 'number' && Number.isFinite(parsed.winsTotal)
+          ? Math.max(0, Math.round(parsed.winsTotal))
+          : 0,
+      racesCompleted:
+        typeof parsed.racesCompleted === 'number' && Number.isFinite(parsed.racesCompleted)
+          ? Math.max(0, Math.round(parsed.racesCompleted))
+          : 0,
+      winsByMode: sanitizePartialNumericRecord<RaceModeId>(parsed.winsByMode, 0, true),
+      bestLapByTrackCar: sanitizeNumericRecord(parsed.bestLapByTrackCar, 0.01, false),
+      bestTimeByModeTrack: sanitizeNumericRecord(parsed.bestTimeByModeTrack, 0.01, false),
+      bestDriftScoreByTrack: sanitizePartialNumericRecord<RaceTrackId>(
+        parsed.bestDriftScoreByTrack,
+        0,
+        true
+      ),
       bestDriftScoreOverall:
         typeof parsed.bestDriftScoreOverall === 'number' && Number.isFinite(parsed.bestDriftScoreOverall)
           ? Math.max(0, Math.round(parsed.bestDriftScoreOverall))
@@ -398,32 +461,36 @@ export function loadRaceProgression(): RaceProgressionState {
           ? Math.max(0, Math.round(parsed.bestSpeedTrapKmh))
           : 0,
       bestDragTimeSec:
-        typeof parsed.bestDragTimeSec === 'number' && Number.isFinite(parsed.bestDragTimeSec)
+        typeof parsed.bestDragTimeSec === 'number' &&
+        Number.isFinite(parsed.bestDragTimeSec) &&
+        parsed.bestDragTimeSec > 0
           ? parsed.bestDragTimeSec
           : null,
       showdownRound:
-        typeof parsed.showdownRound === 'number' && parsed.showdownRound >= 1 && parsed.showdownRound <= 3
+        typeof parsed.showdownRound === 'number' &&
+        Number.isFinite(parsed.showdownRound) &&
+        parsed.showdownRound >= 1 &&
+        parsed.showdownRound <= 3
           ? Math.round(parsed.showdownRound)
           : 1,
-      tournament:
-        parsed.tournament && typeof parsed.tournament === 'object'
-          ? {
-              active: Boolean(parsed.tournament.active),
-              round:
-                typeof parsed.tournament.round === 'number' && parsed.tournament.round >= 1 && parsed.tournament.round <= 3
-                  ? Math.round(parsed.tournament.round)
-                  : 1,
-              totalRounds: 3,
-              points:
-                typeof parsed.tournament.points === 'number' && Number.isFinite(parsed.tournament.points)
-                  ? Math.max(0, Math.round(parsed.tournament.points))
-                  : 0,
-              trackOrder:
-                Array.isArray(parsed.tournament.trackOrder) && parsed.tournament.trackOrder.length === 3
-                  ? (parsed.tournament.trackOrder as RaceTrackId[])
-                  : buildTournamentTrackSequence('spa'),
-            }
-          : fallback.tournament,
+      tournament: rawTournament
+        ? {
+            active: Boolean(rawTournament.active),
+            round:
+              typeof rawTournament.round === 'number' &&
+              Number.isFinite(rawTournament.round) &&
+              rawTournament.round >= 1 &&
+              rawTournament.round <= 3
+                ? Math.round(rawTournament.round)
+                : 1,
+            totalRounds: 3,
+            points:
+              typeof rawTournament.points === 'number' && Number.isFinite(rawTournament.points)
+                ? Math.max(0, Math.round(rawTournament.points))
+                : 0,
+            trackOrder: validTrackOrder,
+          }
+        : fallback.tournament,
     };
   } catch {
     return fallback;
@@ -431,9 +498,10 @@ export function loadRaceProgression(): RaceProgressionState {
 }
 
 export function saveRaceProgression(state: RaceProgressionState): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  const storage = getSafeRaceStorage();
+  if (!storage) return;
   try {
-    window.localStorage.setItem(RACE_PROGRESSION_STORAGE_KEY, JSON.stringify(state));
+    storage.setItem(RACE_PROGRESSION_STORAGE_KEY, JSON.stringify(state));
   } catch {
     // Ignore storage quota issues
   }

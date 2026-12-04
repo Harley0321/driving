@@ -179,3 +179,47 @@ test('stepShiftShake produces subtle bounded offsets and settles cleanly back to
   assert.equal(shake.active, false);
   assert.equal(shake.offsetY, 0);
 });
+
+test('7th-gear shifts resolve real gate geometry with and without carId', () => {
+  const euro7 = computeShiftFeedbackProfile({
+    fromGear: 6,
+    toGear: 7,
+    rpm: 7200,
+    idleRpm: 900,
+    redlineRpm: 9000,
+    engineRunning: true,
+    shiftQuality: 'good',
+    carId: 'tauern_grat9',
+  });
+  assert.ok(euro7);
+  assert.equal(euro7.haptic.cue, 'GEAR LOCK');
+  assert.equal(euro7.shake.dirX, 1);
+  assert.equal(euro7.shake.dirY, 1);
+
+  const dogleg7 = computeShiftFeedbackProfile({
+    fromGear: 6,
+    toGear: 7,
+    rpm: 7200,
+    idleRpm: 900,
+    redlineRpm: 9000,
+    engineRunning: true,
+    shiftQuality: 'good',
+    carId: 'veltari_solen',
+  });
+  assert.ok(dogleg7);
+  assert.equal(dogleg7.shake.dirX, 0.35);
+  assert.equal(dogleg7.shake.dirY, -1);
+
+  const withoutCarId = computeShiftFeedbackProfile({
+    fromGear: 6,
+    toGear: 7,
+    rpm: 7200,
+    idleRpm: 900,
+    redlineRpm: 9000,
+    engineRunning: true,
+    shiftQuality: 'good',
+  });
+  assert.ok(withoutCarId);
+  assert.equal(withoutCarId.shake.dirX, 1);
+  assert.equal(withoutCarId.shake.dirY, 1);
+});

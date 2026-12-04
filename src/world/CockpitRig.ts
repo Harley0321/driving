@@ -17,6 +17,7 @@ import {
   getCarShifterLayout,
   getLayoutSlot2D,
   getLayoutSlot3D,
+  getMaxForwardGear,
 } from '../sim/shifterLayouts';
 import type {
   BackgroundId,
@@ -196,6 +197,7 @@ export class CockpitRig extends xb.Script {
   private shiftKnobMat!: THREE.MeshPhysicalMaterial;
   private crystalKnobMat!: THREE.MeshPhysicalMaterial;
   private starterCoverMat!: THREE.MeshPhysicalMaterial;
+  private wsGlassMat!: THREE.MeshStandardMaterial;
   private ambientLedMat!: THREE.MeshStandardMaterial;
   private ambientSecondaryLedMat!: THREE.MeshStandardMaterial;
   private galleryArtMat!: THREE.MeshStandardMaterial;
@@ -346,6 +348,27 @@ export class CockpitRig extends xb.Script {
     if (this.bodyPaintMat) {
       this.bodyPaintMat.envMapIntensity =
         this.baseBodyEnvMapIntensity * this.activeReflectionScale;
+    }
+    if (this.trimInlayMat) {
+      this.trimInlayMat.envMapIntensity = 1.24 * nextRefScale;
+    }
+    if (this.metalTrimMat) {
+      this.metalTrimMat.envMapIntensity = 1.34 * nextRefScale;
+    }
+    if (this.chromeMat) {
+      this.chromeMat.envMapIntensity = 1.48 * nextRefScale;
+    }
+    if (this.knurledMat) {
+      this.knurledMat.envMapIntensity = 1.28 * nextRefScale;
+    }
+    if (this.shiftKnobMat) {
+      this.shiftKnobMat.envMapIntensity = 1.36 * nextRefScale;
+    }
+    if (this.crystalKnobMat) {
+      this.crystalKnobMat.envMapIntensity = 1.56 * nextRefScale;
+    }
+    if (this.wsGlassMat) {
+      this.wsGlassMat.envMapIntensity = 1.38 * nextRefScale;
     }
     const changed =
       this.lightBudgetMode !== budget || this.detailShadowsEnabled !== detailShadows;
@@ -708,6 +731,7 @@ export class CockpitRig extends xb.Script {
           metalness: 0.35,
           clearcoat: 0.85,
           clearcoatRoughness: 0.14,
+          envMapIntensity: 1.24,
         })
       ),
       this.aoSharedUniforms,
@@ -721,6 +745,7 @@ export class CockpitRig extends xb.Script {
           map: this.brushedMetalTex,
           roughness: 0.34,
           metalness: 0.76,
+          envMapIntensity: 1.34,
         })
       ),
       this.aoSharedUniforms,
@@ -733,6 +758,7 @@ export class CockpitRig extends xb.Script {
           color: 0xb8c2d0,
           roughness: 0.18,
           metalness: 0.9,
+          envMapIntensity: 1.48,
         })
       ),
       this.aoSharedUniforms,
@@ -748,6 +774,7 @@ export class CockpitRig extends xb.Script {
           bumpScale: 0.004,
           roughness: 0.36,
           metalness: 0.82,
+          envMapIntensity: 1.28,
         })
       ),
       this.aoSharedUniforms,
@@ -762,6 +789,7 @@ export class CockpitRig extends xb.Script {
           metalness: 0.58,
           clearcoat: 0.65,
           clearcoatRoughness: 0.16,
+          envMapIntensity: 1.36,
         })
       ),
       this.aoSharedUniforms,
@@ -776,6 +804,7 @@ export class CockpitRig extends xb.Script {
           metalness: 0.12,
           clearcoat: 1.0,
           clearcoatRoughness: 0.05,
+          envMapIntensity: 1.56,
           transparent: true,
           opacity: 0.88,
         })
@@ -2344,13 +2373,15 @@ export class CockpitRig extends xb.Script {
       new THREE.MeshStandardMaterial({
         color: 0xdbeafe,
         transparent: true,
-        opacity: 0.06,
-        roughness: 0.05,
-        metalness: 0.22,
+        opacity: 0.065,
+        roughness: 0.045,
+        metalness: 0.24,
+        envMapIntensity: 1.38,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
+    this.wsGlassMat = wsGlassMat;
     wsGlassMat.customProgramCacheKey = () => 'ccWsRainGlass_v1';
     wsGlassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uWsRainAmount = this.windshieldWeatherUniforms.uWsRainAmount;
@@ -5420,7 +5451,7 @@ export class CockpitRig extends xb.Script {
       }
       const clutchReady = inputs.clutchDepressed >= 0.65;
       if (clutchReady) {
-        this.vrShiftText.text = 'Clutch Ready! Pick Gear (1–6 / Gear + / -)';
+        this.vrShiftText.text = `Clutch Ready! Pick Gear (1–${getMaxForwardGear(car.id)} / Gear + / -)`;
         this.vrShiftText.style.color = '#38bdf8';
       } else if (state.shiftSuggestion !== 'ok') {
         this.vrShiftText.text = `Shift ${state.shiftSuggestion === 'up' ? 'Up' : 'Down'} -> Hold Clutch, then ${GEAR_LABELS[state.recommendedGear]}`;

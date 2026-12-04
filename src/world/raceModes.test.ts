@@ -5,11 +5,13 @@ import {
   RACE_DIFFICULTY_SPECS,
   RACE_MODE_ORDER,
   RACE_MODE_SPECS,
+  RACE_PROGRESSION_STORAGE_KEY,
   buildTournamentTrackSequence,
   createDefaultRaceProgression,
   getBestLapKey,
   getBestModeTrackKey,
   getRaceModeSpec,
+  loadRaceProgression,
   recordRaceOutcome,
 } from './raceModes';
 import {buildRaceTelemetrySnapshot, createRaceState} from './raceFlow';
@@ -197,4 +199,47 @@ test('recordRaceOutcome advances Showdown 1v1 and Tournament rounds cleanly and 
   assert.equal(res.trophyEarned, true);
   assert.equal(prog.tournament.active, false);
   assert.equal(prog.tournament.round, 1);
+});
+
+test('loadRaceProgression sanitizes corrupt array records and invalid tournament trackOrder', () => {
+  const prevWindow = (globalThis as {window?: unknown}).window;
+  const store = new Map<string, string>();
+  (globalThis as {window: {localStorage: Pick<Storage, 'getItem' | 'setItem'>}}).window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        store.set(key, val);
+      },
+    },
+  };
+  try {
+    store.set(
+      RACE_PROGRESSION_STORAGE_KEY,
+      JSON.stringify({
+        credits: 450,
+        winsByMode: ['bad_array'],
+        bestLapByTrackCar: {'spa::veltari_solen': 22.5, bad: 'NaN', neg: -5},
+        bestDragTimeSec: -1,
+        tournament: {
+          active: true,
+          round: 2,
+          points: 15,
+          trackOrder: ['invalid_track', 'spa', 'monza'],
+        },
+      })
+    );
+    const loaded = loadRaceProgression();
+    assert.equal(loaded.credits, 450);
+    assert.deepEqual(loaded.winsByMode, {});
+    assert.deepEqual(loaded.bestLapByTrackCar, {'spa::veltari_solen': 22.5});
+    assert.equal(loaded.bestDragTimeSec, null);
+    assert.equal(loaded.tournament.round, 2);
+    assert.deepEqual(loaded.tournament.trackOrder, buildTournamentTrackSequence('spa'));
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as {window?: unknown}).window;
+    } else {
+      (globalThis as {window?: unknown}).window = prevWindow;
+    }
+  }
 });

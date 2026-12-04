@@ -47,12 +47,27 @@
         background: radial-gradient(ellipse 95% 75% at 50% 42%, #31115e 0%, #1b0938 48%, #0c041c 100%);
         color: #f8fafc;
       }
-      #cc-opening-screen .cc-splash-logo {
-        display: block;
-        height: clamp(190px, 46vh, 330px);
-        width: auto;
-        max-width: 82vw;
-        object-fit: contain;
+      #cc-opening-screen .cc-splash-logo-wrap {
+        min-height: clamp(44px, 12vh, 96px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #cc-opening-screen .cc-splash-wordmark {
+        margin: 0;
+        display: inline-flex;
+        align-items: baseline;
+        justify-content: center;
+        flex-wrap: nowrap;
+        font-family: 'Oxanium', system-ui, sans-serif;
+        font-size: clamp(1.45rem, 7.6vw, 4.5rem);
+        font-weight: 800;
+        line-height: 1.08;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        max-width: 92vw;
+        color: #4c1d95;
+        text-shadow: 0 0 18px rgba(216, 180, 254, 0.45);
       }
       #cc-opening-screen[hidden] { display: none !important; }
     </style>
@@ -107,21 +122,24 @@
       </div>
       <div class="cc-splash-center">
         <div class="cc-splash-logo-wrap">
-          <img
-            class="cc-splash-logo"
-            src="/assets/aistudio/image_fd1cff11.png"
-            alt="ClutchCraft XR"
-            width="1024"
-            height="1536"
-            decoding="async"
-            fetchpriority="high"
-          />
-          <span class="cc-splash-logo-sheen" aria-hidden="true"></span>
+          <h1
+            class="cc-splash-logo cc-splash-wordmark"
+            aria-label="ClutchCraft XR"
+            data-brand="ClutchCraft XR"
+          ></h1>
         </div>
         <div class="cc-splash-loader">
           <div class="cc-splash-bar-track" role="progressbar" aria-label="Loading ClutchCraft XR" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
             <div class="cc-splash-bar-fill"></div>
           </div>
+          <button type="button" class="cc-splash-sound-btn" aria-label="Toggle opening music and voice" aria-pressed="true">
+            <svg class="cc-splash-sound-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+            <span class="cc-splash-sound-label">Music On</span>
+          </button>
         </div>
       </div>
     </section>

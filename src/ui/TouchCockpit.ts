@@ -691,6 +691,7 @@ export class HGateShifterWidget {
     this.state.gestureMode = this.interactionMode;
     this.cachedDrivetrainGear = gear;
     this.svg.classList.remove('is-dragging');
+    this.cachedSvgRect = null;
     this.lastKnobRenderKey = '';
     this.lastSlotStatesKey = '';
     this.renderKnobTransform();
@@ -2085,6 +2086,9 @@ export class TouchDriverCockpit {
 
   setVisible(visible: boolean): void {
     this.element.hidden = !visible;
+    if (visible) {
+      this.refreshLayout();
+    }
   }
 
   setSteeringSensitivity(sensitivity: number): void {

@@ -197,45 +197,49 @@ xb-blocks-loading-spinner {
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: #9333ea;
+  color: #4c1d95;
   background-image:
     linear-gradient(
       110deg,
       transparent 34%,
-      rgba(245, 235, 255, 0.94) 48%,
-      rgba(216, 180, 254, 0.6) 54%,
+      rgba(216, 180, 254, 0.85) 48%,
+      rgba(192, 132, 252, 0.55) 54%,
       transparent 66%
     ),
-    linear-gradient(180deg, #c084fc 0%, #8b2be2 46%, #5b189a 100%);
+    linear-gradient(180deg, #6b21a8 0%, #5b189a 48%, #2e1065 100%);
   background-size: 240% 100%, 100% 100%;
   background-position: 140% 0, 0 0;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.45px rgba(216, 180, 254, 0.45);
+  paint-order: stroke fill;
   filter:
-    drop-shadow(0 0 8px rgba(168, 85, 247, 0.72))
-    drop-shadow(0 0 20px rgba(126, 34, 206, 0.56));
+    drop-shadow(0 0 8px rgba(192, 132, 252, 0.58))
+    drop-shadow(0 0 18px rgba(107, 33, 168, 0.52));
   animation: cc-wordmark-shine 4.2s ease-in-out infinite;
 }
 
 .cc-brand-wordmark .cc-accent {
-  color: #7e22ce;
+  color: #581c87;
   background-image:
     linear-gradient(
       110deg,
       transparent 34%,
-      rgba(245, 235, 255, 0.94) 48%,
-      rgba(216, 180, 254, 0.6) 54%,
+      rgba(216, 180, 254, 0.88) 48%,
+      rgba(192, 132, 252, 0.58) 54%,
       transparent 66%
     ),
-    linear-gradient(180deg, #a855f7 0%, #7e22ce 52%, #4c1d95 100%);
+    linear-gradient(180deg, #9333ea 0%, #6b21a8 52%, #3b0764 100%);
   background-size: 240% 100%, 100% 100%;
   background-position: 140% 0, 0 0;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.45px rgba(216, 180, 254, 0.45);
+  paint-order: stroke fill;
   animation: cc-wordmark-shine 4.2s ease-in-out infinite;
 }
 
@@ -9680,7 +9684,8 @@ body[data-splash='done'] #app-shell {
   align-items: center;
   justify-content: center;
   text-align: center;
-  max-width: min(92vw, 560px);
+  width: min(94vw, 820px);
+  max-width: 94vw;
   gap: clamp(18px, 3.6vh, 30px);
 }
 
@@ -9689,10 +9694,12 @@ body[data-splash='done'] #app-shell {
   display: flex;
   align-items: center;
   justify-content: center;
+  min-height: clamp(44px, 12vh, 108px);
+  width: 100%;
   opacity: 0;
   transform: translate3d(0, 12px, 0) scale(0.95);
   animation:
-    cc-splash-fade-up 540ms var(--cc-ease) 60ms forwards,
+    cc-splash-fade-up 540ms var(--cc-ease) 40ms forwards,
     cc-splash-logo-glow 2.6s ease-in-out 360ms infinite;
   filter:
     drop-shadow(0 0 22px rgba(192, 132, 252, 0.58))
@@ -9702,13 +9709,13 @@ body[data-splash='done'] #app-shell {
 .cc-splash-logo-wrap::before {
   content: '';
   position: absolute;
-  inset: -14%;
+  inset: -44% -12%;
   border-radius: 50%;
   background: radial-gradient(
-    circle at 50% 45%,
-    rgba(192, 132, 252, 0.42) 0%,
-    rgba(147, 51, 234, 0.24) 44%,
-    transparent 74%
+    ellipse at 50% 50%,
+    rgba(216, 180, 254, 0.44) 0%,
+    rgba(168, 85, 247, 0.24) 46%,
+    transparent 76%
   );
   pointer-events: none;
   z-index: 0;
@@ -9716,67 +9723,70 @@ body[data-splash='done'] #app-shell {
   animation: cc-splash-aura-pulse 2.6s ease-in-out infinite;
 }
 
-.cc-splash-logo {
+.cc-splash-logo,
+.cc-splash-wordmark {
   position: relative;
   z-index: 1;
-  display: block;
-  height: clamp(190px, 46vh, 330px);
-  width: auto;
-  max-width: 82vw;
-  object-fit: contain;
-  -webkit-mask-image: radial-gradient(
-    ellipse 90% 90% at 50% 48%,
-    #000 56%,
-    rgba(0, 0, 0, 0.65) 78%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    ellipse 90% 90% at 50% 48%,
-    #000 56%,
-    rgba(0, 0, 0, 0.65) 78%,
-    transparent 100%
-  );
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: nowrap;
+  max-width: 92vw;
+  font-family: var(--cc-font-display);
+  font-size: clamp(1.45rem, 7.6vw, 4.5rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  user-select: none;
 }
 
-.cc-splash-logo-sheen {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  overflow: hidden;
-  mix-blend-mode: screen;
-  -webkit-mask-image: radial-gradient(
-    ellipse 82% 86% at 50% 48%,
-    #000 44%,
-    transparent 92%
-  );
-  mask-image: radial-gradient(
-    ellipse 82% 86% at 50% 48%,
-    #000 44%,
-    transparent 92%
-  );
+.cc-splash-letter {
+  display: inline-block;
+  color: #3b0764;
+  background-image: linear-gradient(180deg, #6b21a8 0%, #4c1d95 50%, #2e1065 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.9px rgba(216, 180, 254, 0.56);
+  paint-order: stroke fill;
+  filter:
+    drop-shadow(0 0 12px rgba(192, 132, 252, 0.6))
+    drop-shadow(0 6px 20px rgba(88, 28, 135, 0.72));
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.84);
+  will-change: transform, opacity;
+  animation: cc-splash-letter-in 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.cc-splash-logo-sheen::after {
-  content: '';
-  position: absolute;
-  inset: -35% -75%;
-  background: linear-gradient(
-    112deg,
-    transparent 38%,
-    rgba(250, 245, 255, 0.56) 48%,
-    rgba(192, 132, 252, 0.4) 53%,
-    transparent 62%
-  );
-  transform: translate3d(-120%, 0, 0);
-  will-change: transform;
-  animation: cc-splash-logo-shine 2.8s cubic-bezier(0.22, 1, 0.36, 1) 280ms infinite;
+.cc-splash-letter.cc-accent {
+  color: #581c87;
+  background-image: linear-gradient(180deg, #9333ea 0%, #6b21a8 52%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.75px rgba(233, 213, 255, 0.5);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0 14px rgba(168, 85, 247, 0.68));
+}
+
+.cc-splash-letter.cc-splash-space {
+  width: 0.28em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-splash-letter {
+    animation-duration: 90ms;
+    transform: none;
+  }
 }
 
 .cc-splash-loader {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 14px;
   opacity: 0;
   transform: translate3d(0, 8px, 0);
   animation: cc-splash-fade-up 520ms var(--cc-ease) 200ms forwards;
@@ -9801,6 +9811,56 @@ body[data-splash='done'] #app-shell {
   transform: scaleX(0.08);
   transition: transform 160ms linear;
   will-change: transform;
+}
+
+.cc-splash-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(192, 132, 252, 0.36);
+  background: rgba(24, 9, 52, 0.72);
+  color: #e9d5ff;
+  font-family: var(--cc-font-sans, 'Plus Jakarta Sans', system-ui, sans-serif);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease,
+    color 160ms ease;
+}
+
+.cc-splash-sound-btn:hover {
+  background: rgba(49, 17, 94, 0.86);
+  border-color: rgba(216, 180, 254, 0.65);
+}
+
+.cc-splash-sound-btn:active {
+  transform: scale(0.97);
+}
+
+.cc-splash-sound-btn:focus-visible {
+  outline: 2px solid #c084fc;
+  outline-offset: 2px;
+}
+
+.cc-splash-sound-btn[data-state='locked'] {
+  border-color: rgba(216, 180, 254, 0.68);
+  background: rgba(76, 29, 149, 0.62);
+  color: #f5f3ff;
+}
+
+.cc-splash-sound-btn[data-state='off'] {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(15, 12, 29, 0.64);
+  color: #cbd5e1;
 }
 
 @keyframes cc-splash-fade-up {
@@ -9902,14 +9962,29 @@ body[data-splash='done'] #app-shell {
   }
 }
 
+@keyframes cc-splash-letter-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.84);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 /* Compact phone landscape screens */
 @media (max-height: 480px) {
   .cc-splash-center {
     gap: 14px;
   }
-  .cc-splash-logo {
-    height: clamp(140px, 56vh, 220px);
-    width: auto;
+  .cc-splash-logo,
+  .cc-splash-wordmark {
+    font-size: clamp(1.35rem, min(6.8vw, 14vh), 2.85rem);
   }
   .cc-splash-bar-track {
     width: clamp(150px, 38vw, 220px);
@@ -9927,9 +10002,9 @@ body[data-splash='done'] #app-shell {
   .cc-splash-center {
     gap: 28px;
   }
-  .cc-splash-logo {
-    height: clamp(270px, 48vh, 400px);
-    width: auto;
+  .cc-splash-logo,
+  .cc-splash-wordmark {
+    font-size: clamp(2.85rem, 6.4vw, 5.25rem);
   }
   .cc-splash-bar-track {
     width: clamp(210px, 28vw, 272px);

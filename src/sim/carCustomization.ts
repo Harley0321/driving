@@ -414,14 +414,14 @@ export function loadAllCarPaintSelections(
     const raw = storage.getItem(CAR_PAINT_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== 'object') return {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const result: Partial<Record<CarId, CarPaintSelection>> = {};
     for (const [key, entry] of Object.entries(parsed)) {
-      if (!entry || typeof entry !== 'object') continue;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const obj = entry as Record<string, unknown>;
       const finish = normalizeCarPaintFinish(obj.finish);
       if (finish === null) continue;
-      if (obj.colorHex === undefined && obj.colorHex === null) continue;
+      if (obj.colorHex === undefined || obj.colorHex === null) continue;
       const colorHex = normalizePaintHex(obj.colorHex);
       result[key as CarId] = {
         colorHex,

@@ -1,6 +1,7 @@
-import type {DrivetrainState, Gear} from '../types';
+import type {CarId, DrivetrainState, Gear} from '../types';
 import {SHIFTER_SLOTS} from '../world/cockpitSpecs';
 import {clamp, clamp01} from './drivetrain';
+import {getCarShifterLayout, getLayoutSlot3D} from './shifterLayouts';
 
 export interface ShiftHapticPulse {
   weakMagnitude: number;
@@ -71,6 +72,7 @@ export interface ShiftFeedbackParams {
   redlineRpm: number;
   engineRunning: boolean;
   shiftQuality: DrivetrainState['lastShiftQuality'];
+  carId?: CarId;
 }
 
 /**
@@ -89,6 +91,7 @@ export function computeShiftFeedbackProfile(
     redlineRpm,
     engineRunning,
     shiftQuality,
+    carId,
   } = params;
 
   const gearChanged = fromGear !== toGear;
@@ -103,8 +106,14 @@ export function computeShiftFeedbackProfile(
     engineRunning
   );
 
-  const fromSlot = SHIFTER_SLOTS[fromGear] ?? SHIFTER_SLOTS[0];
-  const toSlot = SHIFTER_SLOTS[toGear] ?? SHIFTER_SLOTS[0];
+  const layout = carId ? getCarShifterLayout(carId) : null;
+  const resolveSlot = (gear: Gear) =>
+    layout
+      ? getLayoutSlot3D(layout, gear)
+      : (SHIFTER_SLOTS[gear] ??
+        (gear === 7 ? {x: 0.042, z: -0.04} : SHIFTER_SLOTS[0]));
+  const fromSlot = resolveSlot(fromGear);
+  const toSlot = resolveSlot(toGear);
   const rawDx = toSlot.x - fromSlot.x;
   const rawDz = toSlot.z - fromSlot.z;
   const dirX = Math.abs(rawDx) > 0.004 ? Math.sign(rawDx) : 0.35;

@@ -25,6 +25,10 @@ import {
   selectActiveAiAudioTargets,
   smoothSlewRpm,
 } from '../sim/engineAcoustics';
+import {
+  persistMusicEnabled,
+  readStoredMusicEnabled,
+} from '../ui/openingMusic';
 
 export interface GearChangeAudioDetails {
   fromGear: Gear;
@@ -109,34 +113,19 @@ interface AiCarVoice {
   lowCostActive: boolean;
 }
 
-const MUSIC_STORAGE_KEY = 'clutchcraft.musicEnabled';
 const MUSIC_CHORD_PROGRESSION_HZ: ReadonlyArray<readonly [number, number, number]> = [
   [110.0, 220.0, 329.63], // Am
-  [98.0, 196.0, 293.66],  // G
-  [87.31, 174.61, 261.63], // Fmaj
-  [98.0, 246.94, 293.66], // G6
+  [87.31, 174.61, 261.63], // Fmaj7
+  [130.81, 196.0, 261.63], // C
+  [98.0, 196.0, 293.66],  // G6
 ];
-
-function readStoredMusicEnabled(): boolean {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return true;
-    const raw = window.localStorage.getItem(MUSIC_STORAGE_KEY);
-    if (raw === '0' || raw === 'false') return false;
-    return true;
-  } catch {
-    return true;
-  }
-}
-
-function persistMusicEnabled(enabled: boolean): void {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(MUSIC_STORAGE_KEY, enabled ? '1' : '0');
-    }
-  } catch {
-    // ignore storage limits
-  }
-}
+const SHOWROOM_ARP_CHORDS_HZ: ReadonlyArray<readonly number[]> = [
+  [220.0, 261.63, 329.63, 440.0, 523.25, 440.0, 329.63, 261.63],
+  [174.61, 220.0, 261.63, 349.23, 440.0, 349.23, 261.63, 220.0],
+  [261.63, 329.63, 392.0, 523.25, 659.25, 523.25, 392.0, 329.63],
+  [196.0, 246.94, 293.66, 392.0, 493.88, 392.0, 293.66, 246.94],
+];
+const SHOWROOM_PULSE_STEP_SEC = 60 / 118 / 2; // 118 BPM 8th-note groove
 
 export function computeShowroomPreviewEnvelope(
   car: CarPreset,
@@ -214,6 +203,8 @@ export class AudioEngine {
   private musicFilter: BiquadFilterNode | null = null;
   private musicOscs: OscillatorNode[] = [];
   private musicBarTimerSec = 0;
+  private musicPulseTimerSec = 0;
+  private musicPulseStep = 0;
   private musicBarIndex = 0;
   private musicEnabled = readStoredMusicEnabled();
 
@@ -387,13 +378,13 @@ export class AudioEngine {
       sfxBus.connect(compressor);
       this.sfxBus = sfxBus;
 
-      // Lightweight toggleable ambient showroom/racing synth pad (max 3 sine oscillators -> 1 lowpass -> compressor)
+      // Lightweight toggleable ambient showroom/racing synth pad & groove
       const musicBus = ctx.createGain();
-      musicBus.gain.value = this.musicEnabled && !this.muted ? 0.028 : 0;
+      musicBus.gain.value = this.musicEnabled && !this.muted ? 0.075 : 0;
       const musicFilter = ctx.createBiquadFilter();
       musicFilter.type = 'lowpass';
-      musicFilter.frequency.value = 640;
-      musicFilter.Q.value = 0.65;
+      musicFilter.frequency.value = 960;
+      musicFilter.Q.value = 0.7;
       musicFilter.connect(musicBus);
       musicBus.connect(compressor);
       this.musicBus = musicBus;
@@ -847,9 +838,21 @@ export class AudioEngine {
     this.musicEnabled = enabled;
     persistMusicEnabled(enabled);
     if (this.ctx && this.musicBus) {
-      const target = enabled && !this.muted && !this.backgroundSuspended ? 0.026 : 0;
-      this.setParam('musicGain', this.musicBus.gain, target, this.ctx.currentTime, 0.12, 0, 0.12);
+      const target = enabled && !this.muted && !this.backgroundSuspended ? 0.075 : 0;
+      this.setParam('musicGain', this.musicBus.gain, target, this.ctx.currentTime, 0.12, 0, 0.16);
     }
+  }
+
+  syncMusicPreferenceFromStorage(): boolean {
+    const stored = readStoredMusicEnabled();
+    if (stored !== this.musicEnabled) {
+      this.musicEnabled = stored;
+      if (this.ctx && this.musicBus) {
+        const target = stored && !this.muted && !this.backgroundSuspended ? 0.075 : 0;
+        this.setParam('musicGain', this.musicBus.gain, target, this.ctx.currentTime, 0.12, 0, 0.16);
+      }
+    }
+    return this.musicEnabled;
   }
 
   isMusicEnabled(): boolean {
@@ -943,13 +946,26 @@ export class AudioEngine {
     if (!this.ctx || !this.musicBus || this.musicOscs.length === 0) return;
     const now = this.ctx.currentTime;
     if (!this.musicEnabled || this.muted || this.backgroundSuspended) {
-      this.setParam('musicGain', this.musicBus.gain, 0, now, 0.08, 0, 0.12);
+      this.setParam('musicGain', this.musicBus.gain, 0, now, 0.08, 0, 0.16);
       return;
     }
-    const targetVol = isDrivingActive ? 0.014 : 0.028;
-    this.setParam('musicGain', this.musicBus.gain, targetVol, now, 0.18, 0, 0.12);
+    const previewActive = !isDrivingActive && this.isShowroomPreviewActive();
+    const targetVol = isDrivingActive ? 0.018 : previewActive ? 0.016 : 0.075;
+    this.setParam('musicGain', this.musicBus.gain, targetVol, now, 0.18, 0, 0.16);
+    if (this.musicFilter) {
+      this.setParam(
+        'musicFilterHz',
+        this.musicFilter.frequency,
+        isDrivingActive ? 540 : 1080,
+        now,
+        0.22,
+        240,
+        2400
+      );
+    }
+
     this.musicBarTimerSec += dt;
-    if (this.musicBarTimerSec >= 4.2) {
+    if (this.musicBarTimerSec >= SHOWROOM_PULSE_STEP_SEC * 8) {
       this.musicBarTimerSec = 0;
       this.musicBarIndex = (this.musicBarIndex + 1) % MUSIC_CHORD_PROGRESSION_HZ.length;
       const chord = MUSIC_CHORD_PROGRESSION_HZ[this.musicBarIndex];
@@ -959,10 +975,54 @@ export class AudioEngine {
           this.musicOscs[i].frequency,
           chord[i % chord.length],
           now,
-          0.45,
+          0.35,
           40,
           1600
         );
+      }
+    }
+
+    // Lively melodic showroom pulse when browsing cars (ducks away while driving or revving)
+    if (!isDrivingActive && !previewActive && this.ctx.state === 'running' && this.masterCompressor) {
+      this.musicPulseTimerSec += dt;
+      if (this.musicPulseTimerSec >= SHOWROOM_PULSE_STEP_SEC) {
+        this.musicPulseTimerSec -= SHOWROOM_PULSE_STEP_SEC;
+        const step = this.musicPulseStep % 8;
+        this.musicPulseStep = (this.musicPulseStep + 1) % 8;
+        const arpPool = SHOWROOM_ARP_CHORDS_HZ[this.musicBarIndex];
+        const noteHz = arpPool[step % arpPool.length];
+        if (this.voiceBudget.acquire('music_arp', 2, now, 0.18, 0.025, 0)) {
+          const osc = this.ctx.createOscillator();
+          const f = this.ctx.createBiquadFilter();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(noteHz, now);
+          f.type = 'lowpass';
+          f.frequency.setValueAtTime(1950, now);
+          f.frequency.exponentialRampToValueAtTime(420, now + 0.19);
+          g.gain.setValueAtTime(0.0005, now);
+          g.gain.linearRampToValueAtTime(0.042, now + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0005, now + 0.21);
+          osc.connect(f);
+          f.connect(g);
+          g.connect(this.masterCompressor);
+          osc.start(now);
+          osc.stop(now + 0.22);
+        }
+        if (step % 2 === 0 && this.voiceBudget.acquire('music_bass', 2, now, 0.18, 0.025, 0)) {
+          const root = MUSIC_CHORD_PROGRESSION_HZ[this.musicBarIndex][0] * 0.5;
+          const bassOsc = this.ctx.createOscillator();
+          const bg = this.ctx.createGain();
+          bassOsc.type = 'sine';
+          bassOsc.frequency.setValueAtTime(step % 4 === 2 ? root * 2 : root, now);
+          bg.gain.setValueAtTime(0.0005, now);
+          bg.gain.linearRampToValueAtTime(0.055, now + 0.012);
+          bg.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+          bassOsc.connect(bg);
+          bg.connect(this.masterCompressor);
+          bassOsc.start(now);
+          bassOsc.stop(now + 0.23);
+        }
       }
     }
   }

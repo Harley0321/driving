@@ -14,6 +14,21 @@ import type {
   ShowroomBackgroundSpec,
   ShowroomFloorKind,
 } from '../sim/carCustomization';
+import {
+  encodeRadianceHdrBuffer,
+  loadHdrEnvironmentFromUrl,
+  parseRadianceHdrBuffer,
+  prefilterEquirectangularHdrToScene,
+  renderOutdoorSkyHdrImage,
+  renderShowroomBackgroundHdrImage,
+  renderStudioCycloramaHdrImage,
+} from './hdriEnvironment';
+
+export {
+  encodeRadianceHdrBuffer,
+  loadHdrEnvironmentFromUrl,
+  parseRadianceHdrBuffer,
+};
 
 export function detectSoftwareWebGL(): boolean {
   try {
@@ -38,6 +53,12 @@ export function applyStudioEnvironment(
   scene: THREE.Scene
 ): THREE.Texture | null {
   try {
+    const hdrEnv = prefilterEquirectangularHdrToScene(
+      renderer,
+      scene,
+      renderStudioCycloramaHdrImage()
+    );
+    if (hdrEnv) return hdrEnv;
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
@@ -49,8 +70,8 @@ export function applyStudioEnvironment(
 }
 
 /**
- * Generates an outdoor equirectangular IBL environment texture matched to the
- * active realistic background sky, sun highlight, and ground bounce.
+ * Generates an outdoor equirectangular HDRI PMREM environment texture matched to the
+ * active realistic background sky, high-EV solar highlight, and ground bounce.
  */
 export function createSkyEnvironmentMap(
   renderer: THREE.WebGLRenderer,
@@ -62,6 +83,19 @@ export function createSkyEnvironmentMap(
   nightFactor: number
 ): THREE.Texture | null {
   try {
+    const hdrEnv = prefilterEquirectangularHdrToScene(
+      renderer,
+      scene,
+      renderOutdoorSkyHdrImage(
+        zenithHex,
+        horizonHex,
+        groundHex,
+        sunHex,
+        nightFactor
+      )
+    );
+    if (hdrEnv) return hdrEnv;
+
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 256;
@@ -4197,6 +4231,13 @@ export function createStudioCycloramaEnvMap(
   scene: THREE.Scene
 ): THREE.Texture | null {
   try {
+    const hdrEnv = prefilterEquirectangularHdrToScene(
+      renderer,
+      scene,
+      renderStudioCycloramaHdrImage()
+    );
+    if (hdrEnv) return hdrEnv;
+
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 256;
@@ -4430,6 +4471,13 @@ export function createShowroomBackgroundEnvMap(
   spec: ShowroomBackgroundSpec
 ): THREE.Texture | null {
   try {
+    const hdrEnv = prefilterEquirectangularHdrToScene(
+      renderer,
+      scene,
+      renderShowroomBackgroundHdrImage(spec)
+    );
+    if (hdrEnv) return hdrEnv;
+
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 256;

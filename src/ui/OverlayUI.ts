@@ -1042,7 +1042,7 @@ export class OverlayUI {
           <div class="cc-spot-titles">
             <div class="cc-spot-cat-row">
               <span class="cc-spot-swatch" data-ref="spotAccent"></span>
-              <span class="cc-spot-cat" data-ref="spotCategory">Luxury · 6.3L NA V12</span>
+              <span class="cc-spot-cat" data-ref="spotCategory">Luxury · 6.6L NA V12</span>
               <span class="cc-spot-sep" aria-hidden="true">·</span>
               <span class="cc-spot-index" data-ref="spotIndex">1 / ${CAR_ORDER.length}</span>
             </div>
@@ -1050,10 +1050,10 @@ export class OverlayUI {
           </div>
         </div>
         <div class="cc-spot-metrics" data-testid="stage-car-stats">
-          <div class="cc-spot-stat"><span>Power</span><strong data-ref="spotPower">815 hp</strong></div>
-          <div class="cc-spot-stat"><span>Torque</span><strong data-ref="spotTorque">760 Nm</strong></div>
+          <div class="cc-spot-stat"><span>Power</span><strong data-ref="spotPower">830 hp</strong></div>
+          <div class="cc-spot-stat"><span>Torque</span><strong data-ref="spotTorque">775 Nm</strong></div>
           <div class="cc-spot-stat"><span>0–100</span><strong data-ref="spotZero">2.9 s</strong></div>
-          <div class="cc-spot-stat"><span>Top Speed</span><strong data-ref="spotTop">342 km/h</strong></div>
+          <div class="cc-spot-stat"><span>Top Speed</span><strong data-ref="spotTop">344 km/h</strong></div>
         </div>
         <button
           type="button"
@@ -2500,7 +2500,7 @@ export class OverlayUI {
     this.mobileLaunchBarEl.innerHTML = `
       <div class="cc-mobile-launch-meta">
         <span class="cc-mobile-launch-kicker">SELECTED</span>
-        <strong class="cc-mobile-launch-car" data-ref="mobileStartCar">Bellerive Lumiere · 815 hp</strong>
+        <strong class="cc-mobile-launch-car" data-ref="mobileStartCar">Bellerive Lumiere · 830 hp</strong>
       </div>
       <div class="cc-mobile-launch-actions">
         <button type="button" class="cc-btn cc-btn-secondary cc-mobile-cal-btn" data-ref="mobileCalBtn" aria-label="Wheel and Pedals Setup">Wheel</button>

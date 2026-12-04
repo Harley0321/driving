@@ -14,6 +14,7 @@ import {
   CAR_DESIGN_OPTION_LABELS,
   CAR_PAINT_FINISHES,
   CAR_PAINT_FINISH_SPECS,
+  CAR_PAINT_STORAGE_KEY,
   RIM_COLOR_PRESETS,
   RIM_COLOR_SPECS,
   RIM_SIZES,
@@ -638,6 +639,29 @@ test('saves and loads showroom background for whole garage or per-car', () => {
   assert.equal(resolveShowroomBackgroundForCar('bellerive_lumiere', afterPerCar).id, 'luxury_garage');
   assert.equal(resolveShowroomBackgroundForCar('tatsumi_suisei_r', afterPerCar).id, 'custom_background');
   assert.equal(resolveShowroomBackgroundForCar('tatsumi_suisei_r', afterPerCar).customHex, 0x7c3aed);
+});
+
+test('loadAllCarPaintSelections ignores corrupt entries missing colorHex or non-object roots', () => {
+  const storage = createMemoryStorage();
+  storage.setItem(
+    CAR_PAINT_STORAGE_KEY,
+    JSON.stringify({
+      veltari_solen: {finish: 'glossy'},
+      bellerive_lumiere: {colorHex: null, finish: 'matte'},
+      tatsumi_suisei_r: {colorHex: 0xef4444, finish: 'metallic'},
+    })
+  );
+
+  const loaded = loadAllCarPaintSelections(storage);
+  assert.equal(loaded.veltari_solen, undefined);
+  assert.equal(loaded.bellerive_lumiere, undefined);
+  assert.deepEqual(loaded.tatsumi_suisei_r, {
+    colorHex: 0xef4444,
+    finish: 'metallic',
+  });
+
+  storage.setItem(CAR_PAINT_STORAGE_KEY, JSON.stringify(['corrupt']));
+  assert.deepEqual(loadAllCarPaintSelections(storage), {});
 });
 
 

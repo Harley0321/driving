@@ -1,7 +1,19 @@
+import {OpeningMusicPlayer} from './openingMusic';
+
 export type OpeningSplashPhase = 'active' | 'exiting' | 'done';
 
+export const OPENING_BRAND_TEXT = 'ClutchCraft XR';
+
 export interface OpeningSplashOptions {
-  /** Minimum duration (ms) the splash remains visible so fade-in and progress read smoothly. */
+  /** Brand wordmark text to reveal letter by letter and read aloud. */
+  brandText?: string;
+  /** Interval (ms) between adding each letter. Defaults to adaptive timing inside minDurationMs. */
+  letterDelayMs?: number;
+  /** Enable spoken voice reading the opening logo via Web Speech API (default true). */
+  voiceEnabled?: boolean;
+  /** Enable procedural opening background music via Web Audio API (default respects stored music pref). */
+  musicEnabled?: boolean;
+  /** Minimum duration (ms) the splash remains visible so letter reveal and voice read smoothly. */
   minDurationMs?: number;
   /** Failsafe ceiling (ms) so slow devices or headless runs never stall on the opening screen. */
   maxDurationMs?: number;
@@ -88,38 +100,76 @@ export const OPENING_SPLASH_HTML = `
 
   <div class="cc-splash-center">
     <div class="cc-splash-logo-wrap">
-      <img
-        class="cc-splash-logo"
-        src="/assets/aistudio/image_fd1cff11.png"
-        alt="ClutchCraft XR"
-        width="1024"
-        height="1536"
-        decoding="async"
-        fetchpriority="high"
-      />
-      <span class="cc-splash-logo-sheen" aria-hidden="true"></span>
+      <h1
+        class="cc-splash-logo cc-splash-wordmark"
+        aria-label="${OPENING_BRAND_TEXT}"
+        data-brand="${OPENING_BRAND_TEXT}"
+      ></h1>
     </div>
 
     <div class="cc-splash-loader">
       <div
         class="cc-splash-bar-track"
         role="progressbar"
-        aria-label="Loading ClutchCraft XR"
+        aria-label="Loading ${OPENING_BRAND_TEXT}"
         aria-valuemin="0"
         aria-valuemax="100"
         aria-valuenow="0"
       >
         <div class="cc-splash-bar-fill"></div>
       </div>
+      <button
+        type="button"
+        class="cc-splash-sound-btn"
+        aria-label="Toggle opening music and voice"
+        aria-pressed="true"
+      >
+        <svg class="cc-splash-sound-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        <span class="cc-splash-sound-label">Music On</span>
+      </button>
     </div>
   </div>
 `;
+
+function pickPreferredVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  if (!voices || voices.length === 0) return null;
+  const englishVoices = voices.filter((v) =>
+    typeof v.lang === 'string' && v.lang.toLowerCase().startsWith('en')
+  );
+  const pool = englishVoices.length > 0 ? englishVoices : voices;
+  const scoreVoice = (v: SpeechSynthesisVoice): number => {
+    let score = 0;
+    const lang = (v.lang || '').toLowerCase();
+    const name = (v.name || '').toLowerCase();
+    if (lang === 'en-us' || lang === 'en_us') score += 4;
+    else if (lang.startsWith('en-gb') || lang.startsWith('en_gb')) score += 3;
+    else if (lang.startsWith('en')) score += 2;
+    if (v.localService) score += 2;
+    if (/natural|neural|google|samantha|daniel|aria|jenny|alex/.test(name)) score += 3;
+    if (v.default) score += 1;
+    return score;
+  };
+  let best = pool[0];
+  let bestScore = scoreVoice(best);
+  for (let i = 1; i < pool.length; i++) {
+    const s = scoreVoice(pool[i]);
+    if (s > bestScore) {
+      best = pool[i];
+      bestScore = s;
+    }
+  }
+  return best ?? null;
+}
 
 export function createOpeningSplashElement(): HTMLElement {
   const el = document.createElement('section');
   el.id = 'cc-opening-screen';
   el.className = 'cc-opening-screen';
-  el.setAttribute('aria-label', 'ClutchCraft XR Opening Screen');
+  el.setAttribute('aria-label', `${OPENING_BRAND_TEXT} Opening Screen`);
   el.dataset.phase = 'active';
   el.innerHTML = OPENING_SPLASH_HTML;
   return el;
@@ -127,9 +177,18 @@ export function createOpeningSplashElement(): HTMLElement {
 
 export class OpeningSplash {
   private el: HTMLElement;
+  private wordmarkEl: HTMLElement | null;
   private barTrackEl: HTMLElement | null;
   private barFillEl: HTMLElement | null;
   private textEl: HTMLElement | null;
+  private soundBtnEl: HTMLElement | null;
+  private soundLabelEl: HTMLElement | null;
+
+  private readonly brandText: string;
+  private readonly voiceEnabled: boolean;
+  private readonly letterDelayMs: number;
+  private readonly music: OpeningMusicPlayer;
+  private revealedCount = 0;
 
   private phase: OpeningSplashPhase = 'active';
   private progress = 0.08;
@@ -138,22 +197,45 @@ export class OpeningSplash {
   private maxDurationMs: number;
   private exitDurationMs: number;
   private onComplete?: () => void;
+  private extraCompleteListeners: Array<() => void> = [];
 
   private readyToFinish = false;
   private minTimer: number | null = null;
   private maxTimer: number | null = null;
   private exitTimer: number | null = null;
+  private letterTimer: number | null = null;
+  private voiceDelayTimer: number | null = null;
   private rampRaf: number | null = null;
   private disposed = false;
 
+  private speechAttempted = false;
+  private speechStarted = false;
+  private speechFinished = false;
+  private gestureUnlockBound = false;
+  private voicesChangedListener: (() => void) | null = null;
+
   constructor(container?: HTMLElement, options: OpeningSplashOptions = {}) {
+    this.brandText =
+      typeof options.brandText === 'string' && options.brandText.trim().length > 0
+        ? options.brandText
+        : OPENING_BRAND_TEXT;
+    this.voiceEnabled = options.voiceEnabled !== false;
+    this.music = new OpeningMusicPlayer({
+      enabled: options.musicEnabled,
+      onStateChange: () => this.syncSoundButton(),
+    });
+
     const existing =
       typeof document !== 'undefined'
         ? document.getElementById('cc-opening-screen')
         : null;
     if (existing) {
       this.el = existing;
-      if (!existing.querySelector('.cc-splash-bar-fill')) {
+      if (
+        !existing.querySelector('.cc-splash-bar-fill') ||
+        !existing.querySelector('.cc-splash-wordmark') ||
+        !existing.querySelector('.cc-splash-sound-btn')
+      ) {
         existing.innerHTML = OPENING_SPLASH_HTML;
       }
     } else {
@@ -163,24 +245,43 @@ export class OpeningSplash {
       );
     }
 
+    this.wordmarkEl = this.el.querySelector('.cc-splash-wordmark');
     this.barTrackEl = this.el.querySelector('.cc-splash-bar-track');
     this.barFillEl = this.el.querySelector('.cc-splash-bar-fill');
     this.textEl = this.el.querySelector('.cc-splash-text');
+    this.soundBtnEl = this.el.querySelector('.cc-splash-sound-btn');
+    this.soundLabelEl = this.el.querySelector('.cc-splash-sound-label');
+
+    if (this.wordmarkEl) {
+      this.wordmarkEl.setAttribute('aria-label', this.brandText);
+      this.wordmarkEl.dataset.brand = this.brandText;
+      this.wordmarkEl.innerHTML = '';
+    }
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false);
 
     this.minDurationMs = prefersReducedMotion
-      ? 300
-      : Math.max(0, options.minDurationMs ?? 1450);
+      ? 360
+      : Math.max(0, options.minDurationMs ?? 2400);
     this.maxDurationMs = Math.max(
       this.minDurationMs + 250,
-      options.maxDurationMs ?? 3800
+      options.maxDurationMs ?? 4600
     );
     this.exitDurationMs = prefersReducedMotion
       ? 120
       : Math.max(80, options.exitDurationMs ?? 440);
+
+    const charCount = Math.max(1, this.brandText.length);
+    const adaptiveDelay = Math.max(
+      2,
+      Math.min(96, Math.floor((this.minDurationMs * 0.54) / charCount))
+    );
+    this.letterDelayMs = prefersReducedMotion
+      ? 10
+      : Math.max(2, options.letterDelayMs ?? adaptiveDelay);
+
     this.onComplete = options.onComplete;
     this.startMs = performance.now();
 
@@ -197,6 +298,10 @@ export class OpeningSplash {
     this.renderProgress(this.progress);
     this.bindInteractions();
     this.startProgressAnimation();
+    this.startLetterByLetterReveal();
+    this.music.start();
+    this.syncSoundButton();
+    this.scheduleOpeningVoice();
 
     if (typeof window !== 'undefined') {
       this.minTimer = window.setTimeout(() => {
@@ -207,6 +312,7 @@ export class OpeningSplash {
 
       this.maxTimer = window.setTimeout(() => {
         this.readyToFinish = true;
+        this.revealAllLetters();
         this.setProgress(1);
         this.beginExit();
       }, this.maxDurationMs);
@@ -219,6 +325,38 @@ export class OpeningSplash {
 
   getProgress(): number {
     return this.progress;
+  }
+
+  getBrandText(): string {
+    return this.brandText;
+  }
+
+  getRevealedCount(): number {
+    return this.revealedCount;
+  }
+
+  getRevealedText(): string {
+    return this.brandText.slice(0, this.revealedCount);
+  }
+
+  hasAttemptedVoice(): boolean {
+    return this.speechAttempted;
+  }
+
+  isMusicEnabled(): boolean {
+    return this.music.isEnabled();
+  }
+
+  isMusicPlaying(): boolean {
+    return this.music.isPlaying();
+  }
+
+  onFinish(listener: () => void): void {
+    if (this.phase === 'done') {
+      listener();
+      return;
+    }
+    this.extraCompleteListeners.push(listener);
   }
 
   setProgress(fraction: number, label?: string): void {
@@ -237,6 +375,7 @@ export class OpeningSplash {
     this.setProgress(1);
     const elapsed = performance.now() - this.startMs;
     if (elapsed >= this.minDurationMs) {
+      this.revealAllLetters();
       this.beginExit();
     }
   }
@@ -244,6 +383,9 @@ export class OpeningSplash {
   skip(): void {
     if (this.disposed || this.phase === 'done') return;
     this.clearTimers();
+    this.revealAllLetters();
+    this.stopVoice();
+    this.music.dispose();
     this.progress = 1;
     this.renderProgress(1);
     this.finalize();
@@ -254,9 +396,207 @@ export class OpeningSplash {
     this.disposed = true;
     this.clearTimers();
     this.unbindInteractions();
+    this.unbindGestureVoiceUnlock();
+    this.detachVoicesChanged();
+    this.music.dispose();
+    if (!this.speechFinished) {
+      this.stopVoice();
+    }
     if (typeof document !== 'undefined' && document.body.dataset.splash !== 'done') {
       document.body.dataset.splash = 'done';
     }
+  }
+
+  private appendNextLetter(): void {
+    if (this.revealedCount >= this.brandText.length) return;
+    const idx = this.revealedCount;
+    const ch = this.brandText[idx];
+    this.revealedCount += 1;
+
+    if (this.wordmarkEl && typeof document !== 'undefined') {
+      const span = document.createElement('span');
+      const isSpace = ch === ' ';
+      const spaceIdx = this.brandText.lastIndexOf(' ');
+      const isAccent = !isSpace && spaceIdx >= 0 && idx > spaceIdx;
+      span.className = isSpace
+        ? 'cc-splash-letter cc-splash-space'
+        : isAccent
+          ? 'cc-splash-letter cc-accent'
+          : 'cc-splash-letter';
+      span.setAttribute('aria-hidden', 'true');
+      span.dataset.index = String(idx);
+      span.textContent = isSpace ? '\u00A0' : ch;
+      this.wordmarkEl.appendChild(span);
+      this.wordmarkEl.dataset.revealed = String(this.revealedCount);
+      if (this.revealedCount >= this.brandText.length) {
+        this.wordmarkEl.dataset.complete = '1';
+      }
+    }
+  }
+
+  private revealAllLetters(): void {
+    while (this.revealedCount < this.brandText.length) {
+      this.appendNextLetter();
+    }
+    if (this.letterTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.letterTimer);
+      this.letterTimer = null;
+    }
+  }
+
+  private startLetterByLetterReveal(): void {
+    if (this.brandText.length === 0) return;
+    // Reveal the first letter immediately so the opening screen never sits blank
+    this.appendNextLetter();
+    if (this.revealedCount >= this.brandText.length || typeof window === 'undefined') {
+      this.revealAllLetters();
+      return;
+    }
+
+    const scheduleStep = () => {
+      if (this.disposed || this.phase === 'done' || this.revealedCount >= this.brandText.length) {
+        this.letterTimer = null;
+        return;
+      }
+      this.letterTimer = window.setTimeout(() => {
+        if (this.disposed || this.phase === 'done') return;
+        this.appendNextLetter();
+        if (this.revealedCount < this.brandText.length) {
+          scheduleStep();
+        } else {
+          this.letterTimer = null;
+        }
+      }, this.letterDelayMs);
+    };
+    scheduleStep();
+  }
+
+  private scheduleOpeningVoice(): void {
+    if (!this.voiceEnabled || typeof window === 'undefined') return;
+    const synth = (window as unknown as {speechSynthesis?: SpeechSynthesis}).speechSynthesis;
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
+
+    this.bindGestureVoiceUnlock();
+
+    const voices = synth.getVoices?.() ?? [];
+    if (voices.length > 0) {
+      this.trySpeakBrand(false);
+      return;
+    }
+
+    // Some browsers populate speechSynthesis voices asynchronously right after page load
+    const onVoices = () => {
+      this.detachVoicesChanged();
+      if (!this.disposed && !this.speechStarted && !this.speechFinished) {
+        this.trySpeakBrand(false);
+      }
+    };
+    this.voicesChangedListener = onVoices;
+    synth.addEventListener?.('voiceschanged', onVoices);
+
+    this.voiceDelayTimer = window.setTimeout(() => {
+      this.voiceDelayTimer = null;
+      this.detachVoicesChanged();
+      if (!this.disposed && !this.speechStarted && !this.speechFinished) {
+        this.trySpeakBrand(false);
+      }
+    }, 180);
+  }
+
+  private trySpeakBrand(fromUserGesture: boolean): void {
+    if (!this.voiceEnabled || this.disposed || this.speechFinished) return;
+    if (!fromUserGesture && this.speechAttempted) return;
+    if (fromUserGesture && this.speechStarted) return;
+    if (typeof window === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return;
+
+    const synth = (window as unknown as {speechSynthesis?: SpeechSynthesis}).speechSynthesis;
+    if (!synth || typeof synth.speak !== 'function') return;
+
+    try {
+      this.speechAttempted = true;
+      if (fromUserGesture) {
+        synth.cancel?.();
+      }
+      const utterance = new SpeechSynthesisUtterance(this.brandText);
+      utterance.lang = 'en-US';
+      utterance.rate = 0.96;
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+
+      const voices = synth.getVoices?.() ?? [];
+      const preferred = pickPreferredVoice(voices);
+      if (preferred) {
+        utterance.voice = preferred;
+        if (preferred.lang) utterance.lang = preferred.lang;
+      }
+
+      utterance.onstart = () => {
+        this.speechStarted = true;
+        this.music.setVoiceDucking(true);
+        this.unbindGestureVoiceUnlock();
+      };
+      utterance.onend = () => {
+        this.speechFinished = true;
+        this.music.setVoiceDucking(false);
+        this.unbindGestureVoiceUnlock();
+      };
+      utterance.onerror = () => {
+        this.music.setVoiceDucking(false);
+        // Keep gesture unlock active if browser blocked autoplay before interaction
+      };
+
+      synth.speak(utterance);
+    } catch {
+      // Ignore Web Speech API restrictions on unsupported devices
+    }
+  }
+
+  private stopVoice(): void {
+    this.music.setVoiceDucking(false);
+    if (typeof window === 'undefined') return;
+    const synth = (window as unknown as {speechSynthesis?: SpeechSynthesis}).speechSynthesis;
+    try {
+      if (synth && (synth.speaking || synth.pending)) {
+        synth.cancel();
+      }
+    } catch {
+      // Ignore cancellation errors
+    }
+  }
+
+  private handleGestureVoiceUnlock = (): void => {
+    if (this.disposed || this.speechStarted || this.speechFinished) {
+      this.unbindGestureVoiceUnlock();
+      return;
+    }
+    this.trySpeakBrand(true);
+    this.unbindGestureVoiceUnlock();
+  };
+
+  private bindGestureVoiceUnlock(): void {
+    if (this.gestureUnlockBound || typeof window === 'undefined') return;
+    this.gestureUnlockBound = true;
+    window.addEventListener('pointerdown', this.handleGestureVoiceUnlock, {
+      passive: true,
+      capture: true,
+    });
+    window.addEventListener('keydown', this.handleGestureVoiceUnlock, {
+      capture: true,
+    });
+  }
+
+  private unbindGestureVoiceUnlock(): void {
+    if (!this.gestureUnlockBound || typeof window === 'undefined') return;
+    this.gestureUnlockBound = false;
+    window.removeEventListener('pointerdown', this.handleGestureVoiceUnlock, true);
+    window.removeEventListener('keydown', this.handleGestureVoiceUnlock, true);
+  }
+
+  private detachVoicesChanged(): void {
+    if (!this.voicesChangedListener || typeof window === 'undefined') return;
+    const synth = (window as unknown as {speechSynthesis?: SpeechSynthesis}).speechSynthesis;
+    synth?.removeEventListener?.('voiceschanged', this.voicesChangedListener);
+    this.voicesChangedListener = null;
   }
 
   private renderProgress(fraction: number): void {
@@ -295,6 +635,8 @@ export class OpeningSplash {
 
   private beginExit(): void {
     if (this.disposed || this.phase !== 'active') return;
+    this.revealAllLetters();
+    this.music.fadeOutAndStop(this.exitDurationMs);
     this.phase = 'exiting';
     this.progress = 1;
     this.renderProgress(1);
@@ -316,23 +658,79 @@ export class OpeningSplash {
     this.phase = 'done';
     this.clearTimers();
     this.unbindInteractions();
+    this.revealAllLetters();
+    this.music.dispose();
     this.el.dataset.phase = 'done';
     this.el.hidden = true;
     if (typeof document !== 'undefined') {
       document.body.dataset.splash = 'done';
     }
     this.onComplete?.();
+    const extras = this.extraCompleteListeners.splice(0);
+    for (const listener of extras) {
+      listener();
+    }
   }
+
+  private syncSoundButton(): void {
+    if (!this.soundBtnEl) return;
+    const enabled = this.music.isEnabled();
+    const needsUnlock = this.music.needsUnlock();
+    const label = !enabled
+      ? 'Music Off'
+      : needsUnlock
+        ? 'Tap for Sound'
+        : 'Music On';
+    if (this.soundLabelEl) {
+      this.soundLabelEl.textContent = label;
+    }
+    this.soundBtnEl.dataset.state = !enabled
+      ? 'off'
+      : needsUnlock
+        ? 'locked'
+        : 'on';
+    this.soundBtnEl.setAttribute('aria-pressed', enabled && !needsUnlock ? 'true' : 'false');
+  }
+
+  private handleSoundBtnClick = (ev: Event): void => {
+    ev.stopPropagation();
+    if (this.phase !== 'active') return;
+    if (!this.music.isEnabled()) {
+      this.music.setEnabled(true, true);
+      if (!this.speechStarted && !this.speechFinished) {
+        this.trySpeakBrand(true);
+      }
+    } else if (this.music.needsUnlock()) {
+      this.music.unlockFromGesture();
+      if (!this.speechStarted && !this.speechFinished) {
+        this.trySpeakBrand(true);
+      }
+    } else {
+      this.music.setEnabled(false, true);
+    }
+    this.syncSoundButton();
+  };
 
   private handlePointerSkip = (): void => {
     if (this.phase !== 'active') return;
-    if (this.readyToFinish && performance.now() - this.startMs >= 320) {
+    const wasLocked = this.music.needsUnlock();
+    this.music.unlockFromGesture();
+    this.syncSoundButton();
+    if (!this.speechStarted && !this.speechFinished) {
+      this.trySpeakBrand(true);
+    }
+    if (!wasLocked && this.readyToFinish && performance.now() - this.startMs >= 320) {
       this.beginExit();
     }
   };
 
   private handleKeySkip = (ev: KeyboardEvent): void => {
     if (this.phase !== 'active') return;
+    this.music.unlockFromGesture();
+    this.syncSoundButton();
+    if (!this.speechStarted && !this.speechFinished) {
+      this.trySpeakBrand(true);
+    }
     if (
       (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Escape') &&
       this.readyToFinish &&
@@ -345,6 +743,7 @@ export class OpeningSplash {
 
   private bindInteractions(): void {
     this.el.addEventListener('pointerdown', this.handlePointerSkip, {passive: true});
+    this.soundBtnEl?.addEventListener('click', this.handleSoundBtnClick);
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.handleKeySkip);
     }
@@ -352,6 +751,7 @@ export class OpeningSplash {
 
   private unbindInteractions(): void {
     this.el.removeEventListener('pointerdown', this.handlePointerSkip);
+    this.soundBtnEl?.removeEventListener('click', this.handleSoundBtnClick);
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.handleKeySkip);
     }
@@ -369,6 +769,14 @@ export class OpeningSplash {
     if (this.exitTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.exitTimer);
       this.exitTimer = null;
+    }
+    if (this.letterTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.letterTimer);
+      this.letterTimer = null;
+    }
+    if (this.voiceDelayTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.voiceDelayTimer);
+      this.voiceDelayTimer = null;
     }
     if (this.rampRaf !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(this.rampRaf);
