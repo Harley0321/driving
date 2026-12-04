@@ -593,6 +593,48 @@ export function evaluateRaceTrackCurvature(sMeters: number, trackId: RaceTrackId
 }
 
 /**
+ * Samples circuit curvature from a compact per-track lookup table.
+ *
+ * AI corner probes and the curved-road renderer query the same smooth curve many
+ * times per frame. A 2m table with linear interpolation keeps those hot paths
+ * deterministic while avoiding repeated trigonometry and corner scans.
+ */
+const RACE_CURVATURE_LOOKUP_STEP_M = 2;
+interface RaceCurvatureLookup {
+  stepM: number;
+  sampleCount: number;
+  values: Float32Array;
+}
+const raceCurvatureLookups = new Map<RaceTrackId, RaceCurvatureLookup>();
+
+export function sampleRaceTrackCurvature(sMeters: number, trackId: RaceTrackId): number {
+  if (!Number.isFinite(sMeters)) return 0;
+  const preset = RACE_TRACK_PRESETS[trackId] ?? RACE_TRACK_PRESETS.spa;
+  const loopLengthM = Math.max(1, preset.simLengthM);
+  let lookup = raceCurvatureLookups.get(trackId);
+
+  if (!lookup) {
+    const sampleCount = Math.max(2, Math.ceil(loopLengthM / RACE_CURVATURE_LOOKUP_STEP_M));
+    const stepM = loopLengthM / sampleCount;
+    const values = new Float32Array(sampleCount + 1);
+    for (let i = 0; i < sampleCount; i++) {
+      values[i] = evaluateRaceTrackCurvature(i * stepM, trackId);
+    }
+    // Explicitly close the table to make interpolation seamless at Start/Finish.
+    values[sampleCount] = values[0];
+    lookup = {stepM, sampleCount, values};
+    raceCurvatureLookups.set(trackId, lookup);
+  }
+
+  const wrappedS = ((sMeters % loopLengthM) + loopLengthM) % loopLengthM;
+  const samplePosition = wrappedS / lookup.stepM;
+  const index = Math.min(lookup.sampleCount - 1, Math.floor(samplePosition));
+  const fraction = samplePosition - index;
+  const from = lookup.values[index];
+  return from + (lookup.values[index + 1] - from) * fraction;
+}
+
+/**
  * Returns the nearest upcoming or active famous corner callout for HUD telemetry.
  */
 export function getRaceTrackSectorInfo(
