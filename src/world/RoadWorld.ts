@@ -8491,7 +8491,6 @@ export class RoadWorld extends THREE.Group {
     for (const texture of this.bundledVisualTextures.values()) texture.dispose();
     this.bundledVisualTextures.clear();
     this.pendingBundledVisualTextureKeys.clear();
-    this.bundledVisualTextureLoader?.manager.itemError(getBundledVisualTexturePath('terrain-grass'));
     this.bundledVisualTextureLoader = null;
     for (const m of this.disposableInstancedMeshes) m.dispose();
     for (const g of this.disposableGeometries) g.dispose();
