@@ -43,9 +43,9 @@ export function computeBloomProfile(input: BloomProfileInput): BloomProfile {
   if (input.isShowroom) {
     return {
       enabled: true,
-      strength: 0.25,
-      radius: 0.42,
-      threshold: 1.18,
+      strength: 0.16,
+      radius: 0.36,
+      threshold: 1.30,
       samples,
     };
   }
