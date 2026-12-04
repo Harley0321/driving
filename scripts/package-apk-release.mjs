@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-const CHUNK_SIZE = 1800 * 1024 * 1024; // Keep every Release asset safely below GitHub's 2 GiB limit.
+const CHUNK_SIZE = 2000 * 1024 * 1024; // Keep every Release asset safely below GitHub's 2 GiB limit.
 
 async function sha256File(filePath) {
   const hash = createHash("sha256");
@@ -100,7 +100,7 @@ async function prepare(inputPath, outputDirectory) {
     "",
     `- Complete APK: **${formatBytes(inputInfo.size)}** (${inputInfo.size} bytes)`,
     `- Packaging mode: **${parts.length === 1 ? "single APK" : `split into ${parts.length} parts`}**`,
-    "- GitHub Release asset safety ceiling: **1,800 MiB per file** (below GitHub's 2 GiB limit)",
+    "- GitHub Release asset safety ceiling: **2,000 MiB per file** (below GitHub's 2 GiB limit)",
     `- SHA-256: \`${fullHash}\``,
     "",
     "| Release file | Size |",
