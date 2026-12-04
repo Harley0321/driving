@@ -29,6 +29,7 @@ export const DEFAULT_RACE_GRID_COUNT = 8;
 export const DRAG_STRIP_DISTANCE_M = 600;
 export const DRAG_STRIP_LOOP_M = 900;
 const LAP_SPLIT_BUCKETS = 100;
+const RACE_AI_CURVE_PROBE_DISTANCES = [20, 48, 86, 134, 190] as const;
 
 function createEmptyLapSplits(): number[] {
   const splits = new Array<number>(LAP_SPLIT_BUCKETS + 1).fill(Number.NaN);
@@ -1188,7 +1189,7 @@ export function stepRaceFlow(
         cornerLimitMs = Math.min(cornerLimitMs, vImmediate);
         maxCurv = Math.max(maxCurv, cImmediate);
       }
-      const probeDists = [20, 48, 86, 134, 190];
+      const probeDists = RACE_AI_CURVE_PROBE_DISTANCES;
       for (let pi = 0; pi < probeDists.length; pi++) {
         const d = probeDists[pi];
         const c = Math.abs(evaluateRaceTrackCurvature(ai.s + d, race.trackId));
