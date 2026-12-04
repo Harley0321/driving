@@ -104,6 +104,11 @@ test('detectMobileDeviceTier classifies low-end, mid-range, and high-end phones 
     detectMobileDeviceTier({hardwareConcurrency: 6, devicePixelRatio: 3}),
     'high'
   );
+  assert.equal(
+    detectMobileDeviceTier({hardwareConcurrency: 8, deviceMemoryGb: Number.NaN, devicePixelRatio: 3}),
+    'mid',
+    'Unknown device memory must not be guessed as flagship hardware'
+  );
 });
 
 test('resolveGraphicsConfig scales DPR, shadows, grass, and redraw interval per device tier', () => {
@@ -277,14 +282,45 @@ test('Low, Medium, High, Ultra presets and low-end Auto tier scale monotonically
     devicePixelRatio: 3.0,
   });
   assert.equal(highEndPhoneUltra.tier, 'ultra');
-  assert.equal(highEndPhoneUltra.dprCap, 1.5, 'Mobile Ultra caps device pixel ratio at 1.5');
+  assert.equal(highEndPhoneUltra.dprCap, 1.4, 'Mobile Ultra caps device pixel ratio to protect sustained GPU headroom');
   assert.ok(highEndPhoneUltra.dprCap > highEndPhoneHigh.dprCap);
+  assert.equal(highEndPhoneUltra.shadowsEnabled, true, 'Keep player/nearby vehicle shadows');
+  assert.equal(highEndPhoneUltra.sceneryShadowsEnabled, false, 'Trim expensive distant scenery shadows');
+  assert.equal(highEndPhoneUltra.propShadowDetail, false, 'Avoid secondary prop shadow passes');
+  assert.equal(highEndPhoneUltra.trafficUseClearcoat, true, 'Keep detailed vehicle materials');
+  assert.equal(highEndPhoneUltra.enableBumpMaps, true, 'Keep nearby road and car surface detail');
+  assert.equal(highEndPhoneUltra.cockpitLightBudget, 'full', 'Keep full cockpit lighting');
   assert.ok(highEndPhoneUltra.shadowMapSize <= 1024);
   assert.ok(highEndPhoneUltra.shadowMapSize >= highEndPhoneHigh.shadowMapSize);
   assert.ok(highEndPhoneUltra.shadowDistanceM <= 40);
   assert.ok(highEndPhoneUltra.grassCount > highEndPhoneHigh.grassCount);
   assert.ok(highEndPhoneUltra.farCullDistanceM > highEndPhoneHigh.farCullDistanceM);
   assert.equal(highEndPhoneUltra.cockpitDetailShadows, false);
+
+  const lowEndPhoneUltra = resolveGraphicsConfig('ultra', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 4,
+    deviceMemoryGb: 2,
+    devicePixelRatio: 1.75,
+  });
+  const midRangePhoneUltra = resolveGraphicsConfig('ultra', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 6,
+    deviceMemoryGb: 4,
+    devicePixelRatio: 2.5,
+  });
+  assert.equal(lowEndPhoneUltra.tier, 'ultra');
+  assert.equal(lowEndPhoneUltra.dprCap, 1.0);
+  assert.equal(lowEndPhoneUltra.shadowsEnabled, true);
+  assert.equal(lowEndPhoneUltra.sceneryShadowsEnabled, false);
+  assert.equal(lowEndPhoneUltra.cockpitLightBudget, 'full');
+  assert.equal(midRangePhoneUltra.tier, 'ultra');
+  assert.equal(midRangePhoneUltra.dprCap, 1.2);
+  assert.equal(midRangePhoneUltra.shadowsEnabled, true);
+  assert.equal(midRangePhoneUltra.sceneryShadowsEnabled, false);
+  assert.equal(midRangePhoneUltra.trafficUseClearcoat, true);
 
   const desktopHigh = resolveGraphicsConfig('high', {
     isSoftwareGl: false,
