@@ -145,6 +145,7 @@ import {
   createShowroomBackgroundEnvMap,
   createSkyEnvironmentMap,
   createStudioCycloramaEnvMap,
+  getDetectedWebGLRendererName,
 } from './world/materials';
 import {
   DEFAULT_RACE_TRACK_ID,
@@ -397,6 +398,7 @@ export class DrivingSimApp extends xb.Script {
 
     const initialGfx = resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
       isSoftwareGl: this.isSoftwareGl,
+      gpuRenderer: getDetectedWebGLRendererName(),
     });
 
     // 1. Renderer & PBR studio lighting configuration (ACES Filmic + HDR Bloom)
@@ -2036,6 +2038,7 @@ export class DrivingSimApp extends xb.Script {
       fogBlend,
       tier,
       isSoftwareGl: this.isSoftwareGl,
+      gpuRenderer: getDetectedWebGLRendererName(),
     });
     this.bloomActive = profile.enabled;
     this.postProcessing?.setProfile(profile);
@@ -2049,6 +2052,7 @@ export class DrivingSimApp extends xb.Script {
 
     const baseGfx = resolveGraphicsConfig(clamped.graphicsQuality, {
       isSoftwareGl: this.isSoftwareGl,
+      gpuRenderer: getDetectedWebGLRendererName(),
     });
     if (!this.adaptiveController) {
       this.adaptiveController = new AdaptiveGraphicsController(
