@@ -1579,12 +1579,46 @@ export function buildWheelArchetypeWithStyle(
   const maxInnerClearance = rimR * 0.87;
   const rotorOuterR = Math.min(maxInnerClearance * 0.94, effectiveRadius * 0.59 * rotorScale);
   const rotorInnerR = rotorOuterR * 0.41;
-  const rotorDisc = new THREE.CylinderGeometry(rotorOuterR, rotorOuterR, width * 0.10, 28);
+  // Keep only the vented outer barrel wall; the two faces below provide the
+  // annular friction surfaces and leave the center/drill ports physically open.
+  const rotorDisc = new THREE.CylinderGeometry(
+    rotorOuterR,
+    rotorOuterR,
+    width * 0.10,
+    28,
+    1,
+    true
+  );
   rotorDisc.rotateZ(Math.PI / 2);
 
-  // Planar annular rotor discs with concentric UVs for cross-drilled & slotted texture
+  // Planar annular rotor faces with real through-holes plus radial UVs for the
+  // machined cross-drilled / J-hook surface texture.
   const makeRotorFace = (xOffset: number, flipY: boolean): THREE.BufferGeometry => {
-    const ring = new THREE.RingGeometry(rotorInnerR, rotorOuterR * 0.992, 28, 1);
+    const faceShape = new THREE.Shape();
+    faceShape.absarc(0, 0, rotorOuterR * 0.992, 0, Math.PI * 2, false);
+
+    const centerCutout = new THREE.Path();
+    centerCutout.absarc(0, 0, rotorInnerR, 0, Math.PI * 2, true);
+    faceShape.holes.push(centerCutout);
+
+    const drillCount = 16;
+    const drillTrackR = rotorOuterR * 0.72;
+    const drillRadius = Math.max(0.0022, rotorOuterR * 0.022);
+    for (let i = 0; i < drillCount; i++) {
+      const angle = (i / drillCount) * Math.PI * 2;
+      const drill = new THREE.Path();
+      drill.absarc(
+        Math.cos(angle) * drillTrackR,
+        Math.sin(angle) * drillTrackR,
+        drillRadius,
+        0,
+        Math.PI * 2,
+        true
+      );
+      faceShape.holes.push(drill);
+    }
+
+    const ring = new THREE.ShapeGeometry(faceShape, 36);
     const pos = ring.getAttribute('position');
     const uv = ring.getAttribute('uv');
     for (let i = 0; i < pos.count; i++) {

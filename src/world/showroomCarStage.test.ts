@@ -295,6 +295,48 @@ test('all 44 showroom vehicles map to valid, 1:1 real-world 3D exterior specs an
   assert.equal(getShowroomSpecForCar(CAR_PRESETS.hoshino_kurokaze_4w).wheelStyle, 'rally_multi_12');
 });
 
+test('performance brake rotor drill ports remain open through both friction faces', () => {
+  const radius = 0.34;
+  const width = 0.30;
+  const wheel = buildWheelArchetype(radius, width, 'prism_5');
+  const pos = wheel.brakeGeo.getAttribute('position');
+  const rimRadius = radius * 0.735;
+  const rotorOuterRadius = Math.min(rimRadius * 0.87 * 0.94, radius * 0.59);
+  const drillTrackRadius = rotorOuterRadius * 0.72;
+  const drillRadius = Math.max(0.0022, rotorOuterRadius * 0.022);
+  const faceOffset = width * 0.052;
+
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const centerY = Math.sin(angle) * drillTrackRadius;
+      const centerZ = (side > 0 ? -1 : 1) * Math.cos(angle) * drillTrackRadius;
+      let hasSolidVertexInsidePort = false;
+
+      for (let vertex = 0; vertex < pos.count; vertex++) {
+        if (Math.abs(pos.getX(vertex) - side * faceOffset) > 0.0005) continue;
+        const dy = pos.getY(vertex) - centerY;
+        const dz = pos.getZ(vertex) - centerZ;
+        if (Math.hypot(dy, dz) < drillRadius * 0.75) {
+          hasSolidVertexInsidePort = true;
+          break;
+        }
+      }
+
+      assert.equal(
+        hasSolidVertexInsidePort,
+        false,
+        `Rotor face ${side} drill port ${i} must be a real opening, not a painted dot`
+      );
+    }
+  }
+
+  wheel.tireGeo.dispose();
+  wheel.rimGeo.dispose();
+  wheel.brakeGeo.dispose();
+  wheel.caliperGeo.dispose();
+});
+
 test('ShowroomCarStage builds overhead volumetric spotlight, soft floor shadows, and updates cleanly', () => {
   const stage = new ShowroomCarStage(false);
   stage.applyCar(CAR_PRESETS.bellerive_lumiere);
