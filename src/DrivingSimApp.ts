@@ -2918,6 +2918,7 @@ export class DrivingSimApp extends xb.Script {
         this.activeGfxConfig ??
         resolveGraphicsConfig(this.drivingSettings.graphicsQuality, {
           isSoftwareGl: this.isSoftwareGl,
+          gpuRenderer: getDetectedWebGLRendererName(),
         });
       const activeCfg = this.activeGfxConfig ?? baseCfg;
       const monitorSnap = buildPerformanceMonitorSnapshot({
