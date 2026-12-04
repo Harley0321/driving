@@ -976,6 +976,7 @@ export class RoadWorld extends THREE.Group {
   private readonly raceLutX = new Float32Array(249);
   private readonly raceLutZ = new Float32Array(249);
   private readonly raceLutYaw = new Float32Array(249);
+  private readonly raceLutCurvature = new Float32Array(248);
   private readonly _raceFrameTmp: RaceCurveFrame = {x: 0, z: 0, yaw: 0};
   private readonly _raceFrameOriginTmp: RaceCurveFrame = {x: 0, z: 0, yaw: 0};
   private readonly _raceFrameTargetTmp: RaceCurveFrame = {x: 0, z: 0, yaw: 0};
@@ -2741,9 +2742,7 @@ export class RoadWorld extends THREE.Group {
       const cy = this.roadHeightAt(wrappedS + rel);
       const nx = Math.cos(frame.yaw);
       const nz = Math.sin(frame.yaw);
-      const curv = straight
-        ? 0
-        : evaluateRaceTrackCurvature(wrappedS + rel, this.raceTrackId);
+      const curv = straight ? 0 : this.evaluateCachedRaceCurvature(rel, wrappedS);
       const zPhase =
         (((worldSCont % this.segmentLength) + this.segmentLength) % this.segmentLength) /
         this.segmentLength;
@@ -3705,6 +3704,7 @@ export class RoadWorld extends THREE.Group {
     for (let i = zeroIdx + 1; i < this.raceLutX.length; i++) {
       const sPrev = (i - 1 - zeroIdx) * ds;
       const curv = evaluateRaceTrackCurvature(baseS + sPrev + ds * 0.5, this.raceTrackId);
+      this.raceLutCurvature[i - 1] = curv;
       const dYaw = curv * ds;
       const midYaw = yaw + dYaw * 0.5;
       x += Math.sin(midYaw) * ds;
@@ -3721,6 +3721,7 @@ export class RoadWorld extends THREE.Group {
     for (let i = zeroIdx - 1; i >= 0; i--) {
       const sPrev = (i + 1 - zeroIdx) * ds;
       const curv = evaluateRaceTrackCurvature(baseS + sPrev - ds * 0.5, this.raceTrackId);
+      this.raceLutCurvature[i] = curv;
       const dYaw = -curv * ds;
       const midYaw = yaw + dYaw * 0.5;
       x -= Math.sin(midYaw) * ds;
@@ -3741,6 +3742,23 @@ export class RoadWorld extends THREE.Group {
     out.z = this.raceLutZ[i0] + (this.raceLutZ[i1] - this.raceLutZ[i0]) * t;
     out.yaw = this.raceLutYaw[i0] + (this.raceLutYaw[i1] - this.raceLutYaw[i0]) * t;
     return out;
+  }
+
+  private evaluateCachedRaceCurvature(relS: number, baseS: number): number {
+    if (this.raceLutTrackId === this.raceTrackId && Number.isFinite(this.raceLutBaseS)) {
+      const baseShift = signedWrappedDelta(baseS, this.raceLutBaseS, this.raceState.loopLengthM);
+      const lutRelS = baseShift + relS;
+      if (lutRelS >= this.RACE_LUT_MIN_S && lutRelS <= this.RACE_LUT_MAX_S) {
+        // Curvature samples sit at the midpoint of each 2m integration segment.
+        const fIdx = (lutRelS - (this.RACE_LUT_MIN_S + this.RACE_LUT_STEP * 0.5)) /
+          this.RACE_LUT_STEP;
+        const i0 = Math.min(this.raceLutCurvature.length - 2, Math.max(0, Math.floor(fIdx)));
+        const t = fIdx - i0;
+        return this.raceLutCurvature[i0] +
+          (this.raceLutCurvature[i0 + 1] - this.raceLutCurvature[i0]) * t;
+      }
+    }
+    return evaluateRaceTrackCurvature(baseS + relS, this.raceTrackId);
   }
 
   private evaluateRaceCurveFrame(
