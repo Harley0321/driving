@@ -1696,7 +1696,12 @@ export class RoadWorld extends THREE.Group {
   private syncSkylineInstanceCounts(tier: ResolvedGraphicsConfig['tier']): void {
     const effectiveTier = this.softwareGl ? 'low' : tier;
     for (const [mesh, counts] of this.skylineTierInstanceCounts) {
-      mesh.count = counts[effectiveTier];
+      const nextCount = counts[effectiveTier];
+      if (mesh.count === nextCount) continue;
+      mesh.count = nextCount;
+      // The visible instance set changes by tier; refresh bounds so newly enabled
+      // outer skyline bands are not clipped by a low-tier bounding sphere.
+      mesh.computeBoundingSphere();
     }
   }
 
