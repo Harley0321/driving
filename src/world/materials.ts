@@ -1499,14 +1499,18 @@ export type ArchitecturalFacadePalette = 'curtain_wall' | 'warm_brick' | 'limest
 export function createArchitecturalFacadeTexture(
   palette: ArchitecturalFacadePalette,
   litNight: boolean,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  resolution: 512 | 1024 = 512
 ): THREE.CanvasTexture {
+  // Keep 512 logical drawing units and scale the canvas to preserve crisp linework at 1K.
   const w = 512;
   const h = 512;
+  const scale = resolution / 512;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = resolution;
+  canvas.height = resolution;
   const ctx = canvas.getContext('2d')!;
+  if (scale !== 1) ctx.scale(scale, scale);
   const rand = seededRand(
     (palette === 'curtain_wall' ? 100 : palette === 'warm_brick' ? 200 : palette === 'limestone' ? 300 : 400) +
       (litNight ? 50 : 0)
@@ -1672,14 +1676,17 @@ export function createArchitecturalFacadeTexture(
 
 export function createStorefrontTexture(
   litNight: boolean,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  resolution: 512 | 1024 = 512
 ): THREE.CanvasTexture {
   const w = 512;
   const h = 256;
+  const scale = resolution / 512;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = resolution;
+  canvas.height = resolution / 2;
   const ctx = canvas.getContext('2d')!;
+  if (scale !== 1) ctx.scale(scale, scale);
 
   ctx.fillStyle = litNight ? '#111827' : '#2c3440';
   ctx.fillRect(0, 0, w, h);
@@ -1760,9 +1767,10 @@ export function createStorefrontTexture(
 
 export function createBuildingFacadeTexture(
   litNight: boolean,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  resolution: 512 | 1024 = 512
 ): THREE.CanvasTexture {
-  return createArchitecturalFacadeTexture('curtain_wall', litNight, maxAnisotropy);
+  return createArchitecturalFacadeTexture('curtain_wall', litNight, maxAnisotropy, resolution);
 }
 
 export function createOceanWaterTexture(maxAnisotropy: number): THREE.CanvasTexture {

@@ -8,6 +8,7 @@ import {
 import {clamp} from '../sim/drivetrain';
 import {
   getBundledVisualTexturePath,
+  getUrbanFacadeTextureResolution,
   shouldUseBundledVisualTextures,
   type BundledVisualTextureId,
   type HighDetailTerrainKind,
@@ -137,7 +138,10 @@ import {
   buildBuildingArchetype,
   buildSkylineTowerGeometry,
   computeSkylineLighting,
+  createDistantSkylineLayout,
+  getSkylineLayerLimit,
   getBuildingArchetypeForPlot,
+  type DistantSkylineTowerPlacement,
   type BuildingArchetypeBundle,
   type BuildingFacadeKind,
 } from './buildings';
@@ -555,6 +559,7 @@ export class RoadWorld extends THREE.Group {
   private roofGravelTex!: THREE.CanvasTexture;
   private facadeDayTex?: THREE.CanvasTexture;
   private facadeNightTex?: THREE.CanvasTexture;
+  private facadeTextureResolution: 512 | 1024 = 512;
   private facadeDayTextures: Partial<Record<BuildingFacadeKind, THREE.CanvasTexture>> = {};
   private facadeNightTextures: Partial<Record<BuildingFacadeKind, THREE.CanvasTexture>> = {};
   private storefrontDayTex?: THREE.CanvasTexture;
@@ -855,6 +860,10 @@ export class RoadWorld extends THREE.Group {
   private outerRidgeMesh!: THREE.Mesh;
   private skylineGroup = new THREE.Group();
   private skylineInstancedMeshes: THREE.InstancedMesh[] = [];
+  private skylineTierInstanceCounts = new Map<
+    THREE.InstancedMesh,
+    Record<ResolvedGraphicsConfig['tier'], number>
+  >();
   private skylineTowerMats: THREE.MeshStandardMaterial[] = [];
   private oceanMesh!: THREE.Mesh;
 
@@ -1652,15 +1661,64 @@ export class RoadWorld extends THREE.Group {
     }
   }
 
+
+  private syncArchitecturalFacadeTextureResolution(): boolean {
+    const nextResolution = getUrbanFacadeTextureResolution(
+      this.activeGraphicsTier,
+      this.softwareGl
+    );
+    if (nextResolution === this.facadeTextureResolution) return false;
+
+    // Release the previous resolution before rebuilding the active urban palette.
+    this.facadeDayTex?.dispose();
+    this.facadeNightTex?.dispose();
+    this.storefrontDayTex?.dispose();
+    this.storefrontNightTex?.dispose();
+    for (const palette of [
+      'curtain_wall',
+      'warm_brick',
+      'limestone',
+      'charcoal_modern',
+    ] as BuildingFacadeKind[]) {
+      this.facadeDayTextures[palette]?.dispose();
+      this.facadeNightTextures[palette]?.dispose();
+    }
+    this.facadeDayTex = undefined;
+    this.facadeNightTex = undefined;
+    this.storefrontDayTex = undefined;
+    this.storefrontNightTex = undefined;
+    this.facadeDayTextures = {};
+    this.facadeNightTextures = {};
+    this.facadeTextureResolution = nextResolution;
+    return true;
+  }
+
+  private syncSkylineInstanceCounts(tier: ResolvedGraphicsConfig['tier']): void {
+    const effectiveTier = this.softwareGl ? 'low' : tier;
+    for (const [mesh, counts] of this.skylineTierInstanceCounts) {
+      mesh.count = counts[effectiveTier];
+    }
+  }
+
   private ensureSkylineFacadeTextures(litNight: boolean): THREE.CanvasTexture {
+    this.syncArchitecturalFacadeTextureResolution();
     const aniso = this.getActiveAnisotropy();
     if (litNight) {
-      return (this.facadeNightTex ??= createBuildingFacadeTexture(true, aniso));
+      return (this.facadeNightTex ??= createBuildingFacadeTexture(
+        true,
+        aniso,
+        this.facadeTextureResolution
+      ));
     }
-    return (this.facadeDayTex ??= createBuildingFacadeTexture(false, aniso));
+    return (this.facadeDayTex ??= createBuildingFacadeTexture(
+      false,
+      aniso,
+      this.facadeTextureResolution
+    ));
   }
 
   private ensureUrbanFacadeTextures(litNight: boolean): void {
+    this.syncArchitecturalFacadeTextureResolution();
     const aniso = this.getActiveAnisotropy();
     const palettes: BuildingFacadeKind[] = [
       'curtain_wall',
@@ -1672,12 +1730,14 @@ export class RoadWorld extends THREE.Group {
       const dayTex = (this.facadeDayTextures[pal] ??= createArchitecturalFacadeTexture(
         pal as ArchitecturalFacadePalette,
         false,
-        aniso
+        aniso,
+        this.facadeTextureResolution
       ));
       const nightTex = (this.facadeNightTextures[pal] ??= createArchitecturalFacadeTexture(
         pal as ArchitecturalFacadePalette,
         true,
-        aniso
+        aniso,
+        this.facadeTextureResolution
       ));
       const mat = this.bldgFacadeMats[pal];
       const nextMap = litNight ? nightTex : dayTex;
@@ -1687,8 +1747,8 @@ export class RoadWorld extends THREE.Group {
         mat.needsUpdate = true;
       }
     }
-    const sfDay = (this.storefrontDayTex ??= createStorefrontTexture(false, aniso));
-    const sfNight = (this.storefrontNightTex ??= createStorefrontTexture(true, aniso));
+    const sfDay = (this.storefrontDayTex ??= createStorefrontTexture(false, aniso, this.facadeTextureResolution));
+    const sfNight = (this.storefrontNightTex ??= createStorefrontTexture(true, aniso, this.facadeTextureResolution));
     const nextSfMap = litNight ? sfNight : sfDay;
     if (this.bldgStorefrontMat.map !== nextSfMap || this.bldgStorefrontMat.emissiveMap !== sfNight) {
       this.bldgStorefrontMat.map = nextSfMap;
@@ -2235,40 +2295,15 @@ export class RoadWorld extends THREE.Group {
     );
     this.skylineTowerMats.push(skylineCoolMat, skylineWarmMat);
 
-    const skylineCount = 42;
-    const skylineBuckets: number[][] = Array.from({length: 8}, () => []);
-    const skylineTransforms: Array<{
-      px: number;
-      py: number;
-      pz: number;
-      rotY: number;
-      sx: number;
-      sy: number;
-      sz: number;
-    }> = [];
+    const skylinePlacements = createDistantSkylineLayout();
+    const skylineBuckets: DistantSkylineTowerPlacement[][] = Array.from(
+      {length: 8},
+      () => []
+    );
 
-    for (let i = 0; i < skylineCount; i++) {
-      const angle = (i / skylineCount) * Math.PI * 2;
-      // Keep a clear corridor opening straight ahead/behind on the road axis
-      if (Math.abs(Math.cos(angle)) > 0.96) continue;
-      const dist = 148 + (i % 4) * 11;
-      const h = 18 + ((i * 19) % 7) * 7.8;
-      const w = 7.5 + (i % 3) * 3.5;
-
-      const geoIdx = i % skylineGeos.length;
-      const matIdx = i % 3 === 0 ? 0 : 1;
-      const bucketIdx = geoIdx * 2 + matIdx;
-      const tIdx = skylineTransforms.length;
-      skylineTransforms.push({
-        px: Math.sin(angle) * dist,
-        py: -2.5,
-        pz: -Math.cos(angle) * dist,
-        rotY: -angle,
-        sx: w,
-        sy: h,
-        sz: w,
-      });
-      skylineBuckets[bucketIdx].push(tIdx);
+    for (const placement of skylinePlacements) {
+      const bucketIdx = placement.geometryVariant * 2 + (placement.warmWindows ? 1 : 0);
+      skylineBuckets[bucketIdx].push(placement);
     }
 
     for (let geoIdx = 0; geoIdx < skylineGeos.length; geoIdx++) {
@@ -2279,15 +2314,38 @@ export class RoadWorld extends THREE.Group {
         const instMesh = this.trackInstanced(
           new THREE.InstancedMesh(skylineGeos[geoIdx], mat, list.length)
         );
+        const tierCounts: Record<ResolvedGraphicsConfig['tier'], number> = {
+          low: 0,
+          medium: 0,
+          high: 0,
+          ultra: 0,
+        };
         instMesh.xb = {pointerEvents: 'none'};
         for (let k = 0; k < list.length; k++) {
-          const t = skylineTransforms[list[k]];
-          _dummy.position.set(t.px, t.py, t.pz);
-          _dummy.rotation.set(0, t.rotY, 0);
-          _dummy.scale.set(t.sx, t.sy, t.sz);
+          const placement = list[k];
+          _dummy.position.set(
+            Math.sin(placement.angleRad) * placement.distanceM,
+            -2.5,
+            -Math.cos(placement.angleRad) * placement.distanceM
+          );
+          _dummy.rotation.set(0, -placement.angleRad, 0);
+          _dummy.scale.set(
+            placement.widthM,
+            placement.heightM,
+            placement.depthM
+          );
           _dummy.updateMatrix();
           instMesh.setMatrixAt(k, _dummy.matrix);
+
+          for (const tier of ['low', 'medium', 'high', 'ultra'] as const) {
+            if (placement.layerIndex < getSkylineLayerLimit(tier)) {
+              tierCounts[tier]++;
+            }
+          }
         }
+        const initialTier = this.softwareGl ? 'low' : this.activeGraphicsTier;
+        instMesh.count = tierCounts[initialTier];
+        this.skylineTierInstanceCounts.set(instMesh, tierCounts);
         instMesh.instanceMatrix.needsUpdate = true;
         instMesh.computeBoundingSphere();
         this.skylineInstancedMeshes.push(instMesh);
@@ -5785,6 +5843,8 @@ export class RoadWorld extends THREE.Group {
     const sceneryShadowsEnabled = cfg.sceneryShadowsEnabled && !isMobileRace;
 
     this.activeGraphicsTier = cfg.tier;
+    this.syncSkylineInstanceCounts(cfg.tier);
+    const facadeTextureResolutionChanged = this.syncArchitecturalFacadeTextureResolution();
     this.activeReflectionScale = clamp(cfg.reflectionScale ?? 1.0, 0.1, 1.0);
     this.shadowsEnabled = cfg.shadowsEnabled;
     this.shadowMapSizeOverride = cfg.shadowsEnabled ? cfg.shadowMapSize : 0;
@@ -6024,6 +6084,9 @@ export class RoadWorld extends THREE.Group {
     for (const rc of this.raceCars) {
       toggleClearcoat(rc.bodyMat, cfg.trafficUseClearcoat ? 0.95 : 0);
       rc.bodyMat.envMapIntensity = carEnvBoost;
+    }
+    if (facadeTextureResolutionChanged) {
+      this.applyEnvironmentState();
     }
     const {bg} = this.getEffectiveBackgroundPreset();
     this.updateSunShadowConfig(this.activeAtmosphere, bg.id);
@@ -8498,6 +8561,7 @@ export class RoadWorld extends THREE.Group {
     this.pendingBundledVisualTextureKeys.clear();
     this.bundledVisualTextureLoader = null;
     for (const m of this.disposableInstancedMeshes) m.dispose();
+    this.skylineTierInstanceCounts.clear();
     for (const g of this.disposableGeometries) g.dispose();
     for (const m of this.disposableMaterials) m.dispose();
     this.roadTex2Lane.dispose();

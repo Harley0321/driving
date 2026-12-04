@@ -5,6 +5,8 @@ import {
   buildBuildingArchetype,
   buildSkylineTowerGeometry,
   computeSkylineLighting,
+  createDistantSkylineLayout,
+  getSkylineLayerLimit,
   getBuildingArchetypeForPlot,
 } from './buildings';
 
@@ -78,4 +80,29 @@ test('distant skyline disables fake emissive yellow glow in bright daylight and 
     assert.ok(geo.getAttribute('position').count >= 36);
     geo.dispose();
   }
+});
+
+test('distant skyline adds deterministic depth bands while preserving the road-facing corridor', () => {
+  const layout = createDistantSkylineLayout();
+  const repeated = createDistantSkylineLayout();
+  assert.deepEqual(layout, repeated, 'skyline placements must remain deterministic');
+
+  const byLayer = [0, 1, 2, 3].map((layer) =>
+    layout.filter((placement) => placement.layerIndex === layer)
+  );
+  assert.ok(byLayer.every((placements) => placements.length >= 30));
+  assert.ok(layout.length >= 180, 'the complete skyline should have multiple visible depth bands');
+
+  for (const placement of layout) {
+    assert.ok(Math.abs(Math.cos(placement.angleRad)) <= 0.96);
+    assert.ok(placement.distanceM >= 148 && placement.distanceM <= 482);
+    assert.ok(placement.heightM >= 15 && placement.heightM <= 78);
+    assert.ok(placement.widthM > 0 && placement.depthM > 0);
+    assert.ok(placement.geometryVariant >= 0 && placement.geometryVariant <= 3);
+  }
+
+  assert.equal(getSkylineLayerLimit('low'), 1);
+  assert.equal(getSkylineLayerLimit('medium'), 2);
+  assert.equal(getSkylineLayerLimit('high'), 3);
+  assert.equal(getSkylineLayerLimit('ultra'), 4);
 });
