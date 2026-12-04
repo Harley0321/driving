@@ -1,7 +1,7 @@
 import {cp, mkdir, readdir, rm} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
-import {basename, dirname, extname, join, relative, resolve} from 'node:path';
+import {basename, join, relative, resolve} from 'node:path';
 
 const root = process.cwd();
 const modelRoot = resolve(root, 'public/assets/models');
