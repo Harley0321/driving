@@ -378,19 +378,44 @@ export class DrivingSimApp extends xb.Script {
           isSoftwareGl: this.isSoftwareGl,
         });
         this.bloomActive = initBloom.enabled;
-        this.postProcessing = new SimPostProcessing(renderer, scene, camera, initBloom);
-        xb.core.renderSceneOverride = (activeRenderer, activeScene, activeCamera) => {
-          if (
-            activeRenderer instanceof THREE.WebGLRenderer &&
-            !activeRenderer.xr?.isPresenting &&
-            this.postProcessing &&
-            this.bloomActive
-          ) {
-            this.postProcessing.render(activeScene, activeCamera);
-          } else {
-            activeRenderer.render(activeScene, activeCamera);
-          }
-        };
+        try {
+          this.postProcessing = new SimPostProcessing(renderer, scene, camera, initBloom);
+          xb.core.renderSceneOverride = (activeRenderer, activeScene, activeCamera) => {
+            if (
+              activeRenderer instanceof THREE.WebGLRenderer &&
+              !activeRenderer.xr?.isPresenting &&
+              this.postProcessing &&
+              this.bloomActive
+            ) {
+              try {
+                this.postProcessing.render(activeScene, activeCamera);
+              } catch (error) {
+                // A device-specific post-processing failure must never blank the showroom or driving scene.
+                console.warn(
+                  '[ClutchCraft XR] Bloom disabled after a renderer error; falling back to direct rendering.',
+                  error
+                );
+                this.bloomActive = false;
+                this.postProcessing.dispose();
+                this.postProcessing = null;
+                activeRenderer.setRenderTarget(null);
+                activeRenderer.render(activeScene, activeCamera);
+              }
+            } else {
+              activeRenderer.render(activeScene, activeCamera);
+            }
+          };
+        } catch (error) {
+          // Some mobile GPUs cannot allocate the HDR target used by bloom. Keep the
+          // normal WebGL renderer active so the showroom and vehicle meshes still render.
+          console.warn(
+            '[ClutchCraft XR] Bloom is unavailable on this device; using direct rendering.',
+            error
+          );
+          this.postProcessing?.dispose();
+          this.postProcessing = null;
+          this.bloomActive = false;
+        }
       }
 
       renderer.domElement.addEventListener('webglcontextlost', (e) => {
@@ -403,6 +428,8 @@ export class DrivingSimApp extends xb.Script {
         renderer.toneMappingExposure = 1.05;
         if (!this.isSoftwareGl) {
           this.postProcessing?.dispose();
+          this.postProcessing = null;
+          this.bloomActive = false;
           const activeTier = this.activeGfxConfig?.tier ?? initialGfx.tier;
           const restoredProfile = computeBloomProfile({
             isShowroom: this.gameState === 'title',
@@ -412,13 +439,24 @@ export class DrivingSimApp extends xb.Script {
             tier: activeTier,
             isSoftwareGl: this.isSoftwareGl,
           });
-          this.postProcessing = new SimPostProcessing(
-            renderer,
-            scene,
-            camera,
-            restoredProfile
-          );
-          this.syncBloomProfile();
+          try {
+            this.postProcessing = new SimPostProcessing(
+              renderer,
+              scene,
+              camera,
+              restoredProfile
+            );
+            this.syncBloomProfile();
+          } catch (error) {
+            // Context recovery must also tolerate GPUs without the HDR render target.
+            console.warn(
+              '[ClutchCraft XR] Bloom could not be restored; keeping direct rendering enabled.',
+              error
+            );
+            this.postProcessing?.dispose();
+            this.postProcessing = null;
+            this.bloomActive = false;
+          }
         }
         this.refreshEnvironmentMap();
         this.showToast('3D graphics context restored.', 'good');
