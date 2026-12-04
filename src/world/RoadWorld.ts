@@ -410,6 +410,13 @@ export class RoadWorld extends THREE.Group {
     BACKGROUND_PRESETS.alpine_day,
     WEATHER_PRESETS.clear
   );
+  private readonly effectiveBackgroundScratch: {
+    bg: BackgroundPreset;
+    raceEnv: RaceEnvironmentSpec | null;
+  } = {bg: BACKGROUND_PRESETS.alpine_day, raceEnv: null};
+  private lastEffectiveBackgroundScenario: ScenarioId | null = null;
+  private lastEffectiveBackgroundId: BackgroundId | null = null;
+  private lastEffectiveRaceTrackId: RaceTrackId | null = null;
   private callbacks: WorldCallbacks;
 
   // Player world pose along corridor
@@ -1993,14 +2000,29 @@ export class RoadWorld extends THREE.Group {
     bg: BackgroundPreset;
     raceEnv: RaceEnvironmentSpec | null;
   } {
-    if (this.scenarioId !== 'race') {
-      return {bg: BACKGROUND_PRESETS[this.backgroundId], raceEnv: null};
+    if (
+      this.lastEffectiveBackgroundScenario !== this.scenarioId ||
+      this.lastEffectiveBackgroundId !== this.backgroundId ||
+      this.lastEffectiveRaceTrackId !== this.raceTrackId
+    ) {
+      const out = this.effectiveBackgroundScratch;
+      if (this.scenarioId !== 'race') {
+        out.bg = BACKGROUND_PRESETS[this.backgroundId];
+        out.raceEnv = null;
+      } else {
+        const resolved = resolveRaceBackgroundPreset(
+          BACKGROUND_PRESETS,
+          this.backgroundId,
+          this.raceTrackId
+        );
+        out.bg = resolved.bg;
+        out.raceEnv = resolved.raceEnv;
+      }
+      this.lastEffectiveBackgroundScenario = this.scenarioId;
+      this.lastEffectiveBackgroundId = this.backgroundId;
+      this.lastEffectiveRaceTrackId = this.raceTrackId;
     }
-    return resolveRaceBackgroundPreset(
-      BACKGROUND_PRESETS,
-      this.backgroundId,
-      this.raceTrackId
-    );
+    return this.effectiveBackgroundScratch;
   }
 
   private getRaceRoadTextureForTrack(trackId: RaceTrackId): THREE.CanvasTexture {
