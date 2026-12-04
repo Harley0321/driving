@@ -39,13 +39,17 @@ export interface TutorialStepOutcome {
 export function updateTutorialProgress(
   progress: TutorialProgressState,
   state: DrivetrainState,
-  dt: number
-): TutorialStepOutcome {
-  const outcome: TutorialStepOutcome = {
+  dt: number,
+  outcome: TutorialStepOutcome = {
     advanced: false,
     justCompletedTutorial: false,
     biteHoldSuccessTriggered: false,
-  };
+  }
+): TutorialStepOutcome {
+  // Clear a reusable result object so callers can avoid a per-frame allocation.
+  outcome.advanced = false;
+  outcome.justCompletedTutorial = false;
+  outcome.biteHoldSuccessTriggered = false;
 
   if (progress.completed) return outcome;
 
