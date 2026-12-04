@@ -33,7 +33,7 @@ The repository includes a GitHub Actions workflow at `.github/workflows/build-ap
 
 For local Android builds, install the Android SDK and Java 21, build the web app, then initialize/sync the Capacitor Android project and run Gradle from the generated `android` directory.
 
-GitHub Releases are the only large APK binary store; generated APKs are not committed to Git or retained as Actions artifacts. The release workflow publishes a single APK when it is at most 2,000 MiB; larger builds are split into checksummed parts that can be reassembled with `scripts/package-apk-release.mjs`. See [the APK distribution capacity sprint](docs/APK_DISTRIBUTION_CAPACITY_SPRINT.md) for limits and instructions.
+GitHub Releases are the only large APK binary store; generated APKs are not committed to Git or retained as Actions artifacts. The production build also generates a bundled 1K biome/road/rock texture pack for High and Ultra hardware-rendered graphics tiers; see [the visual asset sprint](docs/HIGH_QUALITY_VISUAL_ASSET_SPRINT.md). The release workflow publishes a single APK when it is at most 2,000 MiB; larger builds are split into checksummed parts that can be reassembled with `scripts/package-apk-release.mjs`. See [the APK distribution capacity sprint](docs/APK_DISTRIBUTION_CAPACITY_SPRINT.md) for limits and instructions.
 
 ## Main source areas
 
