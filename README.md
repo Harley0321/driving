@@ -1,0 +1,47 @@
+# ClutchCraft XR
+
+ClutchCraft XR is a browser-based 3D manual-transmission driving simulator built with TypeScript, Three.js, XRBlocks, and Vite. The Android package is produced through Capacitor.
+
+## Requirements
+
+- Node.js 22 or newer
+- npm
+- Android Studio and Android SDK for local Android packaging
+- Java 21 for the Android Gradle build
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+Vite serves the development app on port 3000 by default.
+
+## Validate and build
+
+```bash
+npm run lint
+npm run build
+```
+
+The production build runs mobile asset optimization, strict TypeScript checking, and Vite bundling. The repository's CI workflow also executes the TypeScript tests under `src/**/*.test.ts` using Node's test runner through `tsx`.
+
+## Android APK
+
+The repository includes a GitHub Actions workflow at `.github/workflows/build-apk.yml`. It builds the web app, synchronizes the Capacitor Android project, and assembles a debug APK. Download the generated `ClutchCraft-XR-apk` artifact from the successful workflow run.
+
+For local Android builds, install the Android SDK and Java 21, build the web app, then initialize/sync the Capacitor Android project and run Gradle from the generated `android` directory.
+
+## Main source areas
+
+- `src/DrivingSimApp.ts` — application orchestration and runtime state
+- `src/sim/` — drivetrain, clutch assistance, settings, analytics, and simulation logic
+- `src/systems/` — audio, display, haptics, and input managers
+- `src/world/` — vehicle, cockpit, road, environment, camera, and rendering systems
+- `src/ui/` — opening splash and game interface
+- `scripts/optimize-mobile-assets.mjs` — mobile model/texture asset optimization
+
+## Development workflow
+
+Work on feature branches, keep changes focused, and require the CI and Android build workflows to pass before merging to `main`. See [the Agile repair sprint](docs/AGILE_REPAIR_SPRINT.md) for the current validation priorities.
