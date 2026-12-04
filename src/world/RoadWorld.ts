@@ -2391,7 +2391,8 @@ export class RoadWorld extends THREE.Group {
       geo.setIndex(indices);
 
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.frustumCulled = true;
+      // The ribbon buffer is rewritten in camera-relative world space every frame.
+      mesh.frustumCulled = false;
       mesh.receiveShadow = receiveShadow;
       mesh.xb = {pointerEvents: 'none'};
       this.raceRibbonGroup.add(mesh);
@@ -3979,7 +3980,7 @@ export class RoadWorld extends THREE.Group {
       const mesh = this.trackInstanced(
         new THREE.InstancedMesh(this.trackGeo(geo), mat, placements.length)
       );
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = true;
       mesh.castShadow = castShadow && this.shadowsEnabled;
       mesh.receiveShadow = true;
       mesh.visible = false;
