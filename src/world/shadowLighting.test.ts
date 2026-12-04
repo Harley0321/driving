@@ -199,3 +199,20 @@ test('mobile enforces single directional sun light with <=1024 shadow map and ti
   assert.equal(Number(mobileHigh.castShadow) + Number(keyCfg.castShadow), 1);
 });
 
+
+test('computeTexelSnappedShadowOffset reuses a supplied output tuple', () => {
+  const params = {
+    worldShiftX: -1.73,
+    worldShiftY: -0.84,
+    worldShiftZ: 127.89,
+    sunDirection: BACKGROUND_PRESETS.golden_sunset.sunDirection,
+    frustumHalfWidth: 18,
+    frustumHalfHeight: 20,
+    mapSize: 1024,
+  };
+  const expected = computeTexelSnappedShadowOffset(params);
+  const out: [number, number, number] = [0, 0, 0];
+  const actual = computeTexelSnappedShadowOffset({...params, out});
+  assert.equal(actual, out);
+  assert.deepEqual(actual, expected);
+});
