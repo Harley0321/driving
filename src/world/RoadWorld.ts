@@ -2811,9 +2811,18 @@ export class RoadWorld extends THREE.Group {
         }
       }
       const geo = this.trackGeo(new THREE.BufferGeometry());
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const posAttr = new THREE.BufferAttribute(pos, 3);
+      const normAttr = new THREE.BufferAttribute(norm, 3);
+      const uvAttr = new THREE.BufferAttribute(uv, 2);
+      // These camera-relative ribbon buffers are rewritten while driving. Dynamic
+      // usage lets mobile GPU drivers optimize recurring uploads instead of
+      // treating every frame as a one-time static mesh upload.
+      posAttr.setUsage(THREE.DynamicDrawUsage);
+      normAttr.setUsage(THREE.DynamicDrawUsage);
+      uvAttr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('position', posAttr);
+      geo.setAttribute('normal', normAttr);
+      geo.setAttribute('uv', uvAttr);
       geo.setIndex(indices);
 
       const mesh = new THREE.Mesh(geo, mat);
