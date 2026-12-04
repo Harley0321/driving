@@ -75,10 +75,13 @@ for (const source of models) {
 
 // DRACOLoader.setDecoderPath('/draco/') expects the decoder files directly
 // inside public/draco/, not nested under the source package's "gltf" folder.
-await cp(join(decoderRoot, 'draco', 'gltf'), outputDraco, {
-  recursive: true,
-  force: true,
-});
+const dracoRoot = join(decoderRoot, 'draco', 'gltf');
+for (const name of await readdir(dracoRoot)) {
+  await cp(join(dracoRoot, name), join(outputDraco, name), {
+    recursive: true,
+    force: true,
+  });
+}
 
 // Copy only the Basis transcoder entry points, matching KTX2Loader's configured path.
 const basisRoot = join(decoderRoot, 'basis');
