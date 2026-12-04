@@ -2177,10 +2177,9 @@ export class DrivingSimApp extends xb.Script {
           scene.environment = cached;
           return;
         }
-        const nextEnv =
-          stageAtm.spec.id === 'studio_background'
-            ? createStudioCycloramaEnvMap(renderer, scene)
-            : createShowroomBackgroundEnvMap(renderer, scene, stageAtm.spec);
+        // The default cyclorama has a dedicated HDRI too: use its studio softbox,
+        // rim-strip, and floor-bounce reflections just like every other showroom preset.
+        const nextEnv = createShowroomBackgroundEnvMap(renderer, scene, stageAtm.spec);
         if (nextEnv) {
           this.envCache.set(cacheKey, nextEnv);
         }
