@@ -476,37 +476,37 @@ test('showroom zoom promotes body, tire, rotor and cockpit materials to close-up
     activeTireMat: THREE.MeshStandardMaterial;
     activeRotorMat: THREE.MeshStandardMaterial;
     closeDetailTextures: {
-      paintNormal: THREE.DataTexture;
-      seat: {colorMap: THREE.DataTexture};
       tire: THREE.CanvasTexture | null;
       rotor: THREE.CanvasTexture | null;
     } | null;
   };
+  const textureWidth = (texture: THREE.Texture | null | undefined): number | undefined =>
+    (texture?.image as {width?: number} | undefined)?.width;
   assert.ok(internal.activeInteriorMat instanceof THREE.MeshPhysicalMaterial);
-  assert.equal(internal.activeInteriorMat.map?.image.width, 256);
+  assert.equal(textureWidth(internal.activeInteriorMat.map), 256);
   assert.ok(internal.closeDetailTextures, 'high tier should prewarm close-up maps during car preparation');
 
   stage.setInspectionZoom(0.70);
-  assert.equal(internal.activeInteriorMat.map?.image.width, 512);
+  assert.equal(textureWidth(internal.activeInteriorMat.map), 512);
   assert.equal(
-    (internal.activeBodyMat.clearcoatNormalMap as THREE.Texture | null)?.image.width,
+    textureWidth(internal.activeBodyMat.clearcoatNormalMap),
     512
   );
   if (internal.closeDetailTextures?.tire) {
-    assert.equal(internal.activeTireMat.map?.image.width, 512);
+    assert.equal(textureWidth(internal.activeTireMat.map), 512);
   }
   if (internal.closeDetailTextures?.rotor) {
-    assert.equal(internal.activeRotorMat.map?.image.width, 512);
+    assert.equal(textureWidth(internal.activeRotorMat.map), 512);
   }
 
   stage.setGraphicsProfile('medium');
-  assert.equal(internal.activeInteriorMat.map?.image.width, 256);
+  assert.equal(textureWidth(internal.activeInteriorMat.map), 256);
   assert.equal(
-    (internal.activeBodyMat.clearcoatNormalMap as THREE.Texture | null)?.image.width,
+    textureWidth(internal.activeBodyMat.clearcoatNormalMap),
     256
   );
   stage.setInspectionZoom(1.0);
-  assert.equal(internal.activeInteriorMat.map?.image.width, 256);
+  assert.equal(textureWidth(internal.activeInteriorMat.map), 256);
   stage.dispose();
 });
 
