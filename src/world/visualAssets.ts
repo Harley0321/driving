@@ -35,8 +35,8 @@ export function shouldUseBundledVisualTextures(
 }
 
 /**
- * City façade textures follow the same GPU policy as the 2K terrain pack:
- * only capable hardware-rendered tiers allocate 2K urban surfaces.
+ * City façade textures use a separate resolution policy:
+ * capable hardware-rendered tiers allocate 1K urban surfaces, while other tiers use 512px.
  */
 export function getUrbanFacadeTextureResolution(
   tier: ResolvedGraphicsTier,
