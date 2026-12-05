@@ -1466,14 +1466,12 @@ export class RoadWorld extends THREE.Group {
 
 
   private isBundledVisualTextureDesired(id: BundledVisualTextureId): boolean {
-    if (id === `terrain-${this.activeTerrainVisualKind}`) return true;
-    if (id === `terrain-${this.activeMoundVisualKind}`) return true;
-    if (id === 'terrain-beach_sand' && this.activeBeachVisualsEnabled) return true;
-    return (
-      id === 'surface-asphalt-height' ||
-      id === 'surface-rock-albedo' ||
-      id === 'surface-rock-height'
-    );
+    const terrainIds = [this.activeTerrainVisualKind, this.activeMoundVisualKind];
+    for (const kind of terrainIds) {
+      if (id === `terrain-${kind}` || id === `terrain-${kind}-normal` || id === `terrain-${kind}-roughness`) return true;
+    }
+    if (this.activeBeachVisualsEnabled && (id === 'terrain-beach_sand' || id === 'terrain-beach_sand-normal' || id === 'terrain-beach_sand-roughness')) return true;
+    return id.startsWith('surface-asphalt-') || id.startsWith('surface-rock-');
   }
 
   private applyBundledVisualTextureMaterials(): void {
@@ -1482,10 +1480,14 @@ export class RoadWorld extends THREE.Group {
         ? this.bundledVisualTextures.get(`terrain-${this.activeTerrainVisualKind}`)
         : undefined;
       const nextTerrain = terrainTexture ?? this.ensureTerrainTexture(this.activeTerrainVisualKind);
-      if (this.terrainMat.map !== nextTerrain) {
-        this.terrainMat.map = nextTerrain;
-        this.terrainMat.needsUpdate = true;
-      }
+      const terrainNormal = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get(`terrain-${this.activeTerrainVisualKind}-normal`) : undefined;
+      const terrainRoughness = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get(`terrain-${this.activeTerrainVisualKind}-roughness`) : undefined;
+      const changed = this.terrainMat.map !== nextTerrain || this.terrainMat.normalMap !== (terrainNormal ?? null) || this.terrainMat.roughnessMap !== (terrainRoughness ?? null);
+      this.terrainMat.map = nextTerrain;
+      this.terrainMat.normalMap = terrainNormal ?? null;
+      this.terrainMat.roughnessMap = terrainRoughness ?? null;
+      if (terrainNormal) this.terrainMat.normalScale.set(0.48, 0.48);
+      if (changed) this.terrainMat.needsUpdate = true;
     }
 
     if (this.moundMat) {
@@ -1493,10 +1495,14 @@ export class RoadWorld extends THREE.Group {
         ? this.bundledVisualTextures.get(`terrain-${this.activeMoundVisualKind}`)
         : undefined;
       const nextMound = moundTexture ?? this.ensureTerrainTexture(this.activeMoundVisualKind);
-      if (this.moundMat.map !== nextMound) {
-        this.moundMat.map = nextMound;
-        this.moundMat.needsUpdate = true;
-      }
+      const moundNormal = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get(`terrain-${this.activeMoundVisualKind}-normal`) : undefined;
+      const moundRoughness = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get(`terrain-${this.activeMoundVisualKind}-roughness`) : undefined;
+      const changed = this.moundMat.map !== nextMound || this.moundMat.normalMap !== (moundNormal ?? null) || this.moundMat.roughnessMap !== (moundRoughness ?? null);
+      this.moundMat.map = nextMound;
+      this.moundMat.normalMap = moundNormal ?? null;
+      this.moundMat.roughnessMap = moundRoughness ?? null;
+      if (moundNormal) this.moundMat.normalScale.set(0.42, 0.42);
+      if (changed) this.moundMat.needsUpdate = true;
     }
 
     if (this.beachSandMat) {
@@ -1508,31 +1514,41 @@ export class RoadWorld extends THREE.Group {
           ? this.bundledVisualTextures.get('terrain-beach_sand')
           : undefined;
       const nextBeach = beachTexture ?? this.beachSandFallbackTex ?? this.grassTex;
-      if (this.beachSandMat.map !== nextBeach) {
-        this.beachSandMat.map = nextBeach;
-        this.beachSandMat.needsUpdate = true;
-      }
+      const beachNormal = this.bundledVisualTexturesEnabled && this.activeBeachVisualsEnabled ? this.bundledVisualTextures.get('terrain-beach_sand-normal') : undefined;
+      const beachRoughness = this.bundledVisualTexturesEnabled && this.activeBeachVisualsEnabled ? this.bundledVisualTextures.get('terrain-beach_sand-roughness') : undefined;
+      const changed = this.beachSandMat.map !== nextBeach || this.beachSandMat.normalMap !== (beachNormal ?? null) || this.beachSandMat.roughnessMap !== (beachRoughness ?? null);
+      this.beachSandMat.map = nextBeach;
+      this.beachSandMat.normalMap = beachNormal ?? null;
+      this.beachSandMat.roughnessMap = beachRoughness ?? null;
+      if (beachNormal) this.beachSandMat.normalScale.set(0.36, 0.36);
+      if (changed) this.beachSandMat.needsUpdate = true;
     }
 
-    const asphaltHeight = this.bundledVisualTexturesEnabled
-      ? this.bundledVisualTextures.get('surface-asphalt-height')
-      : undefined;
+    const asphaltHeight = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-asphalt-height') : undefined;
+    const asphaltAlbedo = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-asphalt-albedo') : undefined;
+    const asphaltNormal = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-asphalt-normal') : undefined;
+    const asphaltRoughness = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-asphalt-roughness') : undefined;
     if (this.roadMat) {
-      const nextRoadBump = this.activeEnableBumpMaps
-        ? asphaltHeight ?? this.roadBumpTex ?? null
-        : null;
-      const bumpChanged = this.roadMat.bumpMap !== nextRoadBump;
+      const nextRoadBump = this.activeEnableBumpMaps ? asphaltHeight ?? this.roadBumpTex ?? null : null;
+      const nextRoadMap = asphaltAlbedo ?? this.roadTex2Lane;
+      const nextRoadNormal = asphaltNormal ?? this.roadNormalTex;
+      const nextRoadRoughness = asphaltRoughness ?? this.roadRoughnessTex;
+      const changed = this.roadMat.map !== nextRoadMap || this.roadMat.bumpMap !== nextRoadBump || this.roadMat.normalMap !== nextRoadNormal || this.roadMat.roughnessMap !== nextRoadRoughness;
+      this.roadMat.map = nextRoadMap;
       this.roadMat.bumpMap = nextRoadBump;
+      this.roadMat.normalMap = nextRoadNormal;
+      this.roadMat.roughnessMap = nextRoadRoughness;
+      if (asphaltNormal) this.roadMat.normalScale.set(0.28, 0.28);
       this.roadMat.bumpScale = this.activeEnableBumpMaps ? (asphaltHeight ? 0.032 : 0.045) : 0;
-      if (bumpChanged) this.roadMat.needsUpdate = true;
+      if (changed) this.roadMat.needsUpdate = true;
     }
 
     const rockAlbedo = this.bundledVisualTexturesEnabled
       ? this.bundledVisualTextures.get('surface-rock-albedo')
       : undefined;
-    const rockHeight = this.bundledVisualTexturesEnabled
-      ? this.bundledVisualTextures.get('surface-rock-height')
-      : undefined;
+    const rockHeight = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-rock-height') : undefined;
+    const rockNormal = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-rock-normal') : undefined;
+    const rockRoughness = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-rock-roughness') : undefined;
     for (const mat of [this.cliffMat, this.boulderMat]) {
       if (!mat) continue;
       const nextMap = rockAlbedo ?? this.rockTex;
@@ -1541,8 +1557,12 @@ export class RoadWorld extends THREE.Group {
         : null;
       const mapChanged = mat.map !== nextMap;
       const bumpChanged = mat.bumpMap !== nextBump;
+      const pbrChanged = mat.normalMap !== (rockNormal ?? null) || mat.roughnessMap !== (rockRoughness ?? null);
       mat.map = nextMap;
       mat.bumpMap = nextBump;
+      mat.normalMap = rockNormal ?? null;
+      mat.roughnessMap = rockRoughness ?? null;
+      if (rockNormal) mat.normalScale.set(0.62, 0.62);
       if (rockHeight) {
         mat.bumpScale = mat === this.cliffMat ? 0.13 : 0.11;
       } else {
@@ -1550,7 +1570,7 @@ export class RoadWorld extends THREE.Group {
           ? mat === this.cliffMat ? 0.26 : 0.2
           : 0;
       }
-      if (mapChanged || bumpChanged) mat.needsUpdate = true;
+      if (mapChanged || bumpChanged || pbrChanged) mat.needsUpdate = true;
     }
   }
 
@@ -1581,7 +1601,7 @@ export class RoadWorld extends THREE.Group {
             return;
           }
 
-          const isDataTexture = id.endsWith('-height');
+          const isDataTexture = id.endsWith('-height') || id.endsWith('-normal') || id.endsWith('-roughness');
           texture.colorSpace = isDataTexture ? THREE.NoColorSpace : THREE.SRGBColorSpace;
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.RepeatWrapping;
@@ -1628,14 +1648,19 @@ export class RoadWorld extends THREE.Group {
       }
     }
 
-    this.loadBundledVisualTexture(`terrain-${this.activeTerrainVisualKind}`);
-    this.loadBundledVisualTexture(`terrain-${this.activeMoundVisualKind}`);
+    for (const kind of new Set([this.activeTerrainVisualKind, this.activeMoundVisualKind])) {
+      this.loadBundledVisualTexture(`terrain-${kind}`);
+      this.loadBundledVisualTexture(`terrain-${kind}-normal`);
+      this.loadBundledVisualTexture(`terrain-${kind}-roughness`);
+    }
     if (this.activeBeachVisualsEnabled) {
       this.loadBundledVisualTexture('terrain-beach_sand');
+      this.loadBundledVisualTexture('terrain-beach_sand-normal');
+      this.loadBundledVisualTexture('terrain-beach_sand-roughness');
     }
-    this.loadBundledVisualTexture('surface-asphalt-height');
-    this.loadBundledVisualTexture('surface-rock-albedo');
-    this.loadBundledVisualTexture('surface-rock-height');
+    for (const id of ['surface-asphalt-albedo', 'surface-asphalt-height', 'surface-asphalt-normal', 'surface-asphalt-roughness', 'surface-rock-albedo', 'surface-rock-height', 'surface-rock-normal', 'surface-rock-roughness'] as const) {
+      this.loadBundledVisualTexture(id);
+    }
     this.applyBundledVisualTextureMaterials();
   }
 
