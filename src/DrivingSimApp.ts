@@ -184,6 +184,7 @@ import {
 } from './world/performanceLod';
 import {SimPostProcessing, canUseHdrBloom, computeBloomProfile} from './world/postProcessing';
 import {FixedTimestepClock} from './sim/fixedTimestep';
+import {shouldStartSoftwareRenderLoop} from './sim/softwareRenderLoop';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
@@ -2095,33 +2096,68 @@ export class DrivingSimApp extends xb.Script {
   }
 
   private scheduleSoftwarePacedLoop(): void {
-    if (!this.isSoftwareGl || this.softwareLoopActive || this.isDisposed) return;
-    this.softwareLoopActive = true;
     const renderer = xb.core?.renderer;
+    if (
+      !shouldStartSoftwareRenderLoop({
+        isSoftwareGl: this.isSoftwareGl,
+        loopActive: this.softwareLoopActive,
+        isDisposed: this.isDisposed,
+        rendererAvailable: renderer instanceof THREE.WebGLRenderer,
+        xrPresenting: Boolean(renderer?.xr?.isPresenting),
+      })
+    ) {
+      return;
+    }
+    // Set this only after checking the renderer. An early init race used to
+    // leave the flag stuck true and permanently prevent a later retry.
     if (!(renderer instanceof THREE.WebGLRenderer)) return;
-    if (renderer.xr?.isPresenting) return;
+    this.softwareLoopActive = true;
     renderer.setAnimationLoop(null);
 
     const afterDraw = (cb: () => void) => {
       if (this.isDisposed) return;
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush?.();
+      let gl: WebGL2RenderingContext;
+      let sync: WebGLSync | null = null;
+      try {
+        gl = renderer.getContext() as WebGL2RenderingContext;
+        sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
+        gl.flush?.();
+      } catch {
+        // Context loss or a driver without fence support must not kill the
+        // software-paced loop; use a conservative timer until GL recovers.
+        this.softwareFrameTimer = window.setTimeout(cb, 80);
+        return;
+      }
       if (!sync) {
         this.softwareFrameTimer = window.setTimeout(cb, 80);
         return;
       }
+      const fence = sync;
       const pollStartedMs = performance.now();
+      const releaseSync = () => {
+        try {
+          gl.deleteSync(fence);
+        } catch {
+          // The context may have been lost while the fence was pending.
+        }
+      };
       const poll = () => {
         if (this.isDisposed) {
-          gl.deleteSync(sync);
+          releaseSync();
           return;
         }
-        const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        let state: number;
+        try {
+          state = gl.getSyncParameter(fence, gl.SYNC_STATUS) as number;
+        } catch {
+          releaseSync();
+          this.softwareFrameTimer = window.setTimeout(cb, 80);
+          return;
+        }
         if (state === gl.UNSIGNALED && performance.now() - pollStartedMs < 200) {
           this.softwareFrameTimer = window.setTimeout(poll, 5);
         } else {
-          gl.deleteSync(sync);
+          releaseSync();
           this.softwareFrameTimer = window.setTimeout(cb, 80);
         }
       };
