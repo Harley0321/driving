@@ -51,3 +51,16 @@ The PR is reviewable, CI and the APK workflow pass, the generated texture assets
 The Android build now generates 2K terrain albedo, tangent-space normal, and roughness maps for grass, mountain, beach sand, snow, desert, coastal, and urban biomes. Asphalt receives dedicated albedo, normal, roughness, and height maps; rock receives albedo, normal, roughness, and height maps.
 
 Normal maps are converted to high-quality 4:4:4 JPEG after generation to reduce APK size while retaining 2K detail. The runtime only requests the active biome/mound/beach set and the road/rock surface maps when a High or Ultra hardware-rendered tier is active. Low/Medium tiers and software renderers retain the existing procedural material maps. The build should be evaluated on actual supported Android hardware before raising texture residency or adding further 4K maps.
+
+
+## Ultra 4K world albedo expansion
+
+The Android build now also generates eight 4K, tileable albedo maps with additional fine-noise detail: grass, mountain, beach sand, snow, desert, coastal scrub, urban ground, and asphalt. These are source-generated visual assets, not filler files.
+
+- Ultra on hardware WebGL uses 4K albedo only for the active terrain/mound and asphalt.
+- High remains on the existing 2K albedos.
+- Normal, roughness, and height maps stay at 2K to limit texture memory.
+- Low/Medium and software-rendered devices continue using their procedural fallbacks.
+- Changing High/Ultra quality disposes the previous texture tier; stale in-flight loads are discarded and missing 4K files fall back to the existing procedural/2K material path.
+
+The larger install package is the cost of carrying true Ultra detail locally. It is not a promise of higher frame rate: device-side memory, thermal, and sustained frame-pacing checks are still required.
