@@ -694,6 +694,21 @@ export function applyRaceOpponentLongitudinalCorrection(
   opponent.totalProgressM = currentProgress + correctionM;
 }
 
+/** Returns race elapsed time at a crossed distance, compensating for within-step overshoot. */
+function getRaceTimeAtProgressCrossing(
+  race: RaceState,
+  crossingDistanceM: number,
+  progressDeltaM: number,
+  dt: number
+): number {
+  const distanceAfterCrossing = Math.max(0, race.playerProgressM - crossingDistanceM);
+  const timeAfterCrossing =
+    progressDeltaM > 0.01 && Number.isFinite(progressDeltaM)
+      ? Math.min(dt, (distanceAfterCrossing / progressDeltaM) * dt)
+      : 0;
+  return Math.max(0.1, race.raceElapsedSec - timeAfterCrossing);
+}
+
 function computeSeriesOutcome(race: RaceState): void {
   if (race.modeId === 'showdown_1v1') {
     const wonRound = !race.raceFailed && race.winnerIsPlayer;
@@ -1126,25 +1141,37 @@ export function stepRaceFlow(
     const playerSpeedKmh = Math.round(Math.abs(playerSpeedMs) * 3.6 * 10) / 10;
 
     if (race.modeId === 'checkpoint_rush') {
-      const nextGate = race.gates[race.nextGateIndex];
-      if (nextGate && !nextGate.cleared && race.playerProgressM >= nextGate.distanceM) {
+      while (true) {
+        const nextGate = race.gates[race.nextGateIndex];
+        if (!nextGate || nextGate.cleared || race.playerProgressM < nextGate.distanceM) break;
+
         nextGate.cleared = true;
         race.checkpointsCleared += 1;
         race.nextGateIndex += 1;
         if (nextGate.kind === 'finish' || race.checkpointsCleared >= race.gates.length) {
-          race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+          race.playerFinishTimeSec = getRaceTimeAtProgressCrossing(
+            race,
+            nextGate.distanceM,
+            Math.max(0, deltaS),
+            safeDt
+          );
           race.raceFinished = true;
           race.winnerIsPlayer = true;
           setCallout(race, 'ROUTE COMPLETE · VICTORY!', 3.2);
-        } else if (race.timeRemainingSec !== null) {
+          break;
+        }
+
+        if (race.timeRemainingSec !== null) {
           const bonus = Math.round(7.5 * RACE_DIFFICULTY_SPECS[race.difficulty].timerBonusFactor * 10) / 10;
           race.timeRemainingSec += bonus;
-          setCallout(race, `CP ${race.checkpointsCleared}/${race.gates.length} · +${bonus.toFixed(1)}s`, 2.2);
         }
+        setCallout(race, `CP ${race.checkpointsCleared}/${race.gates.length} · +${(7.5 * RACE_DIFFICULTY_SPECS[race.difficulty].timerBonusFactor).toFixed(1)}s`, 2.2);
       }
     } else if (race.modeId === 'speed_trap') {
-      const nextGate = race.gates[race.nextGateIndex];
-      if (nextGate && !nextGate.cleared && race.playerProgressM >= nextGate.distanceM) {
+      while (true) {
+        const nextGate = race.gates[race.nextGateIndex];
+        if (!nextGate || nextGate.cleared || race.playerProgressM < nextGate.distanceM) break;
+
         nextGate.cleared = true;
         race.checkpointsCleared += 1;
         race.nextGateIndex += 1;
@@ -1152,18 +1179,28 @@ export function stepRaceFlow(
         race.peakTrapSpeedKmh = Math.max(race.peakTrapSpeedKmh, playerSpeedKmh);
         if (race.nextGateIndex >= race.gates.length) {
           race.finalTrapSpeedKmh = playerSpeedKmh;
-          race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec);
+          race.playerFinishTimeSec = getRaceTimeAtProgressCrossing(
+            race,
+            nextGate.distanceM,
+            Math.max(0, deltaS),
+            safeDt
+          );
           race.raceFinished = true;
           setCallout(race, `FINAL TRAP ${Math.round(playerSpeedKmh)} km/h!`, 3.2);
-        } else {
-          setCallout(race, `TRAP ${race.checkpointsCleared}: ${Math.round(playerSpeedKmh)} km/h`, 2.2);
+          break;
         }
+        setCallout(race, `TRAP ${race.checkpointsCleared}: ${Math.round(playerSpeedKmh)} km/h`, 2.2);
       }
-    } else if (race.modeId === 'sprint' || race.modeId === 'drag') {
+    }    } else if (race.modeId === 'sprint' || race.modeId === 'drag') {
       if (race.playerProgressM >= totalRaceDistM) {
         const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
         const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
-        race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
+        race.playerFinishTimeSec = getRaceTimeAtProgressCrossing(
+          race,
+          totalRaceDistM,
+          Math.max(0, deltaS),
+          safeDt
+        );
         race.raceFinished = true;
         race.gates[0].cleared = true;
         race.checkpointsCleared = 1;
@@ -1181,40 +1218,80 @@ export function stepRaceFlow(
     race.modeId === 'drift_king';
 
   if (usesLaps) {
+    const newLap = Math.max(1, Math.floor(race.playerProgressM / L) + 1);
+    const crossedLap =
+      !race.raceFinished &&
+      race.raceStarted &&
+      newLap > race.playerLap &&
+      race.playerProgressM > L * 0.85;
+    const stepProgressM = Math.max(0, deltaS);
+    const nextLapBoundaryM = race.playerLap * L;
+    const distanceToBoundaryM = Math.max(0, nextLapBoundaryM - previousProgressM);
+    const timeToBoundarySec =
+      crossedLap && stepProgressM > 0.01 && wasRaceStartedAtStepStart
+        ? Math.min(safeDt, (distanceToBoundaryM / stepProgressM) * safeDt)
+        : 0;
+    const timeAfterBoundarySec = crossedLap
+      ? Math.max(0, safeDt - timeToBoundarySec)
+      : 0;
+    const completedLapTimeSec = crossedLap && wasRaceStartedAtStepStart
+      ? lapTimeAtStepStart + timeToBoundarySec
+      : race.lapTimeSec;
+
     if (!race.raceFinished && race.raceStarted) {
       const lapBaseM = (race.playerLap - 1) * L;
-      const lapFraction = Math.max(0, Math.min(1, (race.playerProgressM - lapBaseM) / L));
-      recordLapSplitProgress(race.currentLapSplits, lapFraction, race.lapTimeSec);
+      const lapFraction = crossedLap
+        ? 1
+        : Math.max(0, Math.min(1, (race.playerProgressM - lapBaseM) / L));
+      recordLapSplitProgress(
+        race.currentLapSplits,
+        lapFraction,
+        crossedLap ? completedLapTimeSec : race.lapTimeSec
+      );
     }
 
-    const newLap = Math.max(1, Math.floor(race.playerProgressM / L) + 1);
-    if (!race.raceFinished && newLap > race.playerLap && race.playerProgressM > L * 0.85) {
-      if (race.lapTimeSec > 4) {
+    if (crossedLap) {
+      if (completedLapTimeSec > 4) {
         const priorBest = race.bestLapTimeSec;
-        race.previousLapTimeSec = race.lapTimeSec;
-        race.lapTimesSec.push(Math.round(race.lapTimeSec * 100) / 100);
-        race.lastLapDeltaSec = priorBest !== null ? priorBest - race.lapTimeSec : null;
-        if (priorBest === null || race.lapTimeSec < priorBest) {
-          race.bestLapTimeSec = race.lapTimeSec;
-          race.bestLapSplits = finalizeLapSplits(race.currentLapSplits, race.lapTimeSec);
+        race.previousLapTimeSec = completedLapTimeSec;
+        race.lapTimesSec.push(Math.round(completedLapTimeSec * 100) / 100);
+        race.lastLapDeltaSec =
+          priorBest !== null ? priorBest - completedLapTimeSec : null;
+        if (priorBest === null || completedLapTimeSec < priorBest) {
+          race.bestLapTimeSec = completedLapTimeSec;
+          race.bestLapSplits = finalizeLapSplits(
+            race.currentLapSplits,
+            completedLapTimeSec
+          );
         }
       }
-      race.currentLapSplits = createEmptyLapSplits();
-      race.lapTimeSec = 0;
-      race.playerLap = newLap;
 
-      if (race.modeId !== 'drift_king' && race.modeId !== 'elimination' && race.playerLap > race.totalLaps) {
-        const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
-        const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
-        race.playerFinishTimeSec = Math.max(0.1, race.raceElapsedSec - backSec);
+      race.currentLapSplits = createEmptyLapSplits();
+      race.playerLap = newLap;
+      race.lapTimeSec = timeAfterBoundarySec;
+
+      if (
+        race.modeId !== 'drift_king' &&
+        race.modeId !== 'elimination' &&
+        race.playerLap > race.totalLaps
+      ) {
+        race.playerFinishTimeSec = getRaceTimeAtProgressCrossing(
+          race,
+          totalRaceDistM,
+          stepProgressM,
+          safeDt
+        );
         race.raceFinished = true;
+        race.lapTimeSec = 0;
         if (race.modeId === 'time_attack') {
           const goldSec = getTimeAttackGoldTargetSec(race.trackId, race.difficulty);
           const pb = race.bestLapTimeSec ?? race.playerFinishTimeSec;
           race.winnerIsPlayer = true;
           setCallout(
             race,
-            pb <= goldSec ? `GOLD TARGET BEATEN! ${pb.toFixed(2)}s` : `SESSION COMPLETE · PB ${pb.toFixed(2)}s`,
+            pb <= goldSec
+              ? `GOLD TARGET BEATEN! ${pb.toFixed(2)}s`
+              : `SESSION COMPLETE · PB ${pb.toFixed(2)}s`,
             3.5
           );
         }
@@ -1230,7 +1307,6 @@ export function stepRaceFlow(
       race.liveDeltaSec = null;
     }
   }
-
   // Finalize standings immediately on finish before braking AI vehicles down to rest
   if (race.raceFinished && race.standings.length === 0) {
     race.driftActive = false;
