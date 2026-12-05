@@ -1989,7 +1989,7 @@ function buildCarGeometriesDetailed(
   };
 
   // 2. Sculpted curved cabin greenhouse + interior silhouette
-  const {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts} =
+  const {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts, interiorParts} =
     buildGreenhouseAssembly(spec, arch, isLuxury, splitAccents);
   bodyParts.push(...paintedRoofParts);
   trimParts.push(...trimFrameParts);
