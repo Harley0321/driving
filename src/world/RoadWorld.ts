@@ -1531,8 +1531,8 @@ export class RoadWorld extends THREE.Group {
     if (this.roadMat) {
       const nextRoadBump = this.activeEnableBumpMaps ? asphaltHeight ?? this.roadBumpTex ?? null : null;
       const nextRoadMap = asphaltAlbedo ?? this.roadTex2Lane;
-      const nextRoadNormal = asphaltNormal ?? this.roadNormalTex;
-      const nextRoadRoughness = asphaltRoughness ?? this.roadRoughnessTex;
+      const nextRoadNormal = asphaltNormal ?? this.roadNormalTex ?? null;
+      const nextRoadRoughness = asphaltRoughness ?? this.roadRoughnessTex ?? null;
       const changed = this.roadMat.map !== nextRoadMap || this.roadMat.bumpMap !== nextRoadBump || this.roadMat.normalMap !== nextRoadNormal || this.roadMat.roughnessMap !== nextRoadRoughness;
       this.roadMat.map = nextRoadMap;
       this.roadMat.bumpMap = nextRoadBump;

@@ -24,10 +24,11 @@ export type BundledVisualTextureId =
 
 /**
  * Maps a source-controlled texture ID to its build-generated public asset.
- * The generated 2K PNGs are copied into dist and packaged into the Android APK.
+ * The generated 2K maps are copied into dist; normal maps are stored as high-quality JPEGs to reduce mobile package size.
  */
 export function getBundledVisualTexturePath(id: BundledVisualTextureId): string {
-  return `/assets/visuals/${id}-2k.png`;
+  const extension = id.endsWith('-normal') ? 'jpg' : 'png';
+  return `/assets/visuals/${id}-2k.${extension}`;
 }
 
 /**
