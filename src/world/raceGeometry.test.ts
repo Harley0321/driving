@@ -68,3 +68,24 @@ test('computeContinuousWingY stitches cleanly to berm outer edge height', () => 
   const outerY = computeContinuousWingY(153.75, 23.75, 130, edgeY, 'mountain_cliff', 0.25);
   assert.ok(Number.isFinite(outerY));
 });
+
+
+test('race geometry placement helpers remain finite when frame data is malformed', () => {
+  assert.equal(wrapCorridorRel(Number.NaN, 100, 0, Number.NaN), -0);
+  assert.ok(Number.isFinite(wrapCorridorRel(20, Number.POSITIVE_INFINITY, 480, 80)));
+  assert.equal(clampCurvedLateralOffset(Number.NaN, 1, 0.02), 0);
+  assert.ok(Number.isFinite(clampCurvedLateralOffset(150, -1, Number.NaN)));
+  assert.equal(computeSlopeAlignedSideRotX(Number.NaN, 1), 0);
+  assert.ok(
+    Number.isFinite(
+      computeContinuousWingY(
+        Number.NaN,
+        23.75,
+        Number.POSITIVE_INFINITY,
+        Number.NaN,
+        'mountain_cliff',
+        Number.NaN
+      )
+    )
+  );
+});
