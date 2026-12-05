@@ -108,6 +108,20 @@ test('createSeatLeatherPBRMaps produces valid linear normal/roughness maps and s
   }
 });
 
+test('seat leather PBR generator supports 512px close-up maps for zoom inspection', () => {
+  const maps = createSeatLeatherPBRMaps('smooth_nappa', 8, 512);
+  assert.equal(maps.colorMap.image.width, 512);
+  assert.equal(maps.normalMap.image.width, 512);
+  assert.equal(maps.roughnessMap.image.width, 512);
+  assert.equal(maps.aoMap.image.width, 512);
+  assert.equal(maps.colorMap.colorSpace, THREE.SRGBColorSpace);
+  assert.equal(maps.normalMap.colorSpace, THREE.NoColorSpace);
+  maps.colorMap.dispose();
+  maps.normalMap.dispose();
+  maps.roughnessMap.dispose();
+  maps.aoMap.dispose();
+});
+
 test('createAlcantaraPBRMaps produces plush micro-suede maps with high roughness and forward-facing normals', () => {
   const maps = createAlcantaraPBRMaps(4);
   assert.equal(maps.colorMap.colorSpace, THREE.SRGBColorSpace);
