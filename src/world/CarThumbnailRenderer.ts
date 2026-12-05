@@ -295,7 +295,7 @@ export class CarThumbnailRenderer {
       return null;
     }
 
-    const {geoSet, forgedCarbonGeo, brushedAluminumGeo} = buildShowroomCarGeometries(spec);
+    const {geoSet, interiorGeo, forgedCarbonGeo, brushedAluminumGeo} = buildShowroomCarGeometries(spec);
     const frontDim = getAxleWheelDimensions(spec, 'front');
     const rearDim = getAxleWheelDimensions(spec, 'rear');
     const wheelOpts =
@@ -427,6 +427,7 @@ export class CarThumbnailRenderer {
       geoSet.glassGeo,
       geoSet.trimGeo,
       geoSet.chromeGeo,
+      ...(interiorGeo ? [interiorGeo] : []),
       geoSet.headlightGeo,
       geoSet.taillightGeo,
       geoSet.leftSignalGeo,
@@ -462,6 +463,16 @@ export class CarThumbnailRenderer {
       new THREE.Mesh(geoSet.headlightGeo, headMat),
       new THREE.Mesh(geoSet.taillightGeo, tailMat)
     );
+
+    if (interiorGeo) {
+      const cabinMat = new THREE.MeshStandardMaterial({
+        color: 0x303744,
+        roughness: 0.78,
+        metalness: 0.025,
+      });
+      disposables.push(cabinMat);
+      carGroup.add(new THREE.Mesh(interiorGeo, cabinMat));
+    }
 
     if (forgedCarbonGeo) {
       disposables.push(forgedCarbonGeo);
