@@ -52,6 +52,18 @@ export function shouldUseBundledVisualTextures(
 }
 
 /**
+ * The showroom is a static inspection scene, so mid-tier mobile devices can afford
+ * the bundled 1K/2K vehicle PBR maps without paying that memory cost during races.
+ * Ultra alone selects the larger 4K paint/carbon/tire maps.
+ */
+export function shouldUseBundledShowroomTextures(
+  tier: ResolvedGraphicsTier,
+  isSoftwareGl: boolean
+): boolean {
+  return !isSoftwareGl && tier !== 'low';
+}
+
+/**
  * City façade textures use a separate resolution policy: 1K on High/Ultra
  * hardware tiers and 512px on lower tiers or software renderers.
  */
