@@ -855,11 +855,11 @@ test('race simulation sanitizes invalid player samples before updating progress 
 });
 
 test('reverse creep during the starting countdown does not trigger a false start', () => {
-  const race = createRaceState('spa', 'mixed', 'veltari_solen', 4, 3, {
-    modeId: 'circuit',
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', 4, 1, {
+    modeId: 'drag',
     difficulty: 'pro',
   });
-  stepRaceFlow(race, {s: race.loopLengthM - 0.4, lateral: 0, speedMs: -4}, 1 / 60);
+  stepRaceFlow(race, {s: race.loopLengthM - 0.4, lateral: -2.4, speedMs: -4}, 1 / 60);
 
   assert.equal(race.raceStarted, false);
   assert.equal(race.raceFinished, false);
@@ -901,4 +901,65 @@ test('collision correction keeps wrapped AI position and signed race progress al
 
   assert.ok(Math.abs(ai.s - (race.loopLengthM - 0.75)) < 1e-6);
   assert.ok(Math.abs(ai.totalProgressM + 0.75) < 1e-6);
+});
+
+
+test('Checkpoint Rush processes every crossed checkpoint in one fixed simulation step', () => {
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'checkpoint_rush',
+    difficulty: 'pro',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+  const targetS = race.loopLengthM * 0.75;
+
+  stepRaceFlow(race, {s: targetS, lateral: 0, speedMs: 100}, 0.1);
+
+  assert.equal(race.checkpointsCleared, 4);
+  assert.equal(race.nextGateIndex, 4);
+  assert.equal(race.gates.slice(0, 4).every((gate) => gate.cleared), true);
+  assert.equal(race.gates.slice(4).some((gate) => gate.cleared), false);
+  assert.equal(race.raceFinished, false);
+});
+
+test('Speed Trap records all traps crossed in one step and finalizes on the last gate', () => {
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', undefined, undefined, {
+    modeId: 'speed_trap',
+    difficulty: 'pro',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+
+  stepRaceFlow(race, {s: race.loopLengthM * 0.8, lateral: 0, speedMs: 90}, 0.1);
+  assert.equal(race.checkpointsCleared, 3);
+  assert.equal(race.nextGateIndex, 3);
+  assert.equal(race.gates.slice(0, 3).every((gate) => gate.cleared), true);
+
+  stepRaceFlow(race, {s: 10, lateral: 0, speedMs: 92}, 0.1);
+  assert.equal(race.checkpointsCleared, 4);
+  assert.equal(race.raceFinished, true);
+  assert.equal(race.gates.every((gate) => gate.cleared), true);
+  assert.equal(race.finalTrapSpeedKmh, 331.2);
+});
+
+test('createRaceState falls back to valid circuit configuration and bounds invalid grid sizes', () => {
+  const invalid = createRaceState(
+    'missing-track' as never,
+    'missing-class' as never,
+    'missing-car' as never,
+    Number.NaN,
+    Number.NaN,
+    {modeId: 'missing-mode' as never, difficulty: 'missing-difficulty' as never}
+  );
+  assert.equal(invalid.trackId, RACE_TRACK_ORDER[0]);
+  assert.equal(invalid.modeId, 'circuit');
+  assert.equal(invalid.difficulty, 'pro');
+  assert.equal(invalid.playerCarId, 'veltari_solen');
+  assert.equal(invalid.opponentClass, 'mixed');
+  assert.equal(invalid.opponents.length, 8);
+  assert.ok(invalid.opponents.every((opponent) => Number.isFinite(opponent.topSpeedMs)));
+
+  const hugeRoster = selectRaceRoster('mixed', 'veltari_solen', Number.POSITIVE_INFINITY);
+  assert.equal(hugeRoster.length, 8, 'non-finite roster counts should use the default grid');
+  assert.equal(selectRaceRoster('mixed', 'veltari_solen', 10000).length, 16);
 });
