@@ -176,23 +176,12 @@ export class InputManager {
 
   resetControls(): void {
     this.drivingLocked = false;
-    this.kbSteer = 0;
-    this.hwSteer = 0;
-    this.touchSmoothedSteer = 0;
-    this.touchReleaseActive = false;
+    this.clearKeys();
     this.lastSteerAuthorityPct = 100;
-    this.kbThrottle = 0;
-    this.kbBrake = 0;
-    this.kbClutch = 0;
-    this.precisionClutchHold = null;
+    this.lastSteerSource = 'keyboard';
     this.handbrakeActive = false;
     this.requestedGear = 0;
     this.turnSignal = 'none';
-    this.xrWheelSteerOverride = null;
-    this.touchSteer = null;
-    this.touchThrottle = null;
-    this.touchBrake = null;
-    this.touchClutch = null;
   }
 
   setSteeringSensitivity(sensitivity: number): void {
