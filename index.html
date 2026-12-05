@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#0C041C" />
+    <meta name="theme-color" content="#160728" />
     <title>ClutchCraft XR — Manual Driving Simulator</title>
     <meta
       name="description"
@@ -36,14 +36,14 @@
     />
     <link rel="stylesheet" href="/src/index.css" />
     <style>
-      html, body { min-width: 0; min-height: 100%; margin: 0; background: #0c041c; }
+      html, body { min-width: 0; min-height: 100%; margin: 0; background: #160728; }
       body { overflow: hidden; }
       #cc-opening-screen {
         position: fixed; inset: 0; z-index: 2147483647; display: flex;
         align-items: center; justify-content: center; box-sizing: border-box;
         min-height: 100vh; min-height: 100dvh;
         padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-        overflow: hidden; background: radial-gradient(ellipse 95% 75% at 50% 42%, #31115e 0%, #1b0938 48%, #0c041c 100%); color: #f8fafc;
+        overflow: hidden; background-color: #160728; background-image: radial-gradient(ellipse 95% 75% at 50% 42%, #35145f 0%, #281047 52%, #160728 100%); color: #f8fafc;
       }
       #cc-opening-screen[hidden] { display: none !important; }
       #cc-opening-screen .cc-splash-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -62,13 +62,13 @@
         overflow: visible; filter: drop-shadow(0 0 14px rgba(192, 132, 252, .55));
       }
       #cc-opening-screen .cc-splash-wordmark {
-        display: inline-block; margin: 0; max-width: 92vw; color: #f8fafc;
+        display: inline-block; margin: 0; max-width: 92vw; color: #8b5cf6;
         font-family: 'Oxanium', system-ui, sans-serif;
         font-size: clamp(1.45rem, 7.6vw, 4.5rem); font-weight: 800;
         line-height: 1.08; letter-spacing: .035em; white-space: nowrap;
         text-shadow: 0 0 18px rgba(216, 180, 254, .72), 0 8px 28px rgba(88, 28, 135, .68);
       }
-      #cc-opening-screen .cc-splash-static-accent { color: #67e8f9; }
+      #cc-opening-screen .cc-splash-static-accent { color: #7c3aed; }
       #cc-opening-screen .cc-splash-loader {
         display: flex; flex-direction: column; align-items: center;
         gap: 12px; width: min(88vw, 320px); opacity: 1;
@@ -89,7 +89,7 @@
         transform: translateX(-100%); animation: cc-boot-bar-shimmer 1.7s ease-in-out infinite;
       }
       #cc-opening-screen .cc-splash-text {
-        min-height: 1.4em; margin: 0; color: #e9d5ff;
+        min-height: 1.4em; margin: 0; color: #a78bfa;
         font: 600 clamp(.72rem, 2.8vw, .92rem)/1.4 system-ui, sans-serif;
         letter-spacing: .02em; text-align: center;
       }
@@ -100,7 +100,7 @@
       }
       #cc-opening-screen .cc-splash-sound-btn {
         min-height: 40px; padding: 7px 14px; border: 1px solid rgba(192,132,252,.36);
-        border-radius: 10px; background: rgba(24,9,52,.72); color: #e9d5ff;
+        border-radius: 10px; background: rgba(24,9,52,.72); color: #a78bfa;
         font: 600 .8rem system-ui, sans-serif;
       }
       @keyframes cc-boot-bar-shimmer {
