@@ -589,11 +589,11 @@ describe('Opening screen responsive CSS & static shell integration', () => {
     assert.equal(html.includes('<img'), false);
     assert.equal(html.includes('cc-splash-title'), false);
     assert.equal(html.includes('>Loading...</p>'), false);
-    assert.ok(html.includes('href="/assets/aistudio/image_fd1cff11.png"'));
+    assert.ok(html.includes('href="/assets/brand/clutchcraft-icon.png"'));
     assert.ok(html.includes('rel="apple-touch-icon"'));
     assert.ok(html.includes('rel="manifest"'));
-    assert.ok(overlay.includes('/assets/aistudio/image_fd1cff11.png'));
-    assert.ok(manifest.includes('/assets/aistudio/image_fd1cff11.png'));
+    assert.ok(overlay.includes('/assets/brand/clutchcraft-icon.png'));
+    assert.ok(manifest.includes('/assets/brand/clutchcraft-icon.png'));
 
     assert.ok(html.includes('cc-splash-bg-shine'));
     assert.ok(OPENING_SPLASH_HTML.includes('cc-splash-bg-shine'));

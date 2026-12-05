@@ -11,3 +11,7 @@ coverage/
 public/assets/models/**/*.mobile.glb
 public/draco/
 public/basis/
+
+# Generated mobile-ready brand and procedural visual textures
+public/assets/brand/
+public/assets/visuals/

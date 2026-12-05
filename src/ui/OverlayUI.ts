@@ -748,7 +748,7 @@ export class OverlayUI {
         <span class="cc-brand-badge">
           <img
             class="cc-logo-img"
-            src="/assets/aistudio/image_fd1cff11.png"
+            src="/assets/brand/clutchcraft-icon.png"
             alt="ClutchCraft XR"
             width="36"
             height="36"

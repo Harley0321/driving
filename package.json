@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "npm run optimize:assets && npm run lint && vite build",
+    "dev": "node scripts/optimize-mobile-assets.mjs && vite --port=3000 --host=0.0.0.0",
+    "build": "npm run optimize:assets && npm run lint && vite build && node scripts/strip-mobile-source-assets.mjs dist",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",

@@ -103,6 +103,8 @@ async function optimizeBrandArtwork() {
   );
 }
 
+const models = await findModels(modelRoot);
+
 if (models.length === 0) {
   console.log(
     'Mobile model optimization: no authored GLB/GLTF files found. ' +
