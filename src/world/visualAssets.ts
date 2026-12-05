@@ -27,7 +27,8 @@ export type BundledVisualTextureId =
  * The generated 2K PNGs are copied into dist and packaged into the Android APK.
  */
 export function getBundledVisualTexturePath(id: BundledVisualTextureId): string {
-  return `/assets/visuals/${id}-2k.png`;
+  const extension = id.endsWith('-normal') ? 'jpg' : 'png';
+  return `/assets/visuals/${id}-2k.${extension}`;
 }
 
 /**
