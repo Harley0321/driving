@@ -24,11 +24,20 @@ export type BundledVisualTextureId =
 
 /**
  * Maps a source-controlled texture ID to its build-generated public asset.
- * The generated 2K maps are copied into dist; normal maps are stored as high-quality JPEGs to reduce mobile package size.
+ * High uses 2K PBR maps; Ultra selects 4K albedo for the active biome and asphalt
+ * while retaining 2K normal/roughness/height maps to control GPU memory.
  */
-export function getBundledVisualTexturePath(id: BundledVisualTextureId): string {
+export function getBundledVisualTexturePath(
+  id: BundledVisualTextureId,
+  tier: ResolvedGraphicsTier = 'high'
+): string {
+  const isTerrainAlbedo =
+    id.startsWith('terrain-') && !id.endsWith('-normal') && !id.endsWith('-roughness');
+  const useUltraAlbedo =
+    tier === 'ultra' && (isTerrainAlbedo || id === 'surface-asphalt-albedo');
+  const resolution = useUltraAlbedo ? '4k' : '2k';
   const extension = id.endsWith('-normal') ? 'jpg' : 'png';
-  return `/assets/visuals/${id}-2k.${extension}`;
+  return `/assets/visuals/${id}-${resolution}.${extension}`;
 }
 
 /**
