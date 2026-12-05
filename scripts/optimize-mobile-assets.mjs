@@ -81,8 +81,9 @@ async function optimizePbrNormalMaps() {
       '-define', 'jpeg:optimize-coding=true', '-strip', target
     ]);
     const [sourceInfo, targetInfo] = await Promise.all([stat(source), stat(target)]);
-    if (targetInfo.size < sourceInfo.size) {
-      savedBytes += sourceInfo.size - targetInfo.size;
+    const showroomPathRequiresJpeg = name.startsWith('showroom-');
+    if (targetInfo.size < sourceInfo.size || showroomPathRequiresJpeg) {
+      savedBytes += Math.max(0, sourceInfo.size - targetInfo.size);
       await rm(source, {force: true});
     } else {
       await rm(target, {force: true});
