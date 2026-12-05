@@ -1,5 +1,6 @@
 import * as xb from 'xrblocks';
 import {DEFAULT_WHEEL_CALIBRATION} from '../constants';
+import {normalizeWheelCalibration} from '../sim/wheelCalibration';
 import {clamp, clamp01} from '../sim/drivetrain';
 import {
   type AnalogSteeringOut,
@@ -138,7 +139,7 @@ export class InputManager {
   setActive(active: boolean): void {
     this.active = active;
     if (!active) {
-      this.downKeys.clear();
+      this.clearKeys();
     }
     // Suppress XRBlocks Simulator gamepad camera-walk while driving
     if (xb.core?.input?.gamepadController) {
@@ -175,23 +176,12 @@ export class InputManager {
 
   resetControls(): void {
     this.drivingLocked = false;
-    this.kbSteer = 0;
-    this.hwSteer = 0;
-    this.touchSmoothedSteer = 0;
-    this.touchReleaseActive = false;
+    this.clearKeys();
     this.lastSteerAuthorityPct = 100;
-    this.kbThrottle = 0;
-    this.kbBrake = 0;
-    this.kbClutch = 0;
-    this.precisionClutchHold = null;
+    this.lastSteerSource = 'keyboard';
     this.handbrakeActive = false;
     this.requestedGear = 0;
     this.turnSignal = 'none';
-    this.xrWheelSteerOverride = null;
-    this.touchSteer = null;
-    this.touchThrottle = null;
-    this.touchBrake = null;
-    this.touchClutch = null;
   }
 
   setSteeringSensitivity(sensitivity: number): void {
@@ -321,21 +311,11 @@ export class InputManager {
   }
 
   saveCalibration(next: WheelCalibration): void {
-    this.calibration = {
-      ...DEFAULT_WHEEL_CALIBRATION,
-      ...next,
-      steerDeadzone: clamp(Number(next.steerDeadzone) || 0, 0, 0.4),
-      steeringAssistStrength: clamp(Number(next.steeringAssistStrength) || 1.0, 0.25, 1.5),
-      speedSensitiveSteering: Boolean(next.speedSensitiveSteering),
-      controllerInputMode:
-        next.controllerInputMode === 'gamepad' || next.controllerInputMode === 'wheel'
-          ? next.controllerInputMode
-          : 'auto',
-    };
+    this.calibration = normalizeWheelCalibration(next);
     try {
       localStorage.setItem(CALIBRATION_STORAGE_KEY, JSON.stringify(this.calibration));
     } catch {
-      // ignore storage quota errors
+      // Storage may be unavailable in private or sandboxed browser contexts.
     }
   }
 
@@ -347,28 +327,10 @@ export class InputManager {
   private loadCalibration(): WheelCalibration {
     try {
       const raw = localStorage.getItem(CALIBRATION_STORAGE_KEY);
-      if (raw) {
-        const merged = {...DEFAULT_WHEEL_CALIBRATION, ...JSON.parse(raw)};
-        return {
-          ...merged,
-          steerDeadzone: clamp(Number(merged.steerDeadzone) || 0.04, 0, 0.4),
-          steeringAssistStrength: clamp(
-            Number(merged.steeringAssistStrength) || 1.0,
-            0.25,
-            1.5
-          ),
-          speedSensitiveSteering: merged.speedSensitiveSteering !== false,
-          controllerInputMode:
-            merged.controllerInputMode === 'gamepad' ||
-            merged.controllerInputMode === 'wheel'
-              ? merged.controllerInputMode
-              : 'auto',
-        };
-      }
+      return raw ? normalizeWheelCalibration(JSON.parse(raw)) : {...DEFAULT_WHEEL_CALIBRATION};
     } catch {
-      // ignore
+      return {...DEFAULT_WHEEL_CALIBRATION};
     }
-    return {...DEFAULT_WHEEL_CALIBRATION};
   }
 
   listConnectedGamepads(): ConnectedGamepadInfo[] {
@@ -388,7 +350,22 @@ export class InputManager {
   }
 
   private clearKeys = (): void => {
+    // A blur/background transition must never leave stale pedal or steering
+    // values active after the browser suspends pointer/keyboard delivery.
     this.downKeys.clear();
+    this.kbSteer = 0;
+    this.hwSteer = 0;
+    this.touchSmoothedSteer = 0;
+    this.touchReleaseActive = false;
+    this.kbThrottle = 0;
+    this.kbBrake = 0;
+    this.kbClutch = 0;
+    this.precisionClutchHold = null;
+    this.xrWheelSteerOverride = null;
+    this.touchSteer = null;
+    this.touchThrottle = null;
+    this.touchBrake = null;
+    this.touchClutch = null;
   };
 
   private handleKeyDown = (event: KeyboardEvent): void => {

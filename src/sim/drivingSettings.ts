@@ -118,12 +118,17 @@ export function clampDrivingSettings(
       ? q
       : 'auto';
 
+  // Persisted values can be stale or manually edited. Only accept actual booleans;
+  // strings such as "false" must not become true through JavaScript truthiness.
   const adaptiveGraphics =
-    raw.adaptiveGraphics === undefined
-      ? DEFAULT_DRIVING_SETTINGS.adaptiveGraphics
-      : Boolean(raw.adaptiveGraphics);
+    typeof raw.adaptiveGraphics === 'boolean'
+      ? raw.adaptiveGraphics
+      : DEFAULT_DRIVING_SETTINGS.adaptiveGraphics;
 
-  const clutchAssist = Boolean(raw.clutchAssist);
+  const clutchAssist =
+    typeof raw.clutchAssist === 'boolean'
+      ? raw.clutchAssist
+      : DEFAULT_DRIVING_SETTINGS.clutchAssist;
   const touchHandedness: TouchHandedness =
     raw.touchHandedness === 'left' ? 'left' : 'right';
   const touchShifterMode: TouchShifterMode =

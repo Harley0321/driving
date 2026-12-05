@@ -369,3 +369,27 @@ test('Low, Medium, High, Ultra presets and low-end Auto tier scale monotonically
   assert.ok(desktopUltra.farCullDistanceM > desktopHigh.farCullDistanceM);
   assert.equal(desktopUltra.maxShadowCastingCars, 8);
 });
+
+
+test('clampDrivingSettings rejects string and malformed persisted boolean values', () => {
+  const corrupted = clampDrivingSettings({
+    adaptiveGraphics: 'false' as unknown as boolean,
+    clutchAssist: 'false' as unknown as boolean,
+  });
+  assert.equal(corrupted.adaptiveGraphics, DEFAULT_DRIVING_SETTINGS.adaptiveGraphics);
+  assert.equal(corrupted.clutchAssist, DEFAULT_DRIVING_SETTINGS.clutchAssist);
+
+  const explicitFalse = clampDrivingSettings({
+    adaptiveGraphics: false,
+    clutchAssist: false,
+  });
+  assert.equal(explicitFalse.adaptiveGraphics, false);
+  assert.equal(explicitFalse.clutchAssist, false);
+
+  const explicitTrue = clampDrivingSettings({
+    adaptiveGraphics: true,
+    clutchAssist: true,
+  });
+  assert.equal(explicitTrue.adaptiveGraphics, true);
+  assert.equal(explicitTrue.clutchAssist, true);
+});

@@ -243,3 +243,41 @@ test('loadRaceProgression sanitizes corrupt array records and invalid tournament
     }
   }
 });
+
+
+test('loadRaceProgression treats non-boolean tournament flags as false and rejects duplicate track orders', () => {
+  const prevWindow = (globalThis as {window?: unknown}).window;
+  const store = new Map<string, string>();
+  (globalThis as {window: {localStorage: Pick<Storage, 'getItem' | 'setItem'>}}).window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        store.set(key, val);
+      },
+    },
+  };
+  try {
+    store.set(
+      RACE_PROGRESSION_STORAGE_KEY,
+      JSON.stringify({
+        tournament: {
+          active: 'false',
+          round: 2,
+          points: 15,
+          trackOrder: ['spa', 'spa', 'monza'],
+        },
+      })
+    );
+
+    const loaded = loadRaceProgression();
+    assert.equal(loaded.tournament.active, false);
+    assert.equal(loaded.tournament.round, 2);
+    assert.deepEqual(loaded.tournament.trackOrder, buildTournamentTrackSequence('spa'));
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as {window?: unknown}).window;
+    } else {
+      (globalThis as {window?: unknown}).window = prevWindow;
+    }
+  }
+});
