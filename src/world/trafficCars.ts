@@ -394,6 +394,8 @@ export interface TrafficBodyGeometrySet {
 
 export interface ShowroomCarGeometrySet {
   geoSet: TrafficBodyGeometrySet;
+  /** Separate cockpit/seat mesh so the showroom can apply leather PBR without tinting exterior trim. */
+  interiorGeo: THREE.BufferGeometry | null;
   forgedCarbonGeo: THREE.BufferGeometry | null;
   brushedAluminumGeo: THREE.BufferGeometry | null;
 }
@@ -1448,17 +1450,20 @@ function buildLoftedBodyShell(
 function buildGreenhouseAssembly(
   spec: TrafficCarSpec,
   arch: CarVisualArchetype,
-  isLuxury = false
+  isLuxury = false,
+  splitInterior = false
 ): {
   glassParts: THREE.BufferGeometry[];
   paintedRoofParts: THREE.BufferGeometry[];
   trimFrameParts: THREE.BufferGeometry[];
   chromeFrameParts: THREE.BufferGeometry[];
   brushedAlumFrameParts: THREE.BufferGeometry[];
+  interiorParts: THREE.BufferGeometry[];
 } {
   const glassParts: THREE.BufferGeometry[] = [];
   const paintedRoofParts: THREE.BufferGeometry[] = [];
   const trimFrameParts: THREE.BufferGeometry[] = [];
+  let interiorParts: THREE.BufferGeometry[] = [];
   const chromeFrameParts: THREE.BufferGeometry[] = [];
   const brushedAlumFrameParts: THREE.BufferGeometry[] = [];
 
@@ -1889,7 +1894,13 @@ function buildGreenhouseAssembly(
     isMid,
     inferredPhilosophy
   );
-  trimFrameParts.push(...interiorParts);
+  if (splitInterior) {
+    // Keep seats, dash, steering wheel and console on their own PBR material in the showroom.
+    // Traffic/race meshes retain the combined trim path to avoid extra draw calls.
+  } else {
+    trimFrameParts.push(...interiorParts);
+    interiorParts = [];
+  }
 
   // 7. Ceramic Glass Frit Header/Footer, Cowl Louver Plenum, Flat Wiper Blades & Shark-Fin Antenna
   const wsFritTop = new THREE.BoxGeometry(roofW * 1.76, 0.018, 0.032);
@@ -1927,7 +1938,7 @@ function buildGreenhouseAssembly(
     trimFrameParts.push(sharkFin);
   }
 
-  return {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts};
+  return {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts, interiorParts};
 }
 
 /**
@@ -1979,7 +1990,7 @@ function buildCarGeometriesDetailed(
 
   // 2. Sculpted curved cabin greenhouse + interior silhouette
   const {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts} =
-    buildGreenhouseAssembly(spec, arch, isLuxury);
+    buildGreenhouseAssembly(spec, arch, isLuxury, splitAccents);
   bodyParts.push(...paintedRoofParts);
   trimParts.push(...trimFrameParts);
   chromeParts.push(...chromeFrameParts);
@@ -2609,6 +2620,7 @@ function buildCarGeometriesDetailed(
       leftSignalGeo: mergeCarParts(leftSigParts),
       rightSignalGeo: mergeCarParts(rightSigParts),
     },
+    interiorGeo: splitAccents && interiorParts.length > 0 ? mergeCarParts(interiorParts) : null,
     forgedCarbonGeo:
       forgedCarbonParts.length > 0 ? mergeCarParts(forgedCarbonParts) : null,
     brushedAluminumGeo:
