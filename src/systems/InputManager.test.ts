@@ -69,6 +69,16 @@ test('blur clears keyboard, steering and multi-touch pedal inputs immediately', 
     assert.equal(afterDeactivation.brake, 0);
     assert.equal(afterDeactivation.clutchDepressed, 0);
     assert.equal(afterDeactivation.steer, 0);
+
+    fakeWindow.dispatch('keydown', {
+      code: 'KeyW',
+      shiftKey: false,
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    assert.ok(input.sample(1 / 60, 0, 200).throttle > 0);
+    input.resetControls();
+    assert.equal(input.sample(1 / 60, 0, 200).throttle, 0);
   } finally {
     input.dispose();
     if (previousWindow === undefined) {
