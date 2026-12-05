@@ -50,6 +50,7 @@ import {getRearDesignSignature, resolveRearDesignProfile} from './rearDesignProf
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
 import {
   getBundledShowroomTexturePath,
+  shouldUseBundledShowroomTextures,
   type ShowroomDetailTextureId,
 } from './visualAssets';
 import {ShowroomEnvironmentRig} from './showroomBackgrounds';
@@ -2235,7 +2236,7 @@ export class ShowroomCarStage extends THREE.Group {
     if (
       this.showroomStageDisposed ||
       this.isSoftwareGl ||
-      (this.activeTier !== 'high' && this.activeTier !== 'ultra') ||
+      !shouldUseBundledShowroomTextures(this.activeTier, this.isSoftwareGl) ||
       typeof document === 'undefined'
     ) return;
 
@@ -2316,7 +2317,7 @@ export class ShowroomCarStage extends THREE.Group {
     const previousTextureTier = this.showroomTextureTier;
     this.activeTier = tier;
     this.showroomTextureTier = tier;
-    const wantsBundledShowroomTextures = !this.isSoftwareGl && (tier === 'high' || tier === 'ultra');
+    const wantsBundledShowroomTextures = shouldUseBundledShowroomTextures(tier, this.isSoftwareGl);
     if (!wantsBundledShowroomTextures || previousTextureTier !== tier) {
       this.releaseShowroomDetailTextures(false);
     }
