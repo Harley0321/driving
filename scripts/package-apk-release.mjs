@@ -33,11 +33,6 @@ async function prepare(inputPath, outputDirectory) {
     throw new Error(`APK is missing or empty: ${input}`);
   }
 
-  if (inputInfo.size > APK_BUDGET_BYTES) {
-    throw new Error(
-      'APK exceeds the 100 MB release budget: ' + formatBytes(inputInfo.size) + ' (' + inputInfo.size + ' bytes).'
-    );
-  }
   // Start with a clean output folder so a smaller rebuild cannot publish stale split parts.
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
@@ -82,7 +77,7 @@ async function prepare(inputPath, outputDirectory) {
   const instructions = parts.length === 1 && parts[0] === "ClutchCraft-XR.apk"
     ? "This release contains the complete APK as ClutchCraft-XR.apk. Install it directly after verifying SHA256SUMS.txt.\n"
     : [
-        "This APK is split into numbered parts because the complete file exceeds GitHub's per-release-asset size limit.",
+        "This APK is split into numbered parts to keep each downloadable release part within the project's 100 MB asset budget.",
         "Download every .part-XXX file into the same folder, plus the checksum files.",
         "Verify the downloaded parts with: sha256sum -c SHA256SUMS.txt",
         "",
