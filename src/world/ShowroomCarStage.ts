@@ -2325,9 +2325,10 @@ export class ShowroomCarStage extends THREE.Group {
       this.ensureShowroomDetailTextures(this.activeCarForShowroomTextures ?? undefined);
     }
     const fullLights = tier === 'high' || tier === 'ultra';
+    const richShowroomLighting = tier !== 'low';
     const allowVolumetric = tier !== 'low';
-    if (this.softFillLight) this.softFillLight.visible = fullLights;
-    if (this.lowFrontBounceLight) this.lowFrontBounceLight.visible = fullLights;
+    if (this.softFillLight) this.softFillLight.visible = richShowroomLighting;
+    if (this.lowFrontBounceLight) this.lowFrontBounceLight.visible = richShowroomLighting;
     if (this.volumetricConeMesh) this.volumetricConeMesh.visible = allowVolumetric;
     if (this.floorPoolMesh) this.floorPoolMesh.visible = allowVolumetric;
     if (this.studioKeyLight) {
@@ -2337,12 +2338,12 @@ export class ShowroomCarStage extends THREE.Group {
       }
     }
     if (this.rearRightRimLight) {
-      this.rearRightRimLight.intensity = fullLights
+      this.rearRightRimLight.intensity = richShowroomLighting
         ? this.activeBackgroundSpec.rimRightIntensity * 0.50
         : this.activeBackgroundSpec.rimRightIntensity * 0.62;
     }
     if (this.lowWheelFillLight) {
-      this.lowWheelFillLight.intensity = fullLights ? 1.45 : 1.75;
+      this.lowWheelFillLight.intensity = richShowroomLighting ? 1.45 : 1.75;
     }
     for (const m of this.wheelShadowMeshes) {
       m.castShadow = fullLights;
