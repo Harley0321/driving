@@ -15,6 +15,10 @@ export const RACE_TRACK_ORDER: RaceTrackId[] = [
 
 export const DEFAULT_RACE_TRACK_ID: RaceTrackId = 'spa';
 
+function normalizeRaceTrackId(trackId: RaceTrackId): RaceTrackId {
+  return RACE_TRACK_ORDER.includes(trackId) ? trackId : DEFAULT_RACE_TRACK_ID;
+}
+
 export const RACE_TRACK_PRESETS: Record<RaceTrackId, RaceTrackPreset> = {
   spa: {
     id: 'spa',
@@ -498,10 +502,12 @@ export function evaluateRaceTrackOutline(
   tNorm: number,
   trackId: RaceTrackId
 ): {x: number; y: number; dx: number; dy: number} {
-  const def = TRACK_DEFINITIONS[trackId] ?? TRACK_DEFINITIONS.spa;
+  const safeTrackId = normalizeRaceTrackId(trackId);
+  const safeTNorm = Number.isFinite(tNorm) ? tNorm : 0;
+  const def = TRACK_DEFINITIONS[safeTrackId];
   const pts = def.outlinePoints;
   const n = pts.length;
-  const wrapped = ((tNorm % 1) + 1) % 1;
+  const wrapped = ((safeTNorm % 1) + 1) % 1;
   const scaled = wrapped * n;
   const idx = Math.floor(scaled) % n;
   const u = scaled - Math.floor(scaled);
@@ -527,8 +533,10 @@ function wrapNorm(t: number): number {
  * Evaluates smooth periodic elevation (meters) along the simulated race loop.
  */
 export function evaluateRaceTrackElevation(sMeters: number, trackId: RaceTrackId): number {
-  const preset = RACE_TRACK_PRESETS[trackId] ?? RACE_TRACK_PRESETS.spa;
-  const def = TRACK_DEFINITIONS[trackId] ?? TRACK_DEFINITIONS.spa;
+  if (!Number.isFinite(sMeters)) return 0;
+  const safeTrackId = normalizeRaceTrackId(trackId);
+  const preset = RACE_TRACK_PRESETS[safeTrackId];
+  const def = TRACK_DEFINITIONS[safeTrackId];
   const tNorm = wrapNorm(sMeters / Math.max(1, preset.simLengthM));
   const phi = tNorm * Math.PI * 2;
   let sum = 0;
@@ -554,13 +562,21 @@ export function rebaseRaceCurveFrame(
   origin: Readonly<RaceCurveFrame>,
   out: RaceCurveFrame
 ): RaceCurveFrame {
-  const dx = target.x - origin.x;
-  const dz = target.z - origin.z;
-  const cosYaw = Math.cos(origin.yaw);
-  const sinYaw = Math.sin(origin.yaw);
+  const targetX = Number.isFinite(target.x) ? target.x : 0;
+  const targetZ = Number.isFinite(target.z) ? target.z : 0;
+  const originX = Number.isFinite(origin.x) ? origin.x : 0;
+  const originZ = Number.isFinite(origin.z) ? origin.z : 0;
+  const targetYaw = Number.isFinite(target.yaw) ? target.yaw : 0;
+  const originYaw = Number.isFinite(origin.yaw) ? origin.yaw : 0;
+  const dx = targetX - originX;
+  const dz = targetZ - originZ;
+  const cosYaw = Math.cos(originYaw);
+  const sinYaw = Math.sin(originYaw);
   out.x = dx * cosYaw - dz * sinYaw;
   out.z = dx * sinYaw + dz * cosYaw;
-  out.yaw = target.yaw - origin.yaw;
+  let yawDelta = targetYaw - originYaw;
+  yawDelta = ((yawDelta + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  out.yaw = yawDelta;
   return out;
 }
 
@@ -569,8 +585,10 @@ export function rebaseRaceCurveFrame(
  * Positive curvature turns the road right; negative turns left.
  */
 export function evaluateRaceTrackCurvature(sMeters: number, trackId: RaceTrackId): number {
-  const preset = RACE_TRACK_PRESETS[trackId] ?? RACE_TRACK_PRESETS.spa;
-  const def = TRACK_DEFINITIONS[trackId] ?? TRACK_DEFINITIONS.spa;
+  if (!Number.isFinite(sMeters)) return 0;
+  const safeTrackId = normalizeRaceTrackId(trackId);
+  const preset = RACE_TRACK_PRESETS[safeTrackId];
+  const def = TRACK_DEFINITIONS[safeTrackId];
   const tNorm = wrapNorm(sMeters / Math.max(1, preset.simLengthM));
 
   let curvature = 0;
@@ -609,21 +627,22 @@ const raceCurvatureLookups = new Map<RaceTrackId, RaceCurvatureLookup>();
 
 export function sampleRaceTrackCurvature(sMeters: number, trackId: RaceTrackId): number {
   if (!Number.isFinite(sMeters)) return 0;
-  const preset = RACE_TRACK_PRESETS[trackId] ?? RACE_TRACK_PRESETS.spa;
+  const safeTrackId = normalizeRaceTrackId(trackId);
+  const preset = RACE_TRACK_PRESETS[safeTrackId];
   const loopLengthM = Math.max(1, preset.simLengthM);
-  let lookup = raceCurvatureLookups.get(trackId);
+  let lookup = raceCurvatureLookups.get(safeTrackId);
 
   if (!lookup) {
     const sampleCount = Math.max(2, Math.ceil(loopLengthM / RACE_CURVATURE_LOOKUP_STEP_M));
     const stepM = loopLengthM / sampleCount;
     const values = new Float32Array(sampleCount + 1);
     for (let i = 0; i < sampleCount; i++) {
-      values[i] = evaluateRaceTrackCurvature(i * stepM, trackId);
+      values[i] = evaluateRaceTrackCurvature(i * stepM, safeTrackId);
     }
     // Explicitly close the table to make interpolation seamless at Start/Finish.
     values[sampleCount] = values[0];
     lookup = {stepM, sampleCount, values};
-    raceCurvatureLookups.set(trackId, lookup);
+    raceCurvatureLookups.set(safeTrackId, lookup);
   }
 
   const wrappedS = ((sMeters % loopLengthM) + loopLengthM) % loopLengthM;
@@ -641,8 +660,16 @@ export function getRaceTrackSectorInfo(
   sMeters: number,
   trackId: RaceTrackId
 ): {cornerName: string; advisory: string; upcomingCurvature: number} {
-  const preset = RACE_TRACK_PRESETS[trackId] ?? RACE_TRACK_PRESETS.spa;
-  const def = TRACK_DEFINITIONS[trackId] ?? TRACK_DEFINITIONS.spa;
+  const safeTrackId = normalizeRaceTrackId(trackId);
+  if (!Number.isFinite(sMeters)) {
+    return {
+      cornerName: 'Main Straight · Full Throttle',
+      advisory: 'Clean Slipstream Sector',
+      upcomingCurvature: 0.002,
+    };
+  }
+  const preset = RACE_TRACK_PRESETS[safeTrackId];
+  const def = TRACK_DEFINITIONS[safeTrackId];
   const tNorm = wrapNorm(sMeters / Math.max(1, preset.simLengthM));
 
   // Look slightly ahead (up to ~14% of lap) so drivers see braking callouts before apex
