@@ -11,21 +11,28 @@ export type HighDetailTerrainKind =
 
 export type BundledVisualTextureId =
   | `terrain-${HighDetailTerrainKind}`
+  | `terrain-${HighDetailTerrainKind}-normal`
+  | `terrain-${HighDetailTerrainKind}-roughness`
+  | 'surface-asphalt-albedo'
+  | 'surface-asphalt-normal'
+  | 'surface-asphalt-roughness'
   | 'surface-asphalt-height'
   | 'surface-rock-albedo'
-  | 'surface-rock-height';
+  | 'surface-rock-height'
+  | 'surface-rock-normal'
+  | 'surface-rock-roughness';
 
 /**
  * Maps a source-controlled texture ID to its build-generated public asset.
- * The generated PNGs are copied into dist and packaged into the Android APK.
+ * The generated 2K PNGs are copied into dist and packaged into the Android APK.
  */
 export function getBundledVisualTexturePath(id: BundledVisualTextureId): string {
   return `/assets/visuals/${id}-2k.png`;
 }
 
 /**
- * High-resolution texture residency is reserved for capable GPUs.
- * Low/medium tiers and software renderers keep using their current procedural maps.
+ * High-resolution PBR texture residency is reserved for capable GPUs.
+ * Low/medium tiers and software renderers keep using their existing procedural maps.
  */
 export function shouldUseBundledVisualTextures(
   tier: ResolvedGraphicsTier,
@@ -35,8 +42,8 @@ export function shouldUseBundledVisualTextures(
 }
 
 /**
- * City façade textures use a separate resolution policy:
- * capable hardware-rendered tiers allocate 1K urban surfaces, while other tiers use 512px.
+ * City façade textures use a separate resolution policy: 1K on High/Ultra
+ * hardware tiers and 512px on lower tiers or software renderers.
  */
 export function getUrbanFacadeTextureResolution(
   tier: ResolvedGraphicsTier,
