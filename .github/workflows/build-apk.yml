@@ -169,9 +169,13 @@ jobs:
             if (activityPath.endsWith(".java")) {
               src = `package ${pkg};
 
+          import android.graphics.Color;
           import android.os.Build;
           import android.os.Bundle;
+          import android.view.View;
+          import android.view.ViewGroup;
           import android.view.WindowManager;
+          import android.webkit.WebView;
           import androidx.core.view.WindowCompat;
           import androidx.core.view.WindowInsetsCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
@@ -181,6 +185,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  applyLaunchBackground();
                   applyImmersiveDisplay();
               }
 
@@ -189,6 +194,28 @@ jobs:
                   super.onWindowFocusChanged(hasFocus);
                   if (hasFocus) {
                       applyImmersiveDisplay();
+                  }
+              }
+
+              private void applyLaunchBackground() {
+                  int launchBackgroundColor = Color.rgb(12, 4, 28);
+                  View rootView = findViewById(android.R.id.content);
+                  if (rootView != null) {
+                      rootView.setBackgroundColor(launchBackgroundColor);
+                      applyWebViewBackground(rootView, launchBackgroundColor);
+                  }
+              }
+
+              private void applyWebViewBackground(View view, int color) {
+                  if (view instanceof WebView) {
+                      ((WebView) view).setBackgroundColor(color);
+                      return;
+                  }
+                  if (view instanceof ViewGroup) {
+                      ViewGroup group = (ViewGroup) view;
+                      for (int i = 0; i < group.getChildCount(); i++) {
+                          applyWebViewBackground(group.getChildAt(i), color);
+                      }
                   }
               }
 
@@ -214,9 +241,13 @@ jobs:
             } else {
               src = `package ${pkg}
 
+          import android.graphics.Color
           import android.os.Build
           import android.os.Bundle
+          import android.view.View
+          import android.view.ViewGroup
           import android.view.WindowManager
+          import android.webkit.WebView
           import androidx.core.view.WindowCompat
           import androidx.core.view.WindowInsetsCompat
           import androidx.core.view.WindowInsetsControllerCompat
@@ -225,6 +256,7 @@ jobs:
           class MainActivity : BridgeActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+                  applyLaunchBackground()
                   applyImmersiveDisplay()
               }
 
@@ -232,6 +264,25 @@ jobs:
                   super.onWindowFocusChanged(hasFocus)
                   if (hasFocus) {
                       applyImmersiveDisplay()
+                  }
+              }
+
+              private fun applyLaunchBackground() {
+                  val launchBackgroundColor = Color.rgb(12, 4, 28)
+                  val rootView = findViewById<View>(android.R.id.content)
+                  rootView?.setBackgroundColor(launchBackgroundColor)
+                  rootView?.let { applyWebViewBackground(it, launchBackgroundColor) }
+              }
+
+              private fun applyWebViewBackground(view: View, color: Int) {
+                  if (view is WebView) {
+                      view.setBackgroundColor(color)
+                      return
+                  }
+                  if (view is ViewGroup) {
+                      for (index in 0 until view.childCount) {
+                          applyWebViewBackground(view.getChildAt(index), color)
+                      }
                   }
               }
 
