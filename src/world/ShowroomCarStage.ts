@@ -2050,6 +2050,23 @@ export class ShowroomCarStage extends THREE.Group {
         this.baseBeamOpacity * (0.94 + 0.06 * breathe);
       this.floorPoolMat.opacity =
         (0.10 + 0.02 * breathe) * this.activeBackgroundSpec.beamOpacityMultiplier;
+
+      // Slow studio-light sweep adds moving reflections across the paint and body lines.
+      // Reuse existing lights (no extra draw calls or shadow maps) and keep motion subtle
+      // so the showroom remains comfortable on mobile GPUs.
+      const sweepA = Math.sin(this.beamAnimTime * 0.34);
+      const sweepB = Math.cos(this.beamAnimTime * 0.27);
+      this.studioRimLight.position.set(
+        -2.95 + sweepA * 0.34,
+        1.85,
+        -3.15 + sweepB * 0.24
+      );
+      this.rearRightRimLight.position.set(
+        3.05 + sweepB * 0.30,
+        1.72,
+        -2.95 - sweepA * 0.22
+      );
+      this.softFillLight.intensity = 1.8 * (1 + Math.sin(this.beamAnimTime * 0.62) * 0.035);
     }
 
     if (this.targetTurntableAngle !== null) {
