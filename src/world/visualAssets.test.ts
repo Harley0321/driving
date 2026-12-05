@@ -20,7 +20,7 @@ test('bundled visual texture paths resolve to generated public PNG assets', () =
 
   for (const kind of kinds) {
     assert.equal(getBundledVisualTexturePath(`terrain-${kind}`), `/assets/visuals/terrain-${kind}-2k.png`);
-    assert.equal(getBundledVisualTexturePath(`terrain-${kind}-normal`), `/assets/visuals/terrain-${kind}-normal-2k.png`);
+    assert.equal(getBundledVisualTexturePath(`terrain-${kind}-normal`), `/assets/visuals/terrain-${kind}-normal-2k.jpg`);
     assert.equal(getBundledVisualTexturePath(`terrain-${kind}-roughness`), `/assets/visuals/terrain-${kind}-roughness-2k.png`);
   }
   assert.equal(
