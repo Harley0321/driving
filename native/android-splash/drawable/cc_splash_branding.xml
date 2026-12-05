@@ -2,7 +2,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="300dp"
     android:height="26dp"
-    android:viewportWidth="17354"
+    android:viewportWidth="17364"
     android:viewportHeight="1480">
     <group android:translateY="12">
         <path
