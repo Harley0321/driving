@@ -1056,10 +1056,10 @@ export function stepRaceFlow(
   }
 
   // 2. Track player monotonic progress & lap crossings (frozen once race is finished)
+  const currS = wrapLoopS(playerS, L);
   const prevS = Number.isFinite(race.playerPrevWrappedS)
     ? wrapLoopS(race.playerPrevWrappedS, L)
     : currS;
-  const currS = wrapLoopS(playerS, L);
   let deltaS = currS - prevS;
   if (deltaS < -L * 0.5) deltaS += L;
   if (deltaS > L * 0.5) deltaS -= L;
