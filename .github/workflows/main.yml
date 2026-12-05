@@ -37,6 +37,11 @@ jobs:
       - name: Install dependencies
         run: npm install --no-package-lock --no-audit --no-fund
 
+      - name: Install ImageMagick for mobile artwork optimization
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y imagemagick
+
       - name: Run TypeScript unit tests
         shell: bash
         run: |
