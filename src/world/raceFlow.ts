@@ -1161,11 +1161,16 @@ export function stepRaceFlow(
           break;
         }
 
+        const bonus =
+          Math.round(7.5 * RACE_DIFFICULTY_SPECS[race.difficulty].timerBonusFactor * 10) / 10;
         if (race.timeRemainingSec !== null) {
-          const bonus = Math.round(7.5 * RACE_DIFFICULTY_SPECS[race.difficulty].timerBonusFactor * 10) / 10;
           race.timeRemainingSec += bonus;
         }
-        setCallout(race, `CP ${race.checkpointsCleared}/${race.gates.length} · +${(7.5 * RACE_DIFFICULTY_SPECS[race.difficulty].timerBonusFactor).toFixed(1)}s`, 2.2);
+        setCallout(
+          race,
+          `CP ${race.checkpointsCleared}/${race.gates.length} · +${bonus.toFixed(1)}s`,
+          2.2
+        );
       }
     } else if (race.modeId === 'speed_trap') {
       while (true) {
@@ -1191,7 +1196,7 @@ export function stepRaceFlow(
         }
         setCallout(race, `TRAP ${race.checkpointsCleared}: ${Math.round(playerSpeedKmh)} km/h`, 2.2);
       }
-    }    } else if (race.modeId === 'sprint' || race.modeId === 'drag') {
+    } else if (race.modeId === 'sprint' || race.modeId === 'drag') {
       if (race.playerProgressM >= totalRaceDistM) {
         const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
         const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
