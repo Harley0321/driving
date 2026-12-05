@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "optimize:assets": "node scripts/generate-visual-textures.mjs && node scripts/generate-showroom-visual-textures.mjs && node scripts/optimize-mobile-assets.mjs"
+    "optimize:assets": "node scripts/generate-visual-textures.mjs && node scripts/generate-ultra-world-textures.mjs && node scripts/generate-showroom-visual-textures.mjs && node scripts/optimize-mobile-assets.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-simd-compat": "^0.19.3",
