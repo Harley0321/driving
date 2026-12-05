@@ -531,7 +531,7 @@ describe('OpeningSplash letter-by-letter reveal, voice, and lifecycle', () => {
       },
     });
 
-    await new Promise((r) => setTimeout(r, 180));
+    await new Promise((r) => setTimeout(r, 380));
     assert.equal(splash.getPhase(), 'active');
     assert.equal(completed, false);
     assert.match(
