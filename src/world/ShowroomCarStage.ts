@@ -2344,6 +2344,7 @@ export class ShowroomCarStage extends THREE.Group {
       this.releaseShowroomDetailTextures(false);
       this.activeCarForShowroomTextures = null;
       this.clearActiveCarMeshes();
+      this.applyShowroomSurfaceTextures();
       for (const entry of this.cachedGeos.values()) {
         this.disposeCachedGeoEntry(entry);
       }
