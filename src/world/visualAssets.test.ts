@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getBundledVisualTexturePath,
+  getBundledShowroomTexturePath,
   shouldUseBundledVisualTextures,
   getUrbanFacadeTextureResolution,
   type HighDetailTerrainKind,
@@ -58,4 +59,17 @@ test('city façade textures use 1K resolution on High and Ultra hardware tiers',
   assert.equal(getUrbanFacadeTextureResolution('ultra', false), 1024);
   assert.equal(getUrbanFacadeTextureResolution('high', true), 512);
   assert.equal(getUrbanFacadeTextureResolution('ultra', true), 512);
+});
+
+
+test('showroom PBR texture paths select high-detail assets by graphics tier', () => {
+  assert.equal(getBundledShowroomTexturePath('showroom-paint-normal', 'high'), '/assets/visuals/showroom-paint-normal-2k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-paint-normal', 'ultra'), '/assets/visuals/showroom-paint-normal-4k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-carbon-albedo', 'high'), '/assets/visuals/showroom-carbon-albedo-2k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-carbon-albedo', 'ultra'), '/assets/visuals/showroom-carbon-albedo-4k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-forged-carbon-albedo', 'ultra'), '/assets/visuals/showroom-forged-carbon-albedo-4k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-tire-albedo', 'ultra'), '/assets/visuals/showroom-tire-albedo-1k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-leather-normal', 'high'), '/assets/visuals/showroom-leather-normal-1k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-floor-roughness', 'high'), '/assets/visuals/showroom-floor-roughness-1k.png');
+  assert.equal(getBundledShowroomTexturePath('showroom-turntable-albedo', 'ultra'), '/assets/visuals/showroom-turntable-albedo-1k.jpg');
 });

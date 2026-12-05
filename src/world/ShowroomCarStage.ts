@@ -48,6 +48,10 @@ import {getAcousticSpecForCar, resolveCarEngineSoundType} from '../sim/engineAco
 import {getFrontDesignSignature, resolveFrontDesignProfile} from './frontDesignProfiles';
 import {getRearDesignSignature, resolveRearDesignProfile} from './rearDesignProfiles';
 import {computeShowroomKeyShadowConfig} from './shadowLighting';
+import {
+  getBundledShowroomTexturePath,
+  type ShowroomDetailTextureId,
+} from './visualAssets';
 import {ShowroomEnvironmentRig} from './showroomBackgrounds';
 import {
   applyShowroomPanelPose,
@@ -747,6 +751,16 @@ export class ShowroomCarStage extends THREE.Group {
     }
   >();
   private activeMaterials: THREE.Material[] = [];
+  private showroomDetailTextures = new Map<ShowroomDetailTextureId, THREE.Texture>();
+  private showroomTextureLoads = new Set<ShowroomDetailTextureId>();
+  private showroomTextureLoader = new THREE.TextureLoader();
+  private showroomTextureGeneration = 0;
+  private showroomTextureTier: ResolvedGraphicsTier = 'high';
+  private showroomStageDisposed = false;
+  private activeCarForShowroomTextures: CarPreset | null = null;
+  private activeTrimMat: THREE.MeshStandardMaterial | null = null;
+  private activeForgedCarbonMat: THREE.Material | null = null;
+  private activeBrushedAlumMat: THREE.MeshStandardMaterial | null = null;
   private staticGeometries: THREE.BufferGeometry[] = [];
   private staticMaterials: THREE.Material[] = [];
 
@@ -1152,6 +1166,8 @@ export class ShowroomCarStage extends THREE.Group {
     customWheels?: Partial<CarWheelSelection>
   ): void {
     const spec = getShowroomSpecForCar(car, customDesign, customWheels);
+    this.activeCarForShowroomTextures = car;
+    this.ensureShowroomDetailTextures(car);
     this.ensureBaseSeatPbrMaps();
     if (!this.isSoftwareGl && (this.activeTier === 'high' || this.activeTier === 'ultra')) {
       // Prewarm once while the showroom transition is preparing the selected car,
@@ -1337,6 +1353,7 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: isLumiere ? 0.26 : 0.34,
       envMapIntensity: isLumiere ? 0.90 : 0.90,
     });
+    this.activeTrimMat = trimMat;
     const chromeMat = new THREE.MeshStandardMaterial({
       color: spec.darkChrome ? 0x64748b : 0xe2e8f0,
       roughness: spec.darkChrome ? 0.18 : 0.09,
@@ -1591,6 +1608,7 @@ export class ShowroomCarStage extends THREE.Group {
             clearcoatRoughness: 0.11,
             envMapIntensity: 1.22,
           });
+      this.activeForgedCarbonMat = forgedCarbonMat;
       this.activeMaterials.push(forgedCarbonMat);
       const forgedCarbonMesh = new THREE.Mesh(forgedCarbonGeo, forgedCarbonMat);
       forgedCarbonMesh.castShadow = true;
@@ -1609,6 +1627,7 @@ export class ShowroomCarStage extends THREE.Group {
         metalness: 0.90,
         envMapIntensity: 1.55,
       });
+      this.activeBrushedAlumMat = brushedAlumMat;
       this.activeMaterials.push(brushedAlumMat);
       const brushedAlumMesh = new THREE.Mesh(brushedAluminumGeo, brushedAlumMat);
       brushedAlumMesh.castShadow = true;
@@ -1664,14 +1683,18 @@ export class ShowroomCarStage extends THREE.Group {
 
     if (isCyclorama) {
       this.cycloramaMeshMat.color.setHex(spec.wallColorHex);
-      this.cycloramaFloorMat.color.setHex(spec.floorColorHex);
+      this.cycloramaFloorMat.color.setHex(
+        this.showroomDetailTextures.has('showroom-floor-albedo') ? 0xffffff : spec.floorColorHex
+      );
       this.cycloramaFloorMat.roughness = spec.floorRoughness;
       this.cycloramaFloorMat.metalness = spec.floorMetalness;
       this.cycloramaFloorMat.envMapIntensity = spec.floorEnvIntensity;
     }
 
     this.plinthBaseMat.color.setHex(spec.plinthBaseHex);
-    this.plinthDeckMat.color.setHex(spec.plinthDeckHex);
+    this.plinthDeckMat.color.setHex(
+      this.showroomDetailTextures.has('showroom-turntable-albedo') ? 0xffffff : spec.plinthDeckHex
+    );
     this.ringMat.color.setHex(spec.accentGlowHex);
     this.ringMat.emissive.setHex(spec.accentGlowHex);
     this.ringMat.emissiveIntensity = spec.id === 'neon_garage' ? 1.15 : 0.72;
@@ -2110,34 +2133,166 @@ export class ShowroomCarStage extends THREE.Group {
     if (this.activeBodyMat instanceof THREE.MeshPhysicalMaterial) {
       const normal = this.activeTier === 'low'
         ? null
-        : useClose && close
-          ? close.paintNormal
-          : this.orangePeelNormalTex;
+        : this.showroomDetailTextures.get('showroom-paint-normal') ??
+          (useClose && close ? close.paintNormal : this.orangePeelNormalTex);
       if (this.activeBodyMat.clearcoatNormalMap !== normal) {
         this.activeBodyMat.clearcoatNormalMap = normal;
         this.activeBodyMat.needsUpdate = true;
       }
     }
     if (this.activeTireMat) {
-      const map = useClose && close?.tire ? close.tire : this.tireTex;
-      this.activeTireMat.map = map;
-      this.activeTireMat.roughnessMap = map;
-      this.activeTireMat.bumpMap = map;
+      const albedo = this.showroomDetailTextures.get('showroom-tire-albedo') ?? null;
+      const normal = this.showroomDetailTextures.get('showroom-tire-normal') ?? null;
+      const roughness = this.showroomDetailTextures.get('showroom-tire-roughness') ?? null;
+      const fallback = useClose && close?.tire ? close.tire : this.tireTex;
+      this.activeTireMat.map = albedo ?? fallback;
+      this.activeTireMat.color.setHex(albedo ? 0xffffff : 0x181b22);
+      this.activeTireMat.normalMap = normal;
+      this.activeTireMat.roughnessMap = roughness ?? albedo ?? fallback;
+      this.activeTireMat.bumpMap = normal ? null : fallback;
       this.activeTireMat.needsUpdate = true;
     }
     if (this.activeRotorMat) {
-      const map = useClose && close?.rotor ? close.rotor : this.rotorTex;
-      this.activeRotorMat.map = map;
-      this.activeRotorMat.roughnessMap = map;
+      const albedo = this.showroomDetailTextures.get('showroom-rotor-albedo') ?? null;
+      const normal = this.showroomDetailTextures.get('showroom-rotor-normal') ?? null;
+      const roughness = this.showroomDetailTextures.get('showroom-rotor-roughness') ?? null;
+      const fallback = useClose && close?.rotor ? close.rotor : this.rotorTex;
+      this.activeRotorMat.map = albedo ?? fallback;
+      this.activeRotorMat.color.setHex(albedo ? 0xffffff : 0xc2ccd8);
+      this.activeRotorMat.normalMap = normal;
+      this.activeRotorMat.roughnessMap = roughness ?? albedo ?? fallback;
       this.activeRotorMat.needsUpdate = true;
     }
-    if (this.activeInteriorMat && close && this.baseSeatPbr) {
-      const maps = useClose ? close.seat : this.baseSeatPbr;
-      this.activeInteriorMat.map = maps.colorMap;
-      this.activeInteriorMat.normalMap = maps.normalMap;
-      this.activeInteriorMat.roughnessMap = maps.roughnessMap;
+    if (this.activeInteriorMat && this.baseSeatPbr) {
+      const bundled = {
+        colorMap: this.showroomDetailTextures.get('showroom-leather-albedo') ?? null,
+        normalMap: this.showroomDetailTextures.get('showroom-leather-normal') ?? null,
+        roughnessMap: this.showroomDetailTextures.get('showroom-leather-roughness') ?? null,
+      };
+      const maps = useClose && close ? close.seat : this.baseSeatPbr;
+      this.activeInteriorMat.map = bundled.colorMap ?? maps.colorMap;
+      this.activeInteriorMat.color.setHex(bundled.colorMap ? 0xffffff : 0x737b89);
+      this.activeInteriorMat.normalMap = bundled.normalMap ?? maps.normalMap;
+      this.activeInteriorMat.roughnessMap = bundled.roughnessMap ?? maps.roughnessMap;
       this.activeInteriorMat.needsUpdate = true;
     }
+    this.applyShowroomSurfaceTextures();
+  }
+
+  private applyShowroomSurfaceTextures(): void {
+    const enabled = !this.isSoftwareGl && (this.activeTier === 'high' || this.activeTier === 'ultra');
+    const get = (id: ShowroomDetailTextureId): THREE.Texture | null =>
+      enabled ? this.showroomDetailTextures.get(id) ?? null : null;
+    const carbonPrefix = this.activeCarForShowroomTextures?.category === 'Hypercar'
+      ? 'showroom-forged-carbon'
+      : 'showroom-carbon';
+    const carbonMap = get((carbonPrefix + '-albedo') as ShowroomDetailTextureId);
+    const carbonNormal = get((carbonPrefix + '-normal') as ShowroomDetailTextureId);
+    const carbonRoughness = get((carbonPrefix + '-roughness') as ShowroomDetailTextureId);
+    if (this.activeTrimMat) {
+      const trimUsesCarbon = this.activeCarForShowroomTextures?.id !== 'bellerive_lumiere';
+      const fallbackTrimColor = this.activeCarForShowroomTextures?.category === 'Hypercar' ? 0x262b35 : 0x161b26;
+      this.activeTrimMat.map = trimUsesCarbon
+        ? carbonMap ?? (this.activeCarForShowroomTextures?.category === 'Hypercar' ? this.forgedCarbonTex : this.carbonTex)
+        : null;
+      this.activeTrimMat.color.setHex(carbonMap ? 0xffffff : fallbackTrimColor);
+      this.activeTrimMat.normalMap = trimUsesCarbon ? carbonNormal : null;
+      this.activeTrimMat.roughnessMap = trimUsesCarbon ? carbonRoughness : null;
+      this.activeTrimMat.needsUpdate = true;
+    }
+    if (this.activeForgedCarbonMat instanceof THREE.MeshStandardMaterial) {
+      const albedo = get('showroom-forged-carbon-albedo');
+      this.activeForgedCarbonMat.map = albedo ?? this.forgedCarbonTex;
+      this.activeForgedCarbonMat.color.setHex(albedo ? 0xffffff : 0x3b424d);
+      this.activeForgedCarbonMat.normalMap = get('showroom-forged-carbon-normal');
+      this.activeForgedCarbonMat.roughnessMap = get('showroom-forged-carbon-roughness');
+      this.activeForgedCarbonMat.needsUpdate = true;
+    }
+    if (this.activeBrushedAlumMat) {
+      const albedo = get('showroom-brushed-aluminum-albedo');
+      this.activeBrushedAlumMat.map = albedo ?? this.brushedAlumTex;
+      this.activeBrushedAlumMat.color.setHex(albedo ? 0xffffff : 0xcbd5e1);
+      this.activeBrushedAlumMat.normalMap = get('showroom-brushed-aluminum-normal');
+      this.activeBrushedAlumMat.roughnessMap = get('showroom-brushed-aluminum-roughness') ?? this.brushedAlumTex;
+      this.activeBrushedAlumMat.bumpMap = get('showroom-brushed-aluminum-normal') ? null : this.brushedAlumTex;
+      this.activeBrushedAlumMat.needsUpdate = true;
+    }
+    const floorAlbedo = get('showroom-floor-albedo');
+    this.cycloramaFloorMat.map = floorAlbedo;
+    this.cycloramaFloorMat.color.setHex(floorAlbedo ? 0xffffff : this.activeBackgroundSpec.floorColorHex);
+    this.cycloramaFloorMat.normalMap = get('showroom-floor-normal');
+    this.cycloramaFloorMat.roughnessMap = get('showroom-floor-roughness');
+    this.cycloramaFloorMat.needsUpdate = true;
+    const turntableAlbedo = get('showroom-turntable-albedo');
+    this.plinthDeckMat.map = turntableAlbedo ?? this.turntableDeckTex;
+    this.plinthDeckMat.color.setHex(turntableAlbedo ? 0xffffff : this.activeBackgroundSpec.plinthDeckHex);
+    this.plinthDeckMat.normalMap = get('showroom-turntable-normal');
+    this.plinthDeckMat.roughnessMap = get('showroom-turntable-roughness') ?? this.turntableDeckTex;
+    this.plinthDeckMat.needsUpdate = true;
+  }
+
+  private ensureShowroomDetailTextures(car?: CarPreset): void {
+    if (
+      this.showroomStageDisposed ||
+      this.isSoftwareGl ||
+      (this.activeTier !== 'high' && this.activeTier !== 'ultra') ||
+      typeof document === 'undefined'
+    ) return;
+
+    const ids: ShowroomDetailTextureId[] = [
+      'showroom-floor-albedo', 'showroom-floor-normal', 'showroom-floor-roughness',
+      'showroom-turntable-albedo', 'showroom-turntable-normal', 'showroom-turntable-roughness',
+    ];
+    if (car) {
+      ids.push(
+        'showroom-paint-normal',
+        'showroom-tire-albedo', 'showroom-tire-normal', 'showroom-tire-roughness',
+        'showroom-rotor-albedo', 'showroom-rotor-normal', 'showroom-rotor-roughness',
+        'showroom-leather-albedo', 'showroom-leather-normal', 'showroom-leather-roughness',
+        'showroom-brushed-aluminum-albedo', 'showroom-brushed-aluminum-normal', 'showroom-brushed-aluminum-roughness',
+      );
+      const carbonPrefix = car.category === 'Hypercar' ? 'showroom-forged-carbon' : 'showroom-carbon';
+      ids.push(
+        (carbonPrefix + '-albedo') as ShowroomDetailTextureId,
+        (carbonPrefix + '-normal') as ShowroomDetailTextureId,
+        (carbonPrefix + '-roughness') as ShowroomDetailTextureId
+      );
+    }
+
+    const generation = this.showroomTextureGeneration;
+    for (const id of ids) {
+      if (this.showroomDetailTextures.has(id) || this.showroomTextureLoads.has(id)) continue;
+      this.showroomTextureLoads.add(id);
+      this.showroomTextureLoader.load(
+        getBundledShowroomTexturePath(id, this.activeTier),
+        texture => {
+          this.showroomTextureLoads.delete(id);
+          if (this.showroomStageDisposed || generation !== this.showroomTextureGeneration) {
+            texture.dispose();
+            return;
+          }
+          texture.wrapS = THREE.RepeatWrapping;
+          texture.wrapT = THREE.RepeatWrapping;
+          texture.colorSpace = id.endsWith('-albedo') ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          texture.anisotropy = this.activeTier === 'ultra' ? 8 : 4;
+          this.showroomDetailTextures.set(id, texture);
+          this.applyInspectionDetailTextures();
+        },
+        undefined,
+        error => {
+          this.showroomTextureLoads.delete(id);
+          console.warn('[Showroom] Detail texture failed to load:', id, error);
+        }
+      );
+    }
+  }
+
+  private releaseShowroomDetailTextures(updateMaterials = true): void {
+    this.showroomTextureGeneration++;
+    this.showroomTextureLoads.clear();
+    for (const texture of this.showroomDetailTextures.values()) texture.dispose();
+    this.showroomDetailTextures.clear();
+    if (updateMaterials && !this.showroomStageDisposed) this.applyInspectionDetailTextures();
   }
 
   private disposeSeatPbrMaps(maps: SeatPBRTextureSet | null): void {
@@ -2158,7 +2313,16 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   setGraphicsProfile(tier: ResolvedGraphicsTier): void {
+    const previousTextureTier = this.showroomTextureTier;
     this.activeTier = tier;
+    this.showroomTextureTier = tier;
+    const wantsBundledShowroomTextures = !this.isSoftwareGl && (tier === 'high' || tier === 'ultra');
+    if (!wantsBundledShowroomTextures || previousTextureTier !== tier) {
+      this.releaseShowroomDetailTextures(false);
+    }
+    if (wantsBundledShowroomTextures) {
+      this.ensureShowroomDetailTextures(this.activeCarForShowroomTextures ?? undefined);
+    }
     const fullLights = tier === 'high' || tier === 'ultra';
     const allowVolumetric = tier !== 'low';
     if (this.softFillLight) this.softFillLight.visible = fullLights;
@@ -2198,7 +2362,10 @@ export class ShowroomCarStage extends THREE.Group {
    */
   releaseTransientCaches(): void {
     if (!this.visible) {
+      this.releaseShowroomDetailTextures(false);
+      this.activeCarForShowroomTextures = null;
       this.clearActiveCarMeshes();
+      this.applyShowroomSurfaceTextures();
       for (const entry of this.cachedGeos.values()) {
         this.disposeCachedGeoEntry(entry);
       }
@@ -2226,6 +2393,9 @@ export class ShowroomCarStage extends THREE.Group {
     this.activeTireMat = null;
     this.activeRotorMat = null;
     this.activeInteriorMat = null;
+    this.activeTrimMat = null;
+    this.activeForgedCarbonMat = null;
+    this.activeBrushedAlumMat = null;
     this.activePanelRig = null;
     this.wheelShadowMeshes = [];
     this.carMount.clear();
@@ -2286,6 +2456,8 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   dispose(): void {
+    this.showroomStageDisposed = true;
+    this.releaseShowroomDetailTextures(false);
     this.clearActiveCarMeshes();
     for (const entry of this.cachedGeos.values()) {
       this.disposeCachedGeoEntry(entry);

@@ -66,27 +66,32 @@ function runImageMagick(args) {
 async function optimizePbrNormalMaps() {
   const visualRoot = resolve(root, 'public/assets/visuals');
   const entries = await readdir(visualRoot).catch(() => []);
-  const normalMaps = entries.filter(name => name.endsWith('-normal-2k.png'));
+  const normalMaps = entries.filter(name =>
+    name.endsWith('-normal-2k.png') ||
+    /^showroom-.+-(?:albedo|normal)-(?:1k|2k|4k)\\.png$/.test(name)
+  );
   let savedBytes = 0;
 
   for (const name of normalMaps) {
     const source = join(visualRoot, name);
     const target = source.replace(/\.png$/i, '.jpg');
+    const quality = name.startsWith('showroom-') && name.includes('-normal-') ? '96' : '94';
     runImageMagick([
-      source, '-sampling-factor', '4:4:4', '-quality', '94',
+      source, '-sampling-factor', '4:4:4', '-quality', quality,
       '-define', 'jpeg:optimize-coding=true', '-strip', target
     ]);
     const [sourceInfo, targetInfo] = await Promise.all([stat(source), stat(target)]);
-    if (targetInfo.size < sourceInfo.size) {
-      savedBytes += sourceInfo.size - targetInfo.size;
+    const showroomPathRequiresJpeg = name.startsWith('showroom-');
+    if (targetInfo.size < sourceInfo.size || showroomPathRequiresJpeg) {
+      savedBytes += Math.max(0, sourceInfo.size - targetInfo.size);
       await rm(source, {force: true});
     } else {
       await rm(target, {force: true});
     }
   }
 
-  console.log('PBR normal maps: optimized ' + normalMaps.length +
-    ' map(s) with 4:4:4 JPEG; saved ' + savedBytes + ' bytes.');
+  console.log('PBR surface maps: optimized ' + normalMaps.length +
+    ' albedo/normal map(s) with 4:4:4 JPEG; saved ' + savedBytes + ' bytes.');
 }
 
 async function optimizeBrandArtwork() {
