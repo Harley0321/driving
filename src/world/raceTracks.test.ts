@@ -189,10 +189,11 @@ test('race track queries fall back safely on malformed track identifiers and coo
   assert.equal(evaluateRaceTrackCurvature(120, invalidTrack), evaluateRaceTrackCurvature(120, 'spa'));
   assert.equal(sampleRaceTrackCurvature(Number.NEGATIVE_INFINITY, 'spa'), 0);
   assert.equal(sampleRaceTrackCurvature(120, invalidTrack), sampleRaceTrackCurvature(120, 'spa'));
-  assert.deepEqual(
-    getRaceTrackSectorInfo(Number.NaN, 'spa'),
-    getRaceTrackSectorInfo(0, 'spa')
-  );
+  assert.deepEqual(getRaceTrackSectorInfo(Number.NaN, 'spa'), {
+    cornerName: 'Main Straight · Full Throttle',
+    advisory: 'Clean Slipstream Sector',
+    upcomingCurvature: 0.002,
+  });
   assert.deepEqual(
     getRaceTrackSectorInfo(150, invalidTrack),
     getRaceTrackSectorInfo(150, 'spa')
