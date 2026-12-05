@@ -641,9 +641,13 @@ export class OpeningSplash {
         }
         this.renderProgress(this.progress);
       }
-      if (this.progress < 0.999) {
+      const shouldContinue = this.readyToFinish
+        ? this.progress < 0.999
+        : this.progress < 0.92;
+      if (shouldContinue) {
         this.rampRaf = requestAnimationFrame(tick);
       } else {
+        // Leave no idle animation-frame loop running while slow loading continues.
         this.rampRaf = null;
       }
     };
