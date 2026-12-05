@@ -71,7 +71,7 @@ async function optimizePbrNormalMaps() {
 
   for (const name of normalMaps) {
     const source = join(visualRoot, name);
-    const target = source.replace(/\\.png$/i, '.jpg');
+    const target = source.replace(/\.png$/i, '.jpg');
     runImageMagick([
       source, '-sampling-factor', '4:4:4', '-quality', '94',
       '-define', 'jpeg:optimize-coding=true', '-strip', target
