@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="#0C041C"/>
+    <item
+        android:drawable="@drawable/cc_splash_icon"
+        android:gravity="center"/>
+    <item
+        android:drawable="@drawable/cc_splash_branding"
+        android:gravity="bottom|center_horizontal"
+        android:bottom="52dp"/>
+</layer-list>
