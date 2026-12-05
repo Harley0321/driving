@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {CAR_ORDER} from '../constants';
 import assert from 'node:assert/strict';
 import {
   applyRaceOpponentLongitudinalCorrection,
@@ -954,7 +955,7 @@ test('createRaceState falls back to valid circuit configuration and bounds inval
   assert.equal(invalid.trackId, RACE_TRACK_ORDER[0]);
   assert.equal(invalid.modeId, 'circuit');
   assert.equal(invalid.difficulty, 'pro');
-  assert.equal(invalid.playerCarId, 'veltari_solen');
+  assert.equal(invalid.playerCarId, CAR_ORDER[0]);
   assert.equal(invalid.opponentClass, 'mixed');
   assert.equal(invalid.opponents.length, 8);
   assert.ok(invalid.opponents.every((opponent) => Number.isFinite(opponent.topSpeedMs)));
