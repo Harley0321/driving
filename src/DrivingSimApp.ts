@@ -2132,10 +2132,11 @@ export class DrivingSimApp extends xb.Script {
         this.softwareFrameTimer = window.setTimeout(cb, 80);
         return;
       }
+      const fence = sync;
       const pollStartedMs = performance.now();
       const releaseSync = () => {
         try {
-          gl.deleteSync(sync);
+          gl.deleteSync(fence);
         } catch {
           // The context may have been lost while the fence was pending.
         }
@@ -2147,7 +2148,7 @@ export class DrivingSimApp extends xb.Script {
         }
         let state: number;
         try {
-          state = gl.getSyncParameter(sync, gl.SYNC_STATUS) as number;
+          state = gl.getSyncParameter(fence, gl.SYNC_STATUS) as number;
         } catch {
           releaseSync();
           this.softwareFrameTimer = window.setTimeout(cb, 80);
