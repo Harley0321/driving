@@ -927,11 +927,9 @@ export class DrivingSimApp extends xb.Script {
       this.ui.setMusicEnabled(musicEnabled);
     });
 
-    if (params.get('autostart') === '1' || params.get('skipSplash') === '1') {
-      this.openingSplash?.skip();
-    } else {
-      this.openingSplash?.complete();
-    }
+    // Only finish the opening screen after the title menu and core display
+    // lifecycle have been initialized above.
+    this.openingSplash?.complete();
 
     // Support ?autostart=1 for automated testing or instant launch
     if (params.get('autostart') === '1') {
