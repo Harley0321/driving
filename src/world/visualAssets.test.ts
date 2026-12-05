@@ -4,6 +4,7 @@ import {
   getBundledVisualTexturePath,
   getBundledShowroomTexturePath,
   shouldUseBundledVisualTextures,
+  shouldUseBundledShowroomTextures,
   getUrbanFacadeTextureResolution,
   type HighDetailTerrainKind,
 } from './visualAssets';
@@ -80,4 +81,15 @@ test('showroom PBR texture paths select high-detail assets by graphics tier', ()
   assert.equal(getBundledShowroomTexturePath('showroom-leather-normal', 'ultra'), '/assets/visuals/showroom-leather-normal-2k.jpg');
   assert.equal(getBundledShowroomTexturePath('showroom-floor-roughness', 'high'), '/assets/visuals/showroom-floor-roughness-1k.png');
   assert.equal(getBundledShowroomTexturePath('showroom-turntable-albedo', 'ultra'), '/assets/visuals/showroom-turntable-albedo-2k.jpg');
+});
+
+
+test('showroom PBR maps are available on medium mobile while 4K remains Ultra-only', () => {
+  assert.equal(shouldUseBundledShowroomTextures('low', false), false);
+  assert.equal(shouldUseBundledShowroomTextures('medium', false), true);
+  assert.equal(shouldUseBundledShowroomTextures('high', false), true);
+  assert.equal(shouldUseBundledShowroomTextures('ultra', false), true);
+  assert.equal(shouldUseBundledShowroomTextures('medium', true), false);
+  assert.equal(getBundledShowroomTexturePath('showroom-carbon-albedo', 'medium'), '/assets/visuals/showroom-carbon-albedo-2k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-tire-albedo', 'medium'), '/assets/visuals/showroom-tire-albedo-1k.jpg');
 });
