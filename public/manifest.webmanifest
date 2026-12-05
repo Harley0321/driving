@@ -8,8 +8,8 @@
   "theme_color": "#070b12",
   "icons": [
     {
-      "src": "/assets/aistudio/image_fd1cff11.png",
-      "sizes": "1024x1536",
+      "src": "/assets/brand/clutchcraft-icon.png",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     }
