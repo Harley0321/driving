@@ -5,11 +5,7 @@ import {detectSoftwareWebGL} from './world/materials';
 
 document.addEventListener('DOMContentLoaded', () => {
   const params = new URLSearchParams(window.location.search);
-  const skipSplash =
-    params.get('autostart') === '1' || params.get('skipSplash') === '1';
-  const openingSplash = new OpeningSplash(document.body, {
-    skipImmediately: skipSplash,
-  });
+  const openingSplash = new OpeningSplash(document.body);
   openingSplash.setProgress(0.24);
 
   const isSoftwareGl = detectSoftwareWebGL();
@@ -37,8 +33,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // permanently animated loading screen with no explanation.
     console.error('[ClutchCraft XR] Application initialization failed:', error);
     openingSplash.setProgress(
-      1,
-      'Unable to start ClutchCraft XR. Check your connection and refresh the page.'
+      0.92,
+      'Unable to start ClutchCraft XR. Close and reopen the app to try again.'
     );
   });
 });
