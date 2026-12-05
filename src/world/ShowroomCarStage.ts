@@ -755,7 +755,7 @@ export class ShowroomCarStage extends THREE.Group {
   private showroomTextureLoads = new Set<ShowroomDetailTextureId>();
   private showroomTextureLoader = new THREE.TextureLoader();
   private showroomTextureGeneration = 0;
-  private showroomTextureTier: ResolvedGraphicsTier | null = null;
+  private showroomTextureTier: ResolvedGraphicsTier = 'high';
   private showroomStageDisposed = false;
   private activeCarForShowroomTextures: CarPreset | null = null;
   private activeTrimMat: THREE.MeshStandardMaterial | null = null;
@@ -2296,7 +2296,7 @@ export class ShowroomCarStage extends THREE.Group {
     this.activeTier = tier;
     this.showroomTextureTier = tier;
     const wantsBundledShowroomTextures = !this.isSoftwareGl && (tier === 'high' || tier === 'ultra');
-    if (!wantsBundledShowroomTextures || (previousTextureTier !== null && previousTextureTier !== tier)) {
+    if (!wantsBundledShowroomTextures || previousTextureTier !== tier) {
       this.releaseShowroomDetailTextures(false);
     }
     if (wantsBundledShowroomTextures) {
