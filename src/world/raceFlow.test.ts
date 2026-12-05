@@ -912,9 +912,11 @@ test('Checkpoint Rush processes every crossed checkpoint in one fixed simulation
   });
   race.raceStarted = true;
   race.countdownSec = 0;
-  const targetS = race.loopLengthM * 0.75;
+  [1, 2, 3, 4, 12, 18].forEach((distanceM, index) => {
+    race.gates[index].distanceM = distanceM;
+  });
 
-  stepRaceFlow(race, {s: targetS, lateral: 0, speedMs: 100}, 0.1);
+  stepRaceFlow(race, {s: 10, lateral: 0, speedMs: 100}, 0.1);
 
   assert.equal(race.checkpointsCleared, 4);
   assert.equal(race.nextGateIndex, 4);
@@ -931,12 +933,16 @@ test('Speed Trap records all traps crossed in one step and finalizes on the last
   race.raceStarted = true;
   race.countdownSec = 0;
 
-  stepRaceFlow(race, {s: race.loopLengthM * 0.8, lateral: 0, speedMs: 90}, 0.1);
+  [2, 4, 6, 20].forEach((distanceM, index) => {
+    race.gates[index].distanceM = distanceM;
+  });
+
+  stepRaceFlow(race, {s: 10, lateral: 0, speedMs: 90}, 0.1);
   assert.equal(race.checkpointsCleared, 3);
   assert.equal(race.nextGateIndex, 3);
   assert.equal(race.gates.slice(0, 3).every((gate) => gate.cleared), true);
 
-  stepRaceFlow(race, {s: 10, lateral: 0, speedMs: 92}, 0.1);
+  stepRaceFlow(race, {s: 20.5, lateral: 0, speedMs: 92}, 0.1);
   assert.equal(race.checkpointsCleared, 4);
   assert.equal(race.raceFinished, true);
   assert.equal(race.gates.every((gate) => gate.cleared), true);
@@ -957,7 +963,7 @@ test('createRaceState falls back to valid circuit configuration and bounds inval
   assert.equal(invalid.difficulty, 'pro');
   assert.equal(invalid.playerCarId, CAR_ORDER[0]);
   assert.equal(invalid.opponentClass, 'mixed');
-  assert.equal(invalid.opponents.length, 8);
+  assert.equal(invalid.opponents.length, 7, 'the circuit grid has seven opponents plus the player');
   assert.ok(invalid.opponents.every((opponent) => Number.isFinite(opponent.topSpeedMs)));
 
   const hugeRoster = selectRaceRoster('mixed', 'veltari_solen', Number.POSITIVE_INFINITY);
