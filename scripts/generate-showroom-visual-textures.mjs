@@ -232,15 +232,19 @@ const materialKinds = [
 ];
 
 for (const kind of materialKinds) {
-  const size = kind === 'carbon' || kind === 'forged-carbon' ? 2048 : 1024;
-  const suffix = size === 2048 ? '2k' : '1k';
-  for (const channel of ['albedo', 'normal', 'roughness']) {
-    const producer = channel === 'albedo'
-      ? (x, y, size) => albedoPixel(kind, x, y, size)
-      : channel === 'normal'
-        ? (x, y, size) => normalPixel(kind, x, y, size)
-        : (x, y, size) => roughnessPixel(kind, x, y, size);
-    await writeTexture('showroom-' + kind + '-' + channel + '-' + suffix + '.png', size, producer);
+  // Carbon is already authored at 2K for High. Other surfaces retain 1K High
+  // maps and gain matching 2K Ultra maps for close-up showroom inspection.
+  const sizes = kind === 'carbon' || kind === 'forged-carbon' ? [2048] : [1024, 2048];
+  for (const size of sizes) {
+    const suffix = size === 2048 ? '2k' : '1k';
+    for (const channel of ['albedo', 'normal', 'roughness']) {
+      const producer = channel === 'albedo'
+        ? (x, y, size) => albedoPixel(kind, x, y, size)
+        : channel === 'normal'
+          ? (x, y, size) => normalPixel(kind, x, y, size)
+          : (x, y, size) => roughnessPixel(kind, x, y, size);
+      await writeTexture('showroom-' + kind + '-' + channel + '-' + suffix + '.png', size, producer);
+    }
   }
 }
 
@@ -248,5 +252,6 @@ await writeTexture('showroom-paint-normal-2k.png', 2048, (x, y, size) => normalP
 await writeTexture('showroom-paint-normal-4k.png', 4096, (x, y, size) => normalPixel('paint', x, y, size));
 await writeTexture('showroom-carbon-albedo-4k.png', 4096, (x, y, size) => albedoPixel('carbon', x, y, size));
 await writeTexture('showroom-forged-carbon-albedo-4k.png', 4096, (x, y, size) => albedoPixel('forged-carbon', x, y, size));
+await writeTexture('showroom-tire-albedo-4k.png', 4096, (x, y, size) => albedoPixel('tire', x, y, size));
 
-console.log('Showroom vehicle material pack generated: 8 PBR surface sets, 2K detail maps, plus 4K Ultra paint and carbon detail.');
+console.log('Showroom vehicle material pack generated: 8 PBR surface sets, 2K Ultra supporting maps, plus 4K Ultra paint, carbon, and tire hero detail.');
