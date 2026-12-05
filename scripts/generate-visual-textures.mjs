@@ -2,7 +2,7 @@ import {mkdir, stat, writeFile} from 'node:fs/promises';
 import {deflateSync} from 'node:zlib';
 import {join, resolve} from 'node:path';
 
-const SIZE = 1024;
+const SIZE = 2048;
 const OUTPUT = resolve(process.cwd(), 'public/assets/visuals');
 const CHANNELS = 3;
 const TWO_PI = Math.PI * 2;
@@ -200,14 +200,14 @@ const biomes = ['grass', 'mountain', 'beach_sand', 'snow', 'desert', 'coastal', 
 let seed = 12001;
 for (const biome of biomes) {
   await writeTexture(
-    `terrain-${biome}-1k.png`,
+    `terrain-${biome}-2k.png`,
     (x, y, layers) => terrainPixel(biome, x, y, layers),
     seed
   );
   seed += 137;
 }
 await writeTexture(
-  'surface-asphalt-height-1k.png',
+  'surface-asphalt-height-2k.png',
   (x, y, layers) => {
     const v = surfaceHeightPixel('asphalt', x, y, layers);
     return [v, v, v];
@@ -215,7 +215,7 @@ await writeTexture(
   19001
 );
 await writeTexture(
-  'surface-rock-albedo-1k.png',
+  'surface-rock-albedo-2k.png',
   (x, y, layers) => {
     const v = fbm(layers, x, y);
     const grit = sampleNoise(layers[6], x, y);
@@ -224,7 +224,7 @@ await writeTexture(
   19117
 );
 await writeTexture(
-  'surface-rock-height-1k.png',
+  'surface-rock-height-2k.png',
   (x, y, layers) => {
     const v = surfaceHeightPixel('rock', x, y, layers);
     return [v, v, v];
