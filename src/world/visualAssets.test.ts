@@ -7,7 +7,7 @@ import {
   type HighDetailTerrainKind,
 } from './visualAssets';
 
-test('bundled visual texture paths resolve to generated public PNG assets', () => {
+test('bundled visual texture paths resolve to generated public assets', () => {
   const kinds: HighDetailTerrainKind[] = [
     'grass',
     'mountain',
@@ -23,6 +23,11 @@ test('bundled visual texture paths resolve to generated public PNG assets', () =
     assert.equal(getBundledVisualTexturePath(`terrain-${kind}-normal`), `/assets/visuals/terrain-${kind}-normal-2k.jpg`);
     assert.equal(getBundledVisualTexturePath(`terrain-${kind}-roughness`), `/assets/visuals/terrain-${kind}-roughness-2k.png`);
   }
+  assert.equal(getBundledVisualTexturePath('surface-asphalt-albedo'), '/assets/visuals/surface-asphalt-albedo-2k.png');
+  assert.equal(getBundledVisualTexturePath('surface-asphalt-normal'), '/assets/visuals/surface-asphalt-normal-2k.jpg');
+  assert.equal(getBundledVisualTexturePath('surface-asphalt-roughness'), '/assets/visuals/surface-asphalt-roughness-2k.png');
+  assert.equal(getBundledVisualTexturePath('surface-rock-normal'), '/assets/visuals/surface-rock-normal-2k.jpg');
+  assert.equal(getBundledVisualTexturePath('surface-rock-roughness'), '/assets/visuals/surface-rock-roughness-2k.png');
   assert.equal(
     getBundledVisualTexturePath('surface-asphalt-height'),
     '/assets/visuals/surface-asphalt-height-2k.png'
