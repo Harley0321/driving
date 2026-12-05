@@ -706,7 +706,7 @@ export class ShowroomCarStage extends THREE.Group {
   private activeRimMat: THREE.Material | null = null;
   private activeTireMat: THREE.MeshStandardMaterial | null = null;
   private activeRotorMat: THREE.MeshStandardMaterial | null = null;
-  private activeInteriorMat: THREE.MeshPhysicalMaterial | null = null;
+  private activeInteriorMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial | null = null;
   private wheelShadowMeshes: THREE.Mesh[] = [];
   private inspectionZoomFactor = 1.0;
   private closeDetailTextures: {
@@ -1473,18 +1473,29 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: 0.14,
       envMapIntensity: 0.55,
     });
-    const interiorPbrMat = new THREE.MeshPhysicalMaterial({
-      color: 0x737b89,
-      map: seatMaps.colorMap,
-      normalMap: seatMaps.normalMap,
-      normalScale: new THREE.Vector2(0.34, 0.34),
-      roughnessMap: seatMaps.roughnessMap,
-      roughness: 0.76,
-      metalness: 0.025,
-      clearcoat: 0.12,
-      clearcoatRoughness: 0.48,
-      envMapIntensity: 0.42,
-    });
+    const interiorPbrMat = this.isSoftwareGl
+      ? new THREE.MeshStandardMaterial({
+          color: 0x737b89,
+          map: seatMaps.colorMap,
+          normalMap: seatMaps.normalMap,
+          normalScale: new THREE.Vector2(0.34, 0.34),
+          roughnessMap: seatMaps.roughnessMap,
+          roughness: 0.76,
+          metalness: 0.025,
+          envMapIntensity: 0.42,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x737b89,
+          map: seatMaps.colorMap,
+          normalMap: seatMaps.normalMap,
+          normalScale: new THREE.Vector2(0.34, 0.34),
+          roughnessMap: seatMaps.roughnessMap,
+          roughness: 0.76,
+          metalness: 0.025,
+          clearcoat: 0.12,
+          clearcoatRoughness: 0.48,
+          envMapIntensity: 0.42,
+        });
     this.activeInteriorMat = interiorPbrMat;
     const bayMetalMat = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
@@ -2097,7 +2108,11 @@ export class ShowroomCarStage extends THREE.Group {
     );
     const close = this.closeDetailTextures;
     if (this.activeBodyMat instanceof THREE.MeshPhysicalMaterial) {
-      const normal = useClose && close ? close.paintNormal : this.orangePeelNormalTex;
+      const normal = this.activeTier === 'low'
+        ? null
+        : useClose && close
+          ? close.paintNormal
+          : this.orangePeelNormalTex;
       if (this.activeBodyMat.clearcoatNormalMap !== normal) {
         this.activeBodyMat.clearcoatNormalMap = normal;
         this.activeBodyMat.needsUpdate = true;
