@@ -178,6 +178,7 @@ import {
 } from './world/showroomCamera';
 import {
   AdaptiveGraphicsController,
+  resolveAdaptiveResourceFloor,
   EnvironmentMapCache,
   RollingPerfTracker,
   buildPerformanceMonitorSnapshot,
@@ -2917,9 +2918,25 @@ export class DrivingSimApp extends xb.Script {
       this.lastAdaptiveEvalMs = frameNow;
       const prevLevel = this.adaptiveController.getLevel();
       const prevCritical = this.adaptiveController.isCriticalMode();
+      const navHints = navigator as Navigator & {deviceMemory?: number};
+      const heapHints = (performance as Performance & {
+        memory?: {usedJSHeapSize?: number; jsHeapSizeLimit?: number};
+      }).memory;
       const decision = this.adaptiveController.evaluate(
         this.perfTracker.getSnapshot(),
-        frameNow
+        frameNow,
+        resolveAdaptiveResourceFloor({
+          deviceMemoryGb: navHints.deviceMemory,
+          hardwareConcurrency: navHints.hardwareConcurrency,
+          jsHeapUsedMb:
+            typeof heapHints?.usedJSHeapSize === 'number'
+              ? heapHints.usedJSHeapSize / (1024 * 1024)
+              : null,
+          jsHeapLimitMb:
+            typeof heapHints?.jsHeapSizeLimit === 'number'
+              ? heapHints.jsHeapSizeLimit / (1024 * 1024)
+              : null,
+        })
       );
       if (decision.changed) {
         this.perfTracker.reset();

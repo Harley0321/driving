@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   AdaptiveGraphicsController,
+  resolveAdaptiveResourceFloor,
   EnvironmentMapCache,
   MAX_ADAPTIVE_GRAPHICS_LEVEL,
   RollingPerfTracker,
@@ -229,6 +230,36 @@ test('applyAdaptiveLevelToConfig progressively scales least-visible settings whi
   assert.equal(lvl5.cockpitLightBudget, 'full');
   assert.ok(lvl5.maxAnisotropyCap >= 4);
   assert.ok(lvl5.trafficLodDistanceM >= 46);
+});
+
+test('resource load balancer derives conservative quality floors from exposed device and heap hints', () => {
+  assert.equal(resolveAdaptiveResourceFloor({deviceMemoryGb: 8, hardwareConcurrency: 8}), 0);
+  assert.equal(resolveAdaptiveResourceFloor({deviceMemoryGb: 4, hardwareConcurrency: 8}), 1);
+  assert.equal(resolveAdaptiveResourceFloor({deviceMemoryGb: 2, hardwareConcurrency: 2}), 2);
+  assert.equal(resolveAdaptiveResourceFloor({jsHeapUsedMb: 920, jsHeapLimitMb: 1000}), 3);
+  assert.equal(resolveAdaptiveResourceFloor({jsHeapUsedMb: 760, jsHeapLimitMb: 1000}), 1);
+  assert.equal(resolveAdaptiveResourceFloor({jsHeapUsedMb: 0, jsHeapLimitMb: 0}), 0);
+});
+
+test('adaptive graphics respects resource floor and does not recover below it', () => {
+  const base = resolveGraphicsConfig('high', {
+    isSoftwareGl: false,
+    isMobileOrTablet: true,
+    hardwareConcurrency: 8,
+    deviceMemoryGb: 8,
+    devicePixelRatio: 2,
+  });
+  const ctrl = new AdaptiveGraphicsController(base, true);
+  const healthy = {sampleCount: 60, fps: 70, avgFrameMs: 14.2, p95FrameMs: 18};
+  const constrained = ctrl.evaluate(healthy, 3000, 2);
+  assert.equal(constrained.changed, true);
+  assert.equal(constrained.level, 2);
+  const heldAtFloor = ctrl.evaluate(healthy, 30000, 2);
+  assert.equal(heldAtFloor.changed, false);
+  assert.equal(heldAtFloor.level, 2);
+  const recovered = ctrl.evaluate(healthy, 50000, 0);
+  assert.equal(recovered.changed, true);
+  assert.equal(recovered.level, 1);
 });
 
 test('AdaptiveGraphicsController steps down under lag/spikes and recovers smoothly without thrashing', () => {

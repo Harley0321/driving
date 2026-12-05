@@ -406,6 +406,56 @@ export function applyCriticalSmoothnessFloor(
   };
 }
 
+/**
+ * Coarse browser-exposed resource hints. Device memory and core count are
+ * intentionally treated as conservative capability hints, not live OS metrics.
+ * GPU/thermal pressure is inferred separately from sustained frame timings.
+ */
+export interface RuntimeResourceSnapshot {
+  deviceMemoryGb?: number | null;
+  hardwareConcurrency?: number | null;
+  jsHeapUsedMb?: number | null;
+  jsHeapLimitMb?: number | null;
+}
+
+/**
+ * Returns a minimum adaptive quality level for constrained resources.
+ * The controller may reduce visual workload to this floor, but never changes
+ * fixed-step vehicle physics, collision rules, or player input sampling.
+ */
+export function resolveAdaptiveResourceFloor(snapshot: RuntimeResourceSnapshot): number {
+  let floor = 0;
+  const deviceMemoryGb = snapshot.deviceMemoryGb;
+  if (typeof deviceMemoryGb === 'number' && Number.isFinite(deviceMemoryGb) && deviceMemoryGb > 0) {
+    if (deviceMemoryGb <= 2) floor = Math.max(floor, 2);
+    else if (deviceMemoryGb <= 4) floor = Math.max(floor, 1);
+  }
+
+  const cores = snapshot.hardwareConcurrency;
+  if (typeof cores === 'number' && Number.isFinite(cores) && cores > 0) {
+    if (cores <= 2) floor = Math.max(floor, 2);
+    else if (cores <= 4) floor = Math.max(floor, 1);
+  }
+
+  const used = snapshot.jsHeapUsedMb;
+  const limit = snapshot.jsHeapLimitMb;
+  if (
+    typeof used === 'number' &&
+    Number.isFinite(used) &&
+    used >= 0 &&
+    typeof limit === 'number' &&
+    Number.isFinite(limit) &&
+    limit > 0
+  ) {
+    const ratio = used / limit;
+    if (ratio >= 0.9) floor = Math.max(floor, 3);
+    else if (ratio >= 0.82) floor = Math.max(floor, 2);
+    else if (ratio >= 0.72) floor = Math.max(floor, 1);
+  }
+
+  return Math.min(MAX_ADAPTIVE_GRAPHICS_LEVEL, floor);
+}
+
 export interface AdaptiveGraphicsDecision {
   level: number;
   criticalMode: boolean;
@@ -474,7 +524,7 @@ export class AdaptiveGraphicsController {
     return this.currentConfig;
   }
 
-  evaluate(snap: PerfTrackerSnapshot, nowMs: number): AdaptiveGraphicsDecision {
+  evaluate(snap: PerfTrackerSnapshot, nowMs: number, resourceFloor = 0): AdaptiveGraphicsDecision {
     if (!this.enabled || this.baseConfig.dprCap <= 0.7) {
       if (this.level !== 0 || this.criticalMode) {
         this.level = 0;
@@ -504,8 +554,11 @@ export class AdaptiveGraphicsController {
       };
     }
 
+    const minimumLevel = Math.max(0, Math.min(MAX_ADAPTIVE_GRAPHICS_LEVEL, Math.round(resourceFloor)));
     const isSevereLag = snap.avgFrameMs >= this.severeAvgMs;
+    const isResourceConstrained = this.level < minimumLevel;
     const isLagging =
+      isResourceConstrained ||
       snap.avgFrameMs > this.lagAvgMs || snap.p95FrameMs > this.spikeP95Ms;
 
     if (
@@ -516,7 +569,11 @@ export class AdaptiveGraphicsController {
       if (nowMs - this.lastStepUpMs <= this.bounceWindowMs) {
         this.bounceCount = Math.min(4, this.bounceCount + 1);
       }
-      const step = isSevereLag && this.level + 2 <= MAX_ADAPTIVE_GRAPHICS_LEVEL ? 2 : 1;
+      const step = isResourceConstrained
+        ? Math.max(1, minimumLevel - this.level)
+        : isSevereLag && this.level + 2 <= MAX_ADAPTIVE_GRAPHICS_LEVEL
+          ? 2
+          : 1;
       this.level = Math.min(MAX_ADAPTIVE_GRAPHICS_LEVEL, this.level + step);
       this.lastAdaptationMs = nowMs;
       this.lastStepDownMs = nowMs;
@@ -564,7 +621,7 @@ export class AdaptiveGraphicsController {
 
     if (
       hasHeadroom &&
-      (this.level > 0 || this.criticalMode) &&
+      (this.level > minimumLevel || this.criticalMode) &&
       nowMs - this.lastAdaptationMs >= effectiveStepUpCooldownMs &&
       nowMs - this.lastStepDownMs >= effectiveStepUpCooldownMs
     ) {
