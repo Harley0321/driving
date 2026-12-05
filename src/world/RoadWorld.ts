@@ -537,7 +537,8 @@ export class RoadWorld extends THREE.Group {
   private raceKerbAnisotropy = 4;
   private bundledVisualTextureLoader: THREE.TextureLoader | null = null;
   private readonly bundledVisualTextures = new Map<BundledVisualTextureId, THREE.Texture>();
-  private readonly pendingBundledVisualTextureKeys = new Set<BundledVisualTextureId>();
+  private readonly pendingBundledVisualTextureKeys = new Map<BundledVisualTextureId, string>();
+  private bundledVisualTextureTier: ResolvedGraphicsConfig['tier'] | null = null;
   private bundledVisualTexturesEnabled = false;
   private activeTerrainVisualKind: HighDetailTerrainKind = 'grass';
   private activeMoundVisualKind: HighDetailTerrainKind = 'grass';
@@ -1586,16 +1587,20 @@ export class RoadWorld extends THREE.Group {
       return;
     }
 
+    const texturePath = getBundledVisualTexturePath(id, this.activeGraphicsTier);
     try {
       this.bundledVisualTextureLoader ??= new THREE.TextureLoader();
-      this.pendingBundledVisualTextureKeys.add(id);
+      this.pendingBundledVisualTextureKeys.set(id, texturePath);
       this.bundledVisualTextureLoader.load(
-        getBundledVisualTexturePath(id),
+        texturePath,
         (texture) => {
-          this.pendingBundledVisualTextureKeys.delete(id);
+          if (this.pendingBundledVisualTextureKeys.get(id) === texturePath) {
+            this.pendingBundledVisualTextureKeys.delete(id);
+          }
           if (
             !this.bundledVisualTexturesEnabled ||
-            !this.isBundledVisualTextureDesired(id)
+            !this.isBundledVisualTextureDesired(id) ||
+            texturePath !== getBundledVisualTexturePath(id, this.activeGraphicsTier)
           ) {
             texture.dispose();
             return;
@@ -1618,12 +1623,16 @@ export class RoadWorld extends THREE.Group {
         },
         undefined,
         () => {
-          this.pendingBundledVisualTextureKeys.delete(id);
+          if (this.pendingBundledVisualTextureKeys.get(id) === texturePath) {
+            this.pendingBundledVisualTextureKeys.delete(id);
+          }
           // The existing procedural map remains active when a bundled asset fails to load.
         }
       );
     } catch {
-      this.pendingBundledVisualTextureKeys.delete(id);
+      if (this.pendingBundledVisualTextureKeys.get(id) === texturePath) {
+        this.pendingBundledVisualTextureKeys.delete(id);
+      }
       // Keep the existing procedural map if WebGL/DOM texture loading is unavailable.
     }
   }
@@ -1634,13 +1643,25 @@ export class RoadWorld extends THREE.Group {
       shouldUseBundledVisualTextures(this.activeGraphicsTier, this.softwareGl);
     if (!enabled) {
       this.bundledVisualTexturesEnabled = false;
+      this.bundledVisualTextureTier = null;
       for (const texture of this.bundledVisualTextures.values()) texture.dispose();
       this.bundledVisualTextures.clear();
+      this.pendingBundledVisualTextureKeys.clear();
       this.applyBundledVisualTextureMaterials();
       return;
     }
 
     this.bundledVisualTexturesEnabled = true;
+
+    // A High <-> Ultra switch changes selected asset paths. Dispose the previous
+    // tier's maps, clear pending keys, and let stale callbacks self-discard.
+    if (this.bundledVisualTextureTier !== this.activeGraphicsTier) {
+      for (const texture of this.bundledVisualTextures.values()) texture.dispose();
+      this.bundledVisualTextures.clear();
+      this.pendingBundledVisualTextureKeys.clear();
+      this.bundledVisualTextureTier = this.activeGraphicsTier;
+    }
+
     for (const [id, texture] of this.bundledVisualTextures) {
       if (!this.isBundledVisualTextureDesired(id)) {
         texture.dispose();
@@ -8589,6 +8610,7 @@ export class RoadWorld extends THREE.Group {
   dispose(): void {
     this.releaseRaceAssets();
     this.bundledVisualTexturesEnabled = false;
+    this.bundledVisualTextureTier = null;
     for (const texture of this.bundledVisualTextures.values()) texture.dispose();
     this.bundledVisualTextures.clear();
     this.pendingBundledVisualTextureKeys.clear();
