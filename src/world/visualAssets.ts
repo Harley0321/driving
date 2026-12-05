@@ -77,17 +77,23 @@ export function getBundledShowroomTexturePath(
   id: ShowroomDetailTextureId,
   tier: ResolvedGraphicsTier
 ): string {
-  const ultraAsset =
-    id === 'showroom-paint-normal' ||
-    id === 'showroom-carbon-albedo' ||
-    id === 'showroom-forged-carbon-albedo';
-  const resolution = ultraAsset
-    ? tier === 'ultra' ? '4k' : '2k'
-    : id === 'showroom-carbon-albedo' || id === 'showroom-carbon-normal' ||
-        id === 'showroom-carbon-roughness' || id === 'showroom-forged-carbon-albedo' ||
-        id === 'showroom-forged-carbon-normal' || id === 'showroom-forged-carbon-roughness'
-      ? '2k'
-      : '1k';
+  let resolution: '1k' | '2k' | '4k';
+  switch (id) {
+    case 'showroom-paint-normal':
+    case 'showroom-carbon-albedo':
+    case 'showroom-forged-carbon-albedo':
+      resolution = tier === 'ultra' ? '4k' : '2k';
+      break;
+    case 'showroom-carbon-normal':
+    case 'showroom-carbon-roughness':
+    case 'showroom-forged-carbon-normal':
+    case 'showroom-forged-carbon-roughness':
+      resolution = '2k';
+      break;
+    default:
+      resolution = '1k';
+      break;
+  }
   const extension = id.endsWith('-albedo') || id.endsWith('-normal') ? 'jpg' : 'png';
   return `/assets/visuals/${id}-${resolution}.${extension}`;
 }
