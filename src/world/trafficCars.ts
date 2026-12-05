@@ -1463,7 +1463,6 @@ function buildGreenhouseAssembly(
   const glassParts: THREE.BufferGeometry[] = [];
   const paintedRoofParts: THREE.BufferGeometry[] = [];
   const trimFrameParts: THREE.BufferGeometry[] = [];
-  let interiorParts: THREE.BufferGeometry[] = [];
   const chromeFrameParts: THREE.BufferGeometry[] = [];
   const brushedAlumFrameParts: THREE.BufferGeometry[] = [];
 
@@ -1894,12 +1893,9 @@ function buildGreenhouseAssembly(
     isMid,
     inferredPhilosophy
   );
-  if (splitInterior) {
-    // Keep seats, dash, steering wheel and console on their own PBR material in the showroom.
-    // Traffic/race meshes retain the combined trim path to avoid extra draw calls.
-  } else {
+  if (!splitInterior) {
+    // Traffic/race meshes keep one combined trim draw call; the showroom uses a dedicated PBR mesh.
     trimFrameParts.push(...interiorParts);
-    interiorParts = [];
   }
 
   // 7. Ceramic Glass Frit Header/Footer, Cowl Louver Plenum, Flat Wiper Blades & Shark-Fin Antenna
@@ -1938,7 +1934,14 @@ function buildGreenhouseAssembly(
     trimFrameParts.push(sharkFin);
   }
 
-  return {glassParts, paintedRoofParts, trimFrameParts, chromeFrameParts, brushedAlumFrameParts, interiorParts};
+  return {
+    glassParts,
+    paintedRoofParts,
+    trimFrameParts,
+    chromeFrameParts,
+    brushedAlumFrameParts,
+    interiorParts: splitInterior ? interiorParts : [],
+  };
 }
 
 /**
