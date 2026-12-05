@@ -2978,9 +2978,12 @@ export class DrivingSimApp extends xb.Script {
     if (this.isSoftwareGl && !this.softwareLoopActive) {
       window.setTimeout(() => this.scheduleSoftwarePacedLoop(), 0);
     }
-    const timing = this.fixedTimestepClock.advance(xb.getDeltaTime());
-    const subSteps = timing.steps;
     const dt = this.fixedTimestepClock.stepSeconds;
+    const frameDelta = xb.getDeltaTime();
+    const timing = this.fixedTimestepClock.advance(
+      Number.isFinite(frameDelta) && frameDelta > 0 ? frameDelta : dt
+    );
+    const subSteps = timing.steps;
     const totalDt = subSteps * dt;
 
     stepShiftShake(this.shiftShake, totalDt);
@@ -3029,10 +3032,8 @@ export class DrivingSimApp extends xb.Script {
       if (this.gameState === 'title') {
         if (totalDt > 0) this.showroomStage.update(totalDt);
       }
-      if (this.cockpit.visible || this.playerCarRig.visible) {
-        const idleInputs = totalDt > 0
-          ? this.input.sample(totalDt, 0, car.topSpeedKmh)
-          : this._displayInputsScratch;
+      if (totalDt > 0 && (this.cockpit.visible || this.playerCarRig.visible)) {
+        const idleInputs = this.input.sample(totalDt, 0, car.topSpeedKmh);
         const activeAtm = this.world.getActiveAtmosphere();
         if (this.cockpit.visible) {
           this.cockpit.updateCockpit(
@@ -3349,6 +3350,10 @@ export class DrivingSimApp extends xb.Script {
       // current pose. Rendering then blends between them using the accumulator alpha.
       this._cameraPrevPosition.copy(this._cameraCurrentPosition);
       this._cameraPrevQuaternion.copy(this._cameraCurrentQuaternion);
+      // Restore the last fixed-step pose before advancing camera damping again;
+      // the displayed camera may currently be between simulation states.
+      xb.core.camera.position.copy(this._cameraCurrentPosition);
+      xb.core.camera.quaternion.copy(this._cameraCurrentQuaternion);
       this.lockDriverCamera(dt);
       this._cameraCurrentPosition.copy(xb.core.camera.position);
       this._cameraCurrentQuaternion.copy(xb.core.camera.quaternion);
