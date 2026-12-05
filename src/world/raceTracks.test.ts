@@ -174,3 +174,45 @@ test('computes and formats total circuit track length in kilometers for all trac
   }
 });
 
+
+
+test('race track queries fall back safely on malformed track identifiers and coordinates', () => {
+  const invalidTrack = 'invalid-track' as unknown as (typeof RACE_TRACK_ORDER)[number];
+  const fallback = evaluateRaceTrackOutline(0.25, 'spa');
+  const invalidOutline = evaluateRaceTrackOutline(Number.NaN, invalidTrack);
+  assert.deepEqual(invalidOutline, evaluateRaceTrackOutline(0, 'spa'));
+  assert.ok([invalidOutline.x, invalidOutline.y, invalidOutline.dx, invalidOutline.dy].every(Number.isFinite));
+
+  assert.equal(evaluateRaceTrackElevation(Number.NaN, 'spa'), 0);
+  assert.equal(evaluateRaceTrackElevation(100, invalidTrack), evaluateRaceTrackElevation(100, 'spa'));
+  assert.equal(evaluateRaceTrackCurvature(Number.POSITIVE_INFINITY, 'spa'), 0);
+  assert.equal(evaluateRaceTrackCurvature(120, invalidTrack), evaluateRaceTrackCurvature(120, 'spa'));
+  assert.equal(sampleRaceTrackCurvature(Number.NEGATIVE_INFINITY, 'spa'), 0);
+  assert.equal(sampleRaceTrackCurvature(120, invalidTrack), sampleRaceTrackCurvature(120, 'spa'));
+  assert.deepEqual(
+    getRaceTrackSectorInfo(Number.NaN, 'spa'),
+    getRaceTrackSectorInfo(0, 'spa')
+  );
+  assert.deepEqual(
+    getRaceTrackSectorInfo(150, invalidTrack),
+    getRaceTrackSectorInfo(150, 'spa')
+  );
+  assert.ok(Number.isFinite(fallback.x));
+});
+
+test('rebaseRaceCurveFrame wraps yaw to the shortest continuous angular difference', () => {
+  const out = {x: 0, z: 0, yaw: 0};
+  rebaseRaceCurveFrame(
+    {x: 1, z: 2, yaw: -Math.PI + 0.02},
+    {x: 0, z: 0, yaw: Math.PI - 0.02},
+    out
+  );
+  assert.ok(Math.abs(out.yaw - 0.04) < 1e-6);
+
+  rebaseRaceCurveFrame(
+    {x: Number.NaN, z: Number.POSITIVE_INFINITY, yaw: Number.NaN},
+    {x: Number.NaN, z: 0, yaw: Number.NaN},
+    out
+  );
+  assert.deepEqual(out, {x: 0, z: 0, yaw: 0});
+});
