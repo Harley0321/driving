@@ -21,24 +21,24 @@ test('bundled visual texture paths resolve to generated public PNG assets', () =
   for (const kind of kinds) {
     assert.equal(
       getBundledVisualTexturePath(`terrain-${kind}`),
-      `/assets/visuals/terrain-${kind}-1k.png`
+      `/assets/visuals/terrain-${kind}-2k.png`
     );
   }
   assert.equal(
     getBundledVisualTexturePath('surface-asphalt-height'),
-    '/assets/visuals/surface-asphalt-height-1k.png'
+    '/assets/visuals/surface-asphalt-height-2k.png'
   );
   assert.equal(
     getBundledVisualTexturePath('surface-rock-albedo'),
-    '/assets/visuals/surface-rock-albedo-1k.png'
+    '/assets/visuals/surface-rock-albedo-2k.png'
   );
   assert.equal(
     getBundledVisualTexturePath('surface-rock-height'),
-    '/assets/visuals/surface-rock-height-1k.png'
+    '/assets/visuals/surface-rock-height-2k.png'
   );
 });
 
-test('bundled 1K maps are enabled only on high and ultra hardware tiers', () => {
+test('bundled 2K maps are enabled only on high and ultra hardware tiers', () => {
   assert.equal(shouldUseBundledVisualTextures('low', false), false);
   assert.equal(shouldUseBundledVisualTextures('medium', false), false);
   assert.equal(shouldUseBundledVisualTextures('high', false), true);
@@ -47,7 +47,7 @@ test('bundled 1K maps are enabled only on high and ultra hardware tiers', () => 
   assert.equal(shouldUseBundledVisualTextures('ultra', true), false);
 });
 
-test('city façade textures use 1K resolution only on High and Ultra hardware tiers', () => {
+test('city façade textures use 2K resolution only on High and Ultra hardware tiers', () => {
   assert.equal(getUrbanFacadeTextureResolution('low', false), 512);
   assert.equal(getUrbanFacadeTextureResolution('medium', false), 512);
   assert.equal(getUrbanFacadeTextureResolution('high', false), 1024);
