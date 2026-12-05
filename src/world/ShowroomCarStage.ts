@@ -14,6 +14,8 @@ import {
   resolveCarWeatherSurfaceState,
   updateCarWeatherUniforms,
   type CarWeatherSurfaceUniforms,
+  createSeatLeatherPBRMaps,
+  type SeatPBRTextureSet,
 } from './materials';
 import {
   buildShowroomCarGeometries,
@@ -703,7 +705,17 @@ export class ShowroomCarStage extends THREE.Group {
   private activeBodyMat: THREE.Material | null = null;
   private activeRimMat: THREE.Material | null = null;
   private activeTireMat: THREE.MeshStandardMaterial | null = null;
+  private activeRotorMat: THREE.MeshStandardMaterial | null = null;
+  private activeInteriorMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial | null = null;
   private wheelShadowMeshes: THREE.Mesh[] = [];
+  private inspectionZoomFactor = 1.0;
+  private closeDetailTextures: {
+    paintNormal: THREE.DataTexture;
+    seat: SeatPBRTextureSet;
+    tire: THREE.CanvasTexture | null;
+    rotor: THREE.CanvasTexture | null;
+  } | null = null;
+  private baseSeatPbr: SeatPBRTextureSet | null = null;
   private activeHeadMat: THREE.MeshStandardMaterial | null = null;
   private headBeamConeMat: THREE.MeshBasicMaterial | null = null;
   private rotorTex: THREE.CanvasTexture | null = null;
@@ -726,6 +738,7 @@ export class ShowroomCarStage extends THREE.Group {
     {
       signature: string;
       geoSet: TrafficBodyGeometrySet;
+      interiorGeo: THREE.BufferGeometry | null;
       panels: ShowroomArticulatedPanels;
       forgedCarbonGeo: THREE.BufferGeometry | null;
       brushedAluminumGeo: THREE.BufferGeometry | null;
@@ -740,6 +753,7 @@ export class ShowroomCarStage extends THREE.Group {
   constructor(isSoftwareGl = false) {
     super();
     this.isSoftwareGl = isSoftwareGl;
+    this.baseSeatPbr = createSeatLeatherPBRMaps('smooth_nappa', 4, 256);
     this.name = 'Showroom Car Stage';
     this.position.set(0, 0.04, -4.35);
 
@@ -1138,6 +1152,12 @@ export class ShowroomCarStage extends THREE.Group {
     customWheels?: Partial<CarWheelSelection>
   ): void {
     const spec = getShowroomSpecForCar(car, customDesign, customWheels);
+    this.ensureBaseSeatPbrMaps();
+    if (!this.isSoftwareGl && (this.activeTier === 'high' || this.activeTier === 'ultra')) {
+      // Prewarm once while the showroom transition is preparing the selected car,
+      // not during an active pinch/drag frame.
+      this.ensureCloseDetailTextures();
+    }
     const lightProfile = computeShowroomLightingProfile(car, spec);
     const defaultPaint = getDefaultCarPaintSelection(car);
     const resolvedPaint: CarPaintSelection = {
@@ -1219,6 +1239,7 @@ export class ShowroomCarStage extends THREE.Group {
       cached = {
         signature: geoSig,
         geoSet: showroomGeos.geoSet,
+        interiorGeo: showroomGeos.interiorGeo,
         panels,
         forgedCarbonGeo: showroomGeos.forgedCarbonGeo,
         brushedAluminumGeo: showroomGeos.brushedAluminumGeo,
@@ -1377,6 +1398,7 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: 0.90,
       envMapIntensity: 1.4,
     });
+    this.activeRotorMat = rotorMat;
     const caliperMat = new THREE.MeshStandardMaterial({
       color: spec.caliperHex,
       roughness: 0.18,
@@ -1423,7 +1445,7 @@ export class ShowroomCarStage extends THREE.Group {
     carShadowMesh.renderOrder = 3;
     carGroup.add(carShadowMesh);
 
-    const {geoSet, panels, forgedCarbonGeo, brushedAluminumGeo, frontWheelGeos, rearWheelGeos} = cached;
+    const {geoSet, interiorGeo, panels, forgedCarbonGeo, brushedAluminumGeo, frontWheelGeos, rearWheelGeos} = cached;
     const bodyMesh = new THREE.Mesh(panels.staticBodyGeo, bodyMat);
     const glassMesh = new THREE.Mesh(panels.staticGlassGeo, glassMat);
     const trimMesh = new THREE.Mesh(geoSet.trimGeo, trimMat);
@@ -1444,12 +1466,37 @@ export class ShowroomCarStage extends THREE.Group {
     carGroup.add(bodyMesh, glassMesh, trimMesh, chromeMesh, headMesh, tailMesh);
 
     // Recessed cabin interior, sport seats & engine/cargo bay hardware
+    const seatMaps = this.baseSeatPbr ?? this.ensureBaseSeatPbrMaps();
     const interiorDarkMat = new THREE.MeshStandardMaterial({
       color: 0x111622,
       roughness: 0.72,
       metalness: 0.14,
       envMapIntensity: 0.55,
     });
+    const interiorPbrMat = this.isSoftwareGl
+      ? new THREE.MeshStandardMaterial({
+          color: 0x737b89,
+          map: seatMaps.colorMap,
+          normalMap: seatMaps.normalMap,
+          normalScale: new THREE.Vector2(0.34, 0.34),
+          roughnessMap: seatMaps.roughnessMap,
+          roughness: 0.76,
+          metalness: 0.025,
+          envMapIntensity: 0.42,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x737b89,
+          map: seatMaps.colorMap,
+          normalMap: seatMaps.normalMap,
+          normalScale: new THREE.Vector2(0.34, 0.34),
+          roughnessMap: seatMaps.roughnessMap,
+          roughness: 0.76,
+          metalness: 0.025,
+          clearcoat: 0.12,
+          clearcoatRoughness: 0.48,
+          envMapIntensity: 0.42,
+        });
+    this.activeInteriorMat = interiorPbrMat;
     const bayMetalMat = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
       roughness: 0.28,
@@ -1462,13 +1509,19 @@ export class ShowroomCarStage extends THREE.Group {
       metalness: 0.42,
       envMapIntensity: 0.95,
     });
-    this.activeMaterials.push(interiorDarkMat, bayMetalMat, bayAccentMat);
+    this.activeMaterials.push(interiorDarkMat, interiorPbrMat, bayMetalMat, bayAccentMat);
     const interiorMesh = new THREE.Mesh(panels.interiorDarkGeo, interiorDarkMat);
     const bayMetalMesh = new THREE.Mesh(panels.bayMetalGeo, bayMetalMat);
     const bayAccentMesh = new THREE.Mesh(panels.bayAccentGeo, bayAccentMat);
     interiorMesh.receiveShadow = true;
     bayMetalMesh.receiveShadow = true;
     carGroup.add(interiorMesh, bayMetalMesh, bayAccentMesh);
+    if (interiorGeo) {
+      const cabinMesh = new THREE.Mesh(interiorGeo, interiorPbrMat);
+      cabinMesh.castShadow = false;
+      cabinMesh.receiveShadow = true;
+      carGroup.add(cabinMesh);
+    }
 
     const buildPanelPivotGroup = (
       pivot: [number, number, number],
@@ -1591,6 +1644,7 @@ export class ShowroomCarStage extends THREE.Group {
     }
 
     this.carMount.add(carGroup);
+    this.applyInspectionDetailTextures();
   }
 
   setShowroomBackground(
@@ -2008,6 +2062,101 @@ export class ShowroomCarStage extends THREE.Group {
     this.turntable.rotation.y = this.turntableAngle;
   }
 
+  setInspectionZoom(zoomFactor: number): void {
+    this.inspectionZoomFactor = Number.isFinite(zoomFactor)
+      ? Math.max(0.56, Math.min(1.52, zoomFactor))
+      : 1.0;
+    if (
+      this.inspectionZoomFactor <= 0.82 &&
+      !this.isSoftwareGl &&
+      (this.activeTier === 'high' || this.activeTier === 'ultra')
+    ) {
+      this.ensureCloseDetailTextures();
+    }
+    this.applyInspectionDetailTextures();
+  }
+
+  private ensureBaseSeatPbrMaps(): SeatPBRTextureSet {
+    if (!this.baseSeatPbr) {
+      this.baseSeatPbr = createSeatLeatherPBRMaps('smooth_nappa', 4, 256);
+    }
+    return this.baseSeatPbr;
+  }
+
+  private ensureCloseDetailTextures(): void {
+    if (this.closeDetailTextures) return;
+    let tire: THREE.CanvasTexture | null = null;
+    let rotor: THREE.CanvasTexture | null = null;
+    if (typeof document !== 'undefined') {
+      tire = createTireSidewallTexture(512);
+      rotor = createBrakeRotorTexture(512);
+    }
+    this.closeDetailTextures = {
+      paintNormal: createCarPaintOrangePeelNormalMap(8, 512),
+      seat: createSeatLeatherPBRMaps('smooth_nappa', 8, 512),
+      tire,
+      rotor,
+    };
+  }
+
+  private applyInspectionDetailTextures(): void {
+    const useClose = Boolean(
+      this.inspectionZoomFactor <= 0.82 &&
+      !this.isSoftwareGl &&
+      (this.activeTier === 'high' || this.activeTier === 'ultra') &&
+      this.closeDetailTextures
+    );
+    const close = this.closeDetailTextures;
+    if (this.activeBodyMat instanceof THREE.MeshPhysicalMaterial) {
+      const normal = this.activeTier === 'low'
+        ? null
+        : useClose && close
+          ? close.paintNormal
+          : this.orangePeelNormalTex;
+      if (this.activeBodyMat.clearcoatNormalMap !== normal) {
+        this.activeBodyMat.clearcoatNormalMap = normal;
+        this.activeBodyMat.needsUpdate = true;
+      }
+    }
+    if (this.activeTireMat) {
+      const map = useClose && close?.tire ? close.tire : this.tireTex;
+      this.activeTireMat.map = map;
+      this.activeTireMat.roughnessMap = map;
+      this.activeTireMat.bumpMap = map;
+      this.activeTireMat.needsUpdate = true;
+    }
+    if (this.activeRotorMat) {
+      const map = useClose && close?.rotor ? close.rotor : this.rotorTex;
+      this.activeRotorMat.map = map;
+      this.activeRotorMat.roughnessMap = map;
+      this.activeRotorMat.needsUpdate = true;
+    }
+    if (this.activeInteriorMat && close && this.baseSeatPbr) {
+      const maps = useClose ? close.seat : this.baseSeatPbr;
+      this.activeInteriorMat.map = maps.colorMap;
+      this.activeInteriorMat.normalMap = maps.normalMap;
+      this.activeInteriorMat.roughnessMap = maps.roughnessMap;
+      this.activeInteriorMat.needsUpdate = true;
+    }
+  }
+
+  private disposeSeatPbrMaps(maps: SeatPBRTextureSet | null): void {
+    if (!maps) return;
+    maps.colorMap.dispose();
+    maps.normalMap.dispose();
+    maps.roughnessMap.dispose();
+    maps.aoMap.dispose();
+  }
+
+  private disposeCloseDetailTextures(): void {
+    if (!this.closeDetailTextures) return;
+    this.closeDetailTextures.paintNormal.dispose();
+    this.disposeSeatPbrMaps(this.closeDetailTextures.seat);
+    this.closeDetailTextures.tire?.dispose();
+    this.closeDetailTextures.rotor?.dispose();
+    this.closeDetailTextures = null;
+  }
+
   setGraphicsProfile(tier: ResolvedGraphicsTier): void {
     this.activeTier = tier;
     const fullLights = tier === 'high' || tier === 'ultra';
@@ -2033,13 +2182,14 @@ export class ShowroomCarStage extends THREE.Group {
     for (const m of this.wheelShadowMeshes) {
       m.castShadow = fullLights;
     }
-    if (this.activeBodyMat instanceof THREE.MeshPhysicalMaterial) {
-      const wantMap = tier === 'low' ? null : this.orangePeelNormalTex;
-      if (this.activeBodyMat.clearcoatNormalMap !== wantMap) {
-        this.activeBodyMat.clearcoatNormalMap = wantMap;
-        this.activeBodyMat.needsUpdate = true;
-      }
+    if (
+      this.inspectionZoomFactor <= 0.82 &&
+      !this.isSoftwareGl &&
+      (tier === 'high' || tier === 'ultra')
+    ) {
+      this.ensureCloseDetailTextures();
     }
+    this.applyInspectionDetailTextures();
   }
 
   /**
@@ -2055,6 +2205,9 @@ export class ShowroomCarStage extends THREE.Group {
       this.cachedGeos.clear();
       this.activeCarId = null;
       this.activeGeoSig = null;
+      this.disposeCloseDetailTextures();
+      this.disposeSeatPbrMaps(this.baseSeatPbr);
+      this.baseSeatPbr = null;
       return;
     }
     for (const [id, entry] of this.cachedGeos.entries()) {
@@ -2071,6 +2224,8 @@ export class ShowroomCarStage extends THREE.Group {
     this.activeBodyMat = null;
     this.activeRimMat = null;
     this.activeTireMat = null;
+    this.activeRotorMat = null;
+    this.activeInteriorMat = null;
     this.activePanelRig = null;
     this.wheelShadowMeshes = [];
     this.carMount.clear();
@@ -2091,6 +2246,7 @@ export class ShowroomCarStage extends THREE.Group {
       leftSignalGeo: THREE.BufferGeometry;
       rightSignalGeo: THREE.BufferGeometry;
     };
+    interiorGeo?: THREE.BufferGeometry | null;
     panels?: ShowroomArticulatedPanels;
     forgedCarbonGeo?: THREE.BufferGeometry | null;
     brushedAluminumGeo?: THREE.BufferGeometry | null;
@@ -2115,6 +2271,7 @@ export class ShowroomCarStage extends THREE.Group {
     entry.geoSet.taillightGeo.dispose();
     entry.geoSet.leftSignalGeo.dispose();
     entry.geoSet.rightSignalGeo.dispose();
+    entry.interiorGeo?.dispose();
     entry.panels?.dispose();
     entry.forgedCarbonGeo?.dispose();
     entry.brushedAluminumGeo?.dispose();
@@ -2148,6 +2305,9 @@ export class ShowroomCarStage extends THREE.Group {
     this.forgedCarbonTex?.dispose();
     this.brushedAlumTex?.dispose();
     this.orangePeelNormalTex?.dispose();
+    this.disposeCloseDetailTextures();
+    this.disposeSeatPbrMaps(this.baseSeatPbr);
+    this.baseSeatPbr = null;
     this.overheadSpotLight?.dispose?.();
   }
 }

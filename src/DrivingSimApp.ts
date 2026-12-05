@@ -2512,6 +2512,7 @@ export class DrivingSimApp extends xb.Script {
     this.showroomPreset = preset;
     this.showroomZoomFactor = DEFAULT_SHOWROOM_ZOOM;
     this.ui?.setShowroomZoom(DEFAULT_SHOWROOM_ZOOM);
+    this.showroomStage?.setInspectionZoom(DEFAULT_SHOWROOM_ZOOM);
     const pose = getShowroomCameraPose(preset, this.getActiveCar());
     this.showroomTargetPos.set(pose.position[0], pose.position[1], pose.position[2]);
     this.showroomTargetLook.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2]);
@@ -2525,6 +2526,7 @@ export class DrivingSimApp extends xb.Script {
   ): number {
     const raw = mode === 'set' ? value : this.showroomZoomFactor * value;
     this.showroomZoomFactor = clampShowroomZoomFactor(raw, this.showroomPreset);
+    this.showroomStage?.setInspectionZoom(this.showroomZoomFactor);
     this.ui?.setShowroomZoom(this.showroomZoomFactor);
     return this.showroomZoomFactor;
   }
