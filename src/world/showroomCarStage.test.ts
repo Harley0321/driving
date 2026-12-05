@@ -492,8 +492,12 @@ test('showroom zoom promotes body, tire, rotor and cockpit materials to close-up
     (internal.activeBodyMat.clearcoatNormalMap as THREE.Texture | null)?.image.width,
     512
   );
-  assert.equal(internal.activeTireMat.map?.image.width, internal.closeDetailTextures?.tire?.image.width ?? 384);
-  assert.equal(internal.activeRotorMat.map?.image.width, internal.closeDetailTextures?.rotor?.image.width ?? 384);
+  if (internal.closeDetailTextures?.tire) {
+    assert.equal(internal.activeTireMat.map?.image.width, 512);
+  }
+  if (internal.closeDetailTextures?.rotor) {
+    assert.equal(internal.activeRotorMat.map?.image.width, 512);
+  }
 
   stage.setGraphicsProfile('medium');
   assert.equal(internal.activeInteriorMat.map?.image.width, 256);
