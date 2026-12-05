@@ -10,22 +10,29 @@ export type HighDetailTerrainKind =
   | 'urban';
 
 export type BundledVisualTextureId =
-  | `terrain-${HighDetailTerrainKind}`\n  | `terrain-${HighDetailTerrainKind}-normal`\n  | `terrain-${HighDetailTerrainKind}-roughness`
-  | 'surface-asphalt-albedo'\n  | 'surface-asphalt-normal'\n  | 'surface-asphalt-roughness'\n  | 'surface-asphalt-height'
+  | `terrain-${HighDetailTerrainKind}`
+  | `terrain-${HighDetailTerrainKind}-normal`
+  | `terrain-${HighDetailTerrainKind}-roughness`
+  | 'surface-asphalt-albedo'
+  | 'surface-asphalt-normal'
+  | 'surface-asphalt-roughness'
+  | 'surface-asphalt-height'
   | 'surface-rock-albedo'
-  | 'surface-rock-height'\n  | 'surface-rock-normal'\n  | 'surface-rock-roughness';
+  | 'surface-rock-height'
+  | 'surface-rock-normal'
+  | 'surface-rock-roughness';
 
 /**
  * Maps a source-controlled texture ID to its build-generated public asset.
- * The generated PNGs are copied into dist and packaged into the Android APK.
+ * The generated 2K PNGs are copied into dist and packaged into the Android APK.
  */
 export function getBundledVisualTexturePath(id: BundledVisualTextureId): string {
   return `/assets/visuals/${id}-2k.png`;
 }
 
 /**
- * High-resolution texture residency is reserved for capable GPUs.
- * Low/medium tiers and software renderers keep using their current procedural maps.
+ * High-resolution PBR texture residency is reserved for capable GPUs.
+ * Low/medium tiers and software renderers keep using their existing procedural maps.
  */
 export function shouldUseBundledVisualTextures(
   tier: ResolvedGraphicsTier,
@@ -35,8 +42,8 @@ export function shouldUseBundledVisualTextures(
 }
 
 /**
- * City façade textures follow the same GPU policy as the 2K terrain pack:
- * only capable hardware-rendered tiers allocate 2K urban surfaces.
+ * City façade textures use a separate resolution policy: 1K on High/Ultra
+ * hardware tiers and 512px on lower tiers or software renderers.
  */
 export function getUrbanFacadeTextureResolution(
   tier: ResolvedGraphicsTier,
