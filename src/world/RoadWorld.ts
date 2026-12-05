@@ -1530,11 +1530,14 @@ export class RoadWorld extends THREE.Group {
     const asphaltRoughness = this.bundledVisualTexturesEnabled ? this.bundledVisualTextures.get('surface-asphalt-roughness') : undefined;
     if (this.roadMat) {
       const nextRoadBump = this.activeEnableBumpMaps ? asphaltHeight ?? this.roadBumpTex ?? null : null;
-      const changed = this.roadMat.map !== (asphaltAlbedo ?? null) || this.roadMat.bumpMap !== nextRoadBump || this.roadMat.normalMap !== (asphaltNormal ?? null) || this.roadMat.roughnessMap !== (asphaltRoughness ?? null);
-      this.roadMat.map = asphaltAlbedo ?? null;
+      const nextRoadMap = asphaltAlbedo ?? this.roadTex2Lane;
+      const nextRoadNormal = asphaltNormal ?? this.roadNormalTex;
+      const nextRoadRoughness = asphaltRoughness ?? this.roadRoughnessTex;
+      const changed = this.roadMat.map !== nextRoadMap || this.roadMat.bumpMap !== nextRoadBump || this.roadMat.normalMap !== nextRoadNormal || this.roadMat.roughnessMap !== nextRoadRoughness;
+      this.roadMat.map = nextRoadMap;
       this.roadMat.bumpMap = nextRoadBump;
-      this.roadMat.normalMap = asphaltNormal ?? null;
-      this.roadMat.roughnessMap = asphaltRoughness ?? null;
+      this.roadMat.normalMap = nextRoadNormal;
+      this.roadMat.roughnessMap = nextRoadRoughness;
       if (asphaltNormal) this.roadMat.normalScale.set(0.28, 0.28);
       this.roadMat.bumpScale = this.activeEnableBumpMaps ? (asphaltHeight ? 0.032 : 0.045) : 0;
       if (changed) this.roadMat.needsUpdate = true;
