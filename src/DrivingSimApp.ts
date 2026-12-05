@@ -183,6 +183,7 @@ import {
   buildPerformanceMonitorSnapshot,
 } from './world/performanceLod';
 import {SimPostProcessing, canUseHdrBloom, computeBloomProfile} from './world/postProcessing';
+import {FixedTimestepClock} from './sim/fixedTimestep';
 
 const WEATHER_ORDER: WeatherId[] = ['clear', 'rain', 'snow', 'fog'];
 const DRIVER_EYE_POS = new THREE.Vector3(0, 1.21, 0.30);
@@ -243,6 +244,12 @@ export class DrivingSimApp extends xb.Script {
   private postProcessing: SimPostProcessing | null = null;
   private bloomActive = false;
   private perfTracker = new RollingPerfTracker(60);
+  private readonly fixedTimestepClock = new FixedTimestepClock(1 / 60, 5, 0.25);
+  private readonly _cameraPrevPosition = new THREE.Vector3();
+  private readonly _cameraCurrentPosition = new THREE.Vector3();
+  private readonly _cameraPrevQuaternion = new THREE.Quaternion();
+  private readonly _cameraCurrentQuaternion = new THREE.Quaternion();
+  private cameraInterpolationReady = false;
   private adaptiveController: AdaptiveGraphicsController | null = null;
   private activeGfxConfig: ResolvedGraphicsConfig | null = null;
   private lastPerfFrameMs = 0;
@@ -2852,6 +2859,8 @@ export class DrivingSimApp extends xb.Script {
   update(): void {
     if (typeof document !== 'undefined' && document.hidden && !xb.core?.renderer?.xr?.isPresenting) {
       this.lastPerfFrameMs = 0;
+      this.fixedTimestepClock.reset();
+      this.cameraInterpolationReady = false;
       return;
     }
     const frameNow = performance.now();
@@ -2969,19 +2978,41 @@ export class DrivingSimApp extends xb.Script {
     if (this.isSoftwareGl && !this.softwareLoopActive) {
       window.setTimeout(() => this.scheduleSoftwarePacedLoop(), 0);
     }
-    const rawDt = xb.getDeltaTime() || 0.016;
-    const totalDt =
-      this.isSoftwareGl && this.gameState === 'playing'
-        ? Math.min(rawDt, 1.0)
-        : Math.min(rawDt, 0.05);
-    const subSteps =
-      this.isSoftwareGl && this.gameState === 'playing'
-        ? Math.max(1, Math.ceil(totalDt / 0.05))
-        : 1;
-    const dt = totalDt / subSteps;
+    const dt = this.fixedTimestepClock.stepSeconds;
+    const frameDelta = xb.getDeltaTime();
+    const timing = this.fixedTimestepClock.advance(
+      Number.isFinite(frameDelta) && frameDelta > 0 ? frameDelta : dt
+    );
+    const subSteps = timing.steps;
+    const totalDt = subSteps * dt;
 
     stepShiftShake(this.shiftShake, totalDt);
-    this.lockDriverCamera(totalDt);
+    if (this.gameState !== 'playing') {
+      this.cameraInterpolationReady = false;
+      this.lockDriverCamera(totalDt);
+    } else {
+      const camera = xb.core.camera;
+      if (!this.cameraInterpolationReady) {
+        this._cameraPrevPosition.copy(camera.position);
+        this._cameraCurrentPosition.copy(camera.position);
+        this._cameraPrevQuaternion.copy(camera.quaternion);
+        this._cameraCurrentQuaternion.copy(camera.quaternion);
+        this.cameraInterpolationReady = true;
+      }
+      if (subSteps === 0) {
+        camera.position.lerpVectors(
+          this._cameraPrevPosition,
+          this._cameraCurrentPosition,
+          timing.alpha
+        );
+        camera.quaternion.slerpQuaternions(
+          this._cameraPrevQuaternion,
+          this._cameraCurrentQuaternion,
+          timing.alpha
+        );
+        return;
+      }
+    }
     if (!this.simulatorCleared) {
       this.clearSimulatorRoom();
     }
@@ -2997,16 +3028,16 @@ export class DrivingSimApp extends xb.Script {
 
     if (this.gameState !== 'playing') {
       // Only animate active showroom stage on title; avoid redundant road world updates while paused/in-showroom
-      this.titleWaitTime += dt;
+      this.titleWaitTime += totalDt;
       if (this.gameState === 'title') {
-        this.showroomStage.update(dt);
+        if (totalDt > 0) this.showroomStage.update(totalDt);
       }
-      if (this.cockpit.visible || this.playerCarRig.visible) {
-        const idleInputs = this.input.sample(dt, 0, car.topSpeedKmh);
+      if (totalDt > 0 && (this.cockpit.visible || this.playerCarRig.visible)) {
+        const idleInputs = this.input.sample(totalDt, 0, car.topSpeedKmh);
         const activeAtm = this.world.getActiveAtmosphere();
         if (this.cockpit.visible) {
           this.cockpit.updateCockpit(
-            dt,
+            totalDt,
             this.drivetrain,
             idleInputs,
             this.weatherId,
@@ -3021,7 +3052,7 @@ export class DrivingSimApp extends xb.Script {
         }
         if (this.playerCarRig.visible) {
           this.playerCarRig.update(
-            dt,
+            totalDt,
             this.drivetrain,
             idleInputs,
             this.weatherId,
@@ -3031,8 +3062,8 @@ export class DrivingSimApp extends xb.Script {
         }
       }
       this.syncBloomProfile();
-      this.audio.update(dt, this.drivetrain, 0, this.weatherId, 'none', false, car);
-      this.audio.updateAiVehicles(dt, [], car, false);
+      this.audio.update(totalDt, this.drivetrain, 0, this.weatherId, 'none', false, car);
+      this.audio.updateAiVehicles(totalDt, [], car, false);
       return;
     }
 
@@ -3314,7 +3345,30 @@ export class DrivingSimApp extends xb.Script {
           );
         }
       }
+
+      // Advance the render camera from the previous fixed simulation pose to the
+      // current pose. Rendering then blends between them using the accumulator alpha.
+      this._cameraPrevPosition.copy(this._cameraCurrentPosition);
+      this._cameraPrevQuaternion.copy(this._cameraCurrentQuaternion);
+      // Restore the last fixed-step pose before advancing camera damping again;
+      // the displayed camera may currently be between simulation states.
+      xb.core.camera.position.copy(this._cameraCurrentPosition);
+      xb.core.camera.quaternion.copy(this._cameraCurrentQuaternion);
+      this.lockDriverCamera(dt);
+      this._cameraCurrentPosition.copy(xb.core.camera.position);
+      this._cameraCurrentQuaternion.copy(xb.core.camera.quaternion);
     }
+
+    xb.core.camera.position.lerpVectors(
+      this._cameraPrevPosition,
+      this._cameraCurrentPosition,
+      timing.alpha
+    );
+    xb.core.camera.quaternion.slerpQuaternions(
+      this._cameraPrevQuaternion,
+      this._cameraCurrentQuaternion,
+      timing.alpha
+    );
 
     this.haptics.updateContinuous(this.drivetrain);
     this.audio.update(
