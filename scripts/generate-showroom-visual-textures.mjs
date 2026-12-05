@@ -232,13 +232,15 @@ const materialKinds = [
 ];
 
 for (const kind of materialKinds) {
+  const size = kind === 'carbon' || kind === 'forged-carbon' ? 2048 : 1024;
+  const suffix = size === 2048 ? '2k' : '1k';
   for (const channel of ['albedo', 'normal', 'roughness']) {
     const producer = channel === 'albedo'
       ? (x, y, size) => albedoPixel(kind, x, y, size)
       : channel === 'normal'
         ? (x, y, size) => normalPixel(kind, x, y, size)
         : (x, y, size) => roughnessPixel(kind, x, y, size);
-    await writeTexture('showroom-' + kind + '-' + channel + '-2k.png', 2048, producer);
+    await writeTexture('showroom-' + kind + '-' + channel + '-' + suffix + '.png', size, producer);
   }
 }
 
