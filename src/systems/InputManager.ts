@@ -139,7 +139,7 @@ export class InputManager {
   setActive(active: boolean): void {
     this.active = active;
     if (!active) {
-      this.downKeys.clear();
+      this.clearKeys();
     }
     // Suppress XRBlocks Simulator gamepad camera-walk while driving
     if (xb.core?.input?.gamepadController) {
