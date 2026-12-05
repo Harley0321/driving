@@ -1,4 +1,4 @@
-import {cp, mkdir, readdir, rm} from 'node:fs/promises';
+import {cp, mkdir, readdir, rm, stat} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {basename, join, relative, resolve} from 'node:path';
@@ -44,50 +44,108 @@ function runGltfTransform(args) {
   );
 }
 
-const models = await findModels(modelRoot);
+
+const brandSource = resolve(root, 'public/assets/aistudio/image_fd1cff11.png');
+const brandOutput = resolve(root, 'public/assets/brand');
+const socialImage = join(brandOutput, 'clutchcraft-social.jpg');
+const appIcon = join(brandOutput, 'clutchcraft-icon.png');
+
+function runImageMagick(args) {
+  const command = process.platform === 'win32' ? 'magick' : 'convert';
+  try {
+    execFileSync(command, args, {cwd: root, stdio: 'inherit'});
+  } catch (error) {
+    throw new Error(
+      'ImageMagick is required to optimize ClutchCraft XR brand artwork. ' +
+      'Install ImageMagick and rerun the asset build.',
+      {cause: error}
+    );
+  }
+}
+
+async function optimizeBrandArtwork() {
+  const sourceInfo = await stat(brandSource).catch(() => null);
+  if (!sourceInfo?.isFile()) {
+    throw new Error('Required brand artwork is missing: ' + relative(root, brandSource));
+  }
+
+  await mkdir(brandOutput, {recursive: true});
+
+  // Keep the full 1024 x 1536 art for social previews with high-quality 4:4:4 JPEG.
+  runImageMagick([
+    brandSource, '-auto-orient', '-filter', 'Lanczos',
+    '-resize', '1024x1536>', '-sampling-factor', '4:4:4',
+    '-quality', '92', '-define', 'jpeg:optimize-coding=true',
+    '-strip', socialImage
+  ]);
+
+  // Preserve the entire artwork in a square app icon without cropping any branding.
+  runImageMagick([
+    brandSource, '-auto-orient', '-filter', 'Lanczos',
+    '-resize', '480x480>', '-background', '#0C041C',
+    '-gravity', 'center', '-extent', '512x512', '-strip',
+    '-define', 'png:compression-level=9',
+    '-define', 'png:compression-filter=5',
+    appIcon
+  ]);
+
+  const [socialInfo, iconInfo] = await Promise.all([stat(socialImage), stat(appIcon)]);
+  const derivativeBytes = socialInfo.size + iconInfo.size;
+  const savedBytes = sourceInfo.size - derivativeBytes;
+  const savedPercent = sourceInfo.size > 0
+    ? ((savedBytes / sourceInfo.size) * 100).toFixed(1)
+    : '0.0';
+
+  console.log(
+    'Brand artwork: source ' + sourceInfo.size + ' bytes -> social JPEG ' +
+    socialInfo.size + ' bytes + square PNG icon ' + iconInfo.size +
+    ' bytes; combined derivative change ' + savedPercent + '%.'
+  );
+}
+
 if (models.length === 0) {
   console.log(
-    'Mobile asset optimization: no authored GLB/GLTF files found. ' +
-      'Current vehicles and track scenery are procedural, so there is nothing to Draco/KTX2-convert.'
+    'Mobile model optimization: no authored GLB/GLTF files found. ' +
+    'Vehicles and track scenery are procedural, so there are no model files to compress.'
   );
-  process.exit(0);
-}
+} else {
+  await mkdir(modelRoot, {recursive: true});
+  await mkdir(outputDraco, {recursive: true});
+  await mkdir(outputBasis, {recursive: true});
 
-await mkdir(modelRoot, {recursive: true});
-await mkdir(outputDraco, {recursive: true});
-await mkdir(outputBasis, {recursive: true});
-
-for (const source of models) {
-  const output = source.replace(/\.(glb|gltf)$/i, '.mobile.glb');
-  const temp = join(
-    tmpdir(),
-    `clutchcraft-${basename(source).replace(/[^a-z0-9._-]/gi, '_')}.draco.glb`
-  );
-  try {
-    console.log(`Optimizing ${relative(root, source)}`);
-    runGltfTransform(['draco', source, temp, '--method', 'edgebreaker']);
-    runGltfTransform(['etc1s', temp, output, '--quality', '220']);
-    console.log(`  -> ${relative(root, output)}`);
-  } finally {
-    await rm(temp, {force: true});
+  for (const source of models) {
+    const output = source.replace(/\.(glb|gltf)$/i, '.mobile.glb');
+    const temp = join(
+      tmpdir(),
+      'clutchcraft-' + basename(source).replace(/[^a-z0-9._-]/gi, '_') + '.draco.glb'
+    );
+    try {
+      console.log('Optimizing ' + relative(root, source));
+      runGltfTransform(['draco', source, temp, '--method', 'edgebreaker']);
+      runGltfTransform(['etc1s', temp, output, '--quality', '220']);
+      console.log('  -> ' + relative(root, output));
+    } finally {
+      await rm(temp, {force: true});
+    }
   }
-}
 
-// DRACOLoader.setDecoderPath('/draco/') expects the decoder files directly
-// inside public/draco/, not nested under the source package's "gltf" folder.
-const dracoRoot = join(decoderRoot, 'draco', 'gltf');
-for (const name of await readdir(dracoRoot)) {
-  await cp(join(dracoRoot, name), join(outputDraco, name), {
-    recursive: true,
-    force: true,
-  });
-}
-
-// Copy only the Basis transcoder entry points, matching KTX2Loader's configured path.
-const basisRoot = join(decoderRoot, 'basis');
-for (const name of await readdir(basisRoot)) {
-  if (name.startsWith('basis_transcoder.')) {
-    await cp(join(basisRoot, name), join(outputBasis, name), {force: true});
+  // DRACOLoader.setDecoderPath('/draco/') expects decoder files directly inside public/draco/.
+  const dracoRoot = join(decoderRoot, 'draco', 'gltf');
+  for (const name of await readdir(dracoRoot)) {
+    await cp(join(dracoRoot, name), join(outputDraco, name), {
+      recursive: true,
+      force: true,
+    });
   }
+
+  // Copy only the Basis transcoder entry points, matching KTX2Loader's configured path.
+  const basisRoot = join(decoderRoot, 'basis');
+  for (const name of await readdir(basisRoot)) {
+    if (name.startsWith('basis_transcoder.')) {
+      await cp(join(basisRoot, name), join(outputBasis, name), {force: true});
+    }
+  }
+  console.log('Optimized ' + models.length + ' model(s) with Draco geometry and KTX2/Basis ETC1S textures.');
 }
-console.log(`Optimized ${models.length} model(s) with Draco geometry and KTX2/Basis ETC1S textures.`);
+
+await optimizeBrandArtwork();
