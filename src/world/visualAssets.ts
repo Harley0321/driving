@@ -70,8 +70,8 @@ export type ShowroomDetailTextureId =
 
 /**
  * Vehicle showcase maps are loaded only on High/Ultra hardware tiers.
- * Supporting surfaces use 1K maps; exposed carbon and paint use 2K maps,
- * with 4K hero albedo/paint-normal variants reserved for Ultra.
+ * High uses 1K supporting maps and 2K exposed carbon/paint detail. Ultra uses
+ * 2K supporting maps plus 4K paint, carbon, and tire hero detail.
  */
 export function getBundledShowroomTexturePath(
   id: ShowroomDetailTextureId,
@@ -84,6 +84,9 @@ export function getBundledShowroomTexturePath(
     case 'showroom-forged-carbon-albedo':
       resolution = tier === 'ultra' ? '4k' : '2k';
       break;
+    case 'showroom-tire-albedo':
+      resolution = tier === 'ultra' ? '4k' : '1k';
+      break;
     case 'showroom-carbon-normal':
     case 'showroom-carbon-roughness':
     case 'showroom-forged-carbon-normal':
@@ -91,7 +94,7 @@ export function getBundledShowroomTexturePath(
       resolution = '2k';
       break;
     default:
-      resolution = '1k';
+      resolution = tier === 'ultra' ? '2k' : '1k';
       break;
   }
   const extension = id.endsWith('-albedo') || id.endsWith('-normal') ? 'jpg' : 'png';
