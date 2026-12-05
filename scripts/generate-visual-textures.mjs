@@ -177,6 +177,40 @@ function encodePng(rgb) {
   ]);
 }
 
+function normalPixel(layers, x, y, strength = 7) {
+  const left = sampleNoise(layers[6], x - 2, y);
+  const right = sampleNoise(layers[6], x + 2, y);
+  const up = sampleNoise(layers[6], x, y - 2);
+  const down = sampleNoise(layers[6], x, y + 2);
+  const nx = (left - right) * strength;
+  const ny = (up - down) * strength;
+  const nz = 1;
+  const inv = 1 / Math.hypot(nx, ny, nz);
+  return [
+    Math.round(128 + nx * inv * 127),
+    Math.round(128 + ny * inv * 127),
+    Math.round(128 + nz * inv * 127),
+  ];
+}
+
+function roughnessPixel(kind, x, y, layers) {
+  const macro = fbm(layers, x, y);
+  const grain = sampleNoise(layers[6], x, y);
+  const base = kind === 'asphalt' ? 0.82 : kind === 'rock' ? 0.91 :
+    kind === 'snow' ? 0.38 : kind === 'beach_sand' ? 0.94 :
+    kind === 'urban' ? 0.76 : 0.88;
+  const value = Math.round(255 * clamp01(base + (macro - 0.5) * 0.12 + (grain - 0.5) * 0.08));
+  return [value, value, value];
+}
+
+function asphaltAlbedoPixel(x, y, layers) {
+  const macro = fbm(layers, x, y);
+  const grain = sampleNoise(layers[6], x, y);
+  const crack = Math.pow(Math.max(0, sampleNoise(layers[4], x * 0.7, y * 0.7) - 0.68), 2.2);
+  const v = Math.round(54 + macro * 25 + grain * 12 - crack * 45);
+  return [v, v + 2, v + 4];
+}
+
 async function writeTexture(name, producer, seed) {
   const layers = makeNoiseLayers(seed);
   const rgb = Buffer.alloc(SIZE * SIZE * CHANNELS);
@@ -232,4 +266,24 @@ await writeTexture(
   19223
 );
 
-console.log('Bundled visual texture pack generated (7 biome albedos + 1 asphalt height + 1 rock albedo + 1 rock height).');
+for (const biome of biomes) {
+  await writeTexture(
+    `terrain-${biome}-normal-2k.png`,
+    (x, y, layers) => normalPixel(layers, x, y, biome === 'mountain' ? 10 : 6),
+    seed + 41
+  );
+  await writeTexture(
+    `terrain-${biome}-roughness-2k.png`,
+    (x, y, layers) => roughnessPixel(biome, x, y, layers),
+    seed + 83
+  );
+  seed += 173;
+}
+await writeTexture('surface-asphalt-albedo-2k.png', asphaltAlbedoPixel, 19331);
+await writeTexture('surface-asphalt-normal-2k.png', (x, y, layers) => normalPixel(layers, x, y, 9), 19337);
+await writeTexture('surface-asphalt-roughness-2k.png', (x, y, layers) => roughnessPixel('asphalt', x, y, layers), 19339);
+await writeTexture('surface-rock-normal-2k.png', (x, y, layers) => normalPixel(layers, x, y, 12), 19343);
+await writeTexture('surface-rock-roughness-2k.png', (x, y, layers) => roughnessPixel('rock', x, y, layers), 19349);
+
+console.log('Bundled PBR texture pack generated: 7 biome albedos, normals and roughness maps, plus asphalt and rock PBR surfaces.');
+
