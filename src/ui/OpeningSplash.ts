@@ -263,7 +263,7 @@ export class OpeningSplash {
     if (this.wordmarkEl) {
       this.wordmarkEl.setAttribute('aria-label', this.brandText);
       this.wordmarkEl.dataset.brand = this.brandText;
-      const visibleBrand = (this.wordmarkEl.textContent ?? '').replace(/\\s+/g, ' ').trim();
+      const visibleBrand = (this.wordmarkEl.textContent ?? '').replace(/\s+/g, ' ').trim();
       if (visibleBrand !== this.brandText) {
         this.wordmarkEl.textContent = this.brandText;
       }
