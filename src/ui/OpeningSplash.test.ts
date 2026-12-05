@@ -585,7 +585,7 @@ describe('Opening screen responsive CSS & static shell integration', () => {
     assert.ok(html.includes('ClutchCraft <span class="cc-splash-static-accent">XR</span>'));
     assert.ok(html.includes('class="cc-splash-text"'));
     assert.ok(html.includes('cc-splash-sound-btn'));
-    assert.ok(html.includes('#4c1d95'));
+    assert.ok(html.includes('#67e8f9')); // critical first-frame accent color
     assert.equal(html.includes('<img'), false);
     assert.equal(html.includes('cc-splash-title'), false);
     assert.equal(html.includes('>Loading...</p>'), false);
