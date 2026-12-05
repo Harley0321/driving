@@ -44,3 +44,10 @@ Automated checks verify asset generation, type safety, and build packaging. They
 ## Definition of done
 
 The PR is reviewable, CI and the APK workflow pass, the generated texture assets are present in the Android package, and a device review records no unacceptable frame pacing or memory regression. Physical Android visual/performance acceptance remains pending until tested on hardware.
+
+
+## PBR texture expansion
+
+The Android build now generates 2K terrain albedo, tangent-space normal, and roughness maps for grass, mountain, beach sand, snow, desert, coastal, and urban biomes. Asphalt receives dedicated albedo, normal, roughness, and height maps; rock receives albedo, normal, roughness, and height maps.
+
+The runtime only requests the active biome/mound/beach set and the road/rock surface maps when a High or Ultra hardware-rendered tier is active. Low/Medium tiers and software renderers retain the existing procedural material maps. The build should be evaluated on actual supported Android hardware before raising texture residency or adding further 4K maps.
