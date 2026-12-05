@@ -2223,20 +2223,24 @@ export class ShowroomCarStage extends THREE.Group {
     ) return;
 
     const ids: ShowroomDetailTextureId[] = [
-      'showroom-paint-normal',
       'showroom-floor-albedo', 'showroom-floor-normal', 'showroom-floor-roughness',
       'showroom-turntable-albedo', 'showroom-turntable-normal', 'showroom-turntable-roughness',
-      'showroom-tire-albedo', 'showroom-tire-normal', 'showroom-tire-roughness',
-      'showroom-rotor-albedo', 'showroom-rotor-normal', 'showroom-rotor-roughness',
-      'showroom-leather-albedo', 'showroom-leather-normal', 'showroom-leather-roughness',
-      'showroom-brushed-aluminum-albedo', 'showroom-brushed-aluminum-normal', 'showroom-brushed-aluminum-roughness',
     ];
-    const carbonPrefix = car?.category === 'Hypercar' ? 'showroom-forged-carbon' : 'showroom-carbon';
-    ids.push(
-      (carbonPrefix + '-albedo') as ShowroomDetailTextureId,
-      (carbonPrefix + '-normal') as ShowroomDetailTextureId,
-      (carbonPrefix + '-roughness') as ShowroomDetailTextureId
-    );
+    if (car) {
+      ids.push(
+        'showroom-paint-normal',
+        'showroom-tire-albedo', 'showroom-tire-normal', 'showroom-tire-roughness',
+        'showroom-rotor-albedo', 'showroom-rotor-normal', 'showroom-rotor-roughness',
+        'showroom-leather-albedo', 'showroom-leather-normal', 'showroom-leather-roughness',
+        'showroom-brushed-aluminum-albedo', 'showroom-brushed-aluminum-normal', 'showroom-brushed-aluminum-roughness',
+      );
+      const carbonPrefix = car.category === 'Hypercar' ? 'showroom-forged-carbon' : 'showroom-carbon';
+      ids.push(
+        (carbonPrefix + '-albedo') as ShowroomDetailTextureId,
+        (carbonPrefix + '-normal') as ShowroomDetailTextureId,
+        (carbonPrefix + '-roughness') as ShowroomDetailTextureId
+      );
+    }
 
     const generation = this.showroomTextureGeneration;
     for (const id of ids) {
