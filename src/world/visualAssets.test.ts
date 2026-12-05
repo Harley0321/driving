@@ -21,10 +21,14 @@ test('bundled visual texture paths resolve to generated public assets', () => {
 
   for (const kind of kinds) {
     assert.equal(getBundledVisualTexturePath(`terrain-${kind}`), `/assets/visuals/terrain-${kind}-2k.png`);
+    assert.equal(getBundledVisualTexturePath(`terrain-${kind}`, 'ultra'), `/assets/visuals/terrain-${kind}-4k.png`);
     assert.equal(getBundledVisualTexturePath(`terrain-${kind}-normal`), `/assets/visuals/terrain-${kind}-normal-2k.jpg`);
     assert.equal(getBundledVisualTexturePath(`terrain-${kind}-roughness`), `/assets/visuals/terrain-${kind}-roughness-2k.png`);
   }
   assert.equal(getBundledVisualTexturePath('surface-asphalt-albedo'), '/assets/visuals/surface-asphalt-albedo-2k.png');
+  assert.equal(getBundledVisualTexturePath('surface-asphalt-albedo', 'ultra'), '/assets/visuals/surface-asphalt-albedo-4k.png');
+  assert.equal(getBundledVisualTexturePath('surface-asphalt-normal', 'ultra'), '/assets/visuals/surface-asphalt-normal-2k.jpg');
+  assert.equal(getBundledVisualTexturePath('surface-rock-albedo', 'ultra'), '/assets/visuals/surface-rock-albedo-2k.png');
   assert.equal(getBundledVisualTexturePath('surface-asphalt-normal'), '/assets/visuals/surface-asphalt-normal-2k.jpg');
   assert.equal(getBundledVisualTexturePath('surface-asphalt-roughness'), '/assets/visuals/surface-asphalt-roughness-2k.png');
   assert.equal(getBundledVisualTexturePath('surface-rock-normal'), '/assets/visuals/surface-rock-normal-2k.jpg');
