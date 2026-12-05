@@ -2183,9 +2183,12 @@ export class ShowroomCarStage extends THREE.Group {
     const carbonNormal = get((carbonPrefix + '-normal') as ShowroomDetailTextureId);
     const carbonRoughness = get((carbonPrefix + '-roughness') as ShowroomDetailTextureId);
     if (this.activeTrimMat) {
-      this.activeTrimMat.map = carbonMap ?? (this.activeCarForShowroomTextures?.category === 'Hypercar' ? this.forgedCarbonTex : this.carbonTex);
-      this.activeTrimMat.normalMap = carbonNormal;
-      this.activeTrimMat.roughnessMap = carbonRoughness;
+      const trimUsesCarbon = this.activeCarForShowroomTextures?.id !== 'bellerive_lumiere';
+      this.activeTrimMat.map = trimUsesCarbon
+        ? carbonMap ?? (this.activeCarForShowroomTextures?.category === 'Hypercar' ? this.forgedCarbonTex : this.carbonTex)
+        : null;
+      this.activeTrimMat.normalMap = trimUsesCarbon ? carbonNormal : null;
+      this.activeTrimMat.roughnessMap = trimUsesCarbon ? carbonRoughness : null;
       this.activeTrimMat.needsUpdate = true;
     }
     if (this.activeForgedCarbonMat instanceof THREE.MeshStandardMaterial) {
@@ -2338,6 +2341,8 @@ export class ShowroomCarStage extends THREE.Group {
    */
   releaseTransientCaches(): void {
     if (!this.visible) {
+      this.releaseShowroomDetailTextures(false);
+      this.activeCarForShowroomTextures = null;
       this.clearActiveCarMeshes();
       for (const entry of this.cachedGeos.values()) {
         this.disposeCachedGeoEntry(entry);
