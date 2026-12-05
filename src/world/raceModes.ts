@@ -420,6 +420,7 @@ export function loadRaceProgression(): RaceProgressionState {
       rawTournament &&
       Array.isArray(rawTournament.trackOrder) &&
       rawTournament.trackOrder.length === 3 &&
+      new Set(rawTournament.trackOrder).size === 3 &&
       rawTournament.trackOrder.every(
         (id): id is RaceTrackId =>
           typeof id === 'string' && Object.prototype.hasOwnProperty.call(RACE_TRACK_PRESETS, id)
@@ -475,7 +476,7 @@ export function loadRaceProgression(): RaceProgressionState {
           : 1,
       tournament: rawTournament
         ? {
-            active: Boolean(rawTournament.active),
+            active: rawTournament.active === true,
             round:
               typeof rawTournament.round === 'number' &&
               Number.isFinite(rawTournament.round) &&
