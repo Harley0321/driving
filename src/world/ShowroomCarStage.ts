@@ -458,8 +458,8 @@ export function computeShowroomLightingProfile(
   const isTall = spec.style === 'sedan' || spec.style === 'suv' || spec.style === 'hatchback';
   const beamBottomScale = isTall ? 1.08 : spec.style === 'coupe' ? 1.02 : 0.96;
   const spotAngleRad = isTall ? 0.72 : 0.65;
-  const spotIntensity = car.category === 'Hypercar' ? 19 : car.category === 'Supercar' ? 18 : 17;
-  const beamOpacity = car.category === 'Luxury' ? 0.27 : 0.30;
+  const spotIntensity = car.category === 'Hypercar' ? 9.0 : car.category === 'Supercar' ? 8.5 : 8.0;
+  const beamOpacity = car.category === 'Luxury' ? 0.11 : 0.13;
 
   return {
     beamColorHex: beamColor.getHex(),
@@ -923,34 +923,34 @@ export class ShowroomCarStage extends THREE.Group {
   }
 
   private buildStudioLighting(): void {
-    this.hemiLight = new THREE.HemisphereLight(0x1e293b, 0x05070c, 0.35);
+    this.hemiLight = new THREE.HemisphereLight(0x1e293b, 0x05070c, 0.28);
     this.add(this.hemiLight);
 
-    this.studioKeyLight = new THREE.DirectionalLight(0xf8fafc, 1.55);
+    this.studioKeyLight = new THREE.DirectionalLight(0xf8fafc, 1.0);
     this.studioKeyLight.target.position.set(0, 0.45, 0);
     this.add(this.studioKeyLight, this.studioKeyLight.target);
     this.setShadowContext(0, true);
 
     // Dual studio rim lights sharply sculpting shoulder crease, wheel arches & rear haunches
-    this.studioRimLight = new THREE.PointLight(0xe2e8f0, 6.8, 15, 1.35);
+    this.studioRimLight = new THREE.PointLight(0xe2e8f0, 3.6, 15, 1.35);
     this.studioRimLight.position.set(-2.95, 1.85, -3.15);
     this.add(this.studioRimLight);
 
-    this.rearRightRimLight = new THREE.PointLight(0x93c5fd, 5.2, 14, 1.35);
+    this.rearRightRimLight = new THREE.PointLight(0x93c5fd, 2.8, 14, 1.35);
     this.rearRightRimLight.position.set(3.05, 1.72, -2.95);
     this.add(this.rearRightRimLight);
 
     // Overhead softbox fill & low front-wheel accent fill (reveals concave spokes & forged carbon splitter)
-    this.softFillLight = new THREE.PointLight(0xf1f5f9, 3.4, 12, 1.3);
+    this.softFillLight = new THREE.PointLight(0xf1f5f9, 1.8, 12, 1.3);
     this.softFillLight.position.set(2.35, 3.15, 2.25);
     this.add(this.softFillLight);
 
-    this.lowWheelFillLight = new THREE.PointLight(0xdbeafe, 2.5, 10.0, 1.4);
+    this.lowWheelFillLight = new THREE.PointLight(0xdbeafe, 1.45, 10.0, 1.4);
     this.lowWheelFillLight.position.set(-2.45, 0.72, 2.75);
     this.add(this.lowWheelFillLight);
 
     // Subtle low front bounce light carving the minimalist grille bezel & forged-carbon splitter
-    this.lowFrontBounceLight = new THREE.PointLight(0xe2e8f0, 2.2, 8.5, 1.35);
+    this.lowFrontBounceLight = new THREE.PointLight(0xe2e8f0, 1.15, 8.5, 1.35);
     this.lowFrontBounceLight.position.set(0.45, 0.46, 3.15);
     this.add(this.lowFrontBounceLight);
 
@@ -960,7 +960,7 @@ export class ShowroomCarStage extends THREE.Group {
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(0xf1f5f9),
-        emissiveIntensity: 1.85,
+        emissiveIntensity: 0.82,
         roughness: 0.22,
       })
     );
@@ -1629,21 +1629,21 @@ export class ShowroomCarStage extends THREE.Group {
     );
 
     this.studioRimLight.color.setHex(spec.rimLeftHex);
-    this.studioRimLight.intensity = spec.rimLeftIntensity * 0.78;
+    this.studioRimLight.intensity = spec.rimLeftIntensity * 0.50;
     this.rearRightRimLight.color.setHex(spec.rimRightHex);
-    this.rearRightRimLight.intensity = spec.rimRightIntensity * 0.78;
+    this.rearRightRimLight.intensity = spec.rimRightIntensity * 0.50;
     this.softFillLight.color.setHex(spec.fillHex);
-    this.softFillLight.intensity = spec.fillIntensity * 0.90;
+    this.softFillLight.intensity = spec.fillIntensity * 0.55;
     this.lowWheelFillLight.color.setHex(spec.fillHex);
     this.lowFrontBounceLight.color.setHex(spec.accentGlowHex);
 
     this.hemiLight.color.setHex(spec.hemiSkyHex);
     this.hemiLight.groundColor.setHex(spec.hemiGroundHex);
-    this.hemiLight.intensity = spec.hemiIntensity * 1.20;
+    this.hemiLight.intensity = spec.hemiIntensity * 0.78;
 
     this.overheadSpotLight.color.setHex(spec.keyLightHex);
-    this.baseSpotIntensity = 20.5 * spec.spotMultiplier * 0.68;
-    this.baseBeamOpacity = 0.36 * spec.beamOpacityMultiplier * 0.82;
+    this.baseSpotIntensity = 20.5 * spec.spotMultiplier * 0.38;
+    this.baseBeamOpacity = 0.14 * spec.beamOpacityMultiplier * 0.82;
     this.overheadSpotLight.intensity = this.baseSpotIntensity;
     this.volumetricMat.uniforms.uColor.value.setHex(spec.keyLightHex);
     this.volumetricMat.uniforms.uAccentColor.value.setHex(spec.accentGlowHex);
@@ -1701,8 +1701,8 @@ export class ShowroomCarStage extends THREE.Group {
     this.studioKeyLight.castShadow = cfg.castShadow && tierAllowsShadows;
     this.studioKeyLight.intensity =
       cfg.castShadow && tierAllowsShadows
-        ? spec.keyIntensity * 0.84
-        : Math.max(1.05, spec.keyIntensity * 0.60);
+        ? spec.keyIntensity * 0.62
+        : Math.max(0.72, spec.keyIntensity * 0.48);
     const cappedMapSize =
       this.activeTier === 'medium' ? Math.min(cfg.mapSize, 512) : cfg.mapSize;
     this.studioKeyLight.shadow.mapSize.set(cappedMapSize, cappedMapSize);
@@ -1971,7 +1971,7 @@ export class ShowroomCarStage extends THREE.Group {
       this.volumetricMat.uniforms.uOpacity.value =
         this.baseBeamOpacity * (0.94 + 0.06 * breathe);
       this.floorPoolMat.opacity =
-        (0.22 + 0.04 * breathe) * this.activeBackgroundSpec.beamOpacityMultiplier;
+        (0.10 + 0.02 * breathe) * this.activeBackgroundSpec.beamOpacityMultiplier;
     }
 
     if (this.targetTurntableAngle !== null) {
@@ -2024,11 +2024,11 @@ export class ShowroomCarStage extends THREE.Group {
     }
     if (this.rearRightRimLight) {
       this.rearRightRimLight.intensity = fullLights
-        ? this.activeBackgroundSpec.rimRightIntensity
-        : this.activeBackgroundSpec.rimRightIntensity * 1.12;
+        ? this.activeBackgroundSpec.rimRightIntensity * 0.50
+        : this.activeBackgroundSpec.rimRightIntensity * 0.62;
     }
     if (this.lowWheelFillLight) {
-      this.lowWheelFillLight.intensity = fullLights ? 2.5 : 3.4;
+      this.lowWheelFillLight.intensity = fullLights ? 1.45 : 1.75;
     }
     for (const m of this.wheelShadowMeshes) {
       m.castShadow = fullLights;
