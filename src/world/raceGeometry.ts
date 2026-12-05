@@ -13,8 +13,11 @@ export function wrapCorridorRel(
   corridorLen: number,
   behindM: number
 ): number {
-  const span = Math.max(0.001, corridorLen);
-  return (((baseS - contS + behindM) % span) + span) % span - behindM;
+  const span = Number.isFinite(corridorLen) && corridorLen > 0.001 ? corridorLen : 0.001;
+  const safeBaseS = Number.isFinite(baseS) ? baseS : 0;
+  const safeContS = Number.isFinite(contS) ? contS : 0;
+  const safeBehindM = Number.isFinite(behindM) ? behindM : 0;
+  return (((safeBaseS - safeContS + safeBehindM) % span) + span) % span - safeBehindM;
 }
 
 /**
@@ -28,13 +31,16 @@ export function clampCurvedLateralOffset(
   curvatureRadPerM: number,
   safetyRatio = 0.86
 ): number {
-  const signedTowardSide = side * curvatureRadPerM;
+  const safeAbsLat = Number.isFinite(absLat) ? Math.max(0, absLat) : 0;
+  const safeCurvature = Number.isFinite(curvatureRadPerM) ? curvatureRadPerM : 0;
+  const safeRatio = Number.isFinite(safetyRatio) ? Math.max(0.1, Math.min(0.99, safetyRatio)) : 0.86;
+  const signedTowardSide = side * safeCurvature;
   if (signedTowardSide <= 1e-4) {
-    return absLat;
+    return safeAbsLat;
   }
   const radiusM = 1 / signedTowardSide;
-  const maxSafeLat = Math.max(8.5, radiusM * safetyRatio);
-  return Math.min(absLat, maxSafeLat);
+  const maxSafeLat = Math.max(8.5, radiusM * safeRatio);
+  return Math.min(safeAbsLat, maxSafeLat);
 }
 
 /**
@@ -42,7 +48,7 @@ export function clampCurvedLateralOffset(
  * instanced barrier/guardrail oriented by `sideRotY = pyaw + (side > 0 ? 0 : Math.PI)`.
  */
 export function computeSlopeAlignedSideRotX(gradeRad: number, side: -1 | 1): number {
-  return gradeRad * side;
+  return (Number.isFinite(gradeRad) ? gradeRad : 0) * side;
 }
 
 /**
@@ -57,15 +63,20 @@ export function computeContinuousWingY(
   mode: BiomeBermMode,
   zPhase: number
 ): number {
-  const localDist = Math.max(0, absLat - bermOuterAbsLat);
-  const t = Math.max(0, Math.min(1, localDist / Math.max(1, wingWidthM)));
+  const safeAbsLat = Number.isFinite(absLat) ? absLat : 0;
+  const safeBermOuter = Number.isFinite(bermOuterAbsLat) ? bermOuterAbsLat : 0;
+  const safeWingWidth = Number.isFinite(wingWidthM) ? Math.max(1, wingWidthM) : 1;
+  const safeEdgeY = Number.isFinite(edgeY) ? edgeY : 0;
+  const safeZPhase = Number.isFinite(zPhase) ? zPhase : 0;
+  const localDist = Math.max(0, safeAbsLat - safeBermOuter);
+  const t = Math.max(0, Math.min(1, localDist / safeWingWidth));
   const absLocalX = 16 + localDist;
-  const waveAngle = zPhase * Math.PI * 2;
+  const waveAngle = safeZPhase * Math.PI * 2;
   const farWave =
     mode === 'mountain_cliff'
       ? 1.8 * t + Math.sin(waveAngle + absLocalX * 0.04) * 0.65 * t
       : mode === 'snow_drifts' || mode === 'desert_dunes'
         ? 0.9 * t + Math.sin(waveAngle + absLocalX * 0.05) * 0.55 * t
         : 0.45 * t + Math.sin(waveAngle + absLocalX * 0.045) * 0.35 * t;
-  return edgeY * (1 - t * 0.32) + farWave;
+  return safeEdgeY * (1 - t * 0.32) + farWave;
 }

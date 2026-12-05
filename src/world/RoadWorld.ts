@@ -172,6 +172,7 @@ import {
 import {
   DEFAULT_RACE_GRID_COUNT,
   RACE_ROAD_HALF_WIDTH_M,
+  applyRaceOpponentLongitudinalCorrection,
   buildRaceTelemetrySnapshot,
   computeRaceStartGantryDistanceM,
   createRaceState,
@@ -7592,13 +7593,11 @@ export class RoadWorld extends THREE.Group {
             const sep = clamp(overlapS * 0.52, 0.25, 2.2);
             if (playerAhead) {
               this.carS += sep * 0.45;
-              agent.s = wrapLoopS(agent.s - sep * 0.55, loopLen);
-              agent.totalProgressM -= sep * 0.55;
+              applyRaceOpponentLongitudinalCorrection(agent, -sep * 0.55, loopLen);
               agent.currentSpeedMs = Math.max(4, agent.currentSpeedMs * 0.78);
             } else {
               this.carS -= sep * 0.55;
-              agent.s = wrapLoopS(agent.s + sep * 0.45, loopLen);
-              agent.totalProgressM += sep * 0.45;
+              applyRaceOpponentLongitudinalCorrection(agent, sep * 0.45, loopLen);
               agent.currentSpeedMs = Math.min(
                 agent.topSpeedMs * 1.05,
                 Math.max(agent.currentSpeedMs, Math.abs(speedMs) * 0.9)
