@@ -752,3 +752,51 @@ test('pursuit_escape AI separation preserves negative pursuer progress and 0-opp
 
 
 
+
+
+test('every race mode initializes safely on every available circuit', () => {
+  for (const trackId of RACE_TRACK_ORDER) {
+    for (const modeId of RACE_MODE_ORDER) {
+      const race = createRaceState(
+        trackId,
+        'mixed',
+        'veltari_solen',
+        undefined,
+        undefined,
+        {modeId, difficulty: 'pro'}
+      );
+
+      assert.equal(race.trackId, trackId, `${modeId} lost selected track ${trackId}`);
+      assert.equal(race.modeId, modeId, `${trackId} lost selected mode ${modeId}`);
+      assert.ok(
+        Number.isFinite(race.loopLengthM) && race.loopLengthM > 0,
+        `${modeId} on ${trackId} has invalid loop length`
+      );
+      assert.ok(
+        Number.isFinite(race.totalRaceDistM) && race.totalRaceDistM > 0,
+        `${modeId} on ${trackId} has invalid race distance`
+      );
+      assert.ok(race.totalLaps >= 1, `${modeId} on ${trackId} has no valid lap count`);
+      assert.ok(
+        race.opponents.every(
+          (opponent) =>
+            Number.isFinite(opponent.s) &&
+            Number.isFinite(opponent.totalProgressM) &&
+            Number.isFinite(opponent.laneX) &&
+            Number.isFinite(opponent.topSpeedMs) &&
+            opponent.topSpeedMs > 0
+        ),
+        `${modeId} on ${trackId} produced invalid AI grid data`
+      );
+      assert.ok(
+        race.gates.every(
+          (gate) =>
+            Number.isFinite(gate.distanceM) &&
+            gate.distanceM >= 0 &&
+            gate.distanceM <= race.totalRaceDistM
+        ),
+        `${modeId} on ${trackId} produced invalid race gates`
+      );
+    }
+  }
+});
