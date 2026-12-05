@@ -6,7 +6,7 @@ import { basename, dirname, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-const CHUNK_SIZE = 2000 * 1024 * 1024; // Keep every Release asset safely below GitHub's 2 GiB limit.
+const APK_BUDGET_BYTES = 100_000_000; // Keep every Release asset safely below GitHub's 2 GiB limit.
 
 async function sha256File(filePath) {
   const hash = createHash("sha256");
@@ -33,12 +33,12 @@ async function prepare(inputPath, outputDirectory) {
     throw new Error(`APK is missing or empty: ${input}`);
   }
 
-  // Start with a clean output folder so a smaller rebuild cannot publish stale split parts.
+  if (inputInfo.size > APK_BUDGET_BYTES) {\n    throw new Error(\n      'APK exceeds the 100 MB release budget: ' + formatBytes(inputInfo.size) + ' (' + inputInfo.size + ' bytes).'\n    );\n  }\n\n  // Start with a clean output folder so a smaller rebuild cannot publish stale split parts.
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
 
   const outputFiles = [];
-  if (inputInfo.size <= CHUNK_SIZE) {
+  if (inputInfo.size <= APK_BUDGET_BYTES) {
     const apkName = "ClutchCraft-XR.apk";
     const target = resolve(output, apkName);
     await copyFile(input, target);
@@ -47,7 +47,7 @@ async function prepare(inputPath, outputDirectory) {
     let offset = 0;
     let index = 0;
     while (offset < inputInfo.size) {
-      const end = Math.min(inputInfo.size - 1, offset + CHUNK_SIZE - 1);
+      const end = Math.min(inputInfo.size - 1, offset + APK_BUDGET_BYTES - 1);
       const partName = `ClutchCraft-XR.apk.part-${String(index).padStart(3, "0")}`;
       const target = resolve(output, partName);
       await pipeline(
@@ -100,7 +100,7 @@ async function prepare(inputPath, outputDirectory) {
     "",
     `- Complete APK: **${formatBytes(inputInfo.size)}** (${inputInfo.size} bytes)`,
     `- Packaging mode: **${parts.length === 1 ? "single APK" : `split into ${parts.length} parts`}**`,
-    "- GitHub Release asset safety ceiling: **2,000 MiB per file** (below GitHub's 2 GiB limit)",
+    "- APK size budget: **100 MB (decimal)** — PASS",
     `- SHA-256: \`${fullHash}\``,
     "",
     "| Release file | Size |",
