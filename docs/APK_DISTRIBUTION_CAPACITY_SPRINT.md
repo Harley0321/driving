@@ -2,11 +2,11 @@
 
 ## Sprint goal
 
-Keep the final installable Android APK at or below **100 MB (100,000,000 bytes)** while preserving all cars, tracks, UI, driving systems, audio behavior, customization, and gameplay features.
+Allow the installable Android APK to grow for real visual/gameplay content, with a **1,000,000,000-byte (1 GB decimal)** single-file release budget. Larger builds are split into checksummed parts; do not add artificial padding.
 
 ## Baseline inventory
 
-- At sprint start, the `latest-apk` GitHub Release contained a 16,845,472-byte APK (about 16.1 MiB / 16.85 MB), already below both the 100 MB target and the 200 MB fallback ceiling.
+- The `latest-apk` GitHub Release asset checked on 2026-12-05 was 143,159,919 bytes (about 136.5 MiB / 143.2 MB).
 - The tracked source tree contained 170 files totaling about 7.16 MB.
 - There are no standalone MP3, OGG, WAV, GLB, GLTF, FBX, or animation-clip files in the source tree.
 - Vehicle engine audio is synthesized by the existing TypeScript/Web Audio systems. Cars, track scenery, and much of the world geometry are procedural TypeScript, not media files that can be compressed independently.
@@ -21,7 +21,7 @@ Keep the final installable Android APK at or below **100 MB (100,000,000 bytes)*
 2. Point HTML social metadata, browser icons, and the mobile web manifest at the generated variants.
 3. Remove the 2.6 MB original master image from the production `dist/` after Vite copies assets. The master remains in source control as the reproducible input to the optimization step.
 4. Keep the existing Draco geometry and KTX2/Basis ETC1S optimization path for future GLB/GLTF assets. There were no authored model files to convert in this inventory.
-5. Add a 100,000,000-byte packaging gate. Builds above 100 MB fail before release upload rather than silently exceeding the budget.
+5. Keep the 1,000,000,000-byte single-file packaging budget. Builds above it are split into numbered, checksummed parts instead of failing or silently exceeding the GitHub asset budget.
 6. Keep generated visual and brand variants out of Git history; they are recreated deterministically during development/build.
 
 ## What is intentionally unchanged
@@ -39,14 +39,14 @@ No features or gameplay assets were deleted to reach a file-size target. No arti
 - `npm run optimize:assets` generates the existing visual texture pack, compresses optional authored model files where present, and creates optimized brand artwork.
 - `npm run build` runs asset generation, the strict TypeScript check, the Vite production build, and the source-art removal/asset verification step.
 - CI and Android build runners install ImageMagick for reproducible image conversion.
-- The Android workflow compiles the debug APK and runs `scripts/package-apk-release.mjs prepare`.
-- The package step publishes a single installable `ClutchCraft-XR.apk` and SHA-256 files only when the APK is at or below 100,000,000 bytes.
+- The Android workflow compiles the debug APK and runs `scripts/package-apk-release.mjs prepare`; a single APK up to 1 GB is published directly, and larger APKs are split into checksummed parts.
+- The package step publishes `ClutchCraft-XR.apk` directly when it is at or below 1,000,000,000 bytes; larger files are split and accompanied by reassembly instructions and SHA-256 files.
 
 ## Acceptance criteria
 
-- [ ] APK size is at or below 100,000,000 bytes.
+- [ ] APK is below the 1 GB single-file release budget, or is split and can be reassembled with matching checksums.
 - [ ] All tests, strict TypeScript checks, production build, and Android debug APK compilation pass.
-- [ ] One directly installable APK is packaged with SHA-256 verification files.
+- [ ] A complete APK is packaged or split/reassembled, with SHA-256 verification files.
 - [ ] The source brand master is excluded from the APK while optimized derivatives are present.
 - [ ] Cars, circuits, UI, controls, physics, progression, and audio behavior remain available.
 - [ ] Physical Android phone/tablet checks cover launch, showroom, races, audio, portrait, and landscape.
