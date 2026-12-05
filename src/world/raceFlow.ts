@@ -1198,8 +1198,6 @@ export function stepRaceFlow(
       }
     } else if (race.modeId === 'sprint' || race.modeId === 'drag') {
       if (race.playerProgressM >= totalRaceDistM) {
-        const overshoot = Math.max(0, race.playerProgressM - totalRaceDistM);
-        const backSec = deltaS > 0.01 ? (overshoot / deltaS) * safeDt : 0;
         race.playerFinishTimeSec = getRaceTimeAtProgressCrossing(
           race,
           totalRaceDistM,
