@@ -3619,9 +3619,10 @@ export function buildNormalMapFromHeightfield(
  */
 export function createSeatLeatherPBRMaps(
   style: SeatStitchStyle,
-  maxAnisotropy = 4
+  maxAnisotropy = 4,
+  resolution: 128 | 256 | 512 = 256
 ): SeatPBRTextureSet {
-  const size = 256;
+  const size = resolution;
   const seedMap: Record<SeatStitchStyle, number> = {
     quilted_diamond: 4099,
     ribbed_sport: 6197,
@@ -3837,8 +3838,8 @@ export function createSeatLeatherPBRMaps(
  * Designed for circular RingGeometry / planar rotor faces with polar UVs
  * or cylindrical projection where u/v map centered around (0.5, 0.5).
  */
-export function createBrakeRotorTexture(): THREE.CanvasTexture {
-  const size = 384;
+export function createBrakeRotorTexture(resolution: 256 | 384 | 512 = 384): THREE.CanvasTexture {
+  const size = resolution;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -3939,8 +3940,8 @@ export function createBrakeRotorTexture(): THREE.CanvasTexture {
 /**
  * Procedural performance tire tread & sidewall micro-relief bump/roughness map.
  */
-export function createTireSidewallTexture(): THREE.CanvasTexture {
-  const size = 384;
+export function createTireSidewallTexture(resolution: 256 | 384 | 512 = 384): THREE.CanvasTexture {
+  const size = resolution;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -4845,8 +4846,11 @@ export function createShowroomBackgroundEnvMap(
  * Generates a tileable tangent-space micro orange-peel + delicate automotive wash-swirl
  * micro-scratch normal map for clearcoat paint (Node/SSR-safe DataTexture).
  */
-export function createCarPaintOrangePeelNormalMap(maxAnisotropy = 4): THREE.DataTexture {
-  const size = 256;
+export function createCarPaintOrangePeelNormalMap(
+  maxAnisotropy = 4,
+  resolution: 128 | 256 | 512 = 256
+): THREE.DataTexture {
+  const size = resolution;
   const data = new Uint8Array(size * size * 4);
   const heights = new Float32Array(size * size);
 
