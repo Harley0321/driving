@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyRaceOpponentLongitudinalCorrection,
   buildRaceTelemetrySnapshot,
   computeRaceStartGantryDistanceM,
   createRaceState,
@@ -799,4 +800,105 @@ test('every race mode initializes safely on every available circuit', () => {
       );
     }
   }
+});
+
+
+test('race simulation ignores invalid and zero frame deltas without corrupting timers or positions', () => {
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', 4, 3, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+  const before = {
+    progress: race.playerProgressM,
+    elapsed: race.raceElapsedSec,
+    lapTime: race.lapTimeSec,
+    previousS: race.playerPrevWrappedS,
+  };
+
+  for (const dt of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1, 0]) {
+    stepRaceFlow(race, {s: 25, lateral: 0, speedMs: 50}, dt);
+  }
+
+  assert.equal(race.playerProgressM, before.progress);
+  assert.equal(race.raceElapsedSec, before.elapsed);
+  assert.equal(race.lapTimeSec, before.lapTime);
+  assert.equal(race.playerPrevWrappedS, before.previousS);
+});
+
+test('race simulation sanitizes invalid player samples before updating progress and AI', () => {
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', 4, 3, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  race.raceStarted = true;
+  race.countdownSec = 0;
+  stepRaceFlow(
+    race,
+    {
+      s: Number.NaN,
+      lateral: Number.POSITIVE_INFINITY,
+      speedMs: Number.NaN,
+      driftAngleDeg: Number.NaN,
+      isDrifting: true,
+      gear: Number.POSITIVE_INFINITY,
+      lastShiftQuality: 'unknown' as 'none',
+    },
+    1 / 60
+  );
+
+  assert.equal(race.playerProgressM, 0);
+  assert.ok(Number.isFinite(race.raceElapsedSec));
+  assert.ok(Number.isFinite(race.lapTimeSec));
+  assert.ok(race.opponents.every((ai) => Number.isFinite(ai.currentSpeedMs) && Number.isFinite(ai.laneX)));
+});
+
+test('reverse creep during the starting countdown does not trigger a false start', () => {
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', 4, 3, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  stepRaceFlow(race, {s: race.loopLengthM - 0.4, lateral: 0, speedMs: -4}, 1 / 60);
+
+  assert.equal(race.raceStarted, false);
+  assert.equal(race.raceFinished, false);
+  assert.equal(race.playerProgressM, 0);
+  assert.equal(race.dragJumpStart, false);
+});
+
+test('lap timing assigns the post-line fraction of a simulation step to the next lap', () => {
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', 0, 2, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  const L = race.loopLengthM;
+  race.raceStarted = true;
+  race.countdownSec = 0;
+  race.playerLap = 1;
+  race.playerProgressM = L - 1;
+  race.playerPrevWrappedS = L - 1;
+  race.lapTimeSec = 50;
+  race.raceElapsedSec = 60;
+
+  stepRaceFlow(race, {s: 1, lateral: 0, speedMs: 80}, 0.1);
+
+  assert.equal(race.playerLap, 2);
+  assert.ok(Math.abs((race.previousLapTimeSec ?? 0) - 50.05) < 1e-5);
+  assert.ok(Math.abs(race.lapTimeSec - 0.05) < 1e-5);
+});
+
+test('collision correction keeps wrapped AI position and signed race progress aligned across the finish seam', () => {
+  const race = createRaceState('spa', 'mixed', 'veltari_solen', 1, 3, {
+    modeId: 'circuit',
+    difficulty: 'pro',
+  });
+  const ai = race.opponents[0];
+  ai.s = 0.5;
+  ai.totalProgressM = 0.5;
+
+  applyRaceOpponentLongitudinalCorrection(ai, -1.25, race.loopLengthM);
+
+  assert.ok(Math.abs(ai.s - (race.loopLengthM - 0.75)) < 1e-6);
+  assert.ok(Math.abs(ai.totalProgressM + 0.75) < 1e-6);
 });
