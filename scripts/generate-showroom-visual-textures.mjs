@@ -253,5 +253,7 @@ await writeTexture('showroom-paint-normal-4k.png', 4096, (x, y, size) => normalP
 await writeTexture('showroom-carbon-albedo-4k.png', 4096, (x, y, size) => albedoPixel('carbon', x, y, size));
 await writeTexture('showroom-forged-carbon-albedo-4k.png', 4096, (x, y, size) => albedoPixel('forged-carbon', x, y, size));
 await writeTexture('showroom-tire-albedo-4k.png', 4096, (x, y, size) => albedoPixel('tire', x, y, size));
+// Ultra tire tread normal detail is only selected on the Ultra tier; High keeps its 1K map.
+await writeTexture('showroom-tire-normal-4k.png', 4096, (x, y, size) => normalPixel('tire', x, y, size));
 
-console.log('Showroom vehicle material pack generated: 8 PBR surface sets, 2K Ultra supporting maps, plus 4K Ultra paint, carbon, and tire hero detail.');
+console.log('Showroom vehicle material pack generated: 8 PBR surface sets, 2K Ultra supporting maps, plus 4K Ultra paint, carbon, tire albedo, and tire-tread normal detail.');

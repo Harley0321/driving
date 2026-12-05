@@ -80,7 +80,7 @@ export type ShowroomDetailTextureId =
 /**
  * Vehicle showcase maps are loaded only on High/Ultra hardware tiers.
  * High uses 1K supporting maps and 2K exposed carbon/paint detail. Ultra uses
- * 2K supporting maps plus 4K paint, carbon, and tire hero detail.
+ * 2K supporting maps plus 4K paint, carbon, and tire albedo; Ultra tire tread also uses a dedicated 4K normal map.
  */
 export function getBundledShowroomTexturePath(
   id: ShowroomDetailTextureId,
@@ -94,6 +94,9 @@ export function getBundledShowroomTexturePath(
       resolution = tier === 'ultra' ? '4k' : '2k';
       break;
     case 'showroom-tire-albedo':
+      resolution = tier === 'ultra' ? '4k' : '1k';
+      break;
+    case 'showroom-tire-normal':
       resolution = tier === 'ultra' ? '4k' : '1k';
       break;
     case 'showroom-carbon-normal':

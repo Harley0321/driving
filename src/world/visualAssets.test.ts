@@ -74,6 +74,8 @@ test('showroom PBR texture paths select high-detail assets by graphics tier', ()
   assert.equal(getBundledShowroomTexturePath('showroom-forged-carbon-albedo', 'ultra'), '/assets/visuals/showroom-forged-carbon-albedo-4k.jpg');
   assert.equal(getBundledShowroomTexturePath('showroom-tire-albedo', 'high'), '/assets/visuals/showroom-tire-albedo-1k.jpg');
   assert.equal(getBundledShowroomTexturePath('showroom-tire-albedo', 'ultra'), '/assets/visuals/showroom-tire-albedo-4k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-tire-normal', 'high'), '/assets/visuals/showroom-tire-normal-1k.jpg');
+  assert.equal(getBundledShowroomTexturePath('showroom-tire-normal', 'ultra'), '/assets/visuals/showroom-tire-normal-4k.jpg');
   assert.equal(getBundledShowroomTexturePath('showroom-leather-normal', 'high'), '/assets/visuals/showroom-leather-normal-1k.jpg');
   assert.equal(getBundledShowroomTexturePath('showroom-leather-normal', 'ultra'), '/assets/visuals/showroom-leather-normal-2k.jpg');
   assert.equal(getBundledShowroomTexturePath('showroom-floor-roughness', 'high'), '/assets/visuals/showroom-floor-roughness-1k.png');
