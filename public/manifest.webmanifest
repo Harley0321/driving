@@ -4,8 +4,8 @@
   "description": "Realistic manual transmission driving simulator with VR clutch bite-point tutorials, haptics, wheel support, and driving analytics.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#05040b",
-  "theme_color": "#070b12",
+  "background_color": "#160728",
+  "theme_color": "#160728",
   "icons": [
     {
       "src": "/assets/brand/clutchcraft-icon.png",
