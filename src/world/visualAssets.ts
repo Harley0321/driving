@@ -20,7 +20,7 @@ export type BundledVisualTextureId =
  * The generated PNGs are copied into dist and packaged into the Android APK.
  */
 export function getBundledVisualTexturePath(id: BundledVisualTextureId): string {
-  return `/assets/visuals/${id}-1k.png`;
+  return `/assets/visuals/${id}-2k.png`;
 }
 
 /**
@@ -35,8 +35,8 @@ export function shouldUseBundledVisualTextures(
 }
 
 /**
- * City façade textures follow the same GPU policy as the 1K terrain pack:
- * only capable hardware-rendered tiers allocate 1K urban surfaces.
+ * City façade textures follow the same GPU policy as the 2K terrain pack:
+ * only capable hardware-rendered tiers allocate 2K urban surfaces.
  */
 export function getUrbanFacadeTextureResolution(
   tier: ResolvedGraphicsTier,
