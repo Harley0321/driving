@@ -68,7 +68,7 @@ async function optimizePbrNormalMaps() {
   const entries = await readdir(visualRoot).catch(() => []);
   const normalMaps = entries.filter(name =>
     name.endsWith('-normal-2k.png') ||
-    /^showroom-.+-(?:albedo|normal)-(?:2k|4k)\\.png$/.test(name)
+    /^showroom-.+-(?:albedo|normal)-(?:1k|2k|4k)\\.png$/.test(name)
   );
   let savedBytes = 0;
 
