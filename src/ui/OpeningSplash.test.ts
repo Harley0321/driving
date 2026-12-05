@@ -629,5 +629,8 @@ describe('Opening screen responsive CSS & static shell integration', () => {
     assert.ok(workflow.includes('android:windowSplashScreenAnimatedIcon'));
     assert.ok(workflow.includes('android:windowSplashScreenBrandingImage'));
     assert.ok(workflow.includes('cc_launch_background.xml'));
+    assert.ok(workflow.includes('applyLaunchBackground'));
+    assert.ok(workflow.includes('applyWebViewBackground'));
+    assert.ok(workflow.includes('Color.rgb(12, 4, 28)'));
   });
 });
