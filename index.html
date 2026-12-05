@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#070b12" />
+    <meta name="theme-color" content="#0C041C" />
     <title>ClutchCraft XR — Manual Driving Simulator</title>
     <meta
       name="description"
@@ -36,40 +36,91 @@
     />
     <link rel="stylesheet" href="/src/index.css" />
     <style>
-      html, body { background: #14072b; }
+      html, body { min-width: 0; min-height: 100%; margin: 0; background: #0c041c; }
+      body { overflow: hidden; }
       #cc-opening-screen {
-        position: fixed;
-        inset: 0;
-        z-index: 60;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: radial-gradient(ellipse 95% 75% at 50% 42%, #31115e 0%, #1b0938 48%, #0c041c 100%);
-        color: #f8fafc;
-      }
-      #cc-opening-screen .cc-splash-logo-wrap {
-        min-height: clamp(44px, 12vh, 96px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      #cc-opening-screen .cc-splash-wordmark {
-        margin: 0;
-        display: inline-flex;
-        align-items: baseline;
-        justify-content: center;
-        flex-wrap: nowrap;
-        font-family: 'Oxanium', system-ui, sans-serif;
-        font-size: clamp(1.45rem, 7.6vw, 4.5rem);
-        font-weight: 800;
-        line-height: 1.08;
-        letter-spacing: 0.04em;
-        white-space: nowrap;
-        max-width: 92vw;
-        color: #4c1d95;
-        text-shadow: 0 0 18px rgba(216, 180, 254, 0.45);
+        position: fixed; inset: 0; z-index: 2147483647; display: flex;
+        align-items: center; justify-content: center; box-sizing: border-box;
+        min-height: 100vh; min-height: 100dvh;
+        padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+        overflow: hidden; background: radial-gradient(ellipse 95% 75% at 50% 42%, #31115e 0%, #1b0938 48%, #0c041c 100%); color: #f8fafc;
       }
       #cc-opening-screen[hidden] { display: none !important; }
+      #cc-opening-screen .cc-splash-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+      #cc-opening-screen .cc-splash-center {
+        position: relative; z-index: 2; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: clamp(14px, 3vh, 26px);
+        width: min(94vw, 820px); max-width: 94vw; text-align: center;
+      }
+      #cc-opening-screen .cc-splash-logo-wrap {
+        display: flex; align-items: center; justify-content: center;
+        gap: clamp(10px, 2.4vw, 20px); width: 100%;
+        min-height: clamp(48px, 11vh, 96px); opacity: 1;
+      }
+      #cc-opening-screen .cc-splash-emblem {
+        flex: 0 0 auto; width: clamp(46px, 10vw, 76px); height: auto;
+        overflow: visible; filter: drop-shadow(0 0 14px rgba(192, 132, 252, .55));
+      }
+      #cc-opening-screen .cc-splash-wordmark {
+        display: inline-block; margin: 0; max-width: 92vw; color: #f8fafc;
+        font-family: 'Oxanium', system-ui, sans-serif;
+        font-size: clamp(1.45rem, 7.6vw, 4.5rem); font-weight: 800;
+        line-height: 1.08; letter-spacing: .035em; white-space: nowrap;
+        text-shadow: 0 0 18px rgba(216, 180, 254, .72), 0 8px 28px rgba(88, 28, 135, .68);
+      }
+      #cc-opening-screen .cc-splash-static-accent { color: #67e8f9; }
+      #cc-opening-screen .cc-splash-loader {
+        display: flex; flex-direction: column; align-items: center;
+        gap: 12px; width: min(88vw, 320px); opacity: 1;
+      }
+      #cc-opening-screen .cc-splash-bar-track {
+        position: relative; width: 100%; height: 5px; overflow: hidden;
+        border-radius: 999px; background: rgba(226, 232, 240, .22);
+        box-shadow: inset 0 1px 2px rgba(0,0,0,.45);
+      }
+      #cc-opening-screen .cc-splash-bar-fill {
+        position: relative; display: block; width: 100%; height: 100%;
+        border-radius: inherit; background: linear-gradient(90deg, #9333ea, #c084fc 48%, #38bdf8);
+        transform: scaleX(.08); transform-origin: left center; transition: transform 160ms linear;
+      }
+      #cc-opening-screen .cc-splash-bar-fill::after {
+        position: absolute; inset: 0; content: '';
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+        transform: translateX(-100%); animation: cc-boot-bar-shimmer 1.7s ease-in-out infinite;
+      }
+      #cc-opening-screen .cc-splash-text {
+        min-height: 1.4em; margin: 0; color: #e9d5ff;
+        font: 600 clamp(.72rem, 2.8vw, .92rem)/1.4 system-ui, sans-serif;
+        letter-spacing: .02em; text-align: center;
+      }
+      #cc-opening-screen .cc-splash-car-silhouette {
+        position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom));
+        width: min(88vw, 960px); max-height: 38vh; height: auto;
+        transform: translateX(-50%); opacity: .7;
+      }
+      #cc-opening-screen .cc-splash-sound-btn {
+        min-height: 40px; padding: 7px 14px; border: 1px solid rgba(192,132,252,.36);
+        border-radius: 10px; background: rgba(24,9,52,.72); color: #e9d5ff;
+        font: 600 .8rem system-ui, sans-serif;
+      }
+      @keyframes cc-boot-bar-shimmer {
+        0%, 12% { transform: translateX(-110%); }
+        75%, 100% { transform: translateX(110%); }
+      }
+      @media (max-height: 480px) {
+        #cc-opening-screen .cc-splash-center { gap: 10px; }
+        #cc-opening-screen .cc-splash-logo-wrap { min-height: 42px; }
+        #cc-opening-screen .cc-splash-emblem { width: 40px; }
+        #cc-opening-screen .cc-splash-wordmark { font-size: clamp(1.3rem, 6.6vw, 2.6rem); }
+        #cc-opening-screen .cc-splash-car-silhouette { max-height: 28vh; }
+      }
+      @media (min-width: 768px) and (min-height: 600px) {
+        #cc-opening-screen .cc-splash-wordmark { font-size: clamp(2.6rem, 6.2vw, 4.8rem); }
+        #cc-opening-screen .cc-splash-emblem { width: clamp(66px, 7vw, 92px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #cc-opening-screen .cc-splash-bar-fill::after { animation: none; }
+      }
     </style>
   </head>
   <body data-state="title" data-splash="active">
@@ -122,16 +173,23 @@
       </div>
       <div class="cc-splash-center">
         <div class="cc-splash-logo-wrap">
+          <svg class="cc-splash-emblem" viewBox="0 0 240 160" fill="none" aria-hidden="true">
+            <path d="M20 112 L27 91 Q30 82 42 78 L68 71 L88 45 Q94 36 106 36 H138 Q151 36 160 46 L181 71 L205 78 Q218 82 220 94 V111 Q220 122 208 122 H194 A20 20 0 0 0 154 122 H84 A20 20 0 0 0 44 122 H31 Q20 122 20 112Z" fill="#A855F7" stroke="#E9D5FF" stroke-width="2"/>
+            <path d="M91 70 L108 49 H137 L156 70Z" fill="#1B0938" stroke="#38BDF8" stroke-width="2"/>
+            <circle cx="68" cy="122" r="13" fill="#0C041C" stroke="#38BDF8" stroke-width="4"/>
+            <circle cx="176" cy="122" r="13" fill="#0C041C" stroke="#38BDF8" stroke-width="4"/>
+          </svg>
           <h1
             class="cc-splash-logo cc-splash-wordmark"
             aria-label="ClutchCraft XR"
             data-brand="ClutchCraft XR"
-          ></h1>
+          >ClutchCraft <span class="cc-splash-static-accent">XR</span></h1>
         </div>
         <div class="cc-splash-loader">
           <div class="cc-splash-bar-track" role="progressbar" aria-label="Loading ClutchCraft XR" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
-            <div class="cc-splash-bar-fill"></div>
+            <div class="cc-splash-bar-fill" style="transform:scaleX(.08)"></div>
           </div>
+          <p class="cc-splash-text" role="status" aria-live="polite">Preparing the driving world and main menu…</p>
           <button type="button" class="cc-splash-sound-btn" aria-label="Toggle opening music and voice" aria-pressed="true">
             <svg class="cc-splash-sound-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
