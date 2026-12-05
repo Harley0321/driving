@@ -9696,11 +9696,9 @@ body[data-splash='done'] #app-shell {
   justify-content: center;
   min-height: clamp(44px, 12vh, 108px);
   width: 100%;
-  opacity: 0;
-  transform: translate3d(0, 12px, 0) scale(0.95);
-  animation:
-    cc-splash-fade-up 540ms var(--cc-ease) 40ms forwards,
-    cc-splash-logo-glow 2.6s ease-in-out 360ms infinite;
+  opacity: 1;
+  transform: none;
+  animation: cc-splash-logo-glow 2.6s ease-in-out 360ms infinite;
   filter:
     drop-shadow(0 0 22px rgba(192, 132, 252, 0.58))
     drop-shadow(0 12px 44px rgba(147, 51, 234, 0.48));
@@ -9780,6 +9778,9 @@ body[data-splash='done'] #app-shell {
     animation-duration: 90ms;
     transform: none;
   }
+  .cc-splash-bar-fill::after {
+    animation: none;
+  }
 }
 
 .cc-splash-loader {
@@ -9787,9 +9788,8 @@ body[data-splash='done'] #app-shell {
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  opacity: 0;
-  transform: translate3d(0, 8px, 0);
-  animation: cc-splash-fade-up 520ms var(--cc-ease) 200ms forwards;
+  opacity: 1;
+  transform: none;
 }
 
 .cc-splash-bar-track {
@@ -9811,6 +9811,46 @@ body[data-splash='done'] #app-shell {
   transform: scaleX(0.08);
   transition: transform 160ms linear;
   will-change: transform;
+}
+
+.cc-splash-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.62), transparent);
+  transform: translate3d(-110%, 0, 0);
+  animation: cc-splash-bar-shimmer 1.7s ease-in-out infinite;
+}
+
+@keyframes cc-splash-bar-shimmer {
+  0%, 12% { transform: translate3d(-110%, 0, 0); }
+  75%, 100% { transform: translate3d(110%, 0, 0); }
+}
+
+.cc-splash-text {
+  min-height: 1.4em;
+  max-width: min(88vw, 520px);
+  margin: 0;
+  color: #e9d5ff;
+  font-family: var(--cc-font-sans, system-ui, sans-serif);
+  font-size: clamp(0.72rem, 2.8vw, 0.92rem);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.cc-splash-emblem {
+  flex: 0 0 auto;
+  width: clamp(46px, 10vw, 76px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 14px rgba(192, 132, 252, 0.55));
+}
+
+.cc-splash-static-accent {
+  color: #67e8f9;
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.42);
 }
 
 .cc-splash-sound-btn {

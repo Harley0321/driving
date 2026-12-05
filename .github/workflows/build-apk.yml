@@ -61,25 +61,25 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure immersive landscape AndroidManifest & MainActivity
+      - name: Configure branded responsive Android launch screen & MainActivity
         run: |
           node -e '
           const fs = require("fs");
           const path = require("path");
 
-          // 1. AndroidManifest.xml: sensorLandscape + full configChanges
+          // 1. AndroidManifest.xml: fullSensor + full configChanges
           const manifestPath = "android/app/src/main/AndroidManifest.xml";
           if (fs.existsSync(manifestPath)) {
             let manifest = fs.readFileSync(manifestPath, "utf8");
             if (!manifest.includes("android:screenOrientation=")) {
               manifest = manifest.replace(
                 /<activity\b/,
-                "<activity\n            android:screenOrientation=\"sensorLandscape\""
+                "<activity\n            android:screenOrientation=\"fullSensor\""
               );
             } else {
               manifest = manifest.replace(
                 /android:screenOrientation="[^"]*"/,
-                "android:screenOrientation=\"sensorLandscape\""
+                "android:screenOrientation=\"fullSensor\""
               );
             }
             manifest = manifest.replace(
@@ -89,7 +89,19 @@ jobs:
             fs.writeFileSync(manifestPath, manifest);
           }
 
-          // 2. styles.xml: fullscreen + branded native launch background
+          // 2. Copy our lightweight vector splash assets into the generated Capacitor project.
+          const splashSourceDir = "native/android-splash/drawable";
+          const splashTargetDir = "android/app/src/main/res/drawable";
+          fs.mkdirSync(splashTargetDir, { recursive: true });
+          for (const asset of [
+            "cc_splash_icon.xml",
+            "cc_splash_branding.xml",
+            "cc_launch_background.xml"
+          ]) {
+            fs.copyFileSync(path.join(splashSourceDir, asset), path.join(splashTargetDir, asset));
+          }
+
+          // 3. styles.xml: Android 12+ system splash and legacy launch window.
           const stylesPath = "android/app/src/main/res/values/styles.xml";
           if (fs.existsSync(stylesPath)) {
             let styles = fs.readFileSync(stylesPath, "utf8");
@@ -123,11 +135,15 @@ jobs:
               setStyleItem(styleName, "android:windowLayoutInDisplayCutoutMode", "shortEdges");
             }
 
-            // The Android launch window is visible while WebView downloads/parses the
-            // bundled game. Keep it on-brand rather than showing the default white frame.
-            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowBackground", "#0C041C");
+            // Android 12+ shows the emblem and full game name before WebView exists.
+            // Older Android versions use the same layer-list as their launch window.
+            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowBackground", "@drawable/cc_launch_background");
             setStyleItem("AppTheme.NoActionBarLaunch", "android:windowSplashScreenBackground", "#0C041C");
-            setStyleItem("AppTheme.NoActionBar", "android:windowBackground", "#0C041C");
+            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowSplashScreenAnimatedIcon", "@drawable/cc_splash_icon");
+            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowSplashScreenBrandingImage", "@drawable/cc_splash_branding");
+            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowSplashScreenIconBackgroundColor", "#1B0938");
+            setStyleItem("AppTheme.NoActionBarLaunch", "android:windowSplashScreenAnimationDuration", "450");
+            setStyleItem("AppTheme.NoActionBar", "android:windowBackground", "@drawable/cc_launch_background");
             fs.writeFileSync(stylesPath, styles);
           }
 

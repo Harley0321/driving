@@ -375,7 +375,9 @@ describe('OpeningSplash markup and branding hygiene', () => {
     assert.ok(OPENING_SPLASH_HTML.includes('cc-splash-wordmark'));
     assert.ok(OPENING_SPLASH_HTML.includes(`data-brand="${OPENING_BRAND_TEXT}"`));
     assert.equal(OPENING_SPLASH_HTML.includes('<img'), false);
+    assert.ok(OPENING_SPLASH_HTML.includes(OPENING_BRAND_TEXT));
     assert.ok(OPENING_SPLASH_HTML.includes('role="progressbar"'));
+    assert.ok(OPENING_SPLASH_HTML.includes('class="cc-splash-text"'));
     assert.equal(OPENING_SPLASH_HTML.includes('cc-splash-title'), false);
     assert.equal(OPENING_SPLASH_HTML.includes('Loading...'), false);
     assert.ok(OPENING_SPLASH_HTML.includes('cc-splash-car-silhouette'));
@@ -413,7 +415,7 @@ describe('OpeningSplash markup and branding hygiene', () => {
 });
 
 describe('OpeningSplash letter-by-letter reveal, voice, and lifecycle', () => {
-  it('adds letters one by one in sequence and triggers Web Speech voice reading', async () => {
+  it('shows the full game name immediately and keeps optional voice/music controls', async () => {
     const mockVoice = {
       name: 'Samantha',
       lang: 'en-US',
@@ -432,25 +434,18 @@ describe('OpeningSplash letter-by-letter reveal, voice, and lifecycle', () => {
       exitDurationMs: 60,
     });
 
-    // Starts with the first letter visible immediately, then adds letters sequentially
-    assert.equal(splash.getRevealedCount(), 1);
-    assert.equal(splash.getRevealedText(), 'C');
+    // The static HTML wordmark is complete before the module bundle is ready.
+    assert.equal(splash.getRevealedCount(), OPENING_BRAND_TEXT.length);
+    assert.equal(splash.getRevealedText(), OPENING_BRAND_TEXT);
 
     await new Promise((r) => setTimeout(r, 42));
-    const midCount = splash.getRevealedCount();
-    assert.ok(midCount > 1 && midCount < OPENING_BRAND_TEXT.length, `midCount=${midCount}`);
-
-    await new Promise((r) => setTimeout(r, 200));
     assert.equal(splash.getRevealedCount(), OPENING_BRAND_TEXT.length);
     assert.equal(splash.getRevealedText(), OPENING_BRAND_TEXT);
 
     const splashEl = env.body.children[0];
     const wordmark = splashEl.querySelector('.cc-splash-wordmark');
     assert.ok(wordmark);
-    assert.equal(wordmark.children.length, OPENING_BRAND_TEXT.length);
-    assert.equal(wordmark.children[0].textContent, 'C');
-    assert.equal(wordmark.children[wordmark.children.length - 1].textContent, 'R');
-    assert.ok(wordmark.children[wordmark.children.length - 1].className.includes('cc-accent'));
+    assert.equal(wordmark.textContent, OPENING_BRAND_TEXT);
 
     assert.equal(splash.hasAttemptedVoice(), true);
     assert.equal(env.spokenUtterances.length, 1);
@@ -520,7 +515,7 @@ describe('OpeningSplash letter-by-letter reveal, voice, and lifecycle', () => {
     splash.dispose();
   });
 
-  it('exits via failsafe maxDurationMs even if complete() is not called', async () => {
+  it('keeps the opening screen visible past the slow-load threshold until the menu is ready', async () => {
     const env = installDomEnv();
     cleanupDom = env.restore;
 
@@ -536,7 +531,16 @@ describe('OpeningSplash letter-by-letter reveal, voice, and lifecycle', () => {
       },
     });
 
-    await new Promise((r) => setTimeout(r, 420));
+    await new Promise((r) => setTimeout(r, 380));
+    assert.equal(splash.getPhase(), 'active');
+    assert.equal(completed, false);
+    assert.match(
+      env.body.children[0].querySelector('.cc-splash-text')?.textContent ?? '',
+      /Still loading the main menu/
+    );
+
+    splash.complete();
+    await new Promise((r) => setTimeout(r, 140));
     assert.equal(splash.getPhase(), 'done');
     assert.equal(completed, true);
     splash.dispose();
@@ -578,6 +582,8 @@ describe('Opening screen responsive CSS & static shell integration', () => {
     assert.ok(html.includes('data-splash="active"'));
     assert.ok(html.includes('role="progressbar"'));
     assert.ok(html.includes('cc-splash-wordmark'));
+    assert.ok(html.includes('ClutchCraft <span class="cc-splash-static-accent">XR</span>'));
+    assert.ok(html.includes('class="cc-splash-text"'));
     assert.ok(html.includes('cc-splash-sound-btn'));
     assert.ok(html.includes('#4c1d95'));
     assert.equal(html.includes('<img'), false);
@@ -595,6 +601,9 @@ describe('Opening screen responsive CSS & static shell integration', () => {
     assert.ok(css.includes('.cc-opening-screen'));
     assert.ok(css.includes('.cc-splash-wordmark'));
     assert.ok(css.includes('.cc-splash-letter'));
+    assert.ok(css.includes('.cc-splash-text'));
+    assert.ok(css.includes('.cc-splash-emblem'));
+    assert.ok(css.includes('@keyframes cc-splash-bar-shimmer'));
     assert.ok(css.includes('.cc-splash-sound-btn'));
     assert.ok(css.includes('#2e1065'));
     assert.ok(css.includes('#4c1d95'));
@@ -611,5 +620,14 @@ describe('Opening screen responsive CSS & static shell integration', () => {
     assert.ok(css.includes('@keyframes cc-splash-fade-up'));
     assert.ok(css.includes('@keyframes cc-speed-streak'));
     assert.ok(css.includes('var(--cc-safe-top)'));
+
+    const workflow = fs.readFileSync(
+      path.resolve(process.cwd(), '.github/workflows/build-apk.yml'),
+      'utf8'
+    );
+    assert.ok(workflow.includes('fullSensor'));
+    assert.ok(workflow.includes('android:windowSplashScreenAnimatedIcon'));
+    assert.ok(workflow.includes('android:windowSplashScreenBrandingImage'));
+    assert.ok(workflow.includes('cc_launch_background.xml'));
   });
 });

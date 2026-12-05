@@ -13,8 +13,9 @@ Run the automated suite and Android packaging on every release candidate. Record
 - [ ] Automated end-to-end Android UI navigation for each menu/garage workflow
 
 ## Launch, title, and navigation
-- [ ] Cold install → first launch → opening splash → title menu (no blank/white hang)
-- [ ] Reload and relaunch after force-stop; verify startup recovery message on initialization failure
+- [ ] Cold install → native logo/name → web opening screen → title menu (no blank/white hang)
+- [ ] Repeat on phones and tablets in portrait and landscape, including Android 12+ splash and older Android launch window
+- [ ] Force-stop and relaunch; verify the opening screen stays visible until the menu is ready and shows a message on initialization failure
 - [ ] Navigate every top-level menu, drawer, settings page, modal, confirmation, and back/close action
 - [ ] Rapidly open/close panels; confirm there are no duplicate listeners, stuck overlays, or blocked touches
 - [ ] Verify UI scaling and clipping at phone and tablet landscape resolutions, including safe gesture insets

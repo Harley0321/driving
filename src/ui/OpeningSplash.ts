@@ -13,9 +13,9 @@ export interface OpeningSplashOptions {
   voiceEnabled?: boolean;
   /** Enable procedural opening background music via Web Audio API (default respects stored music pref). */
   musicEnabled?: boolean;
-  /** Minimum duration (ms) the splash remains visible so letter reveal and voice read smoothly. */
+  /** Minimum branded hold (ms) to avoid a flash before the main menu transition. */
   minDurationMs?: number;
-  /** Failsafe ceiling (ms) so slow devices or headless runs never stall on the opening screen. */
+  /** Slow-start threshold (ms) before status changes; it never dismisses the splash. */
   maxDurationMs?: number;
   /** Fade-out transition duration (ms) into the main menu. */
   exitDurationMs?: number;
@@ -100,11 +100,17 @@ export const OPENING_SPLASH_HTML = `
 
   <div class="cc-splash-center">
     <div class="cc-splash-logo-wrap">
+      <svg class="cc-splash-emblem" viewBox="0 0 240 160" fill="none" aria-hidden="true">
+        <path d="M20 112 L27 91 Q30 82 42 78 L68 71 L88 45 Q94 36 106 36 H138 Q151 36 160 46 L181 71 L205 78 Q218 82 220 94 V111 Q220 122 208 122 H194 A20 20 0 0 0 154 122 H84 A20 20 0 0 0 44 122 H31 Q20 122 20 112Z" fill="#A855F7" stroke="#E9D5FF" stroke-width="2"/>
+        <path d="M91 70 L108 49 H137 L156 70Z" fill="#1B0938" stroke="#38BDF8" stroke-width="2"/>
+        <circle cx="68" cy="122" r="13" fill="#0C041C" stroke="#38BDF8" stroke-width="4"/>
+        <circle cx="176" cy="122" r="13" fill="#0C041C" stroke="#38BDF8" stroke-width="4"/>
+      </svg>
       <h1
         class="cc-splash-logo cc-splash-wordmark"
         aria-label="${OPENING_BRAND_TEXT}"
         data-brand="${OPENING_BRAND_TEXT}"
-      ></h1>
+      >${OPENING_BRAND_TEXT}</h1>
     </div>
 
     <div class="cc-splash-loader">
@@ -118,6 +124,7 @@ export const OPENING_SPLASH_HTML = `
       >
         <div class="cc-splash-bar-fill"></div>
       </div>
+      <p class="cc-splash-text" role="status" aria-live="polite">Preparing the driving world and main menu…</p>
       <button
         type="button"
         class="cc-splash-sound-btn"
@@ -234,7 +241,8 @@ export class OpeningSplash {
       if (
         !existing.querySelector('.cc-splash-bar-fill') ||
         !existing.querySelector('.cc-splash-wordmark') ||
-        !existing.querySelector('.cc-splash-sound-btn')
+        !existing.querySelector('.cc-splash-sound-btn') ||
+        !existing.querySelector('.cc-splash-text')
       ) {
         existing.innerHTML = OPENING_SPLASH_HTML;
       }
@@ -255,7 +263,14 @@ export class OpeningSplash {
     if (this.wordmarkEl) {
       this.wordmarkEl.setAttribute('aria-label', this.brandText);
       this.wordmarkEl.dataset.brand = this.brandText;
-      this.wordmarkEl.innerHTML = '';
+      const visibleBrand = (this.wordmarkEl.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (visibleBrand !== this.brandText) {
+        this.wordmarkEl.textContent = this.brandText;
+      }
+      // The static HTML wordmark is already visible while JavaScript initializes.
+      this.revealedCount = this.brandText.length;
+      this.wordmarkEl.dataset.revealed = String(this.revealedCount);
+      this.wordmarkEl.dataset.complete = '1';
     }
 
     const prefersReducedMotion =
@@ -264,7 +279,7 @@ export class OpeningSplash {
 
     this.minDurationMs = prefersReducedMotion
       ? 360
-      : Math.max(0, options.minDurationMs ?? 2400);
+      : Math.max(0, options.minDurationMs ?? 850);
     this.maxDurationMs = Math.max(
       this.minDurationMs + 250,
       options.maxDurationMs ?? 4600
@@ -298,7 +313,6 @@ export class OpeningSplash {
     this.renderProgress(this.progress);
     this.bindInteractions();
     this.startProgressAnimation();
-    this.startLetterByLetterReveal();
     this.music.start();
     this.syncSoundButton();
     this.scheduleOpeningVoice();
@@ -311,10 +325,13 @@ export class OpeningSplash {
       }, this.minDurationMs);
 
       this.maxTimer = window.setTimeout(() => {
-        this.readyToFinish = true;
-        this.revealAllLetters();
-        this.setProgress(1);
-        this.beginExit();
+        if (this.phase !== 'active' || this.readyToFinish) return;
+        // A slow device must keep the brand and progress visible until the
+        // application signals that the main menu is initialized.
+        this.setProgress(
+          0.92,
+          'Still loading the main menu… This screen will remain until the game is ready.'
+        );
       }, this.maxDurationMs);
     }
   }
@@ -372,7 +389,7 @@ export class OpeningSplash {
   complete(): void {
     if (this.disposed || this.phase !== 'active') return;
     this.readyToFinish = true;
-    this.setProgress(1);
+    this.setProgress(1, 'Main menu ready — starting…');
     const elapsed = performance.now() - this.startMs;
     if (elapsed >= this.minDurationMs) {
       this.revealAllLetters();
