@@ -50,6 +50,28 @@ Make the large hero car feel more like a finished automotive product by improvin
 - Review existing hood/fender/door breaklines and articulated panel clearances across hypercar, coupe, sedan, SUV, and hatchback profiles before introducing any generalized seam geometry.
 - Check high and low graphics tiers on desktop and Android-sized devices; record frame-time and memory impact.
 
+### P0 — Dedicated cockpit PBR material path
+
+- Split the showroom-only seat/dashboard/steering/console geometry out of the exterior carbon/trim mesh.
+- Apply a dedicated physical leather material with sRGB albedo, linear normal and roughness maps, clearcoat and studio reflections.
+- Keep the race/traffic geometry path combined to avoid adding cockpit draw calls to every moving vehicle.
+- Preserve cockpit visibility in generated car thumbnails with a lightweight dark interior fallback.
+
+### P1 — Zoom-aware hero material LOD
+
+- Keep the existing 256px body normal and 256px leather maps as the standard showroom tier.
+- Prewarm 512px paint-clearcoat and leather PBR maps, plus 512px tire/rotor maps when browser canvas support is available, during showroom car preparation.
+- At close inspection zoom (0.82 or closer), use the 512px material maps on High/Ultra hardware rendering.
+- At normal/far zoom, Medium/Low tiers and software rendering, restore the standard maps.
+- Reuse the prewarmed maps while rotating/zooming; do not generate textures inside the render/update loop.
+- Release high-resolution and seat-map caches when leaving the showroom; retain the existing four-car geometry LRU bound.
+
+### Regression coverage
+
+- Verify the showroom build returns a dedicated cockpit mesh while the race/traffic build keeps its combined trim geometry.
+- Verify 256px standard and 512px close-up leather maps, zoom transitions, and tier fallback.
+- Verify thumbnails still include the cockpit and all geometry/material caches dispose cleanly.
+
 ## Scope boundaries
 
 This sprint does not change vehicle dimensions, tire grip, brake physics, gear ratios, driving camera, or the existing procedural car archetypes. It does not add external models or texture downloads. Generic dark seam lines are deliberately not overlaid on every car; panel gaps must follow each vehicle's actual sculpted surface before they are introduced.
