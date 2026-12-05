@@ -988,7 +988,7 @@ export function stepRaceFlow(
   const playerSpeedMs = Number.isFinite(player.speedMs)
     ? Math.max(-150, Math.min(150, player.speedMs))
     : 0;
-  const playerLateral = Number.isFinite(playerLateral)
+  const playerLateral = Number.isFinite(player.lateral)
     ? Math.max(-RACE_ROAD_HALF_WIDTH_M * 2, Math.min(RACE_ROAD_HALF_WIDTH_M * 2, player.lateral))
     : 0;
   const playerDriftAngleDeg = Number.isFinite(player.driftAngleDeg)
@@ -1041,7 +1041,9 @@ export function stepRaceFlow(
   }
 
   // 2. Track player monotonic progress & lap crossings (frozen once race is finished)
-  const prevS = race.playerPrevWrappedS;
+  const prevS = Number.isFinite(race.playerPrevWrappedS)
+    ? wrapLoopS(race.playerPrevWrappedS, L)
+    : currS;
   const currS = wrapLoopS(playerS, L);
   let deltaS = currS - prevS;
   if (deltaS < -L * 0.5) deltaS += L;
@@ -1121,7 +1123,7 @@ export function stepRaceFlow(
 
   // Gate checks (Checkpoint Rush, Speed Trap, Last Car Standing, Drift Zones, Sprint, Drag)
   if (!race.raceFinished && race.raceStarted && race.gates.length > 0) {
-    const playerSpeedKmh = Math.round(Math.abs(player.speedMs) * 3.6 * 10) / 10;
+    const playerSpeedKmh = Math.round(Math.abs(playerSpeedMs) * 3.6 * 10) / 10;
 
     if (race.modeId === 'checkpoint_rush') {
       const nextGate = race.gates[race.nextGateIndex];
@@ -1313,8 +1315,8 @@ export function stepRaceFlow(
       const absRel = Math.abs(relSigned);
       if (absRel < minPursuerDist) minPursuerDist = absRel;
 
-      const rawPlayerSpd = Math.abs(player.speedMs);
-      const latDist = Math.abs(ai.laneX - player.lateral);
+      const rawPlayerSpd = Math.abs(playerSpeedMs);
+      const latDist = Math.abs(ai.laneX - playerLateral);
       const isCloseBox = absRel < 6.5 && latDist < 3.0;
       const chaseFloor = isCloseBox ? rawPlayerSpd : Math.max(12, rawPlayerSpd);
       if (relSigned > 5) {
@@ -1335,7 +1337,7 @@ export function stepRaceFlow(
 
       // Steer pursuers to flank & box player
       const flankOffset = i % 2 === 0 ? 0 : i % 4 === 1 ? -1.8 : 1.8;
-      ai.targetLaneX = Math.max(-4.5, Math.min(4.5, player.lateral + flankOffset * 0.8));
+      ai.targetLaneX = Math.max(-4.5, Math.min(4.5, playerLateral + flankOffset * 0.8));
 
       if (absRel < 5.6 && latDist < 2.25) {
         closePursuersCount += 1;
@@ -1368,7 +1370,7 @@ export function stepRaceFlow(
       let leadSpeedMs = ai.cachedAiLeadSpeedMs ?? targetSpeedMs;
 
       // Always check player proximity immediately in O(1)
-      if (Math.abs(player.lateral - ai.laneX) < 2.3) {
+      if (Math.abs(playerLateral - ai.laneX) < 2.3) {
         const playerGap = wrappedForwardDistance(ai.s, currS, 1, L);
         if (playerGap > 0.5 && playerGap < 34 && playerGap < minGapAhead) {
           minGapAhead = playerGap;
@@ -1394,7 +1396,7 @@ export function stepRaceFlow(
               }
             }
           }
-          if (clear && Math.abs(player.lateral - candidate) < 2.2) {
+          if (clear && Math.abs(playerLateral - candidate) < 2.2) {
             const pAhead = wrappedForwardDistance(ai.s, currS, 1, L);
             const pBehind = wrappedForwardDistance(currS, ai.s, 1, L);
             if (pAhead < 14 || pBehind < 10) clear = false;
@@ -1426,7 +1428,7 @@ export function stepRaceFlow(
               }
             }
           }
-          if (apexClear && Math.abs(player.lateral - candidateApexX) < 2.2) {
+          if (apexClear && Math.abs(playerLateral - candidateApexX) < 2.2) {
             const pAhead = wrappedForwardDistance(ai.s, currS, 1, L);
             const pBehind = wrappedForwardDistance(currS, ai.s, 1, L);
             if (pAhead < 12 || pBehind < 8) apexClear = false;
@@ -1544,7 +1546,7 @@ export function stepRaceFlow(
   if (!race.raceFinished && race.raceStarted) {
     if (race.modeId === 'pursuit_escape') {
       race.nearestPursuerDistM = Number.isFinite(minPursuerDist) ? Math.round(minPursuerDist * 10) / 10 : null;
-      const playerKmh = Math.abs(player.speedMs) * 3.6;
+      const playerKmh = Math.abs(playerSpeedMs) * 3.6;
       if (closePursuersCount >= 2 || (closePursuersCount >= 1 && playerKmh < 65)) {
         const gain = closePursuersCount >= 2 ? 46 : playerKmh < 30 ? 52 : 28;
         race.pursuitCapturePct = Math.min(100, race.pursuitCapturePct + gain * safeDt);
