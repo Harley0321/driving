@@ -446,6 +446,66 @@ test('cars include recessed mechanical underbody assemblies and wing-mirror side
   }
 });
 
+test('showroom cockpit geometry is separated for dedicated PBR while race-car geometry stays combined', () => {
+  const spec = getShowroomSpecForCar(CAR_PRESETS.veltari_solen);
+  const showroom = buildShowroomCarGeometries(spec);
+  const traffic = buildTrafficCarGeometries(spec);
+  assert.ok(showroom.interiorGeo, 'showroom build should expose a separate cockpit/seat mesh');
+  assert.ok(
+    (showroom.interiorGeo.getAttribute('position')?.count ?? 0) > 100,
+    'separated cockpit mesh should retain the detailed seats, dashboard and steering geometry'
+  );
+  assert.ok(
+    (traffic.trimGeo.getAttribute('position')?.count ?? 0) >
+      (showroom.geoSet.trimGeo.getAttribute('position')?.count ?? 0),
+    'traffic/race geometry should keep its single combined trim mesh'
+  );
+  showroom.interiorGeo.dispose();
+  Object.values(showroom.geoSet).forEach((geo) => geo.dispose());
+  showroom.forgedCarbonGeo?.dispose();
+  showroom.brushedAluminumGeo?.dispose();
+  Object.values(traffic).forEach((geo) => geo.dispose());
+});
+
+test('showroom zoom promotes body, tire, rotor and cockpit materials to close-up detail then falls back by tier', () => {
+  const stage = new ShowroomCarStage(false);
+  stage.applyCar(CAR_PRESETS.veltari_solen);
+  const internal = stage as unknown as {
+    activeBodyMat: THREE.MeshPhysicalMaterial;
+    activeInteriorMat: THREE.MeshPhysicalMaterial;
+    activeTireMat: THREE.MeshStandardMaterial;
+    activeRotorMat: THREE.MeshStandardMaterial;
+    closeDetailTextures: {
+      paintNormal: THREE.DataTexture;
+      seat: {colorMap: THREE.DataTexture};
+      tire: THREE.CanvasTexture | null;
+      rotor: THREE.CanvasTexture | null;
+    } | null;
+  };
+  assert.ok(internal.activeInteriorMat instanceof THREE.MeshPhysicalMaterial);
+  assert.equal(internal.activeInteriorMat.map?.image.width, 256);
+  assert.ok(internal.closeDetailTextures, 'high tier should prewarm close-up maps during car preparation');
+
+  stage.setInspectionZoom(0.70);
+  assert.equal(internal.activeInteriorMat.map?.image.width, 512);
+  assert.equal(
+    (internal.activeBodyMat.clearcoatNormalMap as THREE.Texture | null)?.image.width,
+    512
+  );
+  assert.equal(internal.activeTireMat.map?.image.width, internal.closeDetailTextures?.tire?.image.width ?? 384);
+  assert.equal(internal.activeRotorMat.map?.image.width, internal.closeDetailTextures?.rotor?.image.width ?? 384);
+
+  stage.setGraphicsProfile('medium');
+  assert.equal(internal.activeInteriorMat.map?.image.width, 256);
+  assert.equal(
+    (internal.activeBodyMat.clearcoatNormalMap as THREE.Texture | null)?.image.width,
+    256
+  );
+  stage.setInspectionZoom(1.0);
+  assert.equal(internal.activeInteriorMat.map?.image.width, 256);
+  stage.dispose();
+});
+
 test('showroom hero paint and glass keep thumbnail-matched environment reflections', () => {
   const car = CAR_PRESETS.veltari_solen;
   const stage = new ShowroomCarStage(false);
