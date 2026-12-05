@@ -1,0 +1,59 @@
+{
+  "title": "Kenney Car Kit — selected vehicle models",
+  "creator": "Kenney",
+  "license": "CC0-1.0",
+  "source": "https://kenney.nl/assets/car-kit",
+  "sourceRevision": "6eff5b79357bff6bf9b578f7a50b29d8cb42ed74",
+  "models": [
+    {
+      "id": "hatchback_sports",
+      "path": "/assets/models/cc0-vehicles/hatchback_sports.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "sedan_sports",
+      "path": "/assets/models/cc0-vehicles/sedan_sports.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "suv_luxury",
+      "path": "/assets/models/cc0-vehicles/suv_luxury.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "race",
+      "path": "/assets/models/cc0-vehicles/race.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "race_future",
+      "path": "/assets/models/cc0-vehicles/race_future.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "delivery",
+      "path": "/assets/models/cc0-vehicles/delivery.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "firetruck",
+      "path": "/assets/models/cc0-vehicles/firetruck.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ambulance",
+      "path": "/assets/models/cc0-vehicles/ambulance.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "van",
+      "path": "/assets/models/cc0-vehicles/van.glb",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "taxi",
+      "path": "/assets/models/cc0-vehicles/taxi.glb",
+      "license": "CC0-1.0"
+    }
+  ]
+}
