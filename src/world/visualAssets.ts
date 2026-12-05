@@ -10,10 +10,10 @@ export type HighDetailTerrainKind =
   | 'urban';
 
 export type BundledVisualTextureId =
-  | `terrain-${HighDetailTerrainKind}`
-  | 'surface-asphalt-height'
+  | `terrain-${HighDetailTerrainKind}`\n  | `terrain-${HighDetailTerrainKind}-normal`\n  | `terrain-${HighDetailTerrainKind}-roughness`
+  | 'surface-asphalt-albedo'\n  | 'surface-asphalt-normal'\n  | 'surface-asphalt-roughness'\n  | 'surface-asphalt-height'
   | 'surface-rock-albedo'
-  | 'surface-rock-height';
+  | 'surface-rock-height'\n  | 'surface-rock-normal'\n  | 'surface-rock-roughness';
 
 /**
  * Maps a source-controlled texture ID to its build-generated public asset.
