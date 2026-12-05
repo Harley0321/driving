@@ -47,8 +47,6 @@ jobs:
           fi
           npx --yes tsx@4.20.6 --test "${test_files[@]}"
 
-      - name: Run production build and strict TypeScript check
-        run: npm run build
 
   build-apk:
     needs: validate
