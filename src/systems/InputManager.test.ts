@@ -56,6 +56,19 @@ test('blur clears keyboard, steering and multi-touch pedal inputs immediately', 
     assert.equal(afterBlur.brake, 0);
     assert.equal(afterBlur.clutchDepressed, 0);
     assert.equal(afterBlur.steer, 0);
+
+    // Leaving the driving screen (including pause) must also clear the state.
+    input.setTouchThrottle(1);
+    input.setTouchBrake(1);
+    input.setTouchClutch(1);
+    input.setTouchSteer(-1);
+    input.setActive(false);
+    input.setActive(true);
+    const afterDeactivation = input.sample(1 / 60, 0, 200);
+    assert.equal(afterDeactivation.throttle, 0);
+    assert.equal(afterDeactivation.brake, 0);
+    assert.equal(afterDeactivation.clutchDepressed, 0);
+    assert.equal(afterDeactivation.steer, 0);
   } finally {
     input.dispose();
     if (previousWindow === undefined) {
