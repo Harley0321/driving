@@ -9260,6 +9260,13 @@ body[data-state='gameover'] .cc-report-modal {
   }
 }
 
+/* Mobile and tablet showroom: use touch gestures instead of +/- zoom buttons. */
+@media (pointer: coarse), (max-width: 1024px) {
+  .cc-stage-toolbar .cc-stage-zoom-btn {
+    display: none !important;
+  }
+}
+
 /* Phone Portrait & Landscape: keep showroom inspection & panel toolbar sleek and horizontally scrollable */
 body[data-device-layout='phone-landscape'] .cc-stage-toolbar,
 body[data-device-layout='phone-portrait'] .cc-stage-toolbar {
