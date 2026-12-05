@@ -42,6 +42,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y imagemagick
 
+      - name: Install KTX-Software for ETC1S model texture compression
+        shell: bash
+        run: |
+          set -euo pipefail
+          KTX_DEB=/tmp/ktx-software-4.4.2.deb
+          curl --fail --location --silent --show-error \
+            https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.deb \
+            --output "$KTX_DEB"
+          echo "ca635ed489d8bf54fac8d7687056c651193de0740830a7738cc034adc63e3027  $KTX_DEB" | sha256sum --check --strict
+          sudo apt-get install --no-install-recommends -y "$KTX_DEB"
+          ktx --version
+
       - name: Run TypeScript unit tests
         shell: bash
         run: |
