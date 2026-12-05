@@ -6,7 +6,7 @@ import { basename, dirname, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-const APK_BUDGET_BYTES = 100_000_000; // Keep every Release asset safely below GitHub's 2 GiB limit.
+const APK_BUDGET_BYTES = 100_000_000; // Decimal 100 MB maximum installable APK size.
 
 async function sha256File(filePath) {
   const hash = createHash("sha256");
@@ -33,7 +33,12 @@ async function prepare(inputPath, outputDirectory) {
     throw new Error(`APK is missing or empty: ${input}`);
   }
 
-  if (inputInfo.size > APK_BUDGET_BYTES) {\n    throw new Error(\n      'APK exceeds the 100 MB release budget: ' + formatBytes(inputInfo.size) + ' (' + inputInfo.size + ' bytes).'\n    );\n  }\n\n  // Start with a clean output folder so a smaller rebuild cannot publish stale split parts.
+  if (inputInfo.size > APK_BUDGET_BYTES) {
+    throw new Error(
+      'APK exceeds the 100 MB release budget: ' + formatBytes(inputInfo.size) + ' (' + inputInfo.size + ' bytes).'
+    );
+  }
+  // Start with a clean output folder so a smaller rebuild cannot publish stale split parts.
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
 
